@@ -58,6 +58,7 @@
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
@@ -395,6 +396,53 @@ Schedule:Compact,
     // ZoneAirLoopEquipmentManager::GetZoneAirLoopEquipment(*state);
     InternalHeatGains::ManageInternalHeatGains(*state, true);
     RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+}
+
+TEST_F(EnergyPlusFixture, RefrigeratedOutdoorRackServesMultipliedDisplayCases)
+{
+    std::string_view constexpr refrigeration = R"IDF(
+ZoneList, Case Zones, Zone_1;
+ZoneGroup, Repeated Zones, Case Zones, 3;
+Curve:Quadratic, Rack COP, 1, 0, 0, -50, 50;
+Curve:Cubic, Case Credit, 1, 0, 0, 0, -50, 50;
+Refrigeration:Case,
+    Display, , Zone_1, 23.88, 55, 1000, 0.08, 0.85, 3, 2,
+    CaseTemperatureMethod, Case Credit, 40, 40, 75, , Always On, 1,
+    0, , None, 0, 0, 0, 0, None;
+Refrigeration:CompressorRack,
+    Rack, Outdoors, 3, Rack COP, 100, , AirCooled,
+    , , , , , , , ,     ! Water-cooled condenser fields
+    , , , , , , , ,     ! Evaporative condenser and air inlet fields
+    General, Display;
+)IDF";
+    ASSERT_TRUE(process_idf(std::format("{}\n{}", oneZoneBuildingWithIdealLoads, refrigeration)));
+    state->init_state(*state);
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    state->dataHeatBal->Zone(1).Multiplier = 2;
+    DataZoneEquipment::GetZoneEquipmentData(*state);
+    InternalHeatGains::ManageInternalHeatGains(*state, true);
+    RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+
+    auto &rack = state->dataRefrigCase->RefrigRack(1);
+    auto &displayCase = state->dataRefrigCase->RefrigCase(1);
+    displayCase.availSched->currentVal = 1.0;
+    rack.CalcRackSystem(*state);
+    rack.ReportRackSystem(*state, 1);
+    ASSERT_GT(displayCase.TotalCoolingLoad, 0.0);
+    EXPECT_DOUBLE_EQ(6 * displayCase.DesignRatedCap, rack.TotalRackLoad);
+    EXPECT_DOUBLE_EQ(6 * displayCase.TotalCoolingLoad, rack.RackCapacity);
+    EXPECT_DOUBLE_EQ(rack.RackCapacity / 3, rack.RackCompressorPower);
+    EXPECT_DOUBLE_EQ(100, rack.ActualCondenserFanPower);
+
+    int const meter = GetMeterIndex(*state, "REFRIGERATION:ELECTRICITY:ZONE:ZONE_1");
+    ASSERT_GE(meter, 0);
+    ASSERT_GT(displayCase.ElecFanConsumption, 0.0);
+    EXPECT_DOUBLE_EQ(6 * (displayCase.ElecFanConsumption + displayCase.ElecLightingConsumption),
+                     GetInstantMeterValue(*state, meter, OutputProcessor::TimeStepType::Zone));
 }
 
 TEST_F(EnergyPlusFixture, RefrigeratedRackWithWalkInInZone)

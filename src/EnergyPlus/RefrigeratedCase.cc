@@ -3094,11 +3094,15 @@ void GetRefrigerationInput(EnergyPlusData &state)
 
             if (NumCases > 0) {
                 for (int caseIndex = 1; caseIndex <= NumCases; ++caseIndex) {
-                    int caseID = RefrigRack(RackNum).CaseNum(caseIndex);
+                    auto &displayCase = RefrigCase(RefrigRack(RackNum).CaseNum(caseIndex));
+                    if (RefrigRack(RackNum).HeatRejectionLocation == HeatRejLocation::Outdoors && displayCase.ActualZoneNum > 0) {
+                        auto const &zone = state.dataHeatBal->Zone(displayCase.ActualZoneNum);
+                        displayCase.rackCaseMultiplier = zone.Multiplier * zone.ListMultiplier;
+                    }
                     // mark all cases on rack as used by this system (checking for unused or non-unique cases)
-                    ++RefrigCase(caseID).NumSysAttach;
+                    ++displayCase.NumSysAttach;
                     // determine total capacity on rack
-                    RefrigRack(RackNum).TotalRackLoad += RefrigCase(caseID).DesignRatedCap;
+                    RefrigRack(RackNum).TotalRackLoad += displayCase.DesignRatedCap * displayCase.rackCaseMultiplier;
                 } // CaseIndex=1,NumCases
                 //     check that all refrigerated cases attached to a rack are to the same zone if heat rejection location is "Zone"
                 //     however, won't matter if walk-in specified
@@ -7341,7 +7345,8 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "", // End-use sub category
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    thisCase.rackCaseMultiplier);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Evaporator Sensible Cooling Rate",
                                     Constant::Units::W,
@@ -7477,7 +7482,8 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    thisCase.rackCaseMultiplier);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Lighting Electricity Rate",
                                     Constant::Units::W,
@@ -7496,7 +7502,8 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    thisCase.rackCaseMultiplier);
 
                 // Report defrost energy curve value only for cases having electric or hot-gas defrost with temperature termination
                 if (thisCase.defrostType == RefCaseDefrostType::ElectricTerm || thisCase.defrostType == RefCaseDefrostType::HotFluidTerm) {
@@ -7537,7 +7544,8 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        thisCase.rackCaseMultiplier);
                 }
 
                 // Report only for cases using electric defrost
@@ -7562,7 +7570,8 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        thisCase.rackCaseMultiplier);
                 }
 
                 // register refrigeration case credits as internal gains
@@ -10731,7 +10740,7 @@ void RefrigRackData::CalcRackSystem(EnergyPlusData &state)
             RefrigCase(CaseID).CalculateCase(state);
 
             //   add evaporator load for all cases connected to rack
-            state.dataRefrigCase->TotalRackDeliveredCapacity += RefrigCase(CaseID).TotalCoolingLoad;
+            state.dataRefrigCase->TotalRackDeliveredCapacity += RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).rackCaseMultiplier;
 
             //   sensible and latent case credits already calculated in "CalculateCase"
             //   Now need to calculate amount of condenser heat rejection that should be applied to zone
