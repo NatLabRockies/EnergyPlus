@@ -65,8 +65,8 @@ void SetupZoneInternalGain(EnergyPlusData &state,
                            Real64 *ReturnAirLatentGainRate = nullptr,
                            Real64 *CarbonDioxideGainRate = nullptr,
                            Real64 *GenericContamGainRate = nullptr,
-                           int RetNodeNum = 0 // for return air heat gains
-);
+                           int RetNodeNum = 0, // for return air heat gains
+                           Real64 zoneGainFraction = 1.0);
 
 void SetupSpaceInternalGain(EnergyPlusData &state,
                             int SpaceNum,

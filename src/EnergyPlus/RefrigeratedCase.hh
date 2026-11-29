@@ -295,8 +295,20 @@ namespace RefrigeratedCase {
         Num
     };
 
+    struct EquipmentCount
+    {
+        int units = 1;
+        bool specified = false;
+        Real64 zoneFraction(EnergyPlusData const &state, int zoneNum) const;
+    };
+
     struct RefrigCaseData
     {
+        EquipmentCount equipmentCount;
+        Real64 totalRatedCapacity() const
+        {
+            return DesignRatedCap * equipmentCount.units;
+        }
         std::string Name;                                             // Name of refrigerated display case
         std::string ZoneName;                                         // Zone or Location of Display Case
         int NumSysAttach = 0;                                         // Number of systems attached to case, error if /=1
@@ -450,6 +462,7 @@ namespace RefrigeratedCase {
 
     struct RefrigRackData : PlantComponent
     {
+        EquipmentCount equipmentCount;
         int MyIdx = 0;                             // Index number
         bool CoilFlag = false;                     // Flag to show if coil type load on rack
         std::string Name;                          // Name of Refrigeration Compressor rack
@@ -1174,6 +1187,11 @@ namespace RefrigeratedCase {
 
     struct WalkInData
     {
+        EquipmentCount equipmentCount;
+        Real64 totalRatedCapacity() const
+        {
+            return DesignRatedCap * equipmentCount.units;
+        }
         std::string Name; // Name of walk in cooler
         Array1D_string ZoneName;
         // Names of zones exchanging energy with cooler

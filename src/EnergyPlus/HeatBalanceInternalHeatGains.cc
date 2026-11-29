@@ -67,8 +67,8 @@ void SetupZoneInternalGain(EnergyPlusData &state,
                            Real64 *ReturnAirLatentGainRate,
                            Real64 *CarbonDioxideGainRate,
                            Real64 *GenericContamGainRate,
-                           int RetNodeNum // for return air heat gains
-)
+                           int RetNodeNum, // for return air heat gains
+                           Real64 zoneGainFraction)
 {
     // Distribute zone internal gain across all spaces in the zone weighted by floor area
     Real64 gainFrac = 1.0;
@@ -78,7 +78,7 @@ void SetupZoneInternalGain(EnergyPlusData &state,
         }
         SetupSpaceInternalGain(state,
                                spaceNum,
-                               gainFrac,
+                               gainFrac * zoneGainFraction,
                                cComponentName,
                                IntGainCompType,
                                ConvectionGainRate,

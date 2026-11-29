@@ -90454,6 +90454,29 @@ SetpointManager:ReturnTemperature:HotWater,
 
 \group Refrigeration
 
+Refrigeration:EquipmentCount,
+        \memo Specifies the number of identical display cases, walk-ins or compressor racks represented
+        \memo by one refrigeration object. Zone heat exchange is distributed over the receiving zone copies.
+  A1 ,  \field Name
+        \required-field
+        \type alpha
+  A2 ,  \field Equipment Object Type
+        \required-field
+        \type choice
+        \key Refrigeration:Case
+        \key Refrigeration:WalkIn
+        \key Refrigeration:CompressorRack
+  A3 ,  \field Equipment Name
+        \required-field
+        \type object-list
+        \object-list CountedRefrigerationEquipmentNames
+  N1 ;  \field Number of Identical Units
+        \required-field
+        \note Enter a whole number of units. Fractional counts are invalid.
+        \type real
+        \minimum 1
+        \maximum 2147483647
+
 Refrigeration:Case,
         \memo The Refrigeration Case object works in conjunction with a compressor rack, a
         \memo refrigeration system, or a secondary loop to simulate the performance of a
@@ -90465,6 +90488,7 @@ Refrigeration:Case,
   A1,  \field Name
         \required-field
         \type alpha
+        \reference CountedRefrigerationEquipmentNames
         \reference RefrigerationCaseAndWalkInAndListNames
         \reference RefrigerationCaseAndWalkInNames
   A2 ,  \field Availability Schedule Name
@@ -90675,6 +90699,7 @@ Refrigeration:CompressorRack,
   A1 ,  \field Name
         \required-field
         \type alpha
+        \reference CountedRefrigerationEquipmentNames
         \reference DesuperHeatingCoilSources
         \reference-class-name validBranchEquipmentTypes
         \reference validBranchEquipmentNames
@@ -92150,6 +92175,7 @@ Refrigeration:WalkIn,
   A1 ,  \field Name
         \required-field
         \type alpha
+        \reference CountedRefrigerationEquipmentNames
         \reference RefrigerationCaseAndWalkInNames
         \reference RefrigerationCaseAndWalkInAndListNames
   A2 ,  \field Availability Schedule Name

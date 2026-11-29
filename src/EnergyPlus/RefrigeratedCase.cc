@@ -48,6 +48,7 @@
 // C++ Headers
 #include <cmath>
 #include <format>
+#include <limits>
 #include <string>
 
 // ObjexxFCL Headers
@@ -386,6 +387,15 @@ void ManageRefrigeratedCaseRacks(EnergyPlusData &state)
     }
 }
 
+Real64 EquipmentCount::zoneFraction(EnergyPlusData const &state, int zoneNum) const
+{
+    if (!specified) {
+        return 1.0;
+    }
+    auto const &zone = state.dataHeatBal->Zone(zoneNum);
+    return 1.0 / zone.Multiplier / zone.ListMultiplier;
+}
+
 void GetRefrigerationInput(EnergyPlusData &state)
 {
 
@@ -692,6 +702,43 @@ void GetRefrigerationInput(EnergyPlusData &state)
     cNumericFieldNames.allocate(MaxNumNumbersAll);
     lAlphaBlanks.dimension(MaxNumAlphasAll, true);
     lNumericBlanks.dimension(MaxNumNumbersAll, true);
+    constexpr std::string_view countObject = "Refrigeration:EquipmentCount";
+    auto &input = *state.dataInputProcessing->inputProcessor;
+    int const numCounts = input.getNumObjectsFound(state, countObject);
+    for (int i = 1; i <= numCounts; ++i) {
+        input.getObjectItem(state, countObject, i, Alphas, NumAlphas, Numbers, NumNumbers, IOStatus);
+        auto setCount = [&](std::string_view type, auto &equipment) {
+            int const index = input.getObjectItemNum(state, type, Alphas(3));
+            if (index <= 0) {
+                ShowSevereError(state, std::format("{}=\"{}\": {}=\"{}\" was not found.", countObject, Alphas(1), type, Alphas(3)));
+                ErrorsFound = true;
+                return;
+            }
+            auto &count = equipment(index).equipmentCount;
+            if (count.specified) {
+                ShowSevereError(state, std::format("{}=\"{}\": {}=\"{}\" already has a count.", countObject, Alphas(1), type, Alphas(3)));
+                ErrorsFound = true;
+                return;
+            }
+            if (!(Numbers(1) >= 1 && Numbers(1) <= std::numeric_limits<int>::max() && Numbers(1) == std::floor(Numbers(1)))) {
+                ShowSevereError(state, std::format("{}=\"{}\": Number of Identical Units must be a positive integer.", countObject, Alphas(1)));
+                ErrorsFound = true;
+                return;
+            }
+            count.units = static_cast<int>(Numbers(1));
+            count.specified = true;
+        };
+        if (Alphas(2) == "REFRIGERATION:CASE") {
+            setCount("Refrigeration:Case", RefrigCase);
+        } else if (Alphas(2) == "REFRIGERATION:WALKIN") {
+            setCount("Refrigeration:WalkIn", WalkIn);
+        } else if (Alphas(2) == "REFRIGERATION:COMPRESSORRACK") {
+            setCount("Refrigeration:CompressorRack", RefrigRack);
+        } else {
+            ShowSevereError(state, std::format("{}=\"{}\": invalid Equipment Object Type \"{}\".", countObject, Alphas(1), Alphas(2)));
+            ErrorsFound = true;
+        }
+    }
     // bbb stovall note for future - for all curve entries, see if need fail on type or if can allow table input
     if (state.dataRefrigCase->NumSimulationCases > 0) {
         CurrentModuleObject = "Refrigeration:Case";
@@ -1280,7 +1327,9 @@ void GetRefrigerationInput(EnergyPlusData &state)
             }
 
             if (RefrigCase(CaseNum).ActualZoneNum != 0) {
-                CaseRAFraction(RefrigCase(CaseNum).ActualZoneNum).TotalCaseRAFraction += RefrigCase(CaseNum).RAFrac;
+                CaseRAFraction(RefrigCase(CaseNum).ActualZoneNum).TotalCaseRAFraction +=
+                    RefrigCase(CaseNum).RAFrac * RefrigCase(CaseNum).equipmentCount.units *
+                    RefrigCase(CaseNum).equipmentCount.zoneFraction(state, RefrigCase(CaseNum).ActualZoneNum);
                 CaseRAFraction(RefrigCase(CaseNum).ActualZoneNum).ZoneName = RefrigCase(CaseNum).ZoneName;
             }
 
@@ -1354,7 +1403,8 @@ void GetRefrigerationInput(EnergyPlusData &state)
             NumNum = 21;
             if (!lNumericBlanks(NumNum)) {
                 RefrigCase(CaseNum).RefrigInventory = Numbers(NumNum);
-                RefrigCase(CaseNum).DesignRefrigInventory = RefrigCase(CaseNum).RefrigInventory * RefrigCase(CaseNum).Length;
+                RefrigCase(CaseNum).DesignRefrigInventory =
+                    RefrigCase(CaseNum).RefrigInventory * RefrigCase(CaseNum).Length * RefrigCase(CaseNum).equipmentCount.units;
                 if (RefrigCase(CaseNum).RefrigInventory < 0.0) {
                     ShowSevereError(state,
                                     std::format("{}{}=\"{}\" {} must be a positive number.",
@@ -1585,7 +1635,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
 
             WalkIn(WalkInID).DesignRefrigInventory = 0.0;
             if (!lNumericBlanks(10)) {
-                WalkIn(WalkInID).DesignRefrigInventory = Numbers(10);
+                WalkIn(WalkInID).DesignRefrigInventory = Numbers(10) * WalkIn(WalkInID).equipmentCount.units;
             }
 
             if (!lNumericBlanks(11)) {
@@ -2704,6 +2754,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
             ErrorObjectHeader eoh{routineName, CurrentModuleObject, Alphas(1)};
 
             RefrigRack(RackNum).Name = Alphas(1);
+            int const rackCount = RefrigRack(RackNum).equipmentCount.units;
             RefrigRack(RackNum).MyIdx = RackNum;
             state.dataHeatBal->HeatReclaimRefrigeratedRack(RackNum).Name = Alphas(1);
             state.dataHeatBal->HeatReclaimRefrigeratedRack(RackNum).SourceType = CurrentModuleObject;
@@ -2742,7 +2793,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                                                  RefrigRack(RackNum).Name,        // Object Name
                                                  cAlphaFieldNames(3));            // Field Name
 
-            RefrigRack(RackNum).CondenserFanPower = Numbers(2);
+            RefrigRack(RackNum).CondenserFanPower = Numbers(2) * rackCount;
             if (Numbers(2) < 0.0) {
                 ShowSevereError(state,
                                 std::format("{}{}=\"{}\" {} must be greater than or equal to 0 Watts.",
@@ -2838,14 +2889,14 @@ void GetRefrigerationInput(EnergyPlusData &state)
 
                 // Get volumetric flow rate if applicable
                 if (RefrigRack(RackNum).FlowType == CndsrFlowType::Constant) {
-                    RefrigRack(RackNum).DesVolFlowRate = Numbers(3);
-                    RefrigRack(RackNum).VolFlowRate = Numbers(3);
+                    RefrigRack(RackNum).DesVolFlowRate = Numbers(3) * rackCount;
+                    RefrigRack(RackNum).VolFlowRate = Numbers(3) * rackCount;
                 }
                 // Get maximum flow rates
-                RefrigRack(RackNum).VolFlowRateMax = Numbers(4);
+                RefrigRack(RackNum).VolFlowRateMax = Numbers(4) * rackCount;
 
                 // Check constant flow for max violation, if applicable
-                if (RefrigRack(RackNum).FlowType == CndsrFlowType::Constant && RefrigRack(RackNum).VolFlowRate > Numbers(4)) {
+                if (RefrigRack(RackNum).FlowType == CndsrFlowType::Constant && RefrigRack(RackNum).VolFlowRate > RefrigRack(RackNum).VolFlowRateMax) {
                     ShowSevereError(state,
                                     std::format("{}{}=\"{}\" {} > {}.",
                                                 RoutineName,
@@ -2897,7 +2948,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
             }
 
             //   Basin heater power as a function of temperature must be greater than or equal to 0
-            RefrigRack(RackNum).BasinHeaterPowerFTempDiff = Numbers(9);
+            RefrigRack(RackNum).BasinHeaterPowerFTempDiff = Numbers(9) * rackCount;
             if (RefrigRack(RackNum).CondenserType == DataHeatBalance::RefrigCondenserType::Evap && Numbers(9) < 0.0) {
                 ShowSevereError(
                     state,
@@ -3098,7 +3149,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on rack as used by this system (checking for unused or non-unique cases)
                     ++RefrigCase(caseID).NumSysAttach;
                     // determine total capacity on rack
-                    RefrigRack(RackNum).TotalRackLoad += RefrigCase(caseID).DesignRatedCap;
+                    RefrigRack(RackNum).TotalRackLoad += RefrigCase(caseID).totalRatedCapacity();
                 } // CaseIndex=1,NumCases
                 //     check that all refrigerated cases attached to a rack are to the same zone if heat rejection location is "Zone"
                 //     however, won't matter if walk-in specified
@@ -3138,7 +3189,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all WalkIns on rack as used by this system (checking for unused or non-unique WalkIns)
                     ++WalkIn(WalkInID).NumSysAttach;
                     // determine total capacity on rack
-                    RefrigRack(RackNum).TotalRackLoad += WalkIn(WalkInID).DesignRatedCap;
+                    RefrigRack(RackNum).TotalRackLoad += WalkIn(WalkInID).totalRatedCapacity();
                 } // WalkInIndex=1,NumWalkIns
             } // NumWalkins
 
@@ -3173,6 +3224,36 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     } // alpha 15 blank
                 } // zone heat rej and walk-ins or coils present, must input heat rejection zone
             } // numwalkins or coils > 0
+
+            auto &rack = RefrigRack(RackNum);
+            if (rack.equipmentCount.specified && NumCoils > 0) {
+                ShowSevereError(state, std::format("Refrigeration:EquipmentCount: rack \"{}\" must serve display cases or walk-ins.", rack.Name));
+                ErrorsFound = true;
+            }
+            for (int i = 1; i <= NumCases; ++i) {
+                if (RefrigCase(rack.CaseNum(i)).equipmentCount.units % rackCount != 0) {
+                    ShowSevereError(state,
+                                    std::format("Case count for \"{}\" must be divisible by the rack count for \"{}\".",
+                                                RefrigCase(rack.CaseNum(i)).Name,
+                                                rack.Name));
+                    ErrorsFound = true;
+                }
+            }
+            for (int i = 1; i <= NumWalkIns; ++i) {
+                if (WalkIn(rack.WalkInNum(i)).equipmentCount.units % rackCount != 0) {
+                    ShowSevereError(state,
+                                    std::format("Walk-in count for \"{}\" must be divisible by the rack count for \"{}\".",
+                                                WalkIn(rack.WalkInNum(i)).Name,
+                                                rack.Name));
+                    ErrorsFound = true;
+                }
+            }
+            if (rack.CondenserAirFlowRate != Constant::AutoCalculate) {
+                rack.CondenserAirFlowRate *= rackCount;
+            }
+            if (rack.EvapPumpPower != Constant::AutoCalculate) {
+                rack.EvapPumpPower *= rackCount;
+            }
 
             // set condenser air flow and evap water pump power if autocalculated
             // autocalculate condenser evap water pump if needed
@@ -4315,7 +4396,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                         // mark all cases on Secondary as used by this Secondary - checking for unused or non-unique cases
                         int CaseNum = Secondary(SecondaryNum).CaseNum(caseIndex);
                         ++RefrigCase(CaseNum).NumSysAttach;
-                        NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).RatedRTF;
+                        NominalTotalCaseCap += RefrigCase(CaseNum).totalRatedCapacity() * RefrigCase(CaseNum).RatedRTF;
                         Secondary(SecondaryNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                         if (caseIndex == 1) { // look for lowest case design evap T for Secondary
                             Secondary(SecondaryNum).TMinNeeded = RefrigCase(CaseNum).EvapTempDesign;
@@ -4349,7 +4430,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                         // mark all WalkIns on Secondary as used by this Secondary - checking for unused or non-unique WalkIns
                         int WalkInID = Secondary(SecondaryNum).WalkInNum(WalkInIndex);
                         ++WalkIn(WalkInID).NumSysAttach;
-                        NominalTotalWalkInCap += WalkIn(WalkInID).DesignRatedCap;
+                        NominalTotalWalkInCap += WalkIn(WalkInID).totalRatedCapacity();
                         Secondary(SecondaryNum).RefInventory += WalkIn(WalkInID).DesignRefrigInventory;
                         if ((WalkInIndex == 1) && (NumCases == 0) && (NumCoils == 0)) { // look for lowest load design evap T for Secondary
                             Secondary(SecondaryNum).TMinNeeded = WalkIn(WalkInID).TEvapDesign;
@@ -5410,7 +5491,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = System(RefrigSysNum).CaseNum(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCap += RefrigCase(CaseNum).totalRatedCapacity();
                     System(RefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         System(RefrigSysNum).TEvapDesign = RefrigCase(CaseNum).EvapTempDesign;
@@ -5444,7 +5525,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     int WalkInID = System(RefrigSysNum).WalkInNum(WalkInIndex);
                     // mark all WalkIns on rack as used by this system (checking for unused or non-unique WalkIns)
                     ++WalkIn(WalkInID).NumSysAttach;
-                    NominalTotalWalkInCap += WalkIn(WalkInID).DesignRatedCap;
+                    NominalTotalWalkInCap += WalkIn(WalkInID).totalRatedCapacity();
                     System(RefrigSysNum).RefInventory += WalkIn(WalkInID).DesignRefrigInventory;
                     // Defrost capacity is treated differently by compressor racks and detailed systems,
                     //  so this value may be adjusted (or warnings issued) after the walkin is assigned
@@ -6442,7 +6523,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = TransSystem(TransRefrigSysNum).CaseNumMT(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCapMT += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCapMT += RefrigCase(CaseNum).totalRatedCapacity();
                     TransSystem(TransRefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         TransSystem(TransRefrigSysNum).TEvapDesignMT = RefrigCase(CaseNum).EvapTempDesign;
@@ -6458,7 +6539,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     int WalkInID = TransSystem(TransRefrigSysNum).WalkInNumMT(WalkInIndex);
                     // mark all WalkIns on rack as used by this system (checking for unused or non-unique WalkIns)
                     ++WalkIn(WalkInID).NumSysAttach;
-                    NominalTotalWalkInCapMT += WalkIn(WalkInID).DesignRatedCap;
+                    NominalTotalWalkInCapMT += WalkIn(WalkInID).totalRatedCapacity();
                     TransSystem(TransRefrigSysNum).RefInventory += WalkIn(WalkInID).DesignRefrigInventory;
                     // Defrost capacity is treated differently by compressor racks and detailed systems,
                     //  so this value may be adjusted (or warnings issued) after the walkin is assigned
@@ -6577,7 +6658,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = TransSystem(TransRefrigSysNum).CaseNumLT(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCapLT += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCapLT += RefrigCase(CaseNum).totalRatedCapacity();
                     TransSystem(TransRefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         TransSystem(TransRefrigSysNum).TEvapDesignLT = RefrigCase(CaseNum).EvapTempDesign;
@@ -6593,7 +6674,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     int WalkInID = TransSystem(TransRefrigSysNum).WalkInNumLT(WalkInIndex);
                     // mark all WalkIns on rack as used by this system (checking for unused or non-unique WalkIns)
                     ++WalkIn(WalkInID).NumSysAttach;
-                    NominalTotalWalkInCapLT += WalkIn(WalkInID).DesignRatedCap;
+                    NominalTotalWalkInCapLT += WalkIn(WalkInID).totalRatedCapacity();
                     TransSystem(TransRefrigSysNum).RefInventory += WalkIn(WalkInID).DesignRefrigInventory;
                     // Defrost capacity is treated differently by compressor racks and detailed systems,
                     //  so this value may be adjusted (or warnings issued) after the walkin is assigned
@@ -7019,7 +7100,8 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 if (RefrigCase(CaseNum).ActualZoneNum != ZoneIndex || RefrigCase(CaseNum).NumSysAttach > 0) {
                     continue;
                 }
-                TempRAFraction -= RefrigCase(CaseNum).RAFrac;
+                TempRAFraction -= RefrigCase(CaseNum).RAFrac * RefrigCase(CaseNum).equipmentCount.units *
+                                  RefrigCase(CaseNum).equipmentCount.zoneFraction(state, ZoneIndex);
             } // NumSimulationCases
             if (TempRAFraction > 1.0) {
                 ShowSevereError(
@@ -7578,7 +7660,8 @@ void SetupReportInput(EnergyPlusData &state)
                                           &thisCase.LatHVACCreditRate,
                                           nullptr,
                                           nullptr,
-                                          thisCase.ZoneRANode);
+                                          thisCase.ZoneRANode,
+                                          thisCase.equipmentCount.zoneFraction(state, thisCase.ActualZoneNum));
                 }
             } // END IF (.NOT. RefrigCase(CaseNum)%unusedCase)
         }
@@ -7783,7 +7866,12 @@ void SetupReportInput(EnergyPlusData &state)
                                               &walkin.SensZoneCreditRate(zoneId),
                                               nullptr,
                                               nullptr,
-                                              &walkin.LatZoneCreditRate(zoneId));
+                                              &walkin.LatZoneCreditRate(zoneId),
+                                              nullptr,
+                                              nullptr,
+                                              nullptr,
+                                              0,
+                                              walkin.equipmentCount.zoneFraction(state, walkin.ZoneNum(zoneId)));
                     }
 
                 } // ZoneID
@@ -8692,7 +8780,14 @@ void SetupReportInput(EnergyPlusData &state)
                                           rack.Name,
                                           DataHeatBalance::IntGainType::RefrigerationCompressorRack,
                                           &rack.SensZoneCreditHeatRate,
-                                          &rack.SensHVACCreditHeatRate);
+                                          &rack.SensHVACCreditHeatRate,
+                                          nullptr,
+                                          nullptr,
+                                          nullptr,
+                                          nullptr,
+                                          nullptr,
+                                          0,
+                                          rack.equipmentCount.zoneFraction(state, rackZoneNum));
 
                 } // location zone
             } // Serves coils or case/walkin loads
@@ -10853,7 +10948,8 @@ void RefrigRackData::CalcRackSystem(EnergyPlusData &state)
                 CondenserFrac =
                     max(0.0, min(1.0, Curve::CurveValue(state, this->TotCondFTempPtr, state.dataLoopNodes->Node(HeatRejectZoneNodeNum).Temp)));
                 state.dataRefrigCase->TotalCondenserFanPower = this->CondenserFanPower * CondenserFrac;
-                state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToZone += this->CondenserFanPower * CondenserFrac;
+                state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToZone +=
+                    this->CondenserFanPower * CondenserFrac * equipmentCount.zoneFraction(state, HeatRejectZoneNum);
             } else {
                 CondenserFrac = max(0.0, min(1.0, Curve::CurveValue(state, this->TotCondFTempPtr, EffectTemp)));
                 state.dataRefrigCase->TotalCondenserFanPower = this->CondenserFanPower * CondenserFrac;
@@ -10914,9 +11010,11 @@ void RefrigRackData::CalcRackSystem(EnergyPlusData &state)
                 state.dataRefrigCase->RackSenCreditToHVAC = 0.0;
             } // walkins present
             //     Update globals for use in Air Heat Balance and Zone Equipment Manager
-            state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToZone += state.dataRefrigCase->RackSenCreditToZone;
+            state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToZone +=
+                state.dataRefrigCase->RackSenCreditToZone * equipmentCount.zoneFraction(state, HeatRejectZoneNum);
 
-            state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToHVAC += state.dataRefrigCase->RackSenCreditToHVAC;
+            state.dataHeatBal->RefrigCaseCredit(HeatRejectZoneNum).SenCaseCreditToHVAC +=
+                state.dataRefrigCase->RackSenCreditToHVAC * equipmentCount.zoneFraction(state, HeatRejectZoneNum);
         } // zone # > 0 and tot del cap > 0
     } // rack heat rejection to zone
 }
@@ -11252,7 +11350,7 @@ void RefrigCaseData::CalculateCase(EnergyPlusData &state) // Absolute pointer to
             // Note this condenser credit is not applied in compressor-rack systems.
             if (this->defrostType != RefCaseDefrostType::Electric && this->defrostType != RefCaseDefrostType::ElectricOnDemand &&
                 this->defrostType != RefCaseDefrostType::ElectricTerm) {
-                this->HotDefrostCondCredit = DefrostCap_Actual * DefrostSchedule;
+                this->HotDefrostCondCredit = DefrostCap_Actual * DefrostSchedule * equipmentCount.units;
             }
         } else { // no defrost or off-cycle defrost
             DefrostCap_Actual = 0.0;
@@ -11307,6 +11405,18 @@ void RefrigCaseData::CalculateCase(EnergyPlusData &state) // Absolute pointer to
     //** this needs a moisture variable NonAirSystemMoistureResponse (equivalent of NonAirSystemResponse) to properly
     //** allocate moisture to the zone when the HVAC system is off.
 
+    int const units = equipmentCount.units;
+    SensibleCaseCredit *= units;
+    LatentCaseCredit *= units;
+    TotalCap_Actual *= units;
+    SensibleCap_Actual *= units;
+    LatentCap_Actual *= units;
+    TotalFan *= units;
+    TotalAntiSweat *= units;
+    TotalLightingLoad *= units;
+    DefrostCap_Actual *= units;
+    Real64 const zoneFraction = equipmentCount.zoneFraction(state, ActualZoneNum);
+
     // Amount of sensible case credit applied to zone load (W)
     Real64 CaseSenCreditToZone = SensibleCaseCredit * (1.0 - state.dataRefrigCase->CaseRAFactor);
 
@@ -11319,10 +11429,10 @@ void RefrigCaseData::CalculateCase(EnergyPlusData &state) // Absolute pointer to
     // Amount of latent case credit applied to HVAC RA duct (W)
     Real64 CaseLatCreditToHVAC = LatentCaseCredit * state.dataRefrigCase->CaseRAFactor;
 
-    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).SenCaseCreditToZone += CaseSenCreditToZone;
-    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).LatCaseCreditToZone += CaseLatCreditToZone;
-    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).SenCaseCreditToHVAC += CaseSenCreditToHVAC;
-    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).LatCaseCreditToHVAC += CaseLatCreditToHVAC;
+    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).SenCaseCreditToZone += CaseSenCreditToZone * zoneFraction;
+    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).LatCaseCreditToZone += CaseLatCreditToZone * zoneFraction;
+    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).SenCaseCreditToHVAC += CaseSenCreditToHVAC * zoneFraction;
+    state.dataHeatBal->RefrigCaseCredit(this->ActualZoneNum).LatCaseCreditToHVAC += CaseLatCreditToHVAC * zoneFraction;
 
     // ReportRefrigeratedCase(CaseID)
     this->TotalCoolingLoad = TotalCap_Actual;
@@ -11867,7 +11977,7 @@ void SimulateDetailedRefrigerationSystems(EnergyPlusData &state)
                     if (thisSys.CompSuctControl == CompressorSuctionPressureCtrl::ConstantSuctionTemperature) {
                         thisSys.TEvapNeeded = thisSys.TEvapDesign;
                     } else { // calculate floating T evap
-                        Real64 LoadFrac = min(1.0, (thisCase.TotalCoolingLoad / thisCase.DesignRatedCap));
+                        Real64 LoadFrac = min(1.0, (thisCase.TotalCoolingLoad / thisCase.totalRatedCapacity()));
                         Real64 MaxTEvap = thisCase.Temperature - (thisCase.Temperature - thisCase.EvapTempDesign) * max(LoadFrac, MaxDelTFloatFrac);
                         // Compare Tevap for this case to max allowed for all previous cases on this suction group and set at the MINIMUM of the
                         // two
@@ -11890,7 +12000,7 @@ void SimulateDetailedRefrigerationSystems(EnergyPlusData &state)
                     if (thisSys.CompSuctControl == CompressorSuctionPressureCtrl::ConstantSuctionTemperature) {
                         thisSys.TEvapNeeded = thisSys.TEvapDesign;
                     } else { // calculate floating T evap
-                        Real64 LoadFrac = min(1.0, (thisWalkIn.TotalCoolingLoad / thisWalkIn.DesignRatedCap));
+                        Real64 LoadFrac = min(1.0, (thisWalkIn.TotalCoolingLoad / thisWalkIn.totalRatedCapacity()));
                         Real64 MaxTEvap =
                             thisWalkIn.Temperature - (thisWalkIn.Temperature - thisWalkIn.TEvapDesign) * max(LoadFrac, MaxDelTFloatFrac);
                         //  Compare maxTevap for this walk in to max allowed for cases and for all
@@ -14872,8 +14982,12 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
         int zoneNum = this->ZoneNum(ZoneID);
         int zoneNodeNum = this->ZoneNodeNum(ZoneID);
         Real64 ZoneDryBulb = state.dataLoopNodes->Node(zoneNodeNum).Temp; // Dry Bulb Temperature of adjacent zone
-        Real64 WalkInLatLoad = -ZoneLatentLoad;                           // Walk in cooler latent load facing particular zone (W)
-        Real64 DelTemp = ZoneDryBulb - TWalkIn;                           // Difference between zone and walk in temperatures (C)
+        // A face without doors exchanges only sensible heat. Keep the historical result for legacy inputs.
+        if (equipmentCount.specified) {
+            ZoneLatentLoad = 0.0;
+        }
+        Real64 WalkInLatLoad = -ZoneLatentLoad; // Walk in cooler latent load facing particular zone (W)
+        Real64 DelTemp = ZoneDryBulb - TWalkIn; // Difference between zone and walk in temperatures (C)
         Real64 StockDoorArea = this->AreaStockDr(ZoneID);
         Real64 GlassDoorArea = this->AreaGlassDr(ZoneID);                          // facing a particular zone (m2)
         Real64 UAOtherSurfaces = this->SurfaceArea(ZoneID) * this->UValue(ZoneID); // UA for non-door surfaces facing a certain zone (W/C)
@@ -14988,8 +15102,11 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
         //   Zone Equipment Manager. Sum walk-in credits to zone using existing 'casecredit' variable
         //   No return air fractions are applied to walk-ins, and no latent in stocking -
 
-        state.dataHeatBal->RefrigCaseCredit(zoneNum).SenCaseCreditToZone += ZoneSensLoad;
-        state.dataHeatBal->RefrigCaseCredit(zoneNum).LatCaseCreditToZone += ZoneLatentLoad;
+        ZoneSensLoad *= equipmentCount.units;
+        Real64 const groupLatentLoad = ZoneLatentLoad * equipmentCount.units;
+        Real64 const zoneFraction = equipmentCount.zoneFraction(state, zoneNum);
+        state.dataHeatBal->RefrigCaseCredit(zoneNum).SenCaseCreditToZone += ZoneSensLoad * zoneFraction;
+        state.dataHeatBal->RefrigCaseCredit(zoneNum).LatCaseCreditToZone += groupLatentLoad * zoneFraction;
 
         // Set up report variables for each zone for this walk-in
         // Sensible heat exchange can be positive or negative, split into separate output variables and always report positive value
@@ -15006,8 +15123,8 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
             this->SensZoneCreditCool(ZoneID) = 0.0;
         }
         // This rate should always be negative
-        this->LatZoneCreditRate(ZoneID) = ZoneLatentLoad;
-        this->LatZoneCredit(ZoneID) = ZoneLatentLoad * state.dataGlobal->TimeStepZoneSec;
+        this->LatZoneCreditRate(ZoneID) = groupLatentLoad;
+        this->LatZoneCredit(ZoneID) = groupLatentLoad * state.dataGlobal->TimeStepZoneSec;
 
         // Running total over all zones, use later to dispatch capacity
         SensibleLoadTotal += WalkInSensLoad;
@@ -15100,8 +15217,8 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
     } // Defrost calculations
 
     if (this->defrostType == DefrostType::Elec) {
-        this->ElecDefrostConsumption = this->DefrostCapacity * DefrostSchedule * state.dataGlobal->TimeStepZoneSec;
-        this->ElecDefrostPower = this->DefrostCapacity * DefrostSchedule;
+        this->ElecDefrostConsumption = this->DefrostCapacity * DefrostSchedule * equipmentCount.units * state.dataGlobal->TimeStepZoneSec;
+        this->ElecDefrostPower = this->DefrostCapacity * DefrostSchedule * equipmentCount.units;
     } else {
         this->ElecDefrostConsumption = 0.0;
         this->ElecDefrostPower = 0.0;
@@ -15109,7 +15226,7 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
 
     // If hot brine or hot gas is used for defrost, need to reduce condenser load by heat reclaimed for defrost
     if (this->defrostType == DefrostType::Fluid) {
-        this->HotDefrostCondCredit = this->DefrostCapacity * DefrostSchedule;
+        this->HotDefrostCondCredit = this->DefrostCapacity * DefrostSchedule * equipmentCount.units;
     }
 
     // loads reflects that walk ins continue to accumulate loads, even during defrost
@@ -15156,6 +15273,12 @@ void WalkInData::CalculateWalkIn(EnergyPlusData &state) // Absolute pointer to  
     } // CapAvail vs Load requested
 
     // ReportWalkIn( WalkInID)
+    CapApplied *= equipmentCount.units;
+    SensibleCapApplied *= equipmentCount.units;
+    LatentCapApplied *= equipmentCount.units;
+    FanLoad *= equipmentCount.units;
+    HeaterLoad *= equipmentCount.units;
+    LightLoad *= equipmentCount.units;
     this->TotalCoolingLoad = CapApplied;
     this->TotalCoolingEnergy = CapApplied * state.dataGlobal->TimeStepZoneSec;
     this->TotSensCoolingEnergyRate = SensibleCapApplied;

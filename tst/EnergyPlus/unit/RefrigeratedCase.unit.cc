@@ -56,6 +56,7 @@
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
@@ -590,7 +591,11 @@ Refrigeration:WalkIn,
     RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
 }
 
-TEST_F(EnergyPlusFixture, RefrigeratedRackWithBothInZone_CaseAndWalkinList)
+class RefrigerationEquipmentCountTest : public EnergyPlusFixture, public testing::WithParamInterface<int>
+{
+};
+
+TEST_P(RefrigerationEquipmentCountTest, MixedLoadsOnIndoorRack)
 {
 
     std::string_view constexpr idf_objects = R"IDF(
@@ -734,7 +739,15 @@ Schedule:Compact,
   Until: 24:00,0.0;        !- Field 21
 )IDF";
 
-    ASSERT_TRUE(process_idf(std::format("{}\n{}", oneZoneBuildingWithIdealLoads, idf_objects))); // read idf objects
+    int const rackCount = GetParam();
+    std::string const counts = rackCount == 0 ? ""
+                                              : std::format(R"IDF(
+Refrigeration:EquipmentCount, Display cases, Refrigeration:Case, SelfContainedDisplayCase, 2;
+Refrigeration:EquipmentCount, Freezers, Refrigeration:WalkIn, RefrigerationWalkIn, 2;
+Refrigeration:EquipmentCount, Racks, Refrigeration:CompressorRack, SelfContainedDisplay, {};
+)IDF",
+                                                            rackCount);
+    ASSERT_TRUE(process_idf(std::format("{}\n{}\n{}", oneZoneBuildingWithIdealLoads, idf_objects, counts)));
     state->init_state(*state);
 
     state->dataZoneEquip->ZoneEquipInputsFilled = true;
@@ -742,10 +755,79 @@ Schedule:Compact,
     bool ErrorsFound = false;
     HeatBalanceManager::GetZoneData(*state, ErrorsFound);
     ASSERT_FALSE(ErrorsFound);
+    state->dataHeatBal->Zone(1).ListMultiplier = 2;
     DataZoneEquipment::GetZoneEquipmentData(*state);
     // ZoneAirLoopEquipmentManager::GetZoneAirLoopEquipment(*state);
     InternalHeatGains::ManageInternalHeatGains(*state, true);
     RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+
+    auto const &displayCase = state->dataRefrigCase->RefrigCase(1);
+    auto const &walkIn = state->dataRefrigCase->WalkIn(1);
+    auto &rack = state->dataRefrigCase->RefrigRack(1);
+    int const loads = rackCount ? 2 : 1;
+    EXPECT_EQ(10005.0 * loads, rack.TotalRackLoad);
+    EXPECT_EQ(175.0 * std::max(rackCount, 1), rack.CondenserFanPower);
+    EXPECT_EQ(rackCount ? 0.5 : 1.0, walkIn.equipmentCount.zoneFraction(*state, 1));
+    state->dataGlobal->TimeStepZone = 0.25;
+    state->dataGlobal->TimeStepZoneSec = 900.0;
+    rack.CalcRackSystem(*state);
+    EXPECT_EQ(400.0 * loads, displayCase.ElecFanPower);
+    EXPECT_EQ(5.0 * loads, walkIn.ElecFanPower);
+    EXPECT_EQ(displayCase.TotalCoolingLoad + walkIn.TotalCoolingLoad, state->dataRefrigCase->TotalRackDeliveredCapacity);
+}
+
+INSTANTIATE_TEST_SUITE_P(LegacySharedDedicated, RefrigerationEquipmentCountTest, testing::Values(0, 1, 2));
+
+TEST_F(EnergyPlusFixture, CountedWalkInAcrossTwoZoneGroups)
+{
+    state->init_state(*state);
+    state->dataHeatBal->Zone.allocate(2);
+    state->dataHeatBal->RefrigCaseCredit.allocate(2);
+    state->dataLoopNodes->Node.allocate(2);
+    state->dataHeatBal->Zone(1).Multiplier = 2;
+    state->dataHeatBal->Zone(2).ListMultiplier = 3;
+    for (int z = 1; z <= 2; ++z) {
+        state->dataLoopNodes->Node(z).Temp = 22.0;
+        state->dataLoopNodes->Node(z).HumRat = 0.009;
+    }
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataGlobal->TimeStepZone = 0.25;
+    state->dataGlobal->TimeStepZoneSec = 900.0;
+
+    RefrigeratedCase::WalkInData cooler;
+    cooler.equipmentCount = {6, true};
+    cooler.NumZones = 2;
+    cooler.ZoneNum.dimension(2);
+    cooler.ZoneNum = {1, 2};
+    cooler.ZoneNodeNum = cooler.ZoneNum;
+    cooler.Temperature = -2.0;
+    cooler.TEvapDesign = -6.0;
+    cooler.DesignRatedCap = 10000.0;
+    cooler.CoilFanPower = 100.0;
+    cooler.availSched = Sched::GetScheduleAlwaysOn(*state);
+    cooler.defrostSched = cooler.defrostDripDownSched = Sched::GetScheduleAlwaysOff(*state);
+    cooler.SurfaceArea = Array1D<Real64>{16.0, 8.0};
+    cooler.UValue = Array1D<Real64>{0.25, 0.25};
+    cooler.AreaStockDr = Array1D<Real64>{0.0, 0.0};
+    cooler.AreaGlassDr = Array1D<Real64>{1.0, 0.0};
+    cooler.HeightGlassDr = Array1D<Real64>{2.0, 0.0};
+    cooler.UValueGlassDr = Array1D<Real64>{1.0, 0.0};
+    cooler.glassDoorOpenScheds.dimension(2, nullptr);
+    cooler.SensZoneCreditRate.dimension(2, 0.0);
+    cooler.SensZoneCreditCoolRate.dimension(2, 0.0);
+    cooler.SensZoneCreditCool.dimension(2, 0.0);
+    cooler.SensZoneCreditHeatRate.dimension(2, 0.0);
+    cooler.SensZoneCreditHeat.dimension(2, 0.0);
+    cooler.LatZoneCreditRate.dimension(2, 0.0);
+    cooler.LatZoneCredit.dimension(2, 0.0);
+
+    cooler.CalculateWalkIn(*state);
+    EXPECT_LT(cooler.LatZoneCreditRate(1), 0.0);
+    EXPECT_EQ(0.0, cooler.LatZoneCreditRate(2));
+    EXPECT_EQ(-288.0, cooler.SensZoneCreditRate(2)); // Six walls, each 8 m2 at 0.25 W/m2-K and 24 K.
+    EXPECT_EQ(-96.0, state->dataHeatBal->RefrigCaseCredit(2).SenCaseCreditToZone);
+    EXPECT_DOUBLE_EQ(cooler.LatZoneCreditRate(1) / 2, state->dataHeatBal->RefrigCaseCredit(1).LatCaseCreditToZone);
+    EXPECT_EQ(600.0, cooler.ElecFanPower);
 }
 
 TEST_F(EnergyPlusFixture, DesuperheaterRefrigeration)

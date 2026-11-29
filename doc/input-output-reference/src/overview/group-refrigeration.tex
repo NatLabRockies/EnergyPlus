@@ -43,6 +43,19 @@ For the detailed approach, the input objects needed are:
 
 Output variables are also available to describe the total heat exchange between all refrigeration objects and the zones containing these objects. These variables are described at the end of this section after all the refrigeration objects.
 
+\subsection{Refrigeration:EquipmentCount}\label{refrigerationequipmentcount}
+
+A Refrigeration:EquipmentCount specifies the total number of identical physical units represented by a Refrigeration:Case, Refrigeration:WalkIn or Refrigeration:CompressorRack. Enter a unique name, the equipment object type, its name, and a positive whole number. Specify at most one count per equipment object. Without this object, the equipment retains its existing reporting and zone heat-exchange conventions.
+
+For two display cases represented by one case object in a zone with multiplier two, enter a case count of two. Enter a rack count of one if both cases share a single rack, or two if each case has its own identical rack. Each load group on replicated racks must divide evenly across the racks. The connected cases and walk-ins supply the total load to the refrigeration system. In a detailed system, size the compressor and condenser inputs for that total. Rack counts apply to racks serving cases or walk-ins.
+
+For counted equipment, extensive output variables and meters report all units together. The heat balance of one copy of an adjacent zone receives the group's exchange divided by the product of its Zone and ZoneGroup multipliers. An explicit count of one distributes the heat exchange of a single physical unit across those copies. For a walk-in, enter the surfaces adjoining each zone for one cold room. Each zone uses its own divisor, while the cold room's fans, lights and defrost heater are counted once per unit. Use separate zones and equipment inputs where the exposures or operating conditions differ between copies.
+
+\begin{lstlisting}
+Refrigeration:EquipmentCount, Sales cases, Refrigeration:Case, Sales display, 2;
+Refrigeration:EquipmentCount, Shared rack, Refrigeration:CompressorRack, Sales rack, 1;
+\end{lstlisting}
+
 \subsection{Refrigeration:CompressorRack}\label{refrigerationcompressorrack}
 
 The refrigeration compressor rack object works in conjunction with the refrigeration case and walkin objects (Ref. \hyperref[refrigerationcase]{Refrigeration:Case} and \hyperref[refrigerationwalkin]{Refrigeration:WalkIn}) to simulate the performance of a refrigerated case system. This object models the electric consumption of the rack compressors and the condenser fans. Heat removed from the refrigerated cases, walkins, and compressor/condenser fan heat can be rejected either outdoors or to a zone. Compressor rack waste heat can also be reclaimed for use by an optional air- or water-heating coil (Ref. \hyperref[coilheatingdesuperheater]{Coil:Heating:Desuperheater} and \hyperref[coilwaterheatingdesuperheater]{Coil:WaterHeating:Desuperheater}).

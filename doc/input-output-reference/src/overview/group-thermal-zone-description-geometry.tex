@@ -123,7 +123,7 @@ Zone type is currently unused.
 
 \paragraph{Field: Multiplier}\label{field-multiplier}
 
-Zone Multiplier is designed as a ``multiplier'' for floor area, zone loads, and energy consumed by internal gains. It takes the calculated load for the zone and multiplies it, sending the multiplied load to the attached HVAC system. The HVAC system size is specified to meet the entire multiplied zone load and will report the amount of the load met in the Zone Air System Sensible Heating or Cooling Energy/Rate output variable. Autosizing automatically accounts for multipliers. Metered energy consumption by internal gains objects such as Lights or Electric Equipment will be multiplied. The default is 1.
+Zone Multiplier is designed as a ``multiplier'' for floor area, zone loads, and energy consumed by internal gains. It takes the calculated load for the zone and multiplies it, sending the multiplied load to the attached HVAC system. The HVAC system size is specified to meet the entire multiplied zone load and will report the amount of the load met in the Zone Air System Sensible Heating or Cooling Energy/Rate output variable. Autosizing automatically accounts for multipliers. Metered energy consumption by internal gains objects such as Lights or Electric Equipment will be multiplied. The default is 1. For refrigeration cases, walk-ins and compressor racks, see \hyperref[refrigerationequipmentcount]{Refrigeration:EquipmentCount} for the relationship between zone multipliers, equipment totals and zone heat exchange.
 
 \paragraph{Field: Ceiling Height}\label{field-ceiling-height}
 
@@ -775,7 +775,7 @@ Reference to a \hyperref[zonelist]{ZoneList} object. The zones in the list const
 
 \paragraph{Field: Zone List Multiplier}\label{field-zone-list-multiplier}
 
-An integer multiplier. Zone List Multiplier is designed as a ``multiplier'' for floor area, zone loads, and energy consumed by internal gains. It takes the calculated load for the zone and multiplies it, sending the multiplied load to the attached HVAC system. The HVAC system size is specified to meet the entire multiplied zone load and will report the amount of the load met in the Zone Air System Sensible Heating or Cooling Energy/Rate output variable. Autosizing automatically accounts for multipliers. Metered energy consumption by internal gains objects such as Lights or Electric Equipment will be multiplied. The default is 1.
+An integer multiplier. Zone List Multiplier is designed as a ``multiplier'' for floor area, zone loads, and energy consumed by internal gains. It takes the calculated load for the zone and multiplies it, sending the multiplied load to the attached HVAC system. The HVAC system size is specified to meet the entire multiplied zone load and will report the amount of the load met in the Zone Air System Sensible Heating or Cooling Energy/Rate output variable. Autosizing automatically accounts for multipliers. Metered energy consumption by internal gains objects such as Lights or Electric Equipment will be multiplied. The default is 1. For refrigeration cases, walk-ins and compressor racks, see \hyperref[refrigerationequipmentcount]{Refrigeration:EquipmentCount} for the relationship between zone multipliers, equipment totals and zone heat exchange.
 
 \begin{lstlisting}
 ZONE GROUP,
