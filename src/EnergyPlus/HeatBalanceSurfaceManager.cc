@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <vector>
 #include <format>
 
 // ObjexxFCL Headers
@@ -187,6 +188,9 @@ void ManageSurfaceHeatBalance(EnergyPlusData &state)
     }
     CalcHeatBalanceInsideSurf(state);
 
+    // Surface Air Coupling = Simultaneous: sensitivities of the inside faces to the zone air, from one linear solve per enclosure
+    SolveSurfaceAirSystem(state);
+
     // The air heat balance must be called before the temperature history
     // updates because there may be a radiant system in the building
     if (state.dataHeatBalSurfMgr->ManageSurfaceHeatBalancefirstTime) {
@@ -198,6 +202,9 @@ void ManageSurfaceHeatBalance(EnergyPlusData &state)
     // necessary if a radiant system is present and it was actually on for
     // part or all of the time step.
     UpdateFinalSurfaceHeatBalance(state);
+
+    // Surface Air Coupling = Simultaneous: bring the inside faces to the new zone air temperature before the histories
+    UpdateSimultaneousSurfaceAirCoupling(state);
 
     // Before we leave the Surface Manager the thermal histories need to be updated
     if (state.dataHeatBal->AnyCTF || state.dataHeatBal->AnyEMPD) {
@@ -1538,6 +1545,7 @@ void AllocateSurfaceHeatBalArrays(EnergyPlusData &state)
     state.dataHeatBalSurf->SurfCTFConstOutPart.dimension(state.dataSurface->TotSurfaces, 0.0);
     state.dataHeatBalSurf->SurfCTFCross0.dimension(state.dataSurface->TotSurfaces, 0.0);
     state.dataHeatBalSurf->SurfCTFInside0.dimension(state.dataSurface->TotSurfaces, 0.0);
+    state.dataHeatBalSurf->SurfAirSimulSens.dimension(state.dataSurface->TotSurfaces, 0.0);
     state.dataHeatBalSurf->SurfTempOutHist.dimension(state.dataSurface->TotSurfaces, 0.0);
     state.dataHeatBalSurf->SurfCTFSourceIn0.dimension(state.dataSurface->TotSurfaces, 0.0);
     state.dataHeatBalSurf->SurfQSourceSinkHist.dimension(state.dataSurface->TotSurfaces, 0.0);
@@ -5474,6 +5482,253 @@ void UpdateFinalSurfaceHeatBalance(EnergyPlusData &state)
 
         for (int PVnum = 1; PVnum <= state.dataPhotovoltaic->NumPVs; ++PVnum) {
             Photovoltaics::SimSurfaceCoupledPV(state, PVnum);
+        }
+    }
+}
+
+bool surfaceAirSimulEligible(EnergyPlusData &state, int const SurfNum, Real64 &effCTFInside0)
+{
+    // Eligible: CTF opaque surfaces and internal mass whose inside face sees the zone mean air temperature, without
+    // sources, pools, interior movable insulation or air boundaries. Others keep the legacy lagged coupling.
+    auto const &surface = state.dataSurface->Surface(SurfNum);
+    if (!surface.HeatTransSurf || surface.Construction <= 0) {
+        return false;
+    }
+    if (surface.Class == DataSurfaces::SurfaceClass::Window || surface.Class == DataSurfaces::SurfaceClass::TDD_Dome ||
+        surface.Class == DataSurfaces::SurfaceClass::TDD_Diffuser) {
+        return false;
+    }
+    if (surface.HeatTransferAlgorithm != DataSurfaces::HeatTransferModel::CTF) {
+        return false;
+    }
+    auto const tAirRef = state.dataSurface->SurfTAirRef(SurfNum);
+    if (tAirRef != DataSurfaces::RefAirTemp::ZoneMeanAirTemp && tAirRef != DataSurfaces::RefAirTemp::Invalid) {
+        return false;
+    }
+    auto const &construct = state.dataConstruction->Construct(surface.Construction);
+    if (construct.SourceSinkPresent || construct.TypeIsAirBoundary) {
+        return false;
+    }
+    if (state.dataHeatBalSurf->SurfIsOperatingPool(SurfNum) != 0 || state.dataSurface->intMovInsuls(SurfNum).present) {
+        return false;
+    }
+    if (state.dataHeatBalSurf->SurfHConvInt(SurfNum) <= 0.0) {
+        return false;
+    }
+    // Internal mass and adiabatic partitions are solved with both faces at the current inside temperature.
+    effCTFInside0 = construct.CTFInside[0] - ((surface.ExtBoundCond == SurfNum) ? construct.CTFCross[0] : 0.0);
+    return effCTFInside0 > -state.dataHeatBalSurf->SurfHConvInt(SurfNum);
+}
+
+void SolveSurfaceAirSystem(EnergyPlusData &state)
+{
+    // Prototype of a simultaneous surface-air solution (option F of issue #11944).
+    //
+    // With convection coefficients frozen and interior long-wave exchange linearized at the current state, the inside
+    // face balances of the eligible surfaces of one radiant enclosure are linear in their temperatures and in the zone air
+    // temperature. A perturbation of the air temperature dTa then moves the surfaces by dT = S * dTa, where
+    //   (Z0'_i + hc_i + G_i) dT_i - sum_{j eligible, j != i} g_ij dT_j = hc_i dTa,
+    //   g_ij = 4 sigmaScriptF_ij T_j^3 (interior long-wave exchange with surface j, linearized),
+    //   G_i  = 4 T_i^3 sum_{j != i} sigmaScriptF_ij (over all surfaces of the enclosure; non-eligible ones stay fixed).
+    // The zone air balance then uses Tsi(Tair) = Tsi* + S_i (Tair - Tref_i), so the surfaces and the air are solved
+    // together for the linear part; UpdateSimultaneousSurfaceAirCoupling applies the same solution to the surfaces.
+    // Prototype limits: enclosures spanning more than one zone, and the Carroll MRT method, fall back to S_i computed
+    // without long-wave coupling; interzone coupling stays lagged.
+    if (!state.dataHeatBal->surfaceAirSimultaneous) {
+        return;
+    }
+    auto &sens = state.dataHeatBalSurf->SurfAirSimulSens;
+    sens = 0.0;
+    bool const useScriptF = !state.dataHeatBalIntRadExchg->CarrollMethod;
+    for (auto const &encl : state.dataViewFactor->EnclRadInfo) {
+        int const n = encl.NumOfSurfaces;
+        if (n <= 0) {
+            continue;
+        }
+        int zoneOfEncl = 0;
+        bool singleZone = true;
+        for (int spaceNum : encl.spaceNums) {
+            int const z = state.dataHeatBal->space(spaceNum).zoneNum;
+            if (zoneOfEncl == 0) {
+                zoneOfEncl = z;
+            } else if (z != zoneOfEncl) {
+                singleZone = false;
+            }
+        }
+        // eligible surfaces of this enclosure
+        std::vector<int> idx;     // enclosure-local index (0-based) of each eligible surface
+        std::vector<Real64> z0;   // effective zeroth CTF term
+        std::vector<int> pos(n, -1);
+        for (int k = 0; k < n; ++k) {
+            int const surfNum = encl.SurfacePtr[k];
+            Real64 z0eff = 0.0;
+            if (surfaceAirSimulEligible(state, surfNum, z0eff)) {
+                pos[k] = int(idx.size());
+                idx.push_back(k);
+                z0.push_back(z0eff);
+            }
+        }
+        int const m = int(idx.size());
+        if (m == 0) {
+            continue;
+        }
+        bool const coupleLW = useScriptF && singleZone && encl.ScriptF.size() == std::size_t(n) * std::size_t(n);
+        // radiating temperatures of the enclosure surfaces [K]
+        std::vector<Real64> T3(n, 0.0);
+        if (coupleLW) {
+            for (int k = 0; k < n; ++k) {
+                int const surfNum = encl.SurfacePtr[k];
+                Real64 const t = (state.dataSurface->Surface(surfNum).Class == DataSurfaces::SurfaceClass::Window)
+                                     ? state.dataSurface->SurfWinEffInsSurfTemp(surfNum)
+                                     : state.dataHeatBalSurf->SurfTempInTmp(surfNum);
+                Real64 const tk = t + Constant::Kelvin;
+                T3[k] = tk * tk * tk;
+            }
+        }
+        // assemble A (m x m, row-major) and b
+        std::vector<Real64> A(std::size_t(m) * m, 0.0);
+        std::vector<Real64> b(m, 0.0);
+        for (int r = 0; r < m; ++r) {
+            int const k = idx[r];
+            int const surfNum = encl.SurfacePtr[k];
+            Real64 const hc = state.dataHeatBalSurf->SurfHConvInt(surfNum);
+            Real64 diag = z0[r] + hc;
+            if (coupleLW) {
+                Real64 sumF = 0.0;
+                for (int j = 0; j < n; ++j) {
+                    if (j == k) {
+                        continue;
+                    }
+                    Real64 const sF = encl.ScriptF[std::size_t(k) * n + j]; // [Rec * n + Send], sigma included
+                    sumF += sF;
+                    if (pos[j] >= 0) {
+                        A[std::size_t(r) * m + pos[j]] -= 4.0 * sF * T3[j];
+                    }
+                }
+                diag += 4.0 * T3[k] * sumF;
+            }
+            A[std::size_t(r) * m + r] += diag;
+            b[r] = hc;
+        }
+        // Gaussian elimination with partial pivoting
+        bool ok = true;
+        for (int c = 0; c < m && ok; ++c) {
+            int piv = c;
+            for (int r = c + 1; r < m; ++r) {
+                if (std::abs(A[std::size_t(r) * m + c]) > std::abs(A[std::size_t(piv) * m + c])) {
+                    piv = r;
+                }
+            }
+            if (std::abs(A[std::size_t(piv) * m + c]) < 1.0e-12) {
+                ok = false;
+                break;
+            }
+            if (piv != c) {
+                for (int j = 0; j < m; ++j) {
+                    std::swap(A[std::size_t(c) * m + j], A[std::size_t(piv) * m + j]);
+                }
+                std::swap(b[c], b[piv]);
+            }
+            for (int r = c + 1; r < m; ++r) {
+                Real64 const f = A[std::size_t(r) * m + c] / A[std::size_t(c) * m + c];
+                if (f == 0.0) {
+                    continue;
+                }
+                for (int j = c; j < m; ++j) {
+                    A[std::size_t(r) * m + j] -= f * A[std::size_t(c) * m + j];
+                }
+                b[r] -= f * b[c];
+            }
+        }
+        if (!ok) {
+            continue; // leave S = 0 (lagged) for this enclosure
+        }
+        for (int r = m - 1; r >= 0; --r) {
+            Real64 acc = b[r];
+            for (int j = r + 1; j < m; ++j) {
+                acc -= A[std::size_t(r) * m + j] * b[j];
+            }
+            b[r] = acc / A[std::size_t(r) * m + r];
+        }
+        for (int r = 0; r < m; ++r) {
+            sens(encl.SurfacePtr[idx[r]]) = std::clamp(b[r], 0.0, 1.0);
+        }
+    }
+}
+
+void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state)
+{
+    if (!state.dataHeatBal->surfaceAirSimultaneous) {
+        return;
+    }
+    auto &s_hbs = state.dataHeatBalSurf;
+    auto &s_hbsm = state.dataHeatBalSurfMgr;
+    bool const useScriptF = !state.dataHeatBalIntRadExchg->CarrollMethod;
+    for (auto const &encl : state.dataViewFactor->EnclRadInfo) {
+        int const n = encl.NumOfSurfaces;
+        if (n <= 0) {
+            continue;
+        }
+        // temperature change of every enclosure surface (zero for non-eligible ones), and the radiating T^3 before it
+        std::vector<Real64> dT(n, 0.0);
+        std::vector<Real64> T3(n, 0.0);
+        bool any = false;
+        for (int k = 0; k < n; ++k) {
+            int const surfNum = encl.SurfacePtr[k];
+            auto const &surface = state.dataSurface->Surface(surfNum);
+            Real64 const t =
+                (surface.Class == DataSurfaces::SurfaceClass::Window) ? state.dataSurface->SurfWinEffInsSurfTemp(surfNum) : s_hbs->SurfTempInTmp(surfNum);
+            Real64 const tk = t + Constant::Kelvin;
+            T3[k] = tk * tk * tk;
+            Real64 const S = s_hbs->SurfAirSimulSens(surfNum);
+            if (S <= 0.0 || surface.spaceNum <= 0) {
+                continue;
+            }
+            Real64 const MAT = state.dataZoneTempPredictorCorrector->spaceHeatBalance(surface.spaceNum).MAT;
+            dT[k] = S * (MAT - s_hbsm->RefAirTemp(surfNum));
+            any = true;
+        }
+        if (!any) {
+            continue;
+        }
+        bool const coupleLW = useScriptF && encl.ScriptF.size() == std::size_t(n) * std::size_t(n);
+        for (int k = 0; k < n; ++k) {
+            if (dT[k] == 0.0) {
+                continue;
+            }
+            int const surfNum = encl.SurfacePtr[k];
+            auto const &surface = state.dataSurface->Surface(surfNum);
+            Real64 const MAT = state.dataZoneTempPredictorCorrector->spaceHeatBalance(surface.spaceNum).MAT;
+            // linearized change of the net interior long-wave flux, consistent with the solve
+            if (coupleLW) {
+                Real64 dLW = 0.0;
+                for (int j = 0; j < n; ++j) {
+                    if (j == k) {
+                        continue;
+                    }
+                    Real64 const sF = encl.ScriptF[std::size_t(k) * n + j];
+                    dLW += 4.0 * sF * (T3[j] * dT[j] - T3[k] * dT[k]);
+                }
+                s_hbs->SurfQdotRadNetLWInPerArea(surfNum) += dLW;
+            }
+            s_hbs->SurfTempIn(surfNum) += dT[k];
+            s_hbs->SurfTempInTmp(surfNum) += dT[k];
+            s_hbs->SurfInsideTempHist(1)(surfNum) += dT[k]; // TH12, recorded by the CTF history update
+            int const extSurf = surface.ExtBoundCond;
+            if (extSurf == surfNum) {
+                // Internal mass / adiabatic partition: record the outside face at the corrected inside temperature,
+                // matching the CTFInside0 - CTFCross0 form used in the solve.
+                s_hbs->SurfOutsideTempHist(1)(surfNum) = s_hbs->SurfInsideTempHist(1)(surfNum);
+                s_hbs->SurfTempOut(surfNum) = s_hbs->SurfOutsideTempHist(1)(surfNum);
+            } else if (extSurf > 0) {
+                // Interzone partner: its outside face is this inside face
+                s_hbs->SurfOutsideTempHist(1)(extSurf) = s_hbs->SurfInsideTempHist(1)(surfNum);
+                s_hbs->SurfTempOut(extSurf) = s_hbs->SurfOutsideTempHist(1)(extSurf);
+                s_hbs->SurfTempOutHist(extSurf) = s_hbs->SurfTempOut(extSurf);
+            }
+            s_hbsm->RefAirTemp(surfNum) = MAT;
+            state.dataHeatBal->SurfTempEffBulkAir(surfNum) = MAT;
+            s_hbs->SurfQdotConvInPerArea(surfNum) = -s_hbs->SurfHConvInt(surfNum) * (s_hbs->SurfTempInTmp(surfNum) - MAT);
         }
     }
 }

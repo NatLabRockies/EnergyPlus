@@ -798,12 +798,21 @@ ZoneAirHeatBalanceAlgorithm,
        \key No
        \key Yes
        \default No
-  A3 ; \field Do Space Heat Balance for Simulation
+  A3 , \field Do Space Heat Balance for Simulation
        \note If yes, space heat balance will be calculated and reported during simulation.
        \type choice
        \key No
        \key Yes
        \default No
+  A4 ; \field Surface Air Coupling
+       \note Lagged: inside surface heat balances use the zone air temperature of the previous timestep (legacy).
+       \note Simultaneous: each timestep, the inside faces of eligible surfaces (CTF, opaque, mean air reference)
+       \note and the zone air are solved as one linear system per radiant enclosure, with convection coefficients
+       \note frozen and interior long-wave exchange linearized at the current state.
+       \type choice
+       \key Lagged
+       \key Simultaneous
+       \default Lagged
 
 ZoneAirContaminantBalance,
        \memo Determines which contaminant concentration will be simulates.
