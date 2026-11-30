@@ -351,10 +351,20 @@ table {
 }
 
 /* Breadcrumb trail in the navbar (added by fix_chunked_html.py) */
-.navbar .navbar-nav,
+.navbar .navbar-collapse,
+.navbar .breadcrumb-list,
 .navbar .breadcrumb-nav-item,
-.navbar .breadcrumb {
+.navbar .breadcrumb-nav-item > nav,
+.navbar .breadcrumb-item {
     min-width: 0;
+}
+
+.navbar .breadcrumb-list {
+    flex: 1 1 0;
+}
+
+.navbar .breadcrumb-item {
+    display: flex;
 }
 
 .navbar .breadcrumb {
