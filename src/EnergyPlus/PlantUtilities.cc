@@ -516,7 +516,25 @@ bool AnyPlantSplitterMixerLacksContinuity(EnergyPlusData &state)
     return false;
 }
 
-bool AnyWaterToAirHeatPumpPlantFlowRequestUnmet(EnergyPlusData &state)
+static bool isSupportedWaterToAirHeatPumpPlantComponent(EnergyPlusData &state, DataPlant::CompData const &comp)
+{
+    if (comp.compPtr != &state.dataPlantMgr->dummyPlantComponent) {
+        return false;
+    }
+    switch (comp.Type) {
+    case DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilWAHPHeatingParamEst:
+    case DataPlant::PlantEquipmentType::CoilWAHPCoolingParamEst:
+    case DataPlant::PlantEquipmentType::CoilVSWAHPHeatingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilVSWAHPCoolingEquationFit:
+        return true;
+    default:
+        return false;
+    }
+}
+
+WaterToAirHeatPumpPlantFlowRequestShortfall FindWaterToAirHeatPumpPlantFlowRequestShortfall(EnergyPlusData &state)
 {
     // Water-to-air heat pump coils are simulated outside the plant loop. If the plant reduces the requested branch flow, the coil must be
     // simulated again with plant flow locked so that its outlet state is based on the delivered flow. This includes zero delivered flow so that
@@ -525,29 +543,26 @@ bool AnyWaterToAirHeatPumpPlantFlowRequestUnmet(EnergyPlusData &state)
         for (DataPlant::LoopSideLocation loopSide : DataPlant::LoopSideKeys) {
             for (auto const &branch : state.dataPlnt->PlantLoop(loopNum).LoopSide(loopSide).Branch) {
                 for (auto const &comp : branch.Comp) {
-                    if (comp.compPtr != &state.dataPlantMgr->dummyPlantComponent) {
-                        continue;
-                    }
-                    switch (comp.Type) {
-                    case DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit:
-                    case DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit:
-                    case DataPlant::PlantEquipmentType::CoilWAHPHeatingParamEst:
-                    case DataPlant::PlantEquipmentType::CoilWAHPCoolingParamEst:
-                    case DataPlant::PlantEquipmentType::CoilVSWAHPHeatingEquationFit:
-                    case DataPlant::PlantEquipmentType::CoilVSWAHPCoolingEquationFit:
-                        break;
-                    default:
+                    if (!isSupportedWaterToAirHeatPumpPlantComponent(state, comp)) {
                         continue;
                     }
                     auto const &inletNode = state.dataLoopNodes->Node(comp.NodeNumIn);
-                    if (inletNode.MassFlowRateRequest - inletNode.MassFlowRate > DataPlant::CriteriaDelta_MassFlowRate) {
-                        return true;
+                    Real64 const shortfall = inletNode.MassFlowRateRequest - inletNode.MassFlowRate;
+                    if (inletNode.MassFlowRateRequest > DataPlant::CriteriaDelta_MassFlowRate && shortfall > DataPlant::CriteriaDelta_MassFlowRate) {
+                        WaterToAirHeatPumpPlantFlowRequestShortfall result;
+                        result.found = true;
+                        result.loopNum = loopNum;
+                        result.componentType = comp.TypeOf;
+                        result.componentName = comp.Name;
+                        result.requestedMassFlowRate = inletNode.MassFlowRateRequest;
+                        result.deliveredMassFlowRate = inletNode.MassFlowRate;
+                        return result;
                     }
                 }
             }
         }
     }
-    return false;
+    return {};
 }
 
 void CheckPlantMixerSplitterConsistency(EnergyPlusData &state,

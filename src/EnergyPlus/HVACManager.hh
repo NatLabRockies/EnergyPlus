@@ -150,6 +150,7 @@ struct HVACManagerData : BaseGlobalStruct
     bool MyEnvrnFlag2 = true;
     bool FlowMaxAvailAlreadyReset = false;
     bool FlowResolutionNeeded = false;
+    bool WAHPPlantFlowMaxIterWarningIssued = false;
     int ErrCount = 0; // Number of times that the maximum iterations was exceeded
     int MaxErrCount = 0;
     std::string ErrEnvironmentName;

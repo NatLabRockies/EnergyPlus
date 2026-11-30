@@ -262,34 +262,60 @@ TEST_F(EnergyPlusFixture, TestAnyPlantSplitterMixerLacksContinuity)
     EXPECT_FALSE(PlantUtilities::AnyPlantSplitterMixerLacksContinuity(*state));
 }
 
-TEST_F(EnergyPlusFixture, TestAnyPlantWaterToAirHeatPumpFlowRequestUnmet)
+TEST_F(EnergyPlusFixture, TestWaterToAirHeatPumpPlantFlowRequestShortfall)
 {
     state->dataPlnt->TotNumLoops = 1;
     state->dataPlnt->PlantLoop.allocate(1);
     auto &loopSide = state->dataPlnt->PlantLoop(1).LoopSide(DataPlant::LoopSideLocation::Demand);
-    loopSide.Branch.allocate(1);
+    loopSide.Branch.allocate(2);
     loopSide.Branch(1).Comp.allocate(1);
+    loopSide.Branch(2).Comp.allocate(1);
 
     auto &component = loopSide.Branch(1).Comp(1);
     component.NodeNumIn = 1;
-    component.CurOpSchemeType = DataPlant::OpScheme::Demand;
     component.Type = DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit;
+    component.TypeOf = "Coil:Heating:WaterToAirHeatPump:EquationFit";
+    component.Name = "Test WAHP Heating Coil";
     component.compPtr = &state->dataPlantMgr->dummyPlantComponent;
 
-    state->dataLoopNodes->Node.allocate(1);
+    state->dataLoopNodes->Node.allocate(2);
     auto &inletNode = state->dataLoopNodes->Node(1);
 
-    // A satisfied request does not require final locked-flow passes.
+    // A satisfied request does not require plant-flow reconciliation.
     inletNode.MassFlowRateRequest = 1.0;
     inletNode.MassFlowRate = 1.0;
-    EXPECT_FALSE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
 
     // Differences below the plant mass flow tolerance are ignored.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 0.5 * DataPlant::CriteriaDelta_MassFlowRate;
-    EXPECT_FALSE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
 
-    // Supported water-to-air heat pump coils that receive less flow than requested require locked-flow passes.
+    // Supported water-to-air heat pump coils that receive less flow than requested require locked-flow reconciliation.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 2.0 * DataPlant::CriteriaDelta_MassFlowRate;
+    auto shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state);
+    EXPECT_TRUE(shortfall.found);
+    EXPECT_EQ(1, shortfall.loopNum);
+    EXPECT_EQ(component.TypeOf, shortfall.componentType);
+    EXPECT_EQ(component.Name, shortfall.componentName);
+    EXPECT_DOUBLE_EQ(inletNode.MassFlowRateRequest, shortfall.requestedMassFlowRate);
+    EXPECT_DOUBLE_EQ(inletNode.MassFlowRate, shortfall.deliveredMassFlowRate);
+
+    // Return the first qualifying shortfall; severity does not affect reconciliation behavior.
+    auto &secondComponent = loopSide.Branch(2).Comp(1);
+    secondComponent.NodeNumIn = 2;
+    secondComponent.Type = DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit;
+    secondComponent.TypeOf = "Coil:Cooling:WaterToAirHeatPump:EquationFit";
+    secondComponent.Name = "Second WAHP Cooling Coil";
+    secondComponent.compPtr = &state->dataPlantMgr->dummyPlantComponent;
+    auto &secondInletNode = state->dataLoopNodes->Node(2);
+    secondInletNode.MassFlowRateRequest = 1.0;
+    secondInletNode.MassFlowRate = 0.25;
+    shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state);
+    EXPECT_EQ(component.Name, shortfall.componentName);
+    EXPECT_DOUBLE_EQ(inletNode.MassFlowRateRequest, shortfall.requestedMassFlowRate);
+    EXPECT_DOUBLE_EQ(inletNode.MassFlowRate, shortfall.deliveredMassFlowRate);
+    secondComponent.compPtr = nullptr;
+
     for (auto const componentType : {DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit,
                                      DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit,
                                      DataPlant::PlantEquipmentType::CoilWAHPHeatingParamEst,
@@ -297,22 +323,22 @@ TEST_F(EnergyPlusFixture, TestAnyPlantWaterToAirHeatPumpFlowRequestUnmet)
                                      DataPlant::PlantEquipmentType::CoilVSWAHPHeatingEquationFit,
                                      DataPlant::PlantEquipmentType::CoilVSWAHPCoolingEquationFit}) {
         component.Type = componentType;
-        EXPECT_TRUE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+        EXPECT_TRUE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
     }
 
-    // A zero-flow branch requires a final pass so that the coil shuts down and resets its outlet state and reported heat transfer.
+    // Zero delivered flow requires reconciliation so the coil shuts down and resets its outlet state and reported heat transfer.
     inletNode.MassFlowRate = 0.0;
-    EXPECT_TRUE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+    EXPECT_TRUE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
 
     // Other externally simulated plant components are outside the scope of this correction.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 2.0 * DataPlant::CriteriaDelta_MassFlowRate;
     component.Type = DataPlant::PlantEquipmentType::CoilWaterSimpleHeating;
-    EXPECT_FALSE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
 
-    // Components simulated directly by the plant do not need a non-plant locked-flow pass.
+    // Components simulated directly by the plant do not need non-plant locked-flow reconciliation.
     component.Type = DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit;
     component.compPtr = nullptr;
-    EXPECT_FALSE(PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(*state));
+    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
 }
 
 TEST_F(EnergyPlusFixture, TestPullCompInterconnectTrigger)

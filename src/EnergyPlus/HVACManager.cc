@@ -911,8 +911,12 @@ void SimHVAC(EnergyPlusData &state)
                              SimWithPlantFlowLocked);
     };
 
-    bool reconcileWAHPPlantFlow = state.dataGlobal->AnyPlantInModel && PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(state);
-    bool WAHPFlowReconciliationPerformed = false;
+    PlantUtilities::WaterToAirHeatPumpPlantFlowRequestShortfall WAHPPlantFlowShortfall;
+    if (state.dataGlobal->AnyPlantInModel) {
+        WAHPPlantFlowShortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(state);
+    }
+    bool WAHPPlantFlowReconciliationActive = WAHPPlantFlowShortfall.found;
+    bool WAHPPlantFlowReconciliationPerformed = false;
 
     // Main iteration loop for HVAC.  If any of the simulation flags are
     // true, then specific components must be resimulated.
@@ -926,12 +930,12 @@ void SimHVAC(EnergyPlusData &state)
 
         EMSManager::ManageEMS(state, EMSManager::EMSCallFrom::HVACIterationLoop, anyEMSRan, ObjexxFCL::Optional_int_const()); // calling point id
 
-        if (reconcileWAHPPlantFlow) {
+        if (WAHPPlantFlowReconciliationActive) {
             // Once the plant has limited a WAHP request, keep subsequent non-plant simulations flow locked
             // for this system timestep. Returning to the normal unlocked sequence would recreate the same
             // request/delivery limit cycle. The normal HVAC iteration limit bounds these reconciliation passes.
             simulatePlantThenNonPlantWithFlowLocked();
-            WAHPFlowReconciliationPerformed = true;
+            WAHPPlantFlowReconciliationPerformed = true;
         } else {
             // Manages the various component simulations
             SimSelectedEquipment(state,
@@ -943,10 +947,14 @@ void SimHVAC(EnergyPlusData &state)
                                  FirstHVACIteration,
                                  SimWithPlantFlowUnlocked);
 
-            if (state.dataGlobal->AnyPlantInModel && PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(state)) {
-                reconcileWAHPPlantFlow = true;
-                // Guarantee another outer iteration even if the unlocked simulation cleared every manager flag.
-                state.dataHVACGlobal->SimPlantLoopsFlag = true;
+            if (state.dataGlobal->AnyPlantInModel) {
+                auto const shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(state);
+                if (shortfall.found) {
+                    WAHPPlantFlowShortfall = shortfall;
+                    WAHPPlantFlowReconciliationActive = true;
+                    // Guarantee another outer iteration even if the unlocked simulation cleared every manager flag.
+                    state.dataHVACGlobal->SimPlantLoopsFlag = true;
+                }
             }
         }
 
@@ -968,9 +976,18 @@ void SimHVAC(EnergyPlusData &state)
         }
     }
     if (state.dataGlobal->AnyPlantInModel) {
-        bool const finalFlowLockPassNeeded = PlantUtilities::AnyPlantSplitterMixerLacksContinuity(state) ||
-                                             (!WAHPFlowReconciliationPerformed && PlantUtilities::AnyWaterToAirHeatPumpPlantFlowRequestUnmet(state));
-        if (finalFlowLockPassNeeded) {
+        bool WAHPPlantFlowShortfallDetectedAfterMainLoop = false;
+        if (!WAHPPlantFlowReconciliationPerformed) {
+            auto const shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(state);
+            if (shortfall.found) {
+                WAHPPlantFlowShortfall = shortfall;
+                WAHPPlantFlowReconciliationActive = true;
+                WAHPPlantFlowShortfallDetectedAfterMainLoop = true;
+            }
+        }
+        bool const finalFlowLockReconciliationNeeded =
+            PlantUtilities::AnyPlantSplitterMixerLacksContinuity(state) || WAHPPlantFlowShortfallDetectedAfterMainLoop;
+        if (finalFlowLockReconciliationNeeded) {
             // Retain the two final reconciliation pairs as a fallback for splitter/mixer discontinuity and
             // for an unmet WAHP request first detected after the last permitted main-loop iteration.
             simulatePlantThenNonPlantWithFlowLocked();
@@ -988,7 +1005,8 @@ void SimHVAC(EnergyPlusData &state)
         }
     }
 
-    if ((state.dataHVACMgr->HVACManageIteration > state.dataConvergeParams->MaxIter) && (!state.dataGlobal->WarmupFlag)) {
+    bool const HVACMaxIterationExceeded = state.dataHVACMgr->HVACManageIteration > state.dataConvergeParams->MaxIter;
+    if (HVACMaxIterationExceeded && !state.dataGlobal->WarmupFlag) {
         ++state.dataHVACMgr->ErrCount;
         if (state.dataHVACMgr->ErrCount < 15) {
             state.dataHVACMgr->ErrEnvironmentName = state.dataEnvrn->EnvironmentName;
@@ -1012,6 +1030,29 @@ void SimHVAC(EnergyPlusData &state)
             }
             if (state.dataHVACGlobal->SimElecCircuitsFlag) {
                 ShowContinueError(state, "The solution for on-site electric generators did not appear to converge");
+            }
+            if (WAHPPlantFlowReconciliationActive && !state.dataHVACMgr->WAHPPlantFlowMaxIterWarningIssued) {
+                ShowContinueError(state, "Water-to-air heat pump plant-flow reconciliation was active while this HVAC convergence failure occurred.");
+                ShowContinueError(state,
+                                  "One or more coils requested more source-side flow than the plant delivered. This may result from intentional "
+                                  "flow diversity or restrictive loop, pump, or branch flow limits.");
+                if (WAHPPlantFlowShortfall.found) {
+                    Real64 const percentDelivered =
+                        100.0 * WAHPPlantFlowShortfall.deliveredMassFlowRate / WAHPPlantFlowShortfall.requestedMassFlowRate;
+                    ShowContinueError(state,
+                                      std::format("Detected flow shortfall: {}=\"{}\", PlantLoop=\"{}\": requested={:.6f} kg/s, "
+                                                  "delivered={:.6f} kg/s ({:.1f}% delivered).",
+                                                  WAHPPlantFlowShortfall.componentType,
+                                                  WAHPPlantFlowShortfall.componentName,
+                                                  state.dataPlnt->PlantLoop(WAHPPlantFlowShortfall.loopNum).Name,
+                                                  WAHPPlantFlowShortfall.requestedMassFlowRate,
+                                                  WAHPPlantFlowShortfall.deliveredMassFlowRate,
+                                                  percentDelivered));
+                }
+                ShowContinueError(state,
+                                  "Check the PlantLoop maximum flow rate, pump design flow rate, branch flow limits, coil rated water flow rates, "
+                                  "and plant availability controls.");
+                state.dataHVACMgr->WAHPPlantFlowMaxIterWarningIssued = true;
             }
             if (state.dataHVACMgr->ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
                 ShowContinueError(state, "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on each max iteration exceeded.");
@@ -1149,7 +1190,7 @@ void SimHVAC(EnergyPlusData &state)
                                         }
                                     }
                                 } // significant slope in iterates
-                            } // no osciallation
+                            } // no oscillation
                         } // last value does not equal average of stack.
 
                         if (MonotonicDecreaseFound || MonotonicIncreaseFound || FoundOscillationByDuplicate) {
@@ -1321,7 +1362,7 @@ void SimHVAC(EnergyPlusData &state)
                                         }
                                     }
                                 } // significant slope in iterates
-                            } // no osciallation
+                            } // no oscillation
                         } // last value does not equal average of stack.
 
                         if (MonotonicDecreaseFound || MonotonicIncreaseFound || FoundOscillationByDuplicate) {

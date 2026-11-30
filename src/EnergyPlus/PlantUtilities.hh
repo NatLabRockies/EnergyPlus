@@ -48,6 +48,9 @@
 #ifndef PlantUtilities_hh_INCLUDED
 #define PlantUtilities_hh_INCLUDED
 
+// C++ Headers
+#include <string>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Optional.hh>
 
@@ -63,6 +66,16 @@ namespace EnergyPlus {
 struct EnergyPlusData;
 
 namespace PlantUtilities {
+
+    struct WaterToAirHeatPumpPlantFlowRequestShortfall
+    {
+        bool found = false;
+        int loopNum = 0;
+        std::string componentType;
+        std::string componentName;
+        Real64 requestedMassFlowRate = 0.0;
+        Real64 deliveredMassFlowRate = 0.0;
+    };
 
     // Functions
     void InitComponentNodes(EnergyPlusData &state, Real64 const MinCompMdot, Real64 const MaxCompMdot, int const InletNode, int const OutletNode);
@@ -85,7 +98,7 @@ namespace PlantUtilities {
 
     bool AnyPlantSplitterMixerLacksContinuity(EnergyPlusData &state);
 
-    bool AnyWaterToAirHeatPumpPlantFlowRequestUnmet(EnergyPlusData &state);
+    WaterToAirHeatPumpPlantFlowRequestShortfall FindWaterToAirHeatPumpPlantFlowRequestShortfall(EnergyPlusData &state);
 
     void CheckPlantMixerSplitterConsistency(EnergyPlusData &state,
                                             const int LoopNum,
