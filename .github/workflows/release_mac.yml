@@ -164,6 +164,7 @@ jobs:
       working-directory: ./build
       shell: bash
       run: |
+        # EnergyPlus 25.1 expects the legacy DEVELOPPER spelling of the signing option.
         cmake -G Ninja -DCMAKE_BUILD_TYPE:STRING=$BUILD_TYPE \
               -DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=${{ matrix.macos_dev_target }} \
               -DLINK_WITH_PYTHON:BOOL=ON -DPYTHON_CLI:BOOL=ON \
@@ -172,7 +173,7 @@ jobs:
               -DBUILD_FORTRAN:BOOL=ON -DBUILD_PACKAGE:BOOL=ON \
               -DDOCUMENTATION_BUILD:STRING=$DOCUMENTATION_BUILD -DTEX_INTERACTION:STRING="batchmode" \
               -DENABLE_OPENMP:BOOL=OFF \
-              -DCPACK_CODESIGNING_DEVELOPER_ID_APPLICATION:STRING="Developer ID Application: National Renewable Energy Laboratory (K7JYVQJL7R)" \
+              -DCPACK_CODESIGNING_DEVELOPPER_ID_APPLICATION:STRING="Developer ID Application: National Renewable Energy Laboratory (K7JYVQJL7R)" \
               -DCPACK_CODESIGNING_NOTARY_PROFILE_NAME:STRING=EnergyPlus \
               ../
 
@@ -216,25 +217,27 @@ jobs:
         )
 
         TGZ_DIR=$(find _CPack_Packages/Darwin/TGZ -name "EnergyPlus*" -type d -maxdepth 1)
-        echo "TGZ_DIR=$TGZ_DIR" >> $GITHUB_ENV
+        echo "TGZ_DIR=$TGZ_DIR" >> "$GITHUB_ENV"
         echo "Checking TGZ dir at $TGZ_DIR"
 
+        signing_failed=0
         for rel_exe in "${exes[@]}"; do
           exe="$TGZ_DIR/$rel_exe"
           begin_group "Checking $exe"
           subheader "otool"
           otool -L "${exe}" || true
           subheader "codesign"
-          siginfo=$(codesign --display -vv "${exe}" 2>&1)
-          if [[ $siginfo == *"K7JYVQJL7R"* ]]; then
+          if siginfo=$(codesign --display -vv "${exe}" 2>&1) && grep -Fxq 'TeamIdentifier=K7JYVQJL7R' <<< "$siginfo"; then
             echo -e "\033[92mSIGNATURE OK\033[0m"
-            echo "$siginfo" | grep Authority
+            grep '^Authority=' <<< "$siginfo" || true
           else
-            echo -e "\033[91mSignature not ok for ${exe}\033[0m"
-            echo "::error::title=Signature not ok for ${exe}::$siginfo"
+            echo "::error title=Signature not ok::$exe"
+            printf '%s\n' "$siginfo"
+            signing_failed=1
           fi
           echo "::endgroup::"
         done
+        exit "$signing_failed"
 
     - name: Full Test Package signing and otool for IFW and TGZ
       working-directory: ./build
