@@ -5672,6 +5672,7 @@ void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state)
         // temperature change of every enclosure surface (zero for non-eligible ones), and the radiating T^3 before it
         std::vector<Real64> dT(n, 0.0);
         std::vector<Real64> T3(n, 0.0);
+        std::vector<char> coupled(n, 0); // eligible surfaces: their history records are updated even when dT == 0
         bool any = false;
         for (int k = 0; k < n; ++k) {
             int const surfNum = encl.SurfacePtr[k];
@@ -5686,6 +5687,7 @@ void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state)
             }
             Real64 const MAT = state.dataZoneTempPredictorCorrector->spaceHeatBalance(surface.spaceNum).MAT;
             dT[k] = S * (MAT - s_hbsm->RefAirTemp(surfNum));
+            coupled[k] = 1;
             any = true;
         }
         if (!any) {
@@ -5693,7 +5695,7 @@ void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state)
         }
         bool const coupleLW = useScriptF && encl.ScriptF.size() == std::size_t(n) * std::size_t(n);
         for (int k = 0; k < n; ++k) {
-            if (dT[k] == 0.0) {
+            if (!coupled[k]) {
                 continue;
             }
             int const surfNum = encl.SurfacePtr[k];
