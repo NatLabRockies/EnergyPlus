@@ -167,7 +167,7 @@ def page_ancestors(sitemap: dict) -> dict[str, list[dict]]:
     return ancestors
 
 
-def add_breadcrumbs(html_directory: Path, contents: dict[Path, str]) -> int:
+def add_breadcrumbs(html_directory: Path, contents: dict[Path, str], guide: str) -> int:
     sitemap_path = html_directory / "sitemap.json"
     if not sitemap_path.exists():
         return 0
@@ -188,7 +188,7 @@ def add_breadcrumbs(html_directory: Path, contents: dict[Path, str]) -> int:
         for depth, section in enumerate(chain):
             url = urlsplit(section.get("path", "")).path
             title = section.get("title", "")
-            label = GUIDE_SHORT_TITLES.get(html_directory.resolve().name, title) if depth == 0 else title
+            label = GUIDE_SHORT_TITLES.get(guide, title) if depth == 0 else title
             items.append((url, label, title, depth == 0 or depth == len(chain) - 1))
 
         lines = []
@@ -236,13 +236,15 @@ def fragment_from_href(href: str) -> tuple[str, str] | None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("html_directory", type=Path)
+    parser.add_argument("--guide", help="Guide name when the output directory has a different name")
     args = parser.parse_args()
+    guide = args.guide or args.html_directory.resolve().name
 
     files = sorted(args.html_directory.glob("*.html"))
     contents = {path: path.read_text(encoding="utf-8") for path in files}
 
     chapter_contents_added = add_chapter_contents(args.html_directory, contents)
-    breadcrumbs_added = add_breadcrumbs(args.html_directory, contents)
+    breadcrumbs_added = add_breadcrumbs(args.html_directory, contents, guide)
 
     identifier_renames: dict[str, str] = {}
     for source in contents.values():
