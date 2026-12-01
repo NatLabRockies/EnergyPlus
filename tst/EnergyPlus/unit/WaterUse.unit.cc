@@ -2079,3 +2079,406 @@ TEST_F(EnergyPlusFixture, WaterUse_ConnectionsHeatRecoveryEnergyBalance)
         }
     }
 }
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance)
+{
+    // #11614 - WaterUse:Equipment:Instance gets its characteristics from the referenced WaterUse:Equipment:Definition
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Zone1;                   !- Name",
+
+        "Zone,",
+        "  Zone2;                   !- Name",
+
+        "ScheduleTypeLimits,",
+        "  Any Number;              !- Name",
+
+        "Schedule:Constant,FlowFracSch1,Any Number,1.0;",
+        "Schedule:Constant,FlowFracSch2,Any Number,0.5;",
+        "Schedule:Constant,TargetSch,Any Number,40.0;",
+        "Schedule:Constant,HotSch,Any Number,55.0;",
+        "Schedule:Constant,ColdSch,Any Number,10.0;",
+        "Schedule:Constant,SensSch,Any Number,0.2;",
+        "Schedule:Constant,LatSch,Any Number,0.05;",
+        "Schedule:Constant,LegacyTargetSch,Any Number,43.0;",
+
+        // A regular WaterUse:Equipment object, which must coexist untouched with the new pair
+        "WaterUse:Equipment,",
+        "  Zone2 Legacy Shower,     !- Name",
+        "  ,                        !- End-Use Subcategory",
+        "  5e-05,                   !- Peak Flow Rate {m3/s}",
+        "  FlowFracSch1,            !- Flow Rate Fraction Schedule Name",
+        "  LegacyTargetSch,         !- Target Temperature Schedule Name",
+        "  ,                        !- Hot Water Supply Temperature Schedule Name",
+        "  ,                        !- Cold Water Supply Temperature Schedule Name",
+        "  Zone2;                   !- Zone Name",
+
+        "WaterUse:Equipment:Instance,",
+        "  Zone1 Shower,            !- Name",
+        "  ShowerDef,               !- Water Use Equipment Definition Name",
+        "  Zone1,                   !- Zone Name",
+        "  FlowFracSch1,            !- Flow Rate Fraction Schedule Name",
+        "  ,                        !- Multiplier",
+        "  Zone1Showers;            !- End-Use Subcategory",
+
+        "WaterUse:Equipment:Instance,",
+        "  Zone2 Shower,            !- Name",
+        "  SHOWERDEF,               !- Water Use Equipment Definition Name",
+        "  ZOnE1,                   !- Zone Name",
+        "  FlowFRACSch2,            !- Flow Rate Fraction Schedule Name",
+        "  2.0,                     !- Multiplier",
+        "  Zone2Showers;            !- End-Use Subcategory",
+
+        // All optional fields left blank: no zone, no flow fraction schedule, Multiplier = 1, End-Use Subcategory = General
+        "WaterUse:Equipment:Instance,",
+        "  Outdoor Shower,          !- Name",
+        "  ShowerDef;               !- Water Use Equipment Definition Name",
+
+        "WaterUse:Equipment:Definition,",
+        "  ShowerDef,               !- Name",
+        "  0.0001,                  !- Peak Flow Rate {m3/s}",
+        "  TargetSch,               !- Target Temperature Schedule Name",
+        "  HotSch,                  !- Hot Water Supply Temperature Schedule Name",
+        "  ColdSch,                 !- Cold Water Supply Temperature Schedule Name",
+        "  SensSch,                 !- Sensible Fraction Schedule Name",
+        "  LatSch;                  !- Latent Fraction Schedule Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    EXPECT_FALSE(has_err_output());
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    GetWaterUseInput(*state);
+    EXPECT_FALSE(has_err_output());
+
+    ASSERT_EQ(state->dataWaterUse->WaterEquipment.size(), 4u);
+    EXPECT_EQ(state->dataWaterUse->numWaterEquipment, 4);
+
+    for (auto const &equip : state->dataWaterUse->WaterEquipment) {
+        std::string const zoneName = (equip.Zone > 0) ? state->dataHeatBal->Zone(equip.Zone).Name : "";
+        std::string const flowFracSchedName = (equip.flowRateFracSched != nullptr) ? equip.flowRateFracSched->Name : "";
+        if (equip.Name == "ZONE2 LEGACY SHOWER") {
+            EXPECT_EQ(zoneName, "ZONE2");
+            EXPECT_EQ(flowFracSchedName, "FLOWFRACSCH1");
+            EXPECT_EQ(equip.EndUseSubcatName, "General");
+            EXPECT_NEAR(equip.PeakVolFlowRate, 5.0e-5, 1e-12);
+            ASSERT_NE(equip.targetTempSched, nullptr);
+            EXPECT_EQ(equip.targetTempSched->Name, "LEGACYTARGETSCH");
+            EXPECT_EQ(equip.hotTempSched, nullptr);
+            EXPECT_EQ(equip.coldTempSched, nullptr);
+            EXPECT_EQ(equip.sensibleFracSched, nullptr);
+            EXPECT_EQ(equip.latentFracSched, nullptr);
+            continue;
+        }
+        if (equip.Name == "ZONE1 SHOWER") {
+            EXPECT_EQ(zoneName, "ZONE1");
+            EXPECT_EQ(flowFracSchedName, "FLOWFRACSCH1");
+            EXPECT_EQ(equip.EndUseSubcatName, "Zone1Showers");
+            // Blank Multiplier defaults to 1
+            EXPECT_NEAR(equip.PeakVolFlowRate, 1.0e-4, 1e-12);
+        } else if (equip.Name == "ZONE2 SHOWER") {
+            EXPECT_EQ(zoneName, "ZONE1");
+            EXPECT_EQ(flowFracSchedName, "FLOWFRACSCH2");
+            EXPECT_EQ(equip.EndUseSubcatName, "Zone2Showers");
+            EXPECT_NEAR(equip.PeakVolFlowRate, 2.0 * 1.0e-4, 1e-12);
+        } else if (equip.Name == "OUTDOOR SHOWER") {
+            EXPECT_EQ(equip.Zone, 0);
+            EXPECT_EQ(equip.flowRateFracSched, nullptr);
+            EXPECT_EQ(equip.EndUseSubcatName, "General");
+            EXPECT_NEAR(equip.PeakVolFlowRate, 1.0e-4, 1e-12);
+        } else {
+            FAIL() << "Unexpected water use equipment name: " << equip.Name;
+        }
+        // From the shared definition
+        ASSERT_NE(equip.targetTempSched, nullptr);
+        ASSERT_NE(equip.hotTempSched, nullptr);
+        ASSERT_NE(equip.coldTempSched, nullptr);
+        ASSERT_NE(equip.sensibleFracSched, nullptr);
+        ASSERT_NE(equip.latentFracSched, nullptr);
+        EXPECT_EQ(equip.targetTempSched->Name, "TARGETSCH");
+        EXPECT_EQ(equip.hotTempSched->Name, "HOTSCH");
+        EXPECT_EQ(equip.coldTempSched->Name, "COLDSCH");
+        EXPECT_EQ(equip.sensibleFracSched->Name, "SENSSCH");
+        EXPECT_EQ(equip.latentFracSched->Name, "LATSCH");
+        EXPECT_TRUE(equip.allowHotControl);
+    }
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_Multiplier)
+{
+    // #11614 - WaterUse:Equipment:Instance Multiplier scales the Peak Flow Rate of the referenced WaterUse:Equipment:Definition
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink x3,                 !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  ,                        !- Zone Name",
+        "  ,                        !- Flow Rate Fraction Schedule Name",
+        "  3.0;                     !- Multiplier",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink x0.5,               !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  ,                        !- Zone Name",
+        "  ,                        !- Flow Rate Fraction Schedule Name",
+        "  0.5;                     !- Multiplier",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink x0,                 !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  ,                        !- Zone Name",
+        "  ,                        !- Flow Rate Fraction Schedule Name",
+        "  0.0;                     !- Multiplier",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    GetWaterUseInput(*state);
+    EXPECT_FALSE(has_err_output());
+
+    ASSERT_EQ(3, state->dataWaterUse->numWaterEquipment);
+
+    auto const &waterEquipment = state->dataWaterUse->WaterEquipment;
+    int const sinkx3Num = Util::FindItemInList("SINK X3", waterEquipment);
+    int const sinkx05Num = Util::FindItemInList("SINK X0.5", waterEquipment);
+    int const sinkx0Num = Util::FindItemInList("SINK X0", waterEquipment);
+    ASSERT_GT(sinkx3Num, 0);
+    ASSERT_GT(sinkx05Num, 0);
+    ASSERT_GT(sinkx0Num, 0);
+    EXPECT_DOUBLE_EQ(3.0e-5, waterEquipment(sinkx3Num).PeakVolFlowRate);
+    EXPECT_DOUBLE_EQ(0.5e-5, waterEquipment(sinkx05Num).PeakVolFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, waterEquipment(sinkx0Num).PeakVolFlowRate);
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_InvalidDefinition)
+{
+    // #11614 - WaterUse:Equipment:Instance referencing a missing WaterUse:Equipment:Definition is fatal
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink Instance,           !- Name",
+        "  Sink Def WITH A TYPO;    !- Water Use Equipment Definition Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring(delimited_string({
+        "   ** Severe  ** GetWaterUseInput: WaterUse:Equipment:Instance = SINK INSTANCE",
+        "   **   ~~~   ** Water Use Equipment Definition Name = SINK DEF WITH A TYPO, item not found.",
+        "   **  Fatal  ** Errors found in processing input for WaterUse:Equipment:Instance",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_InvalidSchedule)
+{
+    // #11614 - WaterUse:Equipment:Instance with a missing Flow Rate Fraction Schedule is fatal
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink Instance,           !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  ,                        !- Zone Name",
+        "  Missing Schedule;        !- Flow Rate Fraction Schedule Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring(delimited_string({
+        "   ** Severe  ** GetWaterUseInput: WaterUse:Equipment:Instance = SINK INSTANCE",
+        "   **   ~~~   ** Flow Rate Fraction Schedule Name = MISSING SCHEDULE, item not found.",
+        "   **  Fatal  ** Errors found in processing input for WaterUse:Equipment:Instance",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_InvalidDefinitionSchedule)
+{
+    // #11614 - WaterUse:Equipment:Definition with a missing schedule is fatal
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05,                   !- Peak Flow Rate {m3/s}",
+        "  Missing Schedule;        !- Target Temperature Schedule Name",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink Instance,           !- Name",
+        "  Sink Def;                !- Water Use Equipment Definition Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring(delimited_string({
+        "   ** Severe  ** getWaterEquipmentDefinitions: WaterUse:Equipment:Definition = SINK DEF",
+        "   **   ~~~   ** Target Temperature Schedule Name = MISSING SCHEDULE, item not found.",
+        "   **  Fatal  ** Errors found in processing input for WaterUse:Equipment:Instance",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_InvalidZone)
+{
+    // #11614 - WaterUse:Equipment:Instance with a missing Zone is fatal
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Zone1;                   !- Name",
+
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink Instance,           !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  Missing Zone;            !- Zone Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring(delimited_string({
+        "   ** Severe  ** GetWaterUseInput: WaterUse:Equipment:Instance = SINK INSTANCE",
+        "   **   ~~~   ** Zone Name = MISSING ZONE, item not found.",
+        "   **  Fatal  ** Errors found in processing input for WaterUse:Equipment:Instance",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_DuplicateLegacyName)
+{
+    // #11614 - WaterUse:Equipment:Instance with the same name as a WaterUse:Equipment is fatal
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment,",
+        "  Sink,                    !- Name",
+        "  ,                        !- End-Use Subcategory",
+        "  2e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink,                    !- Name",
+        "  Sink Def;                !- Water Use Equipment Definition Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring(delimited_string({
+        "   ** Severe  ** GetWaterUseInput: WaterUse:Equipment:Instance = SINK, duplicate name.",
+        "   **  Fatal  ** Errors found in processing input for WaterUse:Equipment:Instance",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_WithLegacyAndConnections)
+{
+    // #11614 - WaterUse:Equipment and WaterUse:Equipment:Instance coexist, and both can be referenced by WaterUse:Connections
+    std::string const idf_objects = delimited_string({
+        "WaterUse:Equipment,",
+        "  Legacy Sink,             !- Name",
+        "  ,                        !- End-Use Subcategory",
+        "  2e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Definition,",
+        "  Sink Def,                !- Name",
+        "  1e-05;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Sink Instance,           !- Name",
+        "  Sink Def,                !- Water Use Equipment Definition Name",
+        "  ,                        !- Zone Name",
+        "  ,                        !- Flow Rate Fraction Schedule Name",
+        "  2.0;                     !- Multiplier",
+
+        "WaterUse:Connections,",
+        "  Sinks,                   !- Name",
+        "  Sinks Inlet Node,        !- Inlet Node Name",
+        "  Sinks Outlet Node,       !- Outlet Node Name",
+        "  ,                        !- Supply Water Storage Tank Name",
+        "  ,                        !- Reclamation Water Storage Tank Name",
+        "  ,                        !- Hot Water Supply Temperature Schedule Name",
+        "  ,                        !- Cold Water Supply Temperature Schedule Name",
+        "  ,                        !- Drain Water Heat Exchanger Type",
+        "  ,                        !- Drain Water Heat Exchanger Destination",
+        "  ,                        !- Drain Water Heat Exchanger U-Factor Times Area {W/K}",
+        "  Legacy Sink,             !- Water Use Equipment 1 Name",
+        "  Sink Instance;           !- Water Use Equipment 2 Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    GetWaterUseInput(*state);
+    EXPECT_FALSE(has_err_output());
+
+    // Legacy objects first, then instances
+    ASSERT_EQ(2, state->dataWaterUse->numWaterEquipment);
+    auto const &legacySink = state->dataWaterUse->WaterEquipment(1);
+    auto const &sinkInstance = state->dataWaterUse->WaterEquipment(2);
+    EXPECT_EQ("LEGACY SINK", legacySink.Name);
+    EXPECT_EQ("SINK INSTANCE", sinkInstance.Name);
+    EXPECT_DOUBLE_EQ(2.0e-5, legacySink.PeakVolFlowRate);
+    EXPECT_DOUBLE_EQ(2.0e-5, sinkInstance.PeakVolFlowRate);
+    EXPECT_EQ(1, legacySink.Connections);
+    EXPECT_EQ(1, sinkInstance.Connections);
+
+    ASSERT_EQ(1, state->dataWaterUse->numWaterConnections);
+    auto const &sinks = state->dataWaterUse->WaterConnections(1);
+    ASSERT_EQ(2, sinks.NumWaterEquipment);
+    EXPECT_EQ(1, sinks.myWaterEquipArr(1));
+    EXPECT_EQ(2, sinks.myWaterEquipArr(2));
+    EXPECT_DOUBLE_EQ(4.0e-5, sinks.PeakVolFlowRate);
+    EXPECT_DOUBLE_EQ(4.0e-5 * calcH2ODensity(*state), sinks.PeakMassFlowRate);
+}
