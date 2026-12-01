@@ -54,6 +54,7 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataGlobals.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataRuntimeLanguage.hh>
 #include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/RuntimeLanguageProcessor.hh>
@@ -162,23 +163,23 @@ TEST_F(EnergyPlusFixture, isSystemTimestepCallingPointTest)
     comingFromHere = EMSManager::EMSCallFrom::BeginTimestepBeforePredictor;
     EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 6: BeforeHVACManagers-->result should be false
+    // Test 6: BeforeHVACManagers-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::BeforeHVACManagers;
     EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 7: AfterHVACManagers-->result should be false
+    // Test 7: AfterHVACManagers-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::AfterHVACManagers;
     EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 8: HVACIterationLoop-->result should be false
+    // Test 8: HVACIterationLoop-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::HVACIterationLoop;
     EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 9: EndSystemTimestepBeforeHVACReporting-->result should be false
+    // Test 9: EndSystemTimestepBeforeHVACReporting-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting;
     EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 10: EndSystemTimestepAfterHVACReporting-->result should be false
+    // Test 10: EndSystemTimestepAfterHVACReporting-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting;
     EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
@@ -202,9 +203,9 @@ TEST_F(EnergyPlusFixture, isSystemTimestepCallingPointTest)
     comingFromHere = EMSManager::EMSCallFrom::ComponentGetInput;
     EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
-    // Test 16: UserDefinedComponentModel-->result should be false
+    // Test 16: UserDefinedComponentModel-->result should be true
     comingFromHere = EMSManager::EMSCallFrom::UserDefinedComponentModel;
-    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
 
     // Test 17: UnitarySystemSizing-->result should be false
     comingFromHere = EMSManager::EMSCallFrom::UnitarySystemSizing;
@@ -221,4 +222,51 @@ TEST_F(EnergyPlusFixture, isSystemTimestepCallingPointTest)
     // Test 20: BeginZoneTimestepBeforeSetCurrentWeather-->result should be false
     comingFromHere = EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather;
     EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+}
+
+TEST_F(EnergyPlusFixture, EMSClockDuringHVACSubstepsAndAtZoneBoundaries)
+{
+    using EMSManager::EMSCallFrom;
+    using RuntimeLanguageProcessor::InitializeRuntimeLanguage;
+
+    ASSERT_TRUE(process_idf("Timestep, 4;"));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->TimeStepZone = 0.25;
+    state->init_state(*state);
+
+    state->dataGlobal->HourOfDay = 7;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->CurrentTime = 6.25;
+    state->dataHVACGlobal->TimeStepSys = 1.0 / 60.0;
+    state->dataHVACGlobal->SysTimeElapsed = 2.0 / 60.0;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::UserDefinedComponentModel);
+
+    auto const &builtins = *state->dataRuntimeLangProcessor;
+    auto const &variables = state->dataRuntimeLang->ErlVariable;
+    EXPECT_DOUBLE_EQ(6.05, variables(builtins.CurrentTimeVariableNum).Value.Number);
+    EXPECT_NEAR(3.0, variables(builtins.MinuteVariableNum).Value.Number, 1e-10);
+
+    // A component called after the system clock has finished the zone step sees its end time.
+    state->dataHVACGlobal->SysTimeElapsed = 0.25;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::UserDefinedComponentModel);
+    EXPECT_DOUBLE_EQ(6.25, variables(builtins.CurrentTimeVariableNum).Value.Number);
+    EXPECT_DOUBLE_EQ(15.0, variables(builtins.MinuteVariableNum).Value.Number);
+
+    // The next zone timestep starts with the previous system timestep still on the HVAC clock.
+    state->dataGlobal->TimeStep = 2;
+    state->dataGlobal->CurrentTime = 6.5;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::BeginZoneTimestepAfterInitHeatBalance);
+    EXPECT_DOUBLE_EQ(6.5, variables(builtins.CurrentTimeVariableNum).Value.Number);
+    EXPECT_DOUBLE_EQ(30.0, variables(builtins.MinuteVariableNum).Value.Number);
+
+    RuntimeLanguageProcessor::BeginEnvrnInitializeRuntimeLanguage(*state);
+    EXPECT_DOUBLE_EQ(4.0, variables(builtins.TimeStepsPerHourVariableNum).Value.Number);
+
+    // Before weather is set on the first step of a day, CurrentTime still holds midnight of the previous day.
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->CurrentTime = 24.0;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather);
+    EXPECT_DOUBLE_EQ(0.25, variables(builtins.CurrentTimeVariableNum).Value.Number);
+    EXPECT_DOUBLE_EQ(15.0, variables(builtins.MinuteVariableNum).Value.Number);
 }

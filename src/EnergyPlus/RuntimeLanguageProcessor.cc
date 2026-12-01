@@ -201,8 +201,11 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     tmpHours = double(state.dataGlobal->HourOfDay - 1); // no, just stay on 0..23+ DSTadjust ! offset by 1 and daylight savings time
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->HourVariableNum).Value = SetErlValueNumber(tmpHours);
 
-    if (isSystemTimestepCallingPoint(iCalledFrom)) {
-        // CurrentTime is for end of zone timestep, need to account for system timestep
+    if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather) {
+        // SetCurrentWeather has not advanced CurrentTime to this zone timestep yet.
+        tmpCurrentTime = tmpHours + state.dataGlobal->TimeStep * state.dataGlobal->TimeStepZone;
+    } else if (isSystemTimestepCallingPoint(iCalledFrom) && TimeStepSys > 0.0 && SysTimeElapsed + TimeStepSys < state.dataGlobal->TimeStepZone) {
+        // Only a substep ending inside the zone timestep needs a different clock.
         tmpCurrentTime = state.dataGlobal->CurrentTime - state.dataGlobal->TimeStepZone + SysTimeElapsed + TimeStepSys;
     } else {
         tmpCurrentTime = state.dataGlobal->CurrentTime;
@@ -241,12 +244,11 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
 
 bool isSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom)
 {
-    using enum EMSManager::EMSCallFrom;
-
     switch (iCalledFrom) {
     case EMSManager::EMSCallFrom::BeforeHVACManagers:
     case EMSManager::EMSCallFrom::AfterHVACManagers:
     case EMSManager::EMSCallFrom::HVACIterationLoop:
+    case EMSManager::EMSCallFrom::UserDefinedComponentModel:
     case EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting:
     case EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting:
         return true;
