@@ -67,6 +67,10 @@
 !    - 2 People:Instance with actual people counts as Multiplier
 !       - 1 assigned a SpaceList "1BR SpaceList": 2 in 1BR apartments
 !       - 1 assigned directed to the Space "Space2-2BR": 3 people
+!
+! - WaterUse:Equipment:
+!    - A single WaterUse:Equipment:Definition for a shower head (6 L/min), stand-alone (no plant loop)
+!    - 3 WaterUse:Equipment:Instance, one per Zone, with the number of bathrooms as Multiplier: 1 in 1BR zones, 2 in the 2BR zone
 
   Version,27.1;
 
@@ -1080,6 +1084,59 @@
     For: AllOtherDays,       !- Field 41
     Until: 24:00,0.0;        !- Field 42
 
+  WaterUse:Equipment:Definition,
+    Shower Head,             !- Name
+    0.0001,                  !- Peak Flow Rate {m3/s}
+    Shower Target Temp,      !- Target Temperature Schedule Name
+    Shower Hot Water Temp,   !- Hot Water Supply Temperature Schedule Name
+    ,                        !- Cold Water Supply Temperature Schedule Name
+    Shower Sensible Fraction,!- Sensible Fraction Schedule Name
+    Shower Latent Fraction;  !- Latent Fraction Schedule Name
+
+  WaterUse:Equipment:Instance,
+    Space1-1BR Showers,      !- Name
+    Shower Head,             !- Water Use Equipment Definition Name
+    Space1-1BR Zn,           !- Zone Name
+    Shower Schedule,         !- Flow Rate Fraction Schedule Name
+    1,                       !- Multiplier
+    Showers;                 !- End-Use Subcategory
+
+  WaterUse:Equipment:Instance,
+    Space2-2BR Showers,      !- Name
+    Shower Head,             !- Water Use Equipment Definition Name
+    Space2-2BR Zn,           !- Zone Name
+    Shower Schedule,         !- Flow Rate Fraction Schedule Name
+    2,                       !- Multiplier
+    Showers;                 !- End-Use Subcategory
+
+  WaterUse:Equipment:Instance,
+    Space3-1BR Showers,      !- Name
+    Shower Head,             !- Water Use Equipment Definition Name
+    Space3-1BR Zn,           !- Zone Name
+    Shower Schedule,         !- Flow Rate Fraction Schedule Name
+    1,                       !- Multiplier
+    Showers;                 !- End-Use Subcategory
+
+  Schedule:Compact,
+    Shower Schedule,         !- Name
+    Fractional,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 6:00,0.0,         !- Field 3
+    Until: 7:00,0.5,         !- Field 5
+    Until: 8:00,0.3,         !- Field 7
+    Until: 19:00,0.0,        !- Field 9
+    Until: 21:00,0.2,        !- Field 11
+    Until: 24:00,0.0;        !- Field 13
+
+  Schedule:Constant,Shower Target Temp,Temperature,40.0;
+
+  Schedule:Constant,Shower Hot Water Temp,Temperature,55.0;
+
+  Schedule:Constant,Shower Sensible Fraction,Fractional,0.2;
+
+  Schedule:Constant,Shower Latent Fraction,Fractional,0.05;
+
   Output:Table:SummaryReports,
     AllSummary;              !- Report 1 Name
 
@@ -1104,6 +1161,13 @@
 
   ScheduleTypeLimits,
     Any Number;              !- Name
+
+  ScheduleTypeLimits,
+    Temperature,             !- Name
+    -60,                     !- Lower Limit Value
+    200,                     !- Upper Limit Value
+    Continuous,              !- Numeric Type
+    Temperature;             !- Unit Type
 
   OutputControl:Table:Style,
     HTML;                    !- Column Separator
