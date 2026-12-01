@@ -85,7 +85,7 @@ namespace EnergyPlus::RuntimeLanguageProcessor {
 // Using/Aliasing
 using namespace DataRuntimeLanguage;
 
-void InitializeRuntimeLanguage(EnergyPlusData &state)
+void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom)
 {
 
     // SUBROUTINE INFORMATION:
@@ -201,7 +201,7 @@ void InitializeRuntimeLanguage(EnergyPlusData &state)
     tmpHours = double(state.dataGlobal->HourOfDay - 1); // no, just stay on 0..23+ DSTadjust ! offset by 1 and daylight savings time
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->HourVariableNum).Value = SetErlValueNumber(tmpHours);
 
-    if (TimeStepSys < state.dataGlobal->TimeStepZone) {
+    if (IsSystemTimestepCallingPoint(iCalledFrom)) {
         // CurrentTime is for end of zone timestep, need to account for system timestep
         tmpCurrentTime = state.dataGlobal->CurrentTime - state.dataGlobal->TimeStepZone + SysTimeElapsed + TimeStepSys;
     } else {
@@ -236,6 +236,22 @@ void InitializeRuntimeLanguage(EnergyPlusData &state)
         state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->WarmUpFlagNum).Value = SetErlValueNumber(1.0);
     } else {
         state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->WarmUpFlagNum).Value = SetErlValueNumber(0.0);
+    }
+}
+
+bool IsSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom)
+{
+    using enum EMSManager::EMSCallFrom;
+
+    switch (iCalledFrom) {
+    case EMSManager::EMSCallFrom::BeforeHVACManagers:
+    case EMSManager::EMSCallFrom::AfterHVACManagers:
+    case EMSManager::EMSCallFrom::HVACIterationLoop:
+    case EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting:
+    case EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -283,6 +299,9 @@ void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state)
             continue;
         }
         if (ErlVariableNum == state.dataRuntimeLangProcessor->ActualTimeNum) {
+            continue;
+        }
+        if (ErlVariableNum == state.dataRuntimeLangProcessor->TimeStepsPerHourVariableNum) {
             continue;
         }
 

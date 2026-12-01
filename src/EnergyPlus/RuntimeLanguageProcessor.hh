@@ -56,6 +56,7 @@
 #include <EnergyPlus/Data/BaseData.hh>
 #include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataRuntimeLanguage.hh>
+#include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/EnergyPlus.hh>
 
 namespace EnergyPlus {
@@ -115,7 +116,9 @@ namespace RuntimeLanguageProcessor {
         }
     };
 
-    void InitializeRuntimeLanguage(EnergyPlusData &state);
+    void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom);
+
+    bool IsSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom);
 
     void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state);
 
