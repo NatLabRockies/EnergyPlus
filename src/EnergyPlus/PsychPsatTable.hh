@@ -67,7 +67,7 @@ constexpr Real64 T0 = -0x1.91f5c28f5c28cp+6; // -100.48999999999995
 constexpr Real64 inv_h = 2.0;
 constexpr int n = 601;
 
-constexpr std::array<std::array<Real64, 4>, n> coefs = {{
+inline constexpr std::array<std::array<Real64, 4>, n> coefs = {{
     {0x1.4d342080fb0fbp-10, 0x1.11722796173e3p-13, 0x1.a7901618d6920p-18, 0x1.ad4bd508af000p-23}, // [-100.49, -99.99]
     {0x1.71175fe87f138p-10, 0x1.2d2d21d76b2a9p-13, 0x1.cfca799614a40p-18, 0x1.d317f6005d400p-23}, // [-99.99, -99.49]
     {0x1.989b675cb2906p-10, 0x1.4b881b694cbacp-13, 0x1.fb8fa700e81c0p-18, 0x1.fbf30660a3800p-23}, // [-99.49, -98.99]

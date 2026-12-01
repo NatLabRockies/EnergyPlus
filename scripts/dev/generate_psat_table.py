@@ -190,7 +190,7 @@ def main():
         f"constexpr Real64 inv_h = {inv_h!r};",
         f"constexpr int n = {n};",
         "",
-        "constexpr std::array<std::array<Real64, 4>, n> coefs = {{",
+        "inline constexpr std::array<std::array<Real64, 4>, n> coefs = {{",
     ]
     # Align trailing comments like clang-format does
     rows = [(f"    {{{', '.join(v.hex() for v in c)}}},", f"// [{x0:.2f}, {x1:.2f}]") for x0, x1, c in coefs]
