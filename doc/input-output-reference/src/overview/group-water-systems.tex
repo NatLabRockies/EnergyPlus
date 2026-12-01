@@ -49,6 +49,8 @@ EvaporativeCooler:Indirect:UserEffectiveness & Evaporation water supplied by Wat
 
 The WaterUse:Equipment object is a generalized object for simulating all water end uses. Hot and cold water uses are included, as well as controlled mixing of hot and cold water at the tap. The WaterUse:Equipment object can be used stand-alone, or coupled into a plant loop using the \hyperref[wateruseconnections]{WaterUse:Connections} object (see below). The \hyperref[wateruseconnections]{WaterUse:Connections} object allows water uses to be linked to \hyperref[waterusestorage]{WaterUse:Storage} objects to store and draw reclaimed water. The \hyperref[wateruseconnections]{WaterUse:Connections} object can also simulate drainwater heat recovery.
 
+Alternatively, the same input can be split into a \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} and a shared \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition}, following the same Instance/Definition pattern as the internal gains objects (see \hyperref[internal-gains-instance-and-definition-objects]{SpaceLoad Instance and Definition Objects}).
+
 The WaterUse:Equipment object serves all of the same purposes as the existing objects: \hyperref[exteriorwaterequipment]{Exterior:WaterEquipment}, and \hyperref[hotwaterequipment]{HotWaterEquipment}.
 
 The WaterUse:Equipment object does a better job of modeling domestic hot water by allowing mixing at the tap in order to account for both hot \textbf{and cold} water used at sinks, showers, etc. It also improves on the stand-alone energy modeling of domestic hot water. Because all of the temperatures and flow rates can be solved, the energy usage can be accounted for as ``Purchased Heating''.
@@ -274,6 +276,107 @@ The moisture rate of evaporation to the zone due to the water flow being exposed
 
 The moisture mass accumulated by the moisture rate above, in units of kilograms (kg).
 
+\subsection{WaterUse:Equipment:Instance}\label{wateruseequipmentinstance}
+
+The WaterUse:Equipment:Instance object models the same water end uses as \hyperref[wateruseequipment]{WaterUse:Equipment}, but takes the physical characteristics (peak flow rate and temperature and heat gain fraction schedules) from a referenced \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition}. The instance holds the attributes that are specific to a particular installation: the zone, the flow rate fraction schedule, a multiplier, and the end-use subcategory. A single definition (e.g., one shower head) can thus be shared by any number of instances.
+
+Like \hyperref[wateruseequipment]{WaterUse:Equipment}, the instance can be used stand-alone, or referenced by a \hyperref[wateruseconnections]{WaterUse:Connections} object. WaterUse:Equipment and WaterUse:Equipment:Instance objects share the same namespace, so their names must be unique across both object types.
+
+\subsubsection{Inputs}\label{inputs-wateruseequipmentinstance}
+
+\paragraph{Field: Name}\label{field-name-wateruseequipmentinstance}
+
+The unique object name for reference by other objects, such as \hyperref[wateruseconnections]{WaterUse:Connections}.
+
+\paragraph{Field: Water Use Equipment Definition Name}\label{field-water-use-equipment-definition-name}
+
+The name of the \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition} object that specifies the peak flow rate and the temperature and heat gain fraction schedules for this instance.
+
+\paragraph{Field: Zone Name}\label{field-zone-name-wateruseequipmentinstance}
+
+Reference to the zone name where the water equipment will be considered as sensible and latent load to the zone. If blank, no heat gain is added to any zone.
+
+\paragraph{Field: Flow Rate Fraction Schedule Name}\label{field-flow-rate-fraction-schedule-name-wateruseequipmentinstance}
+
+Reference to the schedule object specifying the flow rate fraction relative to the Peak Flow Rate of the referenced definition, multiplied by the Multiplier (below). If blank, the schedule defaults to 1.0 at all times.
+
+\paragraph{Field: Multiplier}\label{field-multiplier-wateruseequipmentinstance}
+
+This field is a multiplier, with a default of 1.0, applied to the Peak Flow Rate from the referenced \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition} object. It allows a single definition describing one physical fixture (e.g., one shower head) to be shared by several instances, each specifying its own count of that fixture.
+
+\paragraph{Field: End-Use Subcategory}\label{field-end-use-subcategory-wateruseequipmentinstance}
+
+Allows you to specify a user-defined end-use subcategory, e.g., ``Laundry'', ``Dish Washing'', etc. A new meter for reporting is created for each unique subcategory (ref: \hyperref[outputmeter-and-outputmetermeterfileonly]{Output:Meter} objects). Subcategories are also reported in the ABUPS table under the ``Water Systems'' end-use category and also appear in the LEED Summary EAp2-4/5 Performance Rating Method Compliance table. If this field is omitted or blank, the water use will be assigned to the ``General'' end-use subcategory.
+
+IDF example:
+
+\begin{lstlisting}
+WaterUse:Equipment:Definition,
+  Shower Head,                !- Name
+  0.0001,                     !- Peak Flow Rate {m3/s}
+  Shower Target Temp,         !- Target Temperature Schedule Name
+  Hot Water Temp,             !- Hot Water Supply Temperature Schedule Name
+  ,                           !- Cold Water Supply Temperature Schedule Name
+  Sensible Frac Schedule,     !- Sensible Fraction Schedule Name
+  Latent Frac Schedule;       !- Latent Fraction Schedule Name
+
+WaterUse:Equipment:Instance,
+  Apartment 1-Bath Showers,   !- Name
+  Shower Head,                !- Water Use Equipment Definition Name
+  Apartment 1-Bath,           !- Zone Name
+  Shower Schedule,            !- Flow Rate Fraction Schedule Name
+  1,                          !- Multiplier
+  Showers;                    !- End-Use Subcategory
+
+WaterUse:Equipment:Instance,
+  Apartment 2-Bath Showers,   !- Name
+  Shower Head,                !- Water Use Equipment Definition Name
+  Apartment 2-Bath,           !- Zone Name
+  Shower Schedule,            !- Flow Rate Fraction Schedule Name
+  2,                          !- Multiplier
+  Showers;                    !- End-Use Subcategory
+\end{lstlisting}
+
+\subsubsection{Outputs}\label{outputs-wateruseequipmentinstance}
+
+The WaterUse:Equipment:Instance object reports the same output variables as the \hyperref[wateruseequipment]{WaterUse:Equipment} object (see \hyperref[outputs-041]{WaterUse:Equipment Outputs}).
+
+\subsection{WaterUse:Equipment:Definition}\label{wateruseequipmentdefinition}
+
+This object defines the peak flow rate and the temperature and heat gain fraction schedules shared by one or more \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} objects.
+
+\subsubsection{Inputs}\label{inputs-wateruseequipmentdefinition}
+
+\paragraph{Field: Name}\label{field-name-wateruseequipmentdefinition}
+
+The name of the WaterUse:Equipment:Definition object. This name is referenced by the \textit{Water Use Equipment Definition Name} field of \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} objects.
+
+\paragraph{Field: Peak Flow Rate}\label{field-peak-flow-rate-wateruseequipmentdefinition}
+
+The peak demanded total water flow rate {[}m\(^{3}\)/s{]}. This value is multiplied by the Multiplier and by the Flow Rate Fraction Schedule of each \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} to determine the actual volumetric flow rate.
+
+\paragraph{Field: Target Temperature Schedule Name}\label{field-target-temperature-schedule-name-wateruseequipmentdefinition}
+
+Reference to the schedule object specifying the target water temperature {[}C{]}. Hot and cold water are mixed at the tap to attain the target temperature. If insufficient hot water is available to reach the target temperature, the result is cooler water at the tap. If this field is left blank, the target water temperature can take either the cold water temperature or the hot water temperature depending on a couple of other settings: if no water connection is used, and if the hot water schedule is not set, the target temperature will default to the cold water supply temperature; if there is water connection used for the water use equipment, or there is a hot water schedule present, the target water temperature will default to the hot water supply temperature.
+
+\paragraph{Field: Hot Water Supply Temperature Schedule Name}\label{field-hot-water-supply-temperature-schedule-name-wateruseequipmentdefinition}
+
+Reference to the schedule object specifying the hot water temperature {[}C{]}. The hot water temperature is used to calculate the ``Purchased Heating'' energy usage in stand-alone mode. If blank in stand-alone mode, the hot water supply temperature defaults to the cold water supply temperature. This field is ignored for instances used with the \hyperref[wateruseconnections]{WaterUse:Connections} object.
+
+\paragraph{Field: Cold Water Supply Temperature Schedule Name}\label{field-cold-water-supply-temperature-schedule-name-wateruseequipmentdefinition}
+
+Reference to the Schedule object specifying the cold water temperature {[}C{]} from the supply mains that provides the cold water to the tap and makes up for all water lost down the drain. If blank, water temperatures are calculated by the \hyperref[sitewatermainstemperature]{Site:WaterMainsTemperature} object. This field is ignored for instances used with the \hyperref[wateruseconnections]{WaterUse:Connections} object.
+
+\paragraph{Field: Sensible Fraction Schedule Name}\label{field-sensible-fraction-schedule-name-wateruseequipmentdefinition}
+
+Reference to the schedule object specifying the fraction of the maximum possible sensible heat gain (based on inlet water conditions and ambient zone conditions) that is added to the zone. If blank, the schedule defaults to 0 at all times.
+
+\paragraph{Field: Latent Fraction Schedule Name}\label{field-latent-fraction-schedule-name-wateruseequipmentdefinition}
+
+Reference to the schedule object specifying the fraction of the maximum possible latent heat gain (based on inlet water conditions and ambient zone conditions) that is added to the zone. If blank, the schedule defaults to 0 at all times.
+
+See \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} for an IDF example.
+
 \subsection{WaterUse:Connections}\label{wateruseconnections}
 
 The WaterUse:Connections object can be thought of as a subsystem that groups together multiple \hyperref[wateruseequipment]{WaterUse:Equipment} components. As its name suggests, the object provides connections that are shared by these components, including:
@@ -349,7 +452,7 @@ The UA is the heat transfer coefficient {[}W/K{]} for the heat exchanger and is 
 
 \paragraph{Field: Water Use Equipment 1-10 Name}\label{field-water-use-equipment-1-10-name}
 
-References to \hyperref[wateruseequipment]{WaterUse:Equipment} objects.
+References to \hyperref[wateruseequipment]{WaterUse:Equipment} or \hyperref[wateruseequipmentinstance]{WaterUse:Equipment:Instance} objects.
 
 IDF examples:
 
