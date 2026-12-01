@@ -49,8 +49,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <vector>
 #include <format>
+#include <vector>
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array.functions.hh>
@@ -5556,8 +5556,8 @@ void SolveSurfaceAirSystem(EnergyPlusData &state)
             }
         }
         // eligible surfaces of this enclosure
-        std::vector<int> idx;     // enclosure-local index (0-based) of each eligible surface
-        std::vector<Real64> z0;   // effective zeroth CTF term
+        std::vector<int> idx;   // enclosure-local index (0-based) of each eligible surface
+        std::vector<Real64> z0; // effective zeroth CTF term
         std::vector<int> pos(n, -1);
         for (int k = 0; k < n; ++k) {
             int const surfNum = encl.SurfacePtr[k];
@@ -5677,8 +5677,8 @@ void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state)
         for (int k = 0; k < n; ++k) {
             int const surfNum = encl.SurfacePtr[k];
             auto const &surface = state.dataSurface->Surface(surfNum);
-            Real64 const t =
-                (surface.Class == DataSurfaces::SurfaceClass::Window) ? state.dataSurface->SurfWinEffInsSurfTemp(surfNum) : s_hbs->SurfTempInTmp(surfNum);
+            Real64 const t = (surface.Class == DataSurfaces::SurfaceClass::Window) ? state.dataSurface->SurfWinEffInsSurfTemp(surfNum)
+                                                                                   : s_hbs->SurfTempInTmp(surfNum);
             Real64 const tk = t + Constant::Kelvin;
             T3[k] = tk * tk * tk;
             Real64 const S = s_hbs->SurfAirSimulSens(surfNum);
