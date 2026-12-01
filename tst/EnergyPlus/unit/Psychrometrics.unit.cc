@@ -564,3 +564,14 @@ TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_Table)
     EXPECT_GT(ice - water, 5.0);
 }
 #endif
+
+#ifdef EP_IF97
+TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_IF97)
+{
+    state->init_state(*state);
+    state->dataGlobal->WarmupFlag = true;
+
+    EXPECT_NEAR(PsyPsatFnTemp(*state, 100.0), 101417.978, 0.001);
+    EXPECT_LT(PsyPsatFnTemp(*state, 199.999999), PsyPsatFnTemp(*state, 200.0));
+}
+#endif

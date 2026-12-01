@@ -62,12 +62,10 @@ namespace EnergyPlus {
 
 #ifdef EP_nocache_Psychrometrics
 #    undef EP_cache_PsyTwbFnTdbWPb
-#    undef EP_interp_PsyPsatFnTemp
 #    undef EP_cache_PsyTsatFnPb
 #    undef EP_cache_PsyTsatFnHPb
 #else
 #    define EP_cache_PsyTwbFnTdbWPb
-#    define EP_interp_PsyPsatFnTemp
 #    define EP_cache_PsyTsatFnPb
 #    define EP_cache_PsyTsatFnHPb
 #endif
@@ -633,7 +631,7 @@ namespace Psychrometrics {
 
 #else
 
-    Real64 PsyPsatFnTemp(EnergyPlusData &state,
+    Real64 PsyPsatFnTemp([[maybe_unused]] EnergyPlusData &state,
                          Real64 const T,                                    // dry-bulb temperature {C}
                          [[maybe_unused]] std::string_view const CalledFrom // routine this function was called from (error messages)
     )

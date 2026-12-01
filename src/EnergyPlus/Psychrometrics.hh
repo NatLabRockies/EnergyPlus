@@ -62,7 +62,12 @@
 #include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/EnergyPlus.hh>
 #include <EnergyPlus/PsychCacheData.hh>
-#ifdef EP_interp_PsyPsatFnTemp
+
+// The interpolation table contains only Hyland-Wexler coefficients.
+#if defined(EP_nocache_Psychrometrics) || defined(EP_IF97)
+#    undef EP_interp_PsyPsatFnTemp
+#else
+#    define EP_interp_PsyPsatFnTemp
 #    include <EnergyPlus/PsychPsatTable.hh>
 #endif
 
@@ -73,12 +78,10 @@ struct EnergyPlusData;
 
 #ifdef EP_nocache_Psychrometrics
 #    undef EP_cache_PsyTwbFnTdbWPb
-#    undef EP_interp_PsyPsatFnTemp
 #    undef EP_cache_PsyTsatFnPb
 #    undef EP_cache_PsyTsatFnHPb
 #else
 #    define EP_cache_PsyTwbFnTdbWPb
-#    define EP_interp_PsyPsatFnTemp
 #    define EP_cache_PsyTsatFnPb
 #    define EP_cache_PsyTsatFnHPb
 #endif
