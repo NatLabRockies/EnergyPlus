@@ -278,7 +278,7 @@ The moisture mass accumulated by the moisture rate above, in units of kilograms 
 
 \subsection{WaterUse:Equipment:Instance}\label{wateruseequipmentinstance}
 
-The WaterUse:Equipment:Instance object models the same water end uses as \hyperref[wateruseequipment]{WaterUse:Equipment}, but takes the physical characteristics (peak flow rate and temperature and heat gain fraction schedules) from a referenced \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition}. The instance holds the attributes that are specific to a particular installation: the zone, the flow rate fraction schedule, a multiplier, and the end-use subcategory. A single definition (e.g., one shower head) can thus be shared by any number of instances.
+The WaterUse:Equipment:Instance object models the same water end uses as \hyperref[wateruseequipment]{WaterUse:Equipment}, but takes the physical characteristics (peak flow rate and temperature and heat gain fraction schedules) from a referenced \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition}. The instance holds the attributes that are specific to a particular installation: the zone or space, the flow rate fraction schedule, a multiplier, and the end-use subcategory. A single definition (e.g., one shower head) can thus be shared by any number of instances.
 
 Like \hyperref[wateruseequipment]{WaterUse:Equipment}, the instance can be used stand-alone, or referenced by a \hyperref[wateruseconnections]{WaterUse:Connections} object. WaterUse:Equipment and WaterUse:Equipment:Instance objects share the same namespace, so their names must be unique across both object types.
 
@@ -292,9 +292,9 @@ The unique object name for reference by other objects, such as \hyperref[waterus
 
 The name of the \hyperref[wateruseequipmentdefinition]{WaterUse:Equipment:Definition} object that specifies the peak flow rate and the temperature and heat gain fraction schedules for this instance.
 
-\paragraph{Field: Zone Name}\label{field-zone-name-wateruseequipmentinstance}
+\paragraph{Field: Zone or Space Name}\label{field-zone-or-space-name-wateruseequipmentinstance}
 
-Reference to the zone name where the water equipment will be considered as sensible and latent load to the zone. If blank, no heat gain is added to any zone.
+Reference to the zone or space where the water equipment will be considered as sensible and latent load. If a space is entered, the heat gain is added to that space; if a zone is entered, the heat gain is distributed across the spaces of that zone weighted by floor area. If a name matches both a zone and a space, the zone is used. ZoneList and SpaceList names are not allowed.
 
 \paragraph{Field: Flow Rate Fraction Schedule Name}\label{field-flow-rate-fraction-schedule-name-wateruseequipmentinstance}
 
@@ -323,7 +323,7 @@ WaterUse:Equipment:Definition,
 WaterUse:Equipment:Instance,
   Apartment 1-Bath Showers,   !- Name
   Shower Head,                !- Water Use Equipment Definition Name
-  Apartment 1-Bath,           !- Zone Name
+  Apartment 1-Bath,           !- Zone or Space Name
   Shower Schedule,            !- Flow Rate Fraction Schedule Name
   1,                          !- Multiplier
   Showers;                    !- End-Use Subcategory
@@ -331,7 +331,7 @@ WaterUse:Equipment:Instance,
 WaterUse:Equipment:Instance,
   Apartment 2-Bath Showers,   !- Name
   Shower Head,                !- Water Use Equipment Definition Name
-  Apartment 2-Bath,           !- Zone Name
+  Apartment 2-Bath,           !- Zone or Space Name
   Shower Schedule,            !- Flow Rate Fraction Schedule Name
   2,                          !- Multiplier
   Showers;                    !- End-Use Subcategory

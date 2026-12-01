@@ -127,6 +127,7 @@ namespace WaterUse {
         int TargetCWTempErrorCount = 0;               // - counter for target water temp error
         int TargetCWTempErrIndex = 0;                 // - index to recurring error structure for target water temp
         int Zone = 0;                                 // Index for zone object
+        int spaceIndex = 0;                           // Index for space object, if a Space was entered (WaterUse:Equipment:Instance only)
         Sched::Schedule *sensibleFracSched = nullptr; // schedule object
         Real64 SensibleRate = 0.0;
         Real64 SensibleEnergy = 0.0;

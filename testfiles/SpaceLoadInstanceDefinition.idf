@@ -70,7 +70,9 @@
 !
 ! - WaterUse:Equipment:
 !    - A single WaterUse:Equipment:Definition for a shower head (6 L/min), stand-alone (no plant loop)
-!    - 3 WaterUse:Equipment:Instance, one per Zone, with the number of bathrooms as Multiplier: 1 in 1BR zones, 2 in the 2BR zone
+!    - 3 WaterUse:Equipment:Instance, with the number of bathrooms as Multiplier: 1 in 1BR apartments, 2 in the 2BR apartment
+!       - 2 assigned to a Space: "Space1-1BR" and "Space2-2BR"
+!       - 1 assigned to a Zone: "Space3-1BR Zn"
 
 Version,27.1;
 
@@ -1096,7 +1098,7 @@ WaterUse:Equipment:Definition,
 WaterUse:Equipment:Instance,
   Space1-1BR Showers,      !- Name
   Shower Head,             !- Water Use Equipment Definition Name
-  Space1-1BR Zn,           !- Zone Name
+  Space1-1BR,              !- Zone or Space Name
   Shower Schedule,         !- Flow Rate Fraction Schedule Name
   1.0,                     !- Multiplier
   Showers;                 !- End-Use Subcategory
@@ -1104,7 +1106,7 @@ WaterUse:Equipment:Instance,
 WaterUse:Equipment:Instance,
   Space2-2BR Showers,      !- Name
   Shower Head,             !- Water Use Equipment Definition Name
-  Space2-2BR Zn,           !- Zone Name
+  Space2-2BR,              !- Zone or Space Name
   Shower Schedule,         !- Flow Rate Fraction Schedule Name
   2.0,                     !- Multiplier
   Showers;                 !- End-Use Subcategory
@@ -1112,7 +1114,7 @@ WaterUse:Equipment:Instance,
 WaterUse:Equipment:Instance,
   Space3-1BR Showers,      !- Name
   Shower Head,             !- Water Use Equipment Definition Name
-  Space3-1BR Zn,           !- Zone Name
+  Space3-1BR Zn,           !- Zone or Space Name
   Shower Schedule,         !- Flow Rate Fraction Schedule Name
   1.0,                     !- Multiplier
   Showers;                 !- End-Use Subcategory
