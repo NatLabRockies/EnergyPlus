@@ -96825,6 +96825,72 @@ WaterUse:Equipment,
        \object-list ScheduleNames
        \note Defaults to 0.0 at all times
 
+WaterUse:Equipment:Instance,
+       \memo A generalized object for simulating all water end uses.
+       \memo The physical characteristics are given by the referenced WaterUse:Equipment:Definition object.
+       \memo Can be used stand-alone, or referenced by a WaterUse:Connections object.
+       \min-fields 2
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentNames
+  A2 , \field Water Use Equipment Definition Name
+       \required-field
+       \type object-list
+       \object-list WaterUseEquipmentDefinitionNames
+  A3 , \field Zone Name
+       \type object-list
+       \object-list ZoneNames
+  A4 , \field Flow Rate Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 1.0 at all times
+  N1 , \field Multiplier
+       \note Multiplies the peak flow rate from the referenced definition.
+       \type real
+       \minimum 0
+       \default 1
+  A5 ; \field End-Use Subcategory
+       \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.
+       \type alpha
+       \retaincase
+       \default General
+
+WaterUse:Equipment:Definition,
+       \memo Defines the physical characteristics (peak flow rate and temperature/heat gain schedules) for water use equipment.
+       \memo Referenced by one or more WaterUse:Equipment:Instance objects.
+       \min-fields 2
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentDefinitionNames
+  N1 , \field Peak Flow Rate
+       \required-field
+       \units m3/s
+       \ip-units gal/min
+       \type real
+       \minimum 0.0
+  A2 , \field Target Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to hot water supply temperature
+  A3 , \field Hot Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to cold water supply temperature
+  A4 , \field Cold Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to water temperatures calculated by Site:WaterMainsTemperature object
+  A5 , \field Sensible Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+  A6 ; \field Latent Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+
 WaterUse:Connections,
        \memo A subsystem that groups together multiple WaterUse:Equipment components.
        \memo As its name suggests, the object provides connections that are shared by these
