@@ -76,16 +76,6 @@ namespace EnergyPlus {
 // Forward declarations
 struct EnergyPlusData;
 
-#ifdef EP_nocache_Psychrometrics
-#    undef EP_cache_PsyTwbFnTdbWPb
-#    undef EP_cache_PsyTsatFnPb
-#    undef EP_cache_PsyTsatFnHPb
-#else
-#    define EP_cache_PsyTwbFnTdbWPb
-#    define EP_cache_PsyTsatFnPb
-#    define EP_cache_PsyTsatFnHPb
-#endif
-
 // Adapted from: https://www.fluentcpp.com/2019/08/30/how-to-disable-a-warning-in-cpp/
 // clang-format off
 #if defined(_MSC_VER)

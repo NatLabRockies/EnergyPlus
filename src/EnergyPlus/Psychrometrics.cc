@@ -60,16 +60,6 @@
 
 namespace EnergyPlus {
 
-#ifdef EP_nocache_Psychrometrics
-#    undef EP_cache_PsyTwbFnTdbWPb
-#    undef EP_cache_PsyTsatFnPb
-#    undef EP_cache_PsyTsatFnHPb
-#else
-#    define EP_cache_PsyTwbFnTdbWPb
-#    define EP_cache_PsyTsatFnPb
-#    define EP_cache_PsyTsatFnHPb
-#endif
-
 namespace Psychrometrics {
     // Module containing the Psychometric simulation routines
 
