@@ -84,7 +84,6 @@ namespace ChillerAbsorption {
         Real64 EvapOutletTemp = 0.0;  // reporting: evaporator outlet temperature
         Real64 Evapmdot = 0.0;        // reporting: evaporator mass flow rate
         Real64 Condmdot = 0.0;        // reporting: condenser mass flow rate
-        Real64 Genmdot = 0.0;         // reporting: generator mass flow rate when connected to plant
         Real64 SteamMdot = 0.0;       // reporting: steam mass flow rate
         Real64 ActualCOP = 0.0;       // reporting: coefficient of performance = QEvap/QGenerator
     };
@@ -93,8 +92,6 @@ namespace ChillerAbsorption {
     {
         // Members
         std::string Name;                                            // user identifier
-        bool Available = false;                                      // need an array of logicals--load identifiers of available equipment
-        bool ON = false;                                             // simulate the machine at it's operating part load ratio
         Real64 NomCap = 0.0;                                         // W - design nominal capacity of Absorber
         bool NomCapWasAutoSized = false;                             // true if Nominal capacity was autosize on input
         Real64 NomPumpPower = 0.0;                                   // W - design nominal capacity of Absorber
@@ -121,8 +118,8 @@ namespace ChillerAbsorption {
         Real64 OptPartLoadRat = 0.0;                                 // (BLAST BEST) optimal operating frac full load
         Real64 TempDesCondIn = 0.0;                                  // C - (BLAST ADJTC(1)The design secondary loop fluid
         // temperature at the Absorber condenser side inlet
-        std::array<Real64, 3> SteamLoadCoef = {0.0};                // (BLAST RPWRC() ) coeff of full load poly. fit
-        std::array<Real64, 3> PumpPowerCoef = {0.0};                // coeff of pumping power poly. fit
+        std::array<Real64, 3> SteamLoadCoef{};                      // (BLAST RPWRC() ) coeff of full load poly. fit
+        std::array<Real64, 3> PumpPowerCoef{};                      // coeff of pumping power poly. fit
         Real64 TempLowLimitEvapOut = 0.0;                           // C - low temperature shut off
         int ErrCount2 = 0;                                          // error counter
         Node::FluidType GenHeatSourceType = Node::FluidType::Blank; // Generator heat source type
@@ -130,8 +127,6 @@ namespace ChillerAbsorption {
         bool GeneratorVolFlowRateWasAutoSized = false;              // true if hot water flow was autosize on input
         Real64 GeneratorSubcool = 0.0;                              // amount of subcooling in steam generator
         Fluid::RefrigProps *steam = nullptr;                        // STEAM fluid properties
-        Real64 GeneratorDeltaTemp = -99999.0;                       // C - generator fluid temperature difference (water only)
-        bool GeneratorDeltaTempWasAutoSized = true;                 // true if generator delta T was autosize on input
         PlantLocation CWPlantLoc;                                   // chilled water plant loop index number
         PlantLocation CDPlantLoc;                                   // condenser water plant loop index number
         PlantLocation GenPlantLoc;                                  // generator water plant loop index number

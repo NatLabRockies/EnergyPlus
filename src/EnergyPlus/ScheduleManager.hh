@@ -50,7 +50,6 @@
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
-#include <ObjexxFCL/Array1S.hh>
 
 // EnergyPlus Headers
 #include <EnergyPlus/Data/BaseData.hh>
@@ -350,8 +349,8 @@ namespace Sched {
         // Members
         std::array<WeekSchedule *, 367> weekScheds = {nullptr};           // one created for each day of possible simulation
         std::array<bool, (int)DayType::Num> MaxMinByDayTypeSet = {false}; // minimum and maximum values by daytype have been stored
-        std::array<Real64, (int)DayType::Num> MinByDayType = {0.0};       // minimum values by daytype for this schedule
-        std::array<Real64, (int)DayType::Num> MaxByDayType = {0.0};       // maximum values by daytype for this schedule
+        std::array<Real64, (int)DayType::Num> MinByDayType{};             // minimum values by daytype for this schedule
+        std::array<Real64, (int)DayType::Num> MaxByDayType{};             // maximum values by daytype for this schedule
         bool UseDaylightSaving = true; // Toggles between daylight saving option to be included as "No" or "Yes" (default)
 
         ScheduleDetailed()
@@ -430,8 +429,9 @@ namespace Sched {
     );
 
     void ProcessIntervalFields(EnergyPlusData &state,
-                               Array1S_string const Untils,
-                               Array1S<Real64> const Numbers,
+                               Array1D_string const &Alphas,
+                               Array1D<Real64> const &Numbers,
+                               int const firstUntilAlphaIndex, // index in Alphas of the first "until" field
                                int const NumUntils,
                                int const NumNumbers,
                                std::array<Real64, Constant::iMinutesInDay> &minuteVals,

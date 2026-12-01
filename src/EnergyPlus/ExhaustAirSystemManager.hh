@@ -66,11 +66,9 @@ namespace ExhaustAirSystemManager {
         // Members
         std::string Name;
 
-        Sched::Schedule *availSched = nullptr;
         std::string ZoneMixerName;
         int ZoneMixerIndex = 0;
         HVAC::FanType centralFanType = HVAC::FanType::Invalid;
-        std::string CentralFanName;
         int CentralFanIndex = 0;
 
         bool SizingFlag = true;
@@ -111,7 +109,6 @@ namespace ExhaustAirSystemManager {
         FlowControlType FlowControlOption = FlowControlType::Scheduled;
         Sched::Schedule *exhaustFlowFractionSched = nullptr;
         std::string SupplyNodeOrNodelistName;
-        int SupplyNodeOrNodelistNum = 0; // may not need this one
         Sched::Schedule *minZoneTempLimitSched = nullptr;
         Sched::Schedule *minExhFlowFracSched = nullptr;
         Sched::Schedule *balancedExhFracSched = nullptr;

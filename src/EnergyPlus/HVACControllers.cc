@@ -46,13 +46,13 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <format>
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array.functions.hh>
 #include <ObjexxFCL/Array2D.hh>
 #include <ObjexxFCL/Fmath.hh>
-#include <ObjexxFCL/numeric.hh>
 #include <ObjexxFCL/string.functions.hh>
 
 // EnergyPlus Headers
@@ -714,16 +714,11 @@ void ResetController(EnergyPlusData &state, int const ControlNum, bool const DoW
 
     // MinAvailActuated and MaxAvailActuated set in InitController()
     controllerProps.MinAvailActuated = 0.0;
-    controllerProps.MinAvailSensed = 0.0;
     controllerProps.MaxAvailActuated = 0.0;
-    controllerProps.MaxAvailSensed = 0.0;
 
     // Restart from previous solution if speculative warm restart flag set
     // Keep same mode and next actuated value unchanged from last controller simulation.
-    if (DoWarmRestartFlag) {
-        controllerProps.DoWarmRestartFlag = true;
-    } else {
-        controllerProps.DoWarmRestartFlag = false;
+    if (!DoWarmRestartFlag) {
         // If no speculative warm restart then reset stored mode and actucated value
         controllerProps.Mode = ControllerMode::None;
         controllerProps.NextActuatedValue = 0.0;
@@ -2684,13 +2679,9 @@ void CheckCoilWaterInletNode(EnergyPlusData &state,
         state.dataHVACControllers->GetControllerInputFlag = false;
     }
 
-    NodeNotFound = true;
-    for (auto const &ControllerProps : state.dataHVACControllers->ControllerProps) {
-        if (ControllerProps.ActuatedNode == WaterInletNodeNum) {
-            NodeNotFound = false;
-            break;
-        }
-    }
+    NodeNotFound = std::none_of(state.dataHVACControllers->ControllerProps.begin(),
+                                state.dataHVACControllers->ControllerProps.end(),
+                                [WaterInletNodeNum](auto const &controllerProps) { return controllerProps.ActuatedNode == WaterInletNodeNum; });
 }
 
 void GetControllerNameAndIndex(EnergyPlusData &state,

@@ -833,6 +833,8 @@ void IndirectAbsorberSpecs::oneTimeInit(EnergyPlusData &state)
     if (this->FlowMode == DataPlant::FlowMode::LeavingSetpointModulated) {
         // reset flow priority
         this->CWPlantLoc.comp->FlowPriority = DataPlant::LoopFlowStatus::NeedyIfLoopOn;
+        // this chiller sets its own evaporator flow rate to hold the leaving setpoint
+        this->CWPlantLoc.comp->ModulatedFlow = true;
 
         if ((state.dataLoopNodes->Node(this->EvapOutletNodeNum).TempSetPoint == Node::SensedNodeFlagValue) &&
             (state.dataLoopNodes->Node(this->EvapOutletNodeNum).TempSetPointHi == Node::SensedNodeFlagValue)) {
@@ -2125,7 +2127,6 @@ void IndirectAbsorberSpecs::updateRecords(EnergyPlusData &state, Real64 MyLoad, 
         this->Report.EvapOutletTemp = state.dataLoopNodes->Node(this->EvapOutletNodeNum).Temp;
         this->Report.Evapmdot = 0.0;
         this->Report.Condmdot = 0.0;
-        this->Report.Genmdot = 0.0;
         this->Report.ActualCOP = 0.0;
         this->Report.ChillerPartLoadRatio = 0.0;
         this->Report.LoopLoss = 0.0;
@@ -2156,7 +2157,6 @@ void IndirectAbsorberSpecs::updateRecords(EnergyPlusData &state, Real64 MyLoad, 
         this->Report.EvapOutletTemp = state.dataLoopNodes->Node(this->EvapOutletNodeNum).Temp;
         this->Report.Evapmdot = this->EvapMassFlowRate;
         this->Report.Condmdot = this->CondMassFlowRate;
-        this->Report.Genmdot = this->GenMassFlowRate;
         this->Report.LoopLoss = this->EnergyLossToEnvironment;
         this->Report.ChillerCyclingFrac = this->ChillerONOFFCyclingFrac;
 

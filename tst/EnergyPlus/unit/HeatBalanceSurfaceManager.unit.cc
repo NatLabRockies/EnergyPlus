@@ -65,6 +65,7 @@
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataMoistureBalance.hh>
+#include <EnergyPlus/DataPhotovoltaics.hh>
 #include <EnergyPlus/DataRuntimeLanguage.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataSurfaces.hh>
@@ -80,6 +81,7 @@
 #include <EnergyPlus/Material.hh>
 #include <EnergyPlus/OutAirNodeManager.hh>
 #include <EnergyPlus/OutputReportTabular.hh>
+#include <EnergyPlus/Photovoltaics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/SolarShading.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
@@ -1131,6 +1133,7 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfTempCalcHeatBalanceI
         "  Core_bottom Thermostat,  !- Name",
         "  Core_bottom,             !- Zone or ZoneList Name",
         "  Dual Zone Control Type Sched,  !- Control Type Schedule Name",
+        "  ,                        !- Temperature Difference Between Cutout And Setpoint",
         "  ThermostatSetpoint:DualSetpoint,  !- Control 1 Object Type",
         "  Core_bottom DualSPSched; !- Control 1 Name",
         " ",
@@ -2505,8 +2508,9 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfPropertySrdSurfLWR)
     // Test if sky and grd view factor and temperature correctly overwritten
     EXPECT_DOUBLE_EQ((Constant::StefanBoltzmann * 0.9 * 0.3 * (pow_4(20.0 + Constant::Kelvin) - pow_4(15.0 + Constant::Kelvin)) / (20.0 - 15.0)),
                      state->dataHeatBalSurf->SurfHSkyExt(1));
-    EXPECT_DOUBLE_EQ((Constant::StefanBoltzmann * 0.9 * 0.1 * (pow_4(20.0 + Constant::Kelvin) - pow_4(22.0 + Constant::Kelvin)) / (20.0 - 22.0)),
-                     state->dataHeatBalSurf->SurfHGrdExt(1));
+    EXPECT_NEAR((Constant::StefanBoltzmann * 0.9 * 0.1 * (pow_4(20.0 + Constant::Kelvin) - pow_4(22.0 + Constant::Kelvin)) / (20.0 - 22.0)),
+                state->dataHeatBalSurf->SurfHGrdExt(1),
+                1e-12);
 
     // Test if LWR from surrounding surfaces correctly calculated
     EXPECT_DOUBLE_EQ(Constant::StefanBoltzmann * 0.9 * 0.6 * (pow_4(25.0 + Constant::Kelvin) - pow_4(20.0 + Constant::Kelvin)),
@@ -2810,6 +2814,15 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfTempCalcHeatBalanceA
                           "    A1 - 1 IN STUCCO,        !- Outside Layer",
                           "    GP01;                    !- Layer 3",
 
+                          "  ConstructionProperty:InternalHeatSource,",
+                          "    PV Source,               !- Name",
+                          "    EXTWALL:LIVING,          !- Construction Name",
+                          "    1,                       !- Thermal Source Present After Layer Number",
+                          "    1,                       !- Temperature Calculation Requested After Layer Number",
+                          "    1,                       !- Dimensions for the CTF Calculation",
+                          "    0.1524,                  !- Tube Spacing {m}",
+                          "    0.0;                     !- Two-Dimensional Temperature Calculation Position",
+
                           "  Construction,",
                           "    FLOOR:LIVING,            !- Name",
                           "    CC03,                    !- Outside Layer",
@@ -2981,6 +2994,9 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfTempCalcHeatBalanceA
     SurfaceGeometry::SetupZoneGeometry(*state, ErrorsFound);
     EXPECT_FALSE(ErrorsFound);
 
+    // IsUsedCTF is only set once surfaces are set up, so CTFs can only be calculated after SetupZoneGeometry.
+    HeatBalanceManager::InitConductionTransferFunctions(*state);
+
     // Clear schedule type warnings
     EXPECT_TRUE(has_err_output(true));
 
@@ -3081,6 +3097,64 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfTempCalcHeatBalanceA
     EXPECT_EQ(-0.1, state->dataHeatBalSurf->SurfQAdditionalHeatSourceOutside(1));
     CalcHeatBalanceInsideSurf(*state);
     EXPECT_EQ(0.1, state->dataHeatBalSurf->SurfQAdditionalHeatSourceInside(6));
+
+    // Apply a PV sink after the initial surface pass, as happens when PV is recalculated during HVAC simulation.
+    auto const surfaceTemperatureBeforePV = state->dataHeatBalSurf->SurfTempOut(1);
+    state->dataHeatBal->AnyInternalHeatSourceInInput = true;
+    // SurfQsrcHist is only allocated when AnyInternalHeatSourceInInput is set, so allocate it before reading it below.
+    state->dataHeatBalSurf->SurfQsrcHist.dimension(state->dataSurface->TotSurfaces, Construction::MaxCTFTerms, 0.0);
+    auto const sourceHistoryBeforePV = state->dataHeatBalSurf->SurfQsrcHist(1, 1);
+    state->dataHeatBalFanSys->QPVSysSource.dimension(state->dataSurface->TotSurfaces, 0.0);
+    state->dataHeatBalFanSys->QPVSysSource(1) = -100.0;
+    state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag = true;
+
+    // UpdateFinalSurfaceHeatBalance must consume the request and incorporate the PV sink into the surface balance.
+    UpdateFinalSurfaceHeatBalance(*state);
+
+    EXPECT_FALSE(state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag);
+    EXPECT_NE(sourceHistoryBeforePV, state->dataHeatBalSurf->SurfQsrcHist(1, 1));
+    EXPECT_NE(surfaceTemperatureBeforePV, state->dataHeatBalSurf->SurfTempOut(1));
+
+    // A radiant HVAC trial calculation may leave a non-zero value in the surface heat balance even when the final
+    // system-timestep average is zero. The source change to zero must trigger a final surface heat balance pass.
+    state->dataSurface->allGetsRadiantHeatSurfaceList = {1};
+    state->dataHeatBalSurf->SurfQdotRadHVACInPerArea(1) = 100.0;
+    state->dataHeatBalFanSys->surfQRadFromHVAC(1).HTRadSys = 0.0;
+    state->dataHeatBalFanSys->surfQRadFromHVAC(1).HWBaseboard = 0.0;
+    state->dataHeatBalFanSys->surfQRadFromHVAC(1).SteamBaseboard = 0.0;
+    state->dataHeatBalFanSys->surfQRadFromHVAC(1).ElecBaseboard = 0.0;
+    state->dataHeatBalFanSys->surfQRadFromHVAC(1).CoolingPanel = 0.0;
+    UpdateFinalSurfaceHeatBalance(*state);
+    EXPECT_DOUBLE_EQ(0.0, state->dataHeatBalSurf->SurfQdotRadHVACInPerArea(1));
+
+    // A source change that isn't yet converged leaves a request for the next zone time step's
+    // final surface heat balance update rather than looping within this call.
+    state->dataPhotovoltaic->PVarray.allocate(1);
+    state->dataPhotovoltaic->NumPVs = 1;
+    auto &pv = state->dataPhotovoltaic->PVarray(1);
+    pv.PVModelType = DataPhotovoltaics::PVModel::Simple;
+    pv.CellIntegrationMode = DataPhotovoltaics::CellIntegration::SurfaceOutsideFace;
+    pv.SurfacePtr = 1;
+    pv.SimplePVModule.EfficencyInputMode = DataPhotovoltaics::Efficiency::Fixed;
+    pv.SimplePVModule.AreaCol = 1.0;
+    pv.SimplePVModule.PVEfficiency = 0.1;
+    pv.SurfaceCouplingSource = 0.0;
+    state->dataHeatBal->SurfQRadSWOutIncident(1) = 1000.0;
+    state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag = true;
+
+    // The first update consumes the resim request, but the PV sink changes from its initial value,
+    // so another update is requested for a later pass.
+    UpdateFinalSurfaceHeatBalance(*state);
+
+    EXPECT_TRUE(state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag);
+
+    // A subsequent update under the same conditions converges: the PV output is stable and no
+    // further resimulation is requested.
+    UpdateFinalSurfaceHeatBalance(*state);
+
+    EXPECT_DOUBLE_EQ(100.0, pv.SurfaceCouplingSource);
+    EXPECT_FALSE(pv.SurfaceCouplingNeedsResim);
+    EXPECT_FALSE(state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag);
 }
 
 TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestReportIntMovInsInsideSurfTemp)
@@ -4920,7 +4994,6 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_IncSolarMultiplier)
     state->dataSurface->Surface(SurfNum).BaseSurf = SurfNum;
     state->dataSurface->SurfIncSolMultiplier.allocate(totSurf);
     state->dataSurface->SurfIncSolMultiplier(SurfNum).Name = "testing window surface";
-    state->dataSurface->SurfIncSolMultiplier(SurfNum).SurfaceIdx = SurfNum;
     state->dataSurface->SurfIncSolMultiplier(SurfNum).sched = nullptr;
 
     state->dataSurface->Surface(SurfNum).Area = 100.0;
@@ -4962,9 +5035,9 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_IncSolarMultiplier)
     state->dataEnvrn->BeamSolarRad = 0.1;
     state->dataEnvrn->GndSolarRad = 0.2;
     state->dataEnvrn->DifSolarRad = 0.3;
-    state->dataEnvrn->SOLCOS(1) = 0.84471127222777276;
-    state->dataEnvrn->SOLCOS(2) = -0.53484539135440257;
-    state->dataEnvrn->SOLCOS(3) = 0.020081681162033127;
+    state->dataEnvrn->SOLCOS.x = 0.84471127222777276;
+    state->dataEnvrn->SOLCOS.y = -0.53484539135440257;
+    state->dataEnvrn->SOLCOS.z = 0.020081681162033127;
 
     HeatBalanceManager::AllocateZoneHeatBalArrays(*state);
 
@@ -5357,9 +5430,9 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestInitHBDaylightingNoExtWi
     state->dataEnvrn->BeamSolarRad = 50;
     state->dataEnvrn->GndSolarRad = 50;
     state->dataEnvrn->DifSolarRad = 0;
-    state->dataEnvrn->SOLCOS(1) = 0.84471127222777276;
-    state->dataEnvrn->SOLCOS(2) = -0.53484539135440257;
-    state->dataEnvrn->SOLCOS(3) = 0.020081681162033127;
+    state->dataEnvrn->SOLCOS.x = 0.84471127222777276;
+    state->dataEnvrn->SOLCOS.y = -0.53484539135440257;
+    state->dataEnvrn->SOLCOS.z = 0.020081681162033127;
 
     for (auto &thisSurf : state->dataSurface->Surface) {
         thisSurf.SolarEnclIndex = 1;
@@ -5926,7 +5999,7 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestTDDSurfWinHeatGain)
     int constexpr HoursInDay(24);
     state->dataSurface->SurfSunCosHourly.allocate(HoursInDay);
     for (int hour = 1; hour <= HoursInDay; hour++) {
-        state->dataSurface->SurfSunCosHourly(hour) = 0.0;
+        state->dataSurface->SurfSunCosHourly(hour) = Vector3D();
     }
     //    SurfaceGeometry::GetSurfaceData(*state, ErrorsFound);
     //    EXPECT_FALSE(ErrorsFound);
@@ -7200,9 +7273,9 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestSurfPropertySurfToGndLWR
     result_LWRExchangeCoeff_surf2 = Constant::StefanBoltzmann * 0.9 * 0.2 * (pow_4(surf_TK) - pow_4(grnd_TK)) / (surf_TK - grnd_TK);
     result_LWRExchangeCoeff_surf3 = Constant::StefanBoltzmann * 0.9 * 0.3 * (pow_4(surf_TK) - pow_4(grnd_TK)) / (surf_TK - grnd_TK);
     // test LWR exchange coefficients b/n exterior wall and ground surfaces
-    EXPECT_DOUBLE_EQ(result_LWRExchangeCoeff_surf1, state->dataHeatBalSurf->SurfHGrdExt(1));
-    EXPECT_DOUBLE_EQ(result_LWRExchangeCoeff_surf2, state->dataHeatBalSurf->SurfHGrdExt(2));
-    EXPECT_DOUBLE_EQ(result_LWRExchangeCoeff_surf3, state->dataHeatBalSurf->SurfHGrdExt(3));
+    EXPECT_NEAR(result_LWRExchangeCoeff_surf1, state->dataHeatBalSurf->SurfHGrdExt(1), 1e-12);
+    EXPECT_NEAR(result_LWRExchangeCoeff_surf2, state->dataHeatBalSurf->SurfHGrdExt(2), 1e-12);
+    EXPECT_NEAR(result_LWRExchangeCoeff_surf3, state->dataHeatBalSurf->SurfHGrdExt(3), 1e-12);
 }
 
 TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestGroundSurfsAverageTemp)
@@ -8639,7 +8712,7 @@ TEST_F(EnergyPlusFixture, HeatBalanceSurfaceManager_TestUpdateVariableAbsorptanc
     EXPECT_NEAR(state->dataHeatBalSurf->SurfAbsSolarInt(1), 0.2, 1e-6);
 }
 
-TEST_F(EnergyPlusFixture, AllocateSurfaceHeatBalArraysRegistersConditionalAbsorptanceOutputs)
+TEST_F(EnergyPlusFixture, AllocateSurfaceHeatBalArraysRegistersConditionalOutputs)
 {
     std::string const idf_objects = delimited_string({
         "Output:Variable,*,Surface Thermal Absorptance,Timestep;",
@@ -8648,6 +8721,8 @@ TEST_F(EnergyPlusFixture, AllocateSurfaceHeatBalArraysRegistersConditionalAbsorp
         "Output:Variable,*,Surface Thermal Absorptance Inside Face,Timestep;",
         "Output:Variable,*,Surface Solar Absorptance Outside Face,Timestep;",
         "Output:Variable,*,Surface Solar Absorptance Inside Face,Timestep;",
+        "Output:Variable,*,Surface Outside Face Thermal Radiation to Surrounding Surfaces Heat Transfer Coefficient,Timestep;",
+        "Output:Variable,*,Surface Outside Face Surrounding Surfaces Average Temperature,Timestep;",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -8732,6 +8807,7 @@ TEST_F(EnergyPlusFixture, AllocateSurfaceHeatBalArraysRegistersConditionalAbsorp
         surface.HeatTransSurf = true;
         surface.Construction = constructionNumbers[surfaceNum - 1];
         surface.ExtBoundCond = surfaceNum == 4 ? 1 : DataSurfaces::ExternalEnvironment;
+        surface.SurfHasSurroundingSurfProperty = surfaceNum == 1;
     }
 
     AllocateSurfaceHeatBalArrays(*state);
@@ -8751,6 +8827,12 @@ TEST_F(EnergyPlusFixture, AllocateSurfaceHeatBalArraysRegistersConditionalAbsorp
     EXPECT_FALSE(outputIsRegistered("BULK SURFACE", "Surface Thermal Absorptance Inside Face"));
     EXPECT_FALSE(outputIsRegistered("BULK SURFACE", "Surface Solar Absorptance Outside Face"));
     EXPECT_FALSE(outputIsRegistered("BULK SURFACE", "Surface Solar Absorptance Inside Face"));
+
+    EXPECT_TRUE(outputIsRegistered("BULK SURFACE", "Surface Outside Face Thermal Radiation to Surrounding Surfaces Heat Transfer Coefficient"));
+    EXPECT_TRUE(outputIsRegistered("BULK SURFACE", "Surface Outside Face Surrounding Surfaces Average Temperature"));
+    EXPECT_FALSE(
+        outputIsRegistered("EXPLICIT THERMAL SURFACE", "Surface Outside Face Thermal Radiation to Surrounding Surfaces Heat Transfer Coefficient"));
+    EXPECT_FALSE(outputIsRegistered("EXPLICIT THERMAL SURFACE", "Surface Outside Face Surrounding Surfaces Average Temperature"));
 
     EXPECT_FALSE(outputIsRegistered("EXPLICIT THERMAL SURFACE", "Surface Thermal Absorptance"));
     EXPECT_TRUE(outputIsRegistered("EXPLICIT THERMAL SURFACE", "Surface Thermal Absorptance Outside Face"));

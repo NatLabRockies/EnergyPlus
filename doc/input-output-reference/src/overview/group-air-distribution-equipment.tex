@@ -1,4 +1,4 @@
-\section{Group -- Zone HVAC Air Loop Terminal Units}\label{group-zone-HVAC-air-loop-terminal-units}
+\section{Group -- Zone HVAC Air Loop Terminal Units}\label{group-air-distribution-equipment}
 
 The systems described in the Air Distribution Units (ADU's) are shown below. A variety of air terminal units are available for connecting air systems to thermal zones. These single description ADU's contain the reference to the components and the actual controls in one block of input. The idea is that the control volume is drawn tightly around the controls and loosely around the components. This allows complex interactions to take place between all of the components that respond to the Zone Thermostatic Control output. The coils that are referenced in the ADU's are explained fully in the ``Coils'' section of this manual.
 
@@ -450,11 +450,11 @@ The minimum hot water or steam volumetric flow rate in m\(^{3}\)/s through the u
 The control tolerance for the unit heating output. The unit is controlled by matching the unit output to the zone demand. The model must be numerically inverted to obtain a specified output. The convergence tolerance is the error tolerance used to terminate the numerical inversion procedure. Basically, this is the fraction:
 
 \begin{equation}
-  \frac{\left| Q_{\rm{unit, out}} - Q_{\rm{zone load}} \right|}{Q_{\rm{zone load}}} \le \rm{ConvergenceTolerance}
+  \frac{\left| Q_{\mathrm{unit, out}} - Q_{\mathrm{zone load}} \right|}{Q_{\mathrm{zone load}}} \le \mathrm{ConvergenceTolerance}
 \end{equation}
 
 % \begin{equation}
-%   \frac{\left| Q_{\rm{PIU, out}} - Q_{\rm{zone load}} \right|}{Q_{\rm{zone load}}} \le \rm{ConvergenceTolerance}
+%   \frac{\left| Q_{\mathrm{PIU, out}} - Q_{\mathrm{zone load}} \right|}{Q_{\mathrm{zone load}}} \le \mathrm{ConvergenceTolerance}
 % \end{equation}
 
 The default is 0.001.

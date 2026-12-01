@@ -1,4 +1,4 @@
-\section{Group -- Thermal Zone Description/Geometry}\label{group-thermal-zone-descriptiongeometry}
+\section{Group -- Thermal Zone Description/Geometry}\label{group-thermal-zone-description-geometry}
 
 Without spaces, thermal zones, and surfaces, the building can't be simulated. This group of objects (Space, Zone, BuildingSurface) describes the thermal zone characteristics as well as the details of each surface to be modeled. Included here are shading surfaces.
 
@@ -63,7 +63,7 @@ any valid input string may be used. Several table outputs include a subtable by 
 
 \subsection{SpaceList}\label{spacelist}
 
-The SpaceList object defines a list of Space objects. It is primarily used with \hyperref[group-internal-gains-people-lights-other-internal-zone-equipment]{Internal Gains} objects (People, Lights, etc.) to apply the same gain across a group of Spaces.
+The SpaceList object defines a list of Space objects. It is primarily used with \hyperref[group-internal-gains-people-lights-other]{Internal Gains} objects (People, Lights, etc.) to apply the same gain across a group of Spaces.
 
 Space lists are not exclusive. A Space can be referenced by more than one SpaceList object.
 
@@ -534,11 +534,11 @@ The Zone Air Heat Balance System Convective Heat Gain Rate is the sum, in watts,
 
 \paragraph{Zone Air Heat Balance Air Energy Storage Rate {[}W{]}}\label{zone-air-heat-balance-air-energy-storage-rate-w}
 
-The Zone Air Heat Balance Air Energy Storage Rate is the heat stored, in watts, in the zone air as result of zone air temperature changing from one timestep to the next. This field is not multiplied by zone or group multipliers.
+The Zone Air Heat Balance Air Energy Storage Rate is the heat stored, in watts, in the zone air as a result of the zone air temperature changing from one timestep to the next. The storage rate is calculated using the solution method selected by the ZoneAirHeatBalanceAlgorithm object. In particular, \mbox{ThirdOrderBackwardDifference} uses the same third-order backward-difference formula and air heat capacity as the zone air temperature solution. This field is not multiplied by zone or group multipliers.
 
 \paragraph{Zone Air Heat Balance Deviation Rate {[}W{]}}\label{zone-air-heat-balance-deviation-rate-w}
 
-The Zone Air Heat Balance Deviation Rate is the imbalance, in watts, in the energy balance for zone air. The value should be near zero but will become non-zero if zone conditions are changing rapidly or erratically. This field is not multiplied by zone or group multipliers. (This output variable is only generated if the user has set a computer system environment variable DisplayAdvancedReportVariables equal to ``yes''.)
+The Zone Air Heat Balance Deviation Rate is the imbalance, in watts, in the energy balance for zone air: the sum of the other Zone Air Heat Balance terms minus the Air Energy Storage Rate. The value should be near zero; a non-zero value indicates that the reported zone air heat balance does not close. This field is not multiplied by zone or group multipliers. This output variable is only available if \hyperref[outputdiagnostics]{Output:Diagnostics} contains the key DisplayAdvancedReportVariables, and it is only calculated if Output:Diagnostics also contains the key DisplayZoneAirHeatBalanceOffBalance; otherwise it reports zero.
 
 \paragraph{Zone Air System Sensible Heating Energy {[}J{]}}\label{zone-air-system-sensible-heating-energy-j}
 
@@ -2909,7 +2909,7 @@ Zone,Average,Surface Outside Face Thermal Radiation to Air Heat Transfer Rate [W
 Zone,Average,Surface Outside Face Heat Emission to Air Rate [W]
 \end{lstlisting}
 
-Output variables applicable to opaque heat transfer surfaces (FLOOR, WALL, ROOF, DOOR). \textbf{Note -- these are advanced variables -- you must read the descriptions and understand before use -- then you must use the Diagnostics object to allow reporting.}
+Output variables applicable to opaque heat transfer surfaces (FLOOR, WALL, ROOF, DOOR):
 
 \begin{lstlisting}
 Zone,Average,Surface Inside Face Solar Radiation Heat Gain Rate [W]
@@ -3378,7 +3378,7 @@ This is the view factor multiplier for diffuse sky irradiance on exterior surfac
 
 \subsection{Opaque Surface Output Variables}\label{opaque-surface-output-variables}
 
-The following variables apply only to opaque surfaces, where an opaque surface is considered here to be an exterior or interzone heat transfer surface of class FLOOR, WALL, ROOF or DOOR. \textbf{Note -- these are advanced variables -- you must read the descriptions and understand before use -- then you must use the} \textbf{\hyperref[outputdiagnostics]{Output:Diagnostics}} \textbf{object to allow reporting.}
+The following variables apply only to opaque surfaces, where an opaque surface is considered here to be an exterior or interzone heat transfer surface of class FLOOR, WALL, ROOF or DOOR.
 
 \subsubsection{Surface Inside Face Conduction Heat Transfer Rate {[}W{]}}\label{surface-inside-face-conduction-heat-transfer-rate-w}
 
@@ -3858,7 +3858,7 @@ This is the short-wave radiation heat transfer from the zone back out the inside
 
 \subsubsection{Surface Window Inside Face Frame and Divider Zone Heat Gain Rate {[}W{]}}\label{surface-window-inside-face-frame-and-divider-zone-heat-gain-rate-w}
 
-This is the convective heat transfer from any frames and/or dividers to the zone in watts. Negative values imply heat flow to the exterior. The Surface Window Frame Inside Temperature and Surface Window Divider Inside Temperature are computed from a heat balance on the frame/divider that includes solar radiation, long-wave radiation, convection, and conduction. The frame/divider is then included in the zone heat balance via convection at this inside temperature. See Engineering Reference ``Window Frame and Divider Calculation'' for more details.
+This is the convective heat transfer from any frames and/or dividers to the zone in watts. Negative values imply heat flow to the exterior. The Surface Window Frame Inside Temperature and Surface Window Divider Inside Temperature are computed from a heat balance on the frame/divider that includes solar radiation, long-wave radiation, convection, and conduction. The frame/divider is then included in the zone heat balance via convection at this inside temperature; its net long-wave exchange with the zone is taken from the zone's surfaces. See Engineering Reference ``Window Frame and Divider Calculation'' for more details.
 
 \subsubsection{Surface Window Frame Heat Gain Rate {[}W{]}}\label{surface-window-frame-heat-gain-rate-w}
 
