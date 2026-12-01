@@ -433,10 +433,10 @@ SUBROUTINE CreateNewIDFUsingRules(EndOfFile,DiffOnly,InLfn,AskForInput,InputFile
 
               CASE('FAN:SYSTEMMODEL')
                   CALL GetNewObjectDefInIDD(ObjectName,NwNumArgs,NwAorN,NwReqFld,NwObjMinFlds,NwFldNames,NwFldDefaults,NwFldUnits)
-                  nodiff=.false.
                   IF (CurArgs <= 16) THEN
                     OutArgs(1:CurArgs)=InArgs(1:CurArgs)
                   ELSE
+                    nodiff=.false.
                     OutArgs(1:16)=InArgs(1:16)
                     OutArgs(17) = ''
                     OutArgs(18) = InArgs(17)

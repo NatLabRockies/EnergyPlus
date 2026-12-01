@@ -833,7 +833,8 @@ Fan:OnOff,
 
 \subsection{FanPerformance:NightVentilation}\label{fanperformancenightventilation}
 
-This object specifies alternate performance parameters for a fan when night ventilation is active. It can be used with \hyperref[fanconstantvolume]{Fan:ConstantVolume}, \hyperref[fanvariablevolume]{Fan:VariableVolume}, \hyperref[fanzoneexhaust]{Fan:ZoneExhaust}, and \hyperref[fanonoff]{Fan:OnOff} fans, but not with \hyperref[fansystemmodel]{Fan:SystemModel} or \hyperref[fancomponentmodel]{Fan:ComponentModel} fans. Fan:SystemModel has separate night-ventilation inputs, but its Night Ventilation Mode Flow Fraction field currently has no effect.
+This object specifies alternate performance parameters for a fan when night ventilation is active. It can be used with \hyperref[fanconstantvolume]{Fan:ConstantVolume}, \hyperref[fanvariablevolume]{Fan:VariableVolume}, \hyperref[fanzoneexhaust]{Fan:ZoneExhaust}, and \hyperref[fanonoff]{Fan:OnOff} fans, but not with \hyperref[fansystemmodel]{Fan:SystemModel} or \hyperref[fancomponentmodel]{Fan:ComponentModel} fans.
+Fan:SystemModel has its own night-ventilation performance inputs. For a primary air loop, use the \hyperref[field-night-venting-flow-fraction]{Night Venting Flow Fraction} field of AvailabilityManager:NightVentilation to set the requested fraction of design airflow.
 
 For zone equipment other than air distribution units, night-ventilation mode is determined by that component's own AvailabilityManager:NightVentilation status. An air distribution unit follows the status of its connected air loop. A coupled \hyperref[fanzoneexhaust]{Fan:ZoneExhaust} follows an air loop serving its zone; a decoupled exhaust fan does not enter night-ventilation mode.
 

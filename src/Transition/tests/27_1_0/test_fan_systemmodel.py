@@ -56,8 +56,11 @@
 import pytest
 
 
-@pytest.mark.parametrize("old_field_count", [16, 17, 18])
-def test_fan_systemmodel_no_trailing_fields(prepare_and_run_transition, old_field_count):
+@pytest.mark.parametrize(
+    ("old_field_count", "diff_only"),
+    [(16, False), (17, False), (18, False), pytest.param(17, True, id="diff-only")],
+)
+def test_fan_systemmodel_no_trailing_fields(prepare_and_run_transition, old_field_count, diff_only):
     """Preserve a final pressure-rise value after inserting the night efficiency field."""
     idf_text = """
   Fan:SystemModel,
@@ -113,11 +116,20 @@ def test_fan_systemmodel_no_trailing_fields(prepare_and_run_transition, old_fiel
         idf_text = idf_text.replace("250.0;", "250.0,")
         idf_text += "    0.3333;                  !- Night Ventilation Mode Flow Fraction\n"
 
+    if diff_only:
+        # This fan ends just before the first changed field and must be absent from the diff.
+        idf_text += """
+  Fan:SystemModel,Without Night Pressure,,Inlet 2,Outlet 2,1.0,Discrete,0.2,500,0.9,1.0,
+    autosize,TotalEfficiencyAndPressure,,,0.7,;
+"""
+        expected_idf_text = "  Version,27.1;\n" + expected_idf_text
+
     prepare_and_run_transition(
         ori_idf_text=idf_text,
         expected_idf_text=expected_idf_text,
         version_ori=(26, 2, 0),
         version_new=(27, 1, 0),
+        diff_only=diff_only,
     )
 
 
