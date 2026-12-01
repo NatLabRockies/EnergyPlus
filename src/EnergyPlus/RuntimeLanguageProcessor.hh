@@ -118,7 +118,7 @@ namespace RuntimeLanguageProcessor {
 
     void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom);
 
-    bool IsSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom);
+    bool isSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom);
 
     void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state);
 

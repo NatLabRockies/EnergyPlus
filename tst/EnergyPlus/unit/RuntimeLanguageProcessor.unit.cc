@@ -137,3 +137,88 @@ TEST_F(EnergyPlusFixture, TestOutOfRangeAlphaFields)
     ASSERT_TRUE(process_idf(idf_objects));
     RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
 }
+
+TEST_F(EnergyPlusFixture, isSystemTimestepCallingPointTest)
+{
+    EMSManager::EMSCallFrom comingFromHere;
+
+    // Test 1: ZoneSizing-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::ZoneSizing;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 2: SystemSizing-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::SystemSizing;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 3: BeginNewEnvironment-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginNewEnvironment;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 4: BeginNewEnvironmentAfterWarmUp-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginNewEnvironmentAfterWarmUp;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 5: BeginTimestepBeforePredictor-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginTimestepBeforePredictor;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 6: BeforeHVACManagers-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeforeHVACManagers;
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 7: AfterHVACManagers-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::AfterHVACManagers;
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 8: HVACIterationLoop-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::HVACIterationLoop;
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 9: EndSystemTimestepBeforeHVACReporting-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting;
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 10: EndSystemTimestepAfterHVACReporting-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting;
+    EXPECT_TRUE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 11: EndZoneTimestepBeforeZoneReporting-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::EndZoneTimestepBeforeZoneReporting;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 12: EndZoneTimestepAfterZoneReporting-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::EndZoneTimestepAfterZoneReporting;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 13: SetupSimulation-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::SetupSimulation;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 14: ExternalInterface-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::ExternalInterface;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 15: ComponentGetInput-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::ComponentGetInput;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 16: UserDefinedComponentModel-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::UserDefinedComponentModel;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 17: UnitarySystemSizing-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::UnitarySystemSizing;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 18: BeginZoneTimestepBeforeInitHeatBalance-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginZoneTimestepBeforeInitHeatBalance;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 19: BeginZoneTimestepAfterInitHeatBalance-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginZoneTimestepAfterInitHeatBalance;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+
+    // Test 20: BeginZoneTimestepBeforeSetCurrentWeather-->result should be false
+    comingFromHere = EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather;
+    EXPECT_FALSE(RuntimeLanguageProcessor::isSystemTimestepCallingPoint(comingFromHere));
+}

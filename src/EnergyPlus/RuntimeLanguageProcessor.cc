@@ -201,7 +201,7 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     tmpHours = double(state.dataGlobal->HourOfDay - 1); // no, just stay on 0..23+ DSTadjust ! offset by 1 and daylight savings time
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->HourVariableNum).Value = SetErlValueNumber(tmpHours);
 
-    if (IsSystemTimestepCallingPoint(iCalledFrom)) {
+    if (isSystemTimestepCallingPoint(iCalledFrom)) {
         // CurrentTime is for end of zone timestep, need to account for system timestep
         tmpCurrentTime = state.dataGlobal->CurrentTime - state.dataGlobal->TimeStepZone + SysTimeElapsed + TimeStepSys;
     } else {
@@ -239,7 +239,7 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     }
 }
 
-bool IsSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom)
+bool isSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom)
 {
     using enum EMSManager::EMSCallFrom;
 

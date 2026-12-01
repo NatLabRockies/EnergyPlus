@@ -209,7 +209,7 @@ TEST_F(EnergyPlusFixture, CheckActuatorInit)
     ASSERT_TRUE(process_idf(idf_objects));
     state->init_state(*state);
     OutAirNodeManager::SetOutAirNodes(*state);
-    EMSManager::GetEMSInput(*state);
+    EMSManager::GetEMSInput(*state, EMSManager::EMSCallFrom::BeginNewEnvironment);
 
     // now check that Erl variable is Null
     EXPECT_ENUM_EQ(state->dataRuntimeLang->ErlVariable(1).Value.Type, DataRuntimeLanguage::Value::Null);
