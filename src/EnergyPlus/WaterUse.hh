@@ -48,6 +48,9 @@
 #ifndef WaterUse_hh_INCLUDED
 #define WaterUse_hh_INCLUDED
 
+// C++ Headers
+#include <vector>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 
@@ -81,6 +84,18 @@ namespace WaterUse {
         Equipment,
         PlantAndEquip,
         Num
+    };
+
+    // Physical characteristics from a WaterUse:Equipment:Definition, referenced by WaterUse:Equipment:Instance objects
+    struct WaterEquipmentDefinitionData
+    {
+        std::string Name;
+        Real64 PeakVolFlowRate = 0.0; // Peak volumetric flow rate (m3/s), before the instance Multiplier
+        Sched::Schedule *targetTempSched = nullptr;
+        Sched::Schedule *hotTempSched = nullptr;
+        Sched::Schedule *coldTempSched = nullptr;
+        Sched::Schedule *sensibleFracSched = nullptr;
+        Sched::Schedule *latentFracSched = nullptr;
     };
 
     struct WaterEquipmentType
@@ -237,6 +252,8 @@ namespace WaterUse {
     void SimulateWaterUse(EnergyPlusData &state);
 
     void GetWaterUseInput(EnergyPlusData &state);
+
+    std::vector<WaterEquipmentDefinitionData> getWaterEquipmentDefinitions(EnergyPlusData &state, bool &ErrorsFound);
 
     void ReportStandAloneWaterUse(EnergyPlusData &state);
 
