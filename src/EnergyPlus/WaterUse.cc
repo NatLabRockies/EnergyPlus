@@ -470,9 +470,13 @@ namespace WaterUse {
                     continue;
                 }
 
-                if (!ipsc->lAlphaFieldBlanks(3)) {
-                    thisWEq.Zone = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->Zone);
-                    if (thisWEq.Zone == 0) {
+                // Zone takes precedence over a Space with the same name
+                thisWEq.Zone = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->Zone);
+                if (thisWEq.Zone == 0) {
+                    thisWEq.spaceIndex = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->space);
+                    if (thisWEq.spaceIndex > 0) {
+                        thisWEq.Zone = state.dataHeatBal->space(thisWEq.spaceIndex).zoneNum;
+                    } else {
                         ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(3), ipsc->cAlphaArgs(3));
                         ErrorsFound = true;
                     }
@@ -911,14 +915,26 @@ namespace WaterUse {
                                 OutputProcessor::StoreType::Sum,
                                 this->Name);
 
-            SetupZoneInternalGain(state,
-                                  this->Zone,
-                                  this->Name,
-                                  DataHeatBalance::IntGainType::WaterUseEquipment,
-                                  &this->SensibleRateNoMultiplier,
-                                  nullptr,
-                                  nullptr,
-                                  &this->LatentRateNoMultiplier);
+            if (this->spaceIndex > 0) {
+                SetupSpaceInternalGain(state,
+                                       this->spaceIndex,
+                                       1.0,
+                                       this->Name,
+                                       DataHeatBalance::IntGainType::WaterUseEquipment,
+                                       &this->SensibleRateNoMultiplier,
+                                       nullptr,
+                                       nullptr,
+                                       &this->LatentRateNoMultiplier);
+            } else {
+                SetupZoneInternalGain(state,
+                                      this->Zone,
+                                      this->Name,
+                                      DataHeatBalance::IntGainType::WaterUseEquipment,
+                                      &this->SensibleRateNoMultiplier,
+                                      nullptr,
+                                      nullptr,
+                                      &this->LatentRateNoMultiplier);
+            }
         }
     }
 

@@ -96829,7 +96829,7 @@ WaterUse:Equipment:Instance,
        \memo A generalized object for simulating all water end uses.
        \memo The physical characteristics are given by the referenced WaterUse:Equipment:Definition object.
        \memo Can be used stand-alone, or referenced by a WaterUse:Connections object.
-       \min-fields 2
+       \min-fields 3
   A1 , \field Name
        \required-field
        \type alpha
@@ -96838,9 +96838,12 @@ WaterUse:Equipment:Instance,
        \required-field
        \type object-list
        \object-list WaterUseEquipmentDefinitionNames
-  A3 , \field Zone Name
+  A3 , \field Zone or Space Name
+       \note ZoneList and SpaceList names are not allowed.
+       \required-field
        \type object-list
        \object-list ZoneNames
+       \object-list SpaceNames
   A4 , \field Flow Rate Fraction Schedule Name
        \type object-list
        \object-list ScheduleNames
