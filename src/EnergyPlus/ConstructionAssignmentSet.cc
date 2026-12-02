@@ -189,8 +189,11 @@ namespace ConstructionAssignments {
 
         // This surface is deferring to the adjacent surface's resolved construction: it needs the
         // reverse (outside-to-inside) layer order, not the identical construction number, since
-        // this surface is the other side of the same physical assembly.
+        // this surface is the other side of the same physical assembly. An air boundary has no layers to reverse.
         auto reversedAdjacent = [&]() -> ConstructionWithSearchDistance {
+            if (state.dataConstruction->Construct(adjacentCWSD.constructionNum).TypeIsAirBoundary) {
+                return adjacentCWSD;
+            }
             int const reversedConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, adjacentCWSD.constructionNum, ErrorsFound);
             return {.searchDistance = adjacentCWSD.searchDistance, .constructionNum = reversedConstrNum};
         };
