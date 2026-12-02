@@ -46,4 +46,6 @@ Pull request overview
  - [ ] If new idf included, locally check the err file and other outputs
 
 ### Authorship Disclosure
-If any assistive tools (coding agents, etc.) have been used to draft this pull request, please disclose them here. Failure to disclose may lead the rejection of the contribution.
+
+If any assistive tools (coding agents, etc.) have been used to draft this pull request, please disclose them here. Failure to disclose may lead to the rejection of the contribution.
+See [Contributing to EnergyPlus](https://github.com/NatLabRockies/EnergyPlus/blob/develop/.github/contributing.md) for more information.

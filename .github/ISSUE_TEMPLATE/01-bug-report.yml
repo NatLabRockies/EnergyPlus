@@ -68,7 +68,9 @@ body:
     id: authorship_disclosure
     attributes:
       label: Authorship Disclosure
-      description: If you answered "No" to "Was this issue entirely human-written?", describe any tools used in drafting this issue. Otherwise, enter "None".
+      description: |
+        If you answered "No" to "Was this issue entirely human-written?", describe any tools used in drafting this issue. Otherwise, enter "None".
+        See [Contributing to EnergyPlus](https://github.com/NatLabRockies/EnergyPlus/blob/develop/.github/contributing.md) for more information.
     validations:
       required: true
 
