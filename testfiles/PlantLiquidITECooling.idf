@@ -8,27 +8,26 @@
 !                          This file is not intended to represent an actual data center. The building, loads, schedules,
 !                          temperatures and equipment are simplified, and are only meant to exercise the cold plate object.
 !
-! Highlights:              Two cold plates are on the demand side of a coolant distribution unit (CDU) loop,
-!                          on parallel branches. They share the same IT equipment load schedule and availability schedule,
-!                          so each cold plate sees the full schedule. The CDU loop circulates a 25% propylene glycol mixture (PG25, defined with FluidProperties:GlycolConcentration).
+! Highlights:              Two standalone cold plates share one branch on the demand side of the coolant distribution
+!                          unit (CDU) loop. Coolant passes through ColdPlate and then through ColdPlate2.
+!                          The CDU loop circulates a 25% propylene glycol mixture (PG25).
 !                          The supply side of the CDU loop has a variable speed pump and a HeatExchanger:FluidToFluid,
 !                          which connects the CDU loop to the Main Loop, a chilled water plant loop served by an
 !                          air-cooled constant COP chiller. The chiller operates in ConstantFlow mode, so the Main Loop
 !                          runs at a constant flow rate. Both loops are controlled to a 30 C supply temperature,
 !                          which is typical of warm water cooling in liquid-cooled data centers.
 !
-!                          The IT equipment load is represented by a schedule (see the field IT Equipment Load Schedule Name),
-!                          so no ElectricEquipment:ITE:LiquidCooled object is used. The cold plates have an availability
-!                          schedule, and are only available between 08:00 and 20:00 on weekdays. Heat that is not removed by the
-!                          coolant, which includes all of the load while a cold plate is unavailable, is added to the zone.
-!                          The zone has no HVAC system, so its temperature floats.
+!                          Both plates receive the full ITELoad schedule on weekdays and the summer design day.
+!                          ColdPlate is available from 08:00 to 20:00 and ColdPlate2 from 10:00 to 22:00.
+!                          An unavailable plate passes the coolant through and rejects its scheduled heat to Zone One.
+!                          Compare each plate's reported mass flow with its inlet node while only its neighbor is cooling.
+!                          The outlet of ColdPlate is the inlet of ColdPlate2.
 !
-!                          The flow rates of the cold plates are autosized, based on the Sizing:Plant objects. Both cold plates
-!                          use the Nominal Flow Rate Sizing Basis MaximumITELoad, so the design load is the maximum value of the
-!                          IT equipment load schedule, limited to the heat a cold plate can transfer at its maximum case
-!                          temperature. The design flow rate of the CDU loop is the sum of the two cold plates. The flow of
-!                          ColdPlate is variable to maintain the target case operating temperature, and ColdPlate2 operates
-!                          in ConstantFlow mode: it requests its nominal flow rate whenever it is available and has a load.
+!                          Both plates use MaximumITELoad to autosize flow from the peak scheduled heat and the
+!                          Sizing:Plant design conditions, limited by the maximum case temperature. Compare the
+!                          nominal flow rates with the CDU loop design flow in eplusout.eio. Both plates carry
+!                          the same branch flow. ColdPlate requests variable flow to maintain its target case
+!                          temperature and ColdPlate2 requests constant flow whenever it is available and loaded.
 !
 !                          The thermal resistance modifier curve (Curve:Exponent) was obtained by fitting an exponent curve
 !                          through data published in peer-reviewed sources. It is intended to represent a typical modification
@@ -41,7 +40,8 @@
 !
 ! Run Period (Weather File): Full annual simulation, USA_FL_Miami.Intl.AP.722020_TMY3.epw
 !
-! Run Control:             No zone or plant sizing calculations. The design days and the weather file run period are simulated.
+! Run Control:             The summer design day exercises both series plates at a peak scheduled load of 3000 W each.
+!                          The winter design day has zero IT load. See eplusout.eio for the design load and nominal flow of each plate.
 !
 ! Building:                Fictional 1 zone building with resistive walls based on the 1ZoneUncontrolled example.
 !                          No windows. No internal mass. The building is oriented due north.
@@ -50,7 +50,7 @@
 ! Number of Stories:       1
 !
 ! Plant:                   CDU loop (PG25): variable speed pump and heat exchanger on the supply side, two cold plates in
-!                          parallel on the demand side. Main Loop (water): constant flow chiller and pump on the supply side, heat exchanger
+!                          series on the demand side. Main Loop (water): constant flow chiller and pump on the supply side, heat exchanger
 !                          on the demand side.
 
   Version,
@@ -156,10 +156,10 @@
     Yes;                     !- Use Weather File Snow Indicators
 
   SimulationControl,
-    NO,                      !- Do Zone Sizing Calculation
-    NO,                      !- Do System Sizing Calculation
-    NO,                      !- Do Plant Sizing Calculation
-    YES,                     !- Run Simulation for Sizing Periods
+    No,                      !- Do Zone Sizing Calculation
+    No,                      !- Do System Sizing Calculation
+    Yes,                     !- Do Plant Sizing Calculation
+    Yes,                     !- Run Simulation for Sizing Periods
     Yes,                     !- Run Simulation for Weather File Run Periods
     No,                      !- Do HVAC Sizing Simulation for Sizing Periods
     1;                       !- Maximum Number of HVAC Sizing Simulation Passes
@@ -291,14 +291,12 @@
   Connector:Splitter,
     CDUDemandSplitter,       !- Name
     CDUDemandInletPipeBranch,  !- Inlet Branch Name
-    ColdPlateBranch,         !- Outlet Branch 1 Name
-    ColdPlate2Branch;        !- Outlet Branch 2 Name
+    ColdPlateBranch;         !- Outlet Branch 1 Name
 
   Connector:Mixer,
     CDUDemandMixer,          !- Name
     CDUDemandOutletBranch,   !- Outlet Branch Name
-    ColdPlateBranch,         !- Inlet Branch 1 Name
-    ColdPlate2Branch;        !- Inlet Branch 2 Name
+    ColdPlateBranch;         !- Inlet Branch 1 Name
 
   Branch,
     ColdPlateBranch,         !- Name
@@ -306,15 +304,11 @@
     Coil:Cooling:ITE:Coldplate,  !- Component 1 Object Type
     ColdPlate,               !- Component 1 Name
     Cold Plate Inlet Node,   !- Component 1 Inlet Node Name
-    Cold Plate Outlet Node;  !- Component 1 Outlet Node Name
-
-  Branch,
-    ColdPlate2Branch,        !- Name
-    ,                        !- Pressure Drop Curve Name
-    Coil:Cooling:ITE:Coldplate,  !- Component 1 Object Type
-    ColdPlate2,              !- Component 1 Name
-    Cold Plate 2 Inlet Node, !- Component 1 Inlet Node Name
-    Cold Plate 2 Outlet Node;  !- Component 1 Outlet Node Name
+    Cold Plate Outlet Node,  !- Component 1 Outlet Node Name
+    Coil:Cooling:ITE:Coldplate,  !- Component 2 Object Type
+    ColdPlate2,              !- Component 2 Name
+    Cold Plate Outlet Node,  !- Component 2 Inlet Node Name
+    Cold Plate 2 Outlet Node;  !- Component 2 Outlet Node Name
 
   Branch,
     CDUDemandOutletBranch,   !- Name
@@ -333,8 +327,7 @@
     CDUDemandBranchList,     !- Name
     CDUDemandInletPipeBranch,  !- Branch 1 Name
     ColdPlateBranch,         !- Branch 2 Name
-    ColdPlate2Branch,        !- Branch 3 Name
-    CDUDemandOutletBranch;   !- Branch 4 Name
+    CDUDemandOutletBranch;   !- Branch 3 Name
 
   PlantLoop,
     Main Loop,               !- Name
@@ -569,7 +562,7 @@
     For: Saturday Sunday,    !- Field 2
     Until: 24:00,            !- Field 3
     0.0,                     !- Field 4
-    For: Weekdays,           !- Field 5
+    For: Weekdays SummerDesignDay,  !- Field 5
     Until: 08:00,            !- Field 6
     1500,                    !- Field 7
     Until: 14:00,            !- Field 8
@@ -588,6 +581,18 @@
     Until: 08:00,            !- Field 3
     0.0,                     !- Field 4
     Until: 20:00,            !- Field 5
+    1.0,                     !- Field 6
+    Until: 24:00,            !- Field 7
+    0.0;                     !- Field 8
+
+  Schedule:Compact,
+    ColdPlate2Availability,   !- Name
+    Fraction,                !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 10:00,            !- Field 3
+    0.0,                     !- Field 4
+    Until: 22:00,            !- Field 5
     1.0,                     !- Field 6
     Until: 24:00,            !- Field 7
     0.0;                     !- Field 8
@@ -614,8 +619,8 @@
 
   Coil:Cooling:ITE:ColdPlate,
     ColdPlate2,              !- Name
-    ColdPlateAvailability,   !- Availability Schedule Name
-    Cold Plate 2 Inlet Node, !- Inlet Node
+    ColdPlate2Availability,   !- Availability Schedule Name
+    Cold Plate Outlet Node,  !- Inlet Node
     Cold Plate 2 Outlet Node,  !- Outlet Node
     0.025,                   !- Nominal Thermal Resistance {K/W}
     85,                      !- Maximum Case Temperature {C}
@@ -977,12 +982,12 @@
     hourly;                  !- Reporting Frequency
 
   Output:Variable,
-    Cold Plate 2 Inlet Node, !- Key Value
+    Cold Plate Outlet Node,  !- Key Value
     System Node Temperature, !- Variable Name
     hourly;                  !- Reporting Frequency
 
   Output:Variable,
-    Cold Plate 2 Inlet Node, !- Key Value
+    Cold Plate Outlet Node,  !- Key Value
     System Node Mass Flow Rate,  !- Variable Name
     hourly;                  !- Reporting Frequency
 
