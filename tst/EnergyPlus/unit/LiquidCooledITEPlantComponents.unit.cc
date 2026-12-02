@@ -312,6 +312,48 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_TRUE(compare_eio_stream_substring("User-Specified Nominal Liquid Flow Rate [m3/s]", true));
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ImposedFlowWithoutRequest)
+{
+    // A cold plate that requests no flow can still have coolant flowing through it, e.g. when it is in series with another component
+    // on the same branch. The reported mass flow rate is the flow that passes through it, and the coolant picks up no heat.
+    ASSERT_TRUE(process_idf(std::string(pg25Idf)));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+
+    // The branch flow is set by the other component and locked
+    constexpr Real64 branchFlow = 0.03; // [kg/s]
+    state->dataPlnt->PlantLoop(1).LoopSide(DataPlant::LoopSideLocation::Demand).FlowLock = DataPlant::FlowLock::Locked;
+    state->dataLoopNodes->Node(coldPlate.inletNode).MassFlowRate = branchFlow;
+
+    // (a) A load but the cold plate is not available: all of the load goes to the zone
+    coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);
+    coldPlate.loadFromITEquipment = 1500.0;
+    coldPlate.doPhysics(*state);
+    EXPECT_NEAR(branchFlow, coldPlate.massFlowRate, 1.0e-12);
+    EXPECT_NEAR(0.0, coldPlate.heatRemovedByFluid, 1.0e-12);
+    EXPECT_NEAR(1500.0, coldPlate.zoneHeatGainRate, 1.0e-9);
+    EXPECT_NEAR(designInletTemp, coldPlate.outletTemp, 1.0e-12);
+    coldPlate.report(*state);
+    EXPECT_NEAR(branchFlow, state->dataLoopNodes->Node(coldPlate.outletNode).MassFlowRate, 1.0e-12);
+    EXPECT_NEAR(designInletTemp, state->dataLoopNodes->Node(coldPlate.outletNode).Temp, 1.0e-12);
+
+    // (b) Available without a load
+    coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOn(*state);
+    coldPlate.loadFromITEquipment = 0.0;
+    coldPlate.doPhysics(*state);
+    EXPECT_NEAR(branchFlow, coldPlate.massFlowRate, 1.0e-12);
+    EXPECT_NEAR(0.0, coldPlate.heatRemovedByFluid, 1.0e-12);
+    EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-12);
+    EXPECT_NEAR(designInletTemp, coldPlate.outletTemp, 1.0e-12);
+
+    // (c) Nothing imposes a flow: no flow is reported
+    state->dataPlnt->PlantLoop(1).LoopSide(DataPlant::LoopSideLocation::Demand).FlowLock = DataPlant::FlowLock::Unlocked;
+    coldPlate.doPhysics(*state);
+    EXPECT_NEAR(0.0, coldPlate.massFlowRate, 1.0e-12);
+    EXPECT_NEAR(0.0, state->dataLoopNodes->Node(coldPlate.inletNode).MassFlowRate, 1.0e-12);
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
 {
     ASSERT_TRUE(process_idf(std::string(pg25Idf) + loadSchedule("Peak4000", 1000.0, 4000.0, 2000.0) +

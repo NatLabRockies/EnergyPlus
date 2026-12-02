@@ -549,14 +549,16 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
     if (load <= 0.0 || running <= 0.0) {
         this->heatRemovedByFluid = 0.0;
         this->zoneHeatGainRate = zoneGainPerPlate * load; // unmet load goes to zone when unavailable
-        this->massFlowRate = 0.0;
         this->effectiveThermalResistance = 0.0;
         // The case temperature cannot be computed without cooling or without a load, so the last value is held (the target case operating
         // temperature at the start of each environment). This is a reporting convention, not a prediction: there is no transient chip
         // model (Tc = f(t, load)), and the chip is assumed to stay at its last temperature while the heat goes to the zone.
         this->inletTemp = state.dataLoopNodes->Node(this->inletNode).Temp;
         this->outletTemp = this->inletTemp;
+        // No flow is requested, but the plant can still impose flow (e.g. another component on the same branch), and the coolant then passes
+        // through without picking up heat: the reported flow is what was delivered
         PlantUtilities::SetComponentFlowRate(state, coolantFlow, this->inletNode, this->outletNode, this->plantLoc);
+        this->massFlowRate = coolantFlow;
         return;
     }
 
