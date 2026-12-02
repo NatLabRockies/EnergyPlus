@@ -1980,17 +1980,20 @@ std::string hotWaterLoopWithoutDemandBypassIdf(bool const continuousPump)
     return idf;
 }
 
-void checkHotWaterCoilEnergyBalance(EnergyPlus::EnergyPlusData &state)
+void checkHotWaterCoilEnergyBalance(EnergyPlus::EnergyPlusData &state, Real64 const expectedLoopMassFlow)
 {
     auto const &coil = state.dataWaterCoils->WaterCoil(1);
     auto const &boiler = state.dataBoilers->Boiler[0];
+    auto const &pump = state.dataPumps->PumpEquip(1);
     Real64 const coilWaterFlow = state.dataLoopNodes->Node(coil.WaterInletNodeNum).MassFlowRate;
     Real64 const cp = coil.WaterPlantLoc.loop->glycol->getSpecificHeat(state, coil.InletWaterTemp, "checkHotWaterCoilEnergyBalance");
     Real64 const coilWaterSideRate = coilWaterFlow * cp * (coil.InletWaterTemp - coil.OutletWaterTemp);
 
-    // the coil is cycling and the loop flow is forced by the boiler (or pump): the coil receives the loop flow
+    // The coil receives all the pump flow. The supply bypass carries any flow above the boiler design flow.
     EXPECT_GT(coil.TotWaterHeatingCoilRate, 1000.0);
-    EXPECT_NEAR(boiler.DesMassFlowRate, coilWaterFlow, 1.0e-6);
+    EXPECT_NEAR(expectedLoopMassFlow, state.dataLoopNodes->Node(pump.OutletNodeNum).MassFlowRate, 1.0e-6);
+    EXPECT_NEAR(expectedLoopMassFlow, coilWaterFlow, 1.0e-6);
+    EXPECT_NEAR(boiler.DesMassFlowRate, boiler.BoilerMassFlowRate, 1.0e-6);
     // heat removed from the water matches the heat delivered to the air and the heat provided by the boiler
     EXPECT_NEAR(coil.TotWaterHeatingCoilRate, coilWaterSideRate, 0.005 * coil.TotWaterHeatingCoilRate);
     EXPECT_NEAR(coil.TotWaterHeatingCoilRate, boiler.BoilerLoad, 0.02 * coil.TotWaterHeatingCoilRate);
@@ -2001,14 +2004,12 @@ TEST_F(EnergyPlusFixture, WaterCoils_CyclingHeatingCoil_ConstantFlowBoilerWithou
 {
     ASSERT_TRUE(process_idf(hotWaterLoopWithoutDemandBypassIdf(false)));
     SimulationManager::ManageSimulation(*state);
-    checkHotWaterCoilEnergyBalance(*state);
+    checkHotWaterCoilEnergyBalance(*state, state->dataBoilers->Boiler[0].DesMassFlowRate);
 }
 
 TEST_F(EnergyPlusFixture, WaterCoils_CyclingHeatingCoil_ContinuousPumpWithoutDemandBypass)
 {
-    // pump minimum flow rate (5.05 C density) exceeds the coil maximum flow rate set by the unitary system (60 C density)
     ASSERT_TRUE(process_idf(hotWaterLoopWithoutDemandBypassIdf(true)));
     SimulationManager::ManageSimulation(*state);
-    EXPECT_GT(state->dataLoopNodes->Node(state->dataPumps->PumpEquip(1).OutletNodeNum).MassFlowRate, 0.0);
-    checkHotWaterCoilEnergyBalance(*state);
+    checkHotWaterCoilEnergyBalance(*state, state->dataPumps->PumpEquip(1).MassFlowRateMin);
 }

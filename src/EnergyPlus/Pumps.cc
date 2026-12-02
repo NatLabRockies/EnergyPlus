@@ -1609,9 +1609,10 @@ void SetupPumpMinMaxFlows(EnergyPlusData &state, int const LoopNum, int const Pu
     PumpMassFlowRateMin = max(InletNodeMin, PumpMassFlowRateMinLimit);
     PumpMassFlowRateMax = min(InletNodeMax, PumpOverridableMaxLimit * PumpSchedFraction);
 
-    // Check for conflicts (MaxAvail < MinAvail)
-    if (PumpMassFlowRateMin > PumpMassFlowRateMax) { // the demand side cannot accept the pump's minimum flow
-        PumpMassFlowRateMin = PumpMassFlowRateMax;
+    // Shut the pump off when its operating range and the available flow range do not overlap.
+    if (PumpMassFlowRateMin > PumpMassFlowRateMax) {
+        PumpMassFlowRateMin = 0.0;
+        PumpMassFlowRateMax = 0.0;
     }
 
     switch (thisPump.pumpType) {

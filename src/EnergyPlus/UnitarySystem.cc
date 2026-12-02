@@ -836,8 +836,11 @@ namespace UnitarySystems {
                     }
                 }
 
-                PlantUtilities::InitComponentNodes(
-                    state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                // InitWaterCoil sets the water-side hardware limits from the coil's design volume flow.
+                if (this->m_heatCoilType == HVAC::CoilType::HeatingSteam) {
+                    PlantUtilities::InitComponentNodes(
+                        state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                }
             }
             if (this->m_SuppCoilFluidInletNode > 0) {
                 if (this->m_MaxSuppCoilFluidFlow == DataSizing::AutoSize) {
@@ -10513,8 +10516,11 @@ namespace UnitarySystems {
                     }
                 }
 
-                PlantUtilities::InitComponentNodes(
-                    state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                // InitWaterCoil sets the water-side hardware limits from the coil's design volume flow.
+                if (this->m_heatCoilType == HVAC::CoilType::HeatingSteam) {
+                    PlantUtilities::InitComponentNodes(
+                        state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                }
             }
             if (this->m_SuppCoilFluidInletNode > 0) {
                 if (this->m_MaxSuppCoilFluidFlow == DataSizing::AutoSize) {
