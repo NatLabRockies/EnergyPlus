@@ -270,3 +270,57 @@ TEST_F(EnergyPlusFixture, EMSClockDuringHVACSubstepsAndAtZoneBoundaries)
     EXPECT_DOUBLE_EQ(0.25, variables(builtins.CurrentTimeVariableNum).Value.Number);
     EXPECT_DOUBLE_EQ(15.0, variables(builtins.MinuteVariableNum).Value.Number);
 }
+
+TEST_F(EnergyPlusFixture, EMSMinuteAtTenMinuteZoneBoundary)
+{
+    using EMSManager::EMSCallFrom;
+    using RuntimeLanguageProcessor::InitializeRuntimeLanguage;
+
+    ASSERT_TRUE(process_idf("Timestep, 6;"));
+    state->dataGlobal->TimeStepsInHour = 6;
+    state->dataGlobal->TimeStepZone = 1.0 / 6.0;
+    state->dataGlobal->MinutesInTimeStep = 10;
+    state->init_state(*state);
+
+    state->dataGlobal->HourOfDay = 2;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->CurrentTime = 1.0;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather);
+
+    auto const &minute = state->dataRuntimeLang->ErlVariable(state->dataRuntimeLangProcessor->MinuteVariableNum).Value;
+    EXPECT_EQ(10.0, minute.Number); // Erl uses exact equality for Minute == 10.
+
+    state->dataGlobal->CurrentTime += state->dataGlobal->TimeStepZone;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::BeginZoneTimestepAfterInitHeatBalance);
+    EXPECT_EQ(10.0, minute.Number);
+}
+
+TEST_F(EnergyPlusFixture, EMSClockAtLastOfSevenHVACSubsteps)
+{
+    using EMSManager::EMSCallFrom;
+    using RuntimeLanguageProcessor::InitializeRuntimeLanguage;
+
+    ASSERT_TRUE(process_idf("Timestep, 1;"));
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->TimeStepZone = 1.0;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->CurrentTime = 1.0;
+    state->dataHVACGlobal->TimeStepSys = 1.0 / 7.0;
+    InitializeRuntimeLanguage(*state, EMSCallFrom::EndSystemTimestepBeforeHVACReporting);
+
+    auto const &builtins = *state->dataRuntimeLangProcessor;
+    auto const &variables = state->dataRuntimeLang->ErlVariable;
+    EXPECT_DOUBLE_EQ(60.0 / 7.0, variables(builtins.MinuteVariableNum).Value.Number);
+
+    // HVACManager accumulates elapsed time after each completed substep.
+    for (int step = 0; step < 6; ++step) {
+        state->dataHVACGlobal->SysTimeElapsed += state->dataHVACGlobal->TimeStepSys;
+    }
+    InitializeRuntimeLanguage(*state, EMSCallFrom::EndSystemTimestepBeforeHVACReporting);
+    EXPECT_EQ(1.0, variables(builtins.CurrentTimeVariableNum).Value.Number);
+    EXPECT_EQ(60.0, variables(builtins.MinuteVariableNum).Value.Number);
+}

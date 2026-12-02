@@ -102,7 +102,6 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     Real64 TimeStepSys = state.dataHVACGlobal->TimeStepSys;
 
     Real64 tmpCurrentTime(0.0);
-    Real64 tmpMinutes(0.0);
     Real64 tmpHours(0.0);
     Real64 tmpCurEnvirNum(0.0);
     Array1D_int datevalues(8);
@@ -201,18 +200,23 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     tmpHours = double(state.dataGlobal->HourOfDay - 1); // no, just stay on 0..23+ DSTadjust ! offset by 1 and daylight savings time
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->HourVariableNum).Value = SetErlValueNumber(tmpHours);
 
+    constexpr Real64 zoneEndTolerance = 1.0e-9; // hours, to allow for roundoff from accumulating system timesteps
+    bool const isInteriorSystemStep = isSystemTimestepCallingPoint(iCalledFrom) && TimeStepSys > 0.0 &&
+                                      SysTimeElapsed + TimeStepSys < state.dataGlobal->TimeStepZone - zoneEndTolerance;
     if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather) {
         // SetCurrentWeather has not advanced CurrentTime to this zone timestep yet.
         tmpCurrentTime = tmpHours + state.dataGlobal->TimeStep * state.dataGlobal->TimeStepZone;
-    } else if (isSystemTimestepCallingPoint(iCalledFrom) && TimeStepSys > 0.0 && SysTimeElapsed + TimeStepSys < state.dataGlobal->TimeStepZone) {
-        // Only a substep ending inside the zone timestep needs a different clock.
+    } else if (isInteriorSystemStep) {
         tmpCurrentTime = state.dataGlobal->CurrentTime - state.dataGlobal->TimeStepZone + SysTimeElapsed + TimeStepSys;
     } else {
         tmpCurrentTime = state.dataGlobal->CurrentTime;
     }
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->CurrentTimeVariableNum).Value = SetErlValueNumber(tmpCurrentTime);
-    tmpMinutes = ((tmpCurrentTime - double(state.dataGlobal->HourOfDay - 1)) * 60.0); // -1.0 // off by 1
-    state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->MinuteVariableNum).Value = SetErlValueNumber(tmpMinutes);
+
+    // Zone timesteps end on whole minutes, and Erl compares these values exactly.
+    Real64 const minutes = (tmpCurrentTime - tmpHours) * Constant::rMinutesInHour;
+    state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->MinuteVariableNum).Value =
+        SetErlValueNumber(isInteriorSystemStep ? minutes : std::round(minutes));
     // Subtract 7 from HolidayIndex to maintain compatibility for EMS where 1=Holiday,2=SummerDesignDay, 3=WinterDesignDay, 4=CustomDay1,
     // 5=CustomDay2, but not <0
     if (state.dataEnvrn->HolidayIndex == 0) {
