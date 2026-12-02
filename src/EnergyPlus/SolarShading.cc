@@ -4952,10 +4952,10 @@ void CalcPerSolarBeam(EnergyPlusData &state,
         state.dataHeatBal->SurfSunlitFrac.dimension(Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataSurface->TotSurfaces, 0.0);
         state.dataHeatBal->SurfSunlitFracWithoutReveal.dimension(
             Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataSurface->TotSurfaces, 0.0);
-        state.dataHeatBal->SurfWinBackSurfaces.dimension(
-            Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataBSDFWindow->MaxBkSurf, state.dataSurface->TotSurfaces, 0);
-        state.dataHeatBal->SurfWinOverlapAreas.dimension(
-            Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataBSDFWindow->MaxBkSurf, state.dataSurface->TotSurfaces, 0.0);
+        // state.dataHeatBal->SurfWinBackSurfaces.dimension(
+        //     Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataBSDFWindow->MaxBkSurf, state.dataSurface->TotSurfaces, 0);
+        // state.dataHeatBal->SurfWinOverlapAreas.dimension(
+        //     Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataBSDFWindow->MaxBkSurf, state.dataSurface->TotSurfaces, 0.0);
         state.dataHeatBal->SurfCosIncAng.dimension(Constant::iHoursInDay, state.dataGlobal->TimeStepsInHour, state.dataSurface->TotSurfaces, 0.0);
     }
 

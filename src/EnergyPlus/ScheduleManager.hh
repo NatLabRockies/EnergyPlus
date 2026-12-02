@@ -211,6 +211,7 @@ namespace Sched {
 
         Interpolation interpolation = Interpolation::No; // Indicator for interval interpolation. If not "interpolated", False.  Else True
         std::vector<Real64> tsVals;                      // Value array by simulation timestep
+        std::vector<Real64> tsVals2;                     // Value array by sizing timestep
         Real64 sumTsVals = 0.0;
 
         DaySchedule() = default;
@@ -311,6 +312,7 @@ namespace Sched {
     struct ScheduleConstant : public Schedule
     {
         std::vector<Real64> tsVals;
+        std::vector<Real64> tsVals2;
 
         ScheduleConstant()
         {

@@ -295,6 +295,13 @@ namespace SimulationManager {
             state.dataGlobal->TimeStepZone = 1.0 / double(state.dataGlobal->TimeStepsInHour);
             state.dataGlobal->MinutesInTimeStep = state.dataGlobal->TimeStepZone * 60;
             state.dataGlobal->TimeStepZoneSec = state.dataGlobal->TimeStepZone * Constant::rSecsInHour;
+            std::swap(static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOff])->tsVals,
+                      static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOff])->tsVals2);
+            std::swap(static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOn])->tsVals,
+                      static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOn])->tsVals2);
+            for (auto *sched : state.dataSched->daySchedules) {
+                std::swap(sched->tsVals, sched->tsVals2);
+            }
         }
 
         OutputProcessor::SetupTimePointers(
@@ -453,6 +460,13 @@ namespace SimulationManager {
                 state.dataGlobal->TimeStepZone = 1.0 / double(state.dataGlobal->TimeStepsInHour);
                 state.dataGlobal->MinutesInTimeStep = state.dataGlobal->TimeStepZone * 60;
                 state.dataGlobal->TimeStepZoneSec = state.dataGlobal->TimeStepZone * Constant::rSecsInHour;
+                std::swap(static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOff])->tsVals,
+                          static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOff])->tsVals2);
+                std::swap(static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOn])->tsVals,
+                          static_cast<Sched::ScheduleConstant *>(state.dataSched->schedules[Sched::SchedNum_AlwaysOn])->tsVals2);
+                for (auto *sched : state.dataSched->daySchedules) {
+                    std::swap(sched->tsVals, sched->tsVals2);
+                }
             }
         }
         Weather::ResetEnvironmentCounter(state);
