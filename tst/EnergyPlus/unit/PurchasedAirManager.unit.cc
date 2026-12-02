@@ -967,6 +967,59 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_NoCapacityTest)
     EXPECT_EQ(state->dataPurchasedAirMgr->PurchAir(1).SupplyAirMassFlowRate, 0.0);
 }
 
+TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedHeatingCapacityDuringSizing)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone, Test Zone;",
+        "ZoneHVAC:EquipmentConnections, Test Zone, Equipment, Supply Node, Exhaust Node, Zone Node, Return Node;",
+        "ZoneHVAC:EquipmentList, Equipment, SequentialLoad, ZoneHVAC:IdealLoadsAirSystem, Ideal Loads, 1, 1;",
+        "DesignSpecification:OutdoorAir, Ventilation, Flow/Zone, , , 0.1;",
+        "OutdoorAir:Node, Outdoor Node;",
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads, , Supply Node, Exhaust Node, ,",
+        "  50, 13, , ,",
+        "  LimitCapacity, , Autosize,",
+        "  NoLimit, , , , ,",
+        "  None, , None,",
+        "  Ventilation, Outdoor Node;",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetOARequirements(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+    state->dataGlobal->SysSizingCalc = true; // Defer equipment sizing during the zone equipment setup pass.
+    InitPurchasedAir(*state, 1, 1);
+
+    auto &unit = state->dataPurchasedAirMgr->PurchAir(1);
+    ASSERT_EQ(AutoSize, unit.MaxHeatSensCap);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    auto &zoneNode = state->dataLoopNodes->Node(state->dataZoneEquip->ZoneEquipConfig(1).ZoneNode);
+    zoneNode.Temp = 20.0;
+    zoneNode.HumRat = 0.002;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).airHumRat = zoneNode.HumRat;
+    auto &outdoorNode = state->dataLoopNodes->Node(unit.OutdoorAirNodeNum);
+    outdoorNode.Temp = -5.0;
+    outdoorNode.HumRat = zoneNode.HumRat;
+    outdoorNode.Enthalpy = Psychrometrics::PsyHFnTdbW(outdoorNode.Temp, outdoorNode.HumRat);
+    auto &heatDemand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputReqToHeatSP;
+    heatDemand = 1000.0;
+
+    Real64 sensibleOutput, moistureOutput;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_NEAR(heatDemand, sensibleOutput, 1.e-6);
+    EXPECT_GT(unit.SupplyTemp, unit.MixedAirTemp);
+    EXPECT_LE(unit.SupplyTemp, unit.MaxHeatSuppAirTemp);
+
+    unit.MaxHeatSensCap = 0.0;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(unit.MixedAirTemp, unit.SupplyTemp);
+}
+
 TEST_F(ZoneIdealLoadsTest, IdealLoads_EMSOverrideTest_Revised)
 {
     std::string const idf_objects = delimited_string({

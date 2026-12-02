@@ -2433,7 +2433,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                     if ((PurchAir.HeatingLimit == LimitType::Capacity) || (PurchAir.HeatingLimit == LimitType::FlowRateAndCapacity)) {
                         CpAir = PsyCpAirFnW(PurchAir.MixedAirHumRat);
                         HeatSensOutput = SupplyMassFlowRate * CpAir * (PurchAir.SupplyTemp - PurchAir.MixedAirTemp);
-                        if (HeatSensOutput > PurchAir.MaxHeatSensCap) {
+                        if (PurchAir.MaxHeatSensCap != DataSizing::AutoSize && HeatSensOutput > PurchAir.MaxHeatSensCap) {
                             PurchAir.SupplyTemp = PurchAir.MaxHeatSensCap / (SupplyMassFlowRate * CpAir) + PurchAir.MixedAirTemp;
                             HeatSensOutput = PurchAir.MaxHeatSensCap;
                         }
