@@ -56,7 +56,8 @@
 
 """Generate src/EnergyPlus/PsychPsatTable.hh: constexpr cubic Hermite table for PsyPsatFnTemp.
 
-Uniform grid of step H anchored at the triple point (0.01 C), covering [-100, 200] C.
+Uniform grid of step H anchored at the triple point (0.01 C), from the first node above -100 C to past 200 C.
+The interval straddling the -100 C clamp is left out: PsyPsatFnTemp uses the exact formula up to T0.
 Each interval stores 4 power-basis coefficients in t in [0, 1]:
     Psat = c0 + t * (c1 + t * (c2 + t * c3))
 built from Psat and its exact dPsat/dT at both ends, using the same branch (ice or water) as the interval,
@@ -120,7 +121,7 @@ def psat_raw(T):
 
 def build(h):
     anchor = TRIPLE_POINT_K - KELVIN
-    k_lo = math.floor((T_MIN - anchor) / h)
+    k_lo = math.ceil((T_MIN - anchor) / h)
     k_hi = math.ceil((T_MAX - anchor) / h)
     T0 = anchor + k_lo * h
     coefs = []
@@ -143,6 +144,13 @@ def evaluate(T0, inv_h, coefs, T):
     return c[0] + t * (c[1] + t * (c[2] + t * c[3]))
 
 
+def lookup(T0, inv_h, coefs, T):
+    """Mirror of the C++ PsyPsatFnTemp dispatch."""
+    if T0 < T < T_MAX:
+        return evaluate(T0, inv_h, coefs, T)
+    return psat_raw(T)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--h", type=float, default=0.5, help="grid step [K] (default 0.5)")
@@ -153,8 +161,12 @@ def main():
     T0, coefs = build(h)
     n = len(coefs)
     # The C++ lookup does not clamp its index. Check grid coverage and rounding at the upper bound.
-    assert T0 <= T_MIN and coefs[-1][1] >= T_MAX
+    assert T_MIN <= T0 < T_MIN + h and coefs[-1][1] >= T_MAX
     assert int((math.nextafter(T_MAX, -math.inf) - T0) * inv_h) <= n - 1
+    # Monotonic across the switches between table and exact formula
+    for T in (T0, T_MAX):
+        below, above = math.nextafter(T, -math.inf), math.nextafter(T, math.inf)
+        assert lookup(T0, inv_h, coefs, below) <= lookup(T0, inv_h, coefs, T) <= lookup(T0, inv_h, coefs, above)
 
     # Accuracy check against the exact formula
     worst, worst_T = 0.0, None
@@ -162,7 +174,7 @@ def main():
     for i in range(1, N):
         T = T_MIN + (T_MAX - T_MIN) * i / N
         ref = psat_raw(T)
-        rel = abs(evaluate(T0, inv_h, coefs, T) - ref) / ref
+        rel = abs(lookup(T0, inv_h, coefs, T) - ref) / ref
         if rel > worst:
             worst, worst_T = rel, T
 
@@ -184,6 +196,7 @@ def main():
         f"// Cubic Hermite interpolation of PsyPsatFnTemp_raw, step {h} K, grid anchored at the triple point (0.01 C).",
         f"// Max relative error vs PsyPsatFnTemp_raw on [{T_MIN:g}, {T_MAX:g}] C: {worst:.1e} (at {worst_T:.2f} C).",
         "// Interval j: t = (T - T0) * inv_h - j in [0, 1], Psat = c0 + t * (c1 + t * (c2 + t * c3)) [Pa].",
+        "// Used for T0 < T < T_max. T0 is the first node above T_min, so no interval straddles the T_min clamp.",
         f"constexpr Real64 T_min = {T_MIN!r};",
         f"constexpr Real64 T_max = {T_MAX!r};",
         f"constexpr Real64 T0 = {T0.hex()}; // {T0!r}",

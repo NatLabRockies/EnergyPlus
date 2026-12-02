@@ -1007,9 +1007,8 @@ namespace Psychrometrics {
 #    ifdef EP_psych_stats
         ++state.dataPsychCache->NumTimesCalled[static_cast<int>(PsychrometricFunction::PsatFnTemp_cache)];
 #    endif
-        // Use the exact formula up to the first interior node so interpolation cannot dip below the -100 C clamp.
-        constexpr Real64 firstInteriorNode = PsatTable::T0 + 1.0 / PsatTable::inv_h;
-        if (T > firstInteriorNode && T < PsatTable::T_max) {
+        // Cubic Hermite table (PsychPsatTable.hh) on (T0, T_max), elsewhere (and NaN) _raw for warnings and clamping
+        if (T > PsatTable::T0 && T < PsatTable::T_max) {
             Real64 const u = (T - PsatTable::T0) * PsatTable::inv_h;
             int const j = static_cast<int>(u);
             Real64 const t = u - j;

@@ -61,14 +61,14 @@ namespace EnergyPlus::Psychrometrics::PsatTable {
 // Cubic Hermite interpolation of PsyPsatFnTemp_raw, step 0.5 K, grid anchored at the triple point (0.01 C).
 // Max relative error vs PsyPsatFnTemp_raw on [-100, 200] C: 1.9e-07 (at -99.74 C).
 // Interval j: t = (T - T0) * inv_h - j in [0, 1], Psat = c0 + t * (c1 + t * (c2 + t * c3)) [Pa].
+// Used for T0 < T < T_max. T0 is the first node above T_min, so no interval straddles the T_min clamp.
 constexpr Real64 T_min = -100.0;
 constexpr Real64 T_max = 200.0;
-constexpr Real64 T0 = -0x1.91f5c28f5c28cp+6; // -100.48999999999995
+constexpr Real64 T0 = -0x1.8ff5c28f5c28cp+6; // -99.98999999999995
 constexpr Real64 inv_h = 2.0;
-constexpr int n = 601;
+constexpr int n = 600;
 
 inline constexpr std::array<std::array<Real64, 4>, n> coefs = {{
-    {0x1.4d342080fb0fbp-10, 0x1.11722796173e3p-13, 0x1.a7901618d6920p-18, 0x1.ad4bd508af000p-23}, // [-100.49, -99.99]
     {0x1.71175fe87f138p-10, 0x1.2d2d21d76b2a9p-13, 0x1.cfca799614a40p-18, 0x1.d317f6005d400p-23}, // [-99.99, -99.49]
     {0x1.989b675cb2906p-10, 0x1.4b881b694cbacp-13, 0x1.fb8fa700e81c0p-18, 0x1.fbf30660a3800p-23}, // [-99.49, -98.99]
     {0x1.c417da091014fp-10, 0x1.6cbe0c1e23b72p-13, 0x1.15947f747de70p-17, 0x1.140b49b880e00p-22}, // [-98.99, -98.49]
