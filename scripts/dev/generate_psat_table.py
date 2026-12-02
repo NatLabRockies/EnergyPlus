@@ -152,7 +152,7 @@ def main():
 
     T0, coefs = build(h)
     n = len(coefs)
-    # The C++ fast path is taken for T_MIN < T < T_MAX, with no index clamping: check the grid covers it.
+    # The C++ lookup does not clamp its index. Check grid coverage and rounding at the upper bound.
     assert T0 <= T_MIN and coefs[-1][1] >= T_MAX
     assert int((math.nextafter(T_MAX, -math.inf) - T0) * inv_h) <= n - 1
 

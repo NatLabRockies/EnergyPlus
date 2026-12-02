@@ -552,6 +552,9 @@ TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_Table)
         EXPECT_EQ(PsyPsatFnTemp(*state, T), PsyPsatFnTemp_raw(*state, T));
     }
 
+    Real64 const justAboveMin = std::nextafter(PsatTable::T_min, 0.0);
+    EXPECT_GE(PsyPsatFnTemp(*state, justAboveMin), PsyPsatFnTemp(*state, PsatTable::T_min));
+
     // Slope still jumps at the triple point (ice ~50.4 Pa/K, water ~44.4 Pa/K), same as _raw
     Real64 constexpr dT = 1.0e-3;
     auto slope = [&](auto fn, Real64 const T) { return (fn(*state, T + dT) - fn(*state, T)) / dT; };
