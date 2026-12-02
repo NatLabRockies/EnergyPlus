@@ -568,6 +568,28 @@ TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_Table)
 }
 #endif
 
+#ifdef EP_psych_stats
+TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_Audit)
+{
+    state->init_state(*state);
+    state->dataGlobal->WarmupFlag = true;
+    state->dataPsychCache->clear_state();
+
+    PsyPsatFnTemp(*state, 20.0);
+    PsyPsatFnTemp(*state, -100.0);
+
+    ShowPsychrometricSummary(*state, state->files.audit);
+    auto const audit = state->files.audit.get_output();
+    // PsyPsatFnTemp_cache: all calls, PsyPsatFnTemp: exact formula evaluations (only -100 C with the table)
+#    ifdef EP_interp_PsyPsatFnTemp
+    EXPECT_NE(audit.find("\nPsyPsatFnTemp_cache,2\n"), std::string::npos);
+    EXPECT_NE(audit.find("\nPsyPsatFnTemp,1\n"), std::string::npos);
+#    else
+    EXPECT_NE(audit.find("\nPsyPsatFnTemp,2\n"), std::string::npos);
+#    endif
+}
+#endif
+
 #ifdef EP_IF97
 TEST_F(EnergyPlusFixture, Psychrometrics_PsyPsatFnTemp_IF97)
 {
