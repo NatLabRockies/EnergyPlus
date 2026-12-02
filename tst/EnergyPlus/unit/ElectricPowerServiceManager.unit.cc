@@ -1132,7 +1132,8 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Simulate)
 
     state->dataHVACGlobal->SysTimeElapsed += state->dataHVACGlobal->TimeStepSys;
     powerDischarge = 0.0;
-    powerCharge = 5000.0;
+    Real64 constexpr requestedChargePower = 5000.0;
+    powerCharge = requestedChargePower;
     charging = true;
     discharging = false;
 
@@ -1141,9 +1142,9 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Simulate)
 
     // The battery reaches its SOC limit before accepting the full request. The round-trip efficiency
     // defaults to 0.95, so the cell-side power is sqrt(0.95) times the accepted bus-side power.
-    ASSERT_NEAR(battery.storedPower() * std::sqrt(0.95), battery.liIonCellChargePower(), 0.1);
-    ASSERT_NEAR(battery.storedPower(), powerCharge, 0.1);
-    ASSERT_NEAR(battery.storedEnergy(), battery.storedPower() * state->dataHVACGlobal->TimeStepSysSec, 0.1);
+    ASSERT_LT(powerCharge, requestedChargePower);
+    ASSERT_NEAR(powerCharge * std::sqrt(0.95), battery.liIonCellChargePower(), 0.1);
+    ASSERT_NEAR(battery.storedEnergy(), powerCharge * state->dataHVACGlobal->TimeStepSysSec, 0.1);
     ASSERT_NEAR(battery.drawnPower(), 0.0, 0.1);
     ASSERT_NEAR(battery.drawnEnergy(), 0.0, 0.1);
     ASSERT_NEAR(battery.stateOfChargeFraction(), socMax, 0.01);
