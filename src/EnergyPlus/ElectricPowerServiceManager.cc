@@ -3283,8 +3283,7 @@ ElectricStorage::ElectricStorage( // main constructor
             seriesNum_ = static_cast<int>(state.dataIPShortCut->rNumericArgs(2));
             parallelNum_ = static_cast<int>(state.dataIPShortCut->rNumericArgs(3));
             startingSOC_ = state.dataIPShortCut->lNumericFieldBlanks(4) ? 0.5 : state.dataIPShortCut->rNumericArgs(4);
-            Real64 const dcToDcRoundtripEfficiency = checkUserEfficiencyInput(state, state.dataIPShortCut->rNumericArgs(5), true, name_, errorsFound);
-            liIon_dcToDcEfficiency_ = std::sqrt(dcToDcRoundtripEfficiency);
+            liIon_dcToDcEfficiency_ = std::sqrt(state.dataIPShortCut->rNumericArgs(5));
             liIon_mass_ = state.dataIPShortCut->rNumericArgs(6);
             liIon_surfaceArea_ = state.dataIPShortCut->rNumericArgs(7);
             liIon_Cp_ = state.dataIPShortCut->lNumericFieldBlanks(8) ? 1500.0 : state.dataIPShortCut->rNumericArgs(8);
