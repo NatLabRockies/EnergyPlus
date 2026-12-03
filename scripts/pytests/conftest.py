@@ -60,7 +60,7 @@ import pytest
 
 def validate_file(arg):
     if (filepath := Path(arg).expanduser()).is_file():
-        return filepath
+        return filepath.absolute()
     else:
         raise FileNotFoundError(arg)
 

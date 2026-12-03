@@ -24,7 +24,7 @@ set readvars_status=0
 :                  if the extension is imf -- will run epmacro to process before
 :                  executing energyplus
 :   %output_path%  contains the path where the result files should be stored
-:   %post_proc%    contains the path to the other post processing programs
+:   %post_proc%    contains the directory for ReadVarsESO and other postprocessing programs
 :   %weather_path% contains the path to the weather files (used with optional argument 2)
 :   %pausing%      contains Y if pause should occur between major portions of
 :                  batch file (mostly commented out)
@@ -326,21 +326,19 @@ if %maxcol%==nolimit SET rvset=unlimited
 echo %date% %time% ReadVars >readvars.audit
 
 IF EXIST eplusout.inp (
-  "%program_path%energyplus.exe" auxiliary readvars eplusout.inp %rvset%
+  "%post_proc%ReadVarsESO.exe" eplusout.inp %rvset%
   IF ERRORLEVEL 1 SET readvars_status=1
-)
-IF NOT EXIST eplusout.inp (
-  "%program_path%energyplus.exe" auxiliary readvars " " %rvset%
+) ELSE IF EXIST eplusout.eso (
+  "%post_proc%ReadVarsESO.exe" " " %rvset%
   IF ERRORLEVEL 1 SET readvars_status=1
 )
 IF EXIST eplusmtr.inp (
-  "%program_path%energyplus.exe" auxiliary readvars eplusmtr.inp %rvset%
+  "%post_proc%ReadVarsESO.exe" eplusmtr.inp %rvset%
   IF ERRORLEVEL 1 SET readvars_status=1
-)
-IF NOT EXIST eplusmtr.inp IF EXIST eplusout.mtr echo eplusout.mtr >test.mvi
-IF NOT EXIST eplusmtr.inp IF EXIST eplusout.mtr echo eplusmtr.csv >>test.mvi
-IF NOT EXIST eplusmtr.inp IF EXIST eplusout.mtr (
-  "%program_path%energyplus.exe" auxiliary readvars test.mvi %rvset%
+) ELSE IF EXIST eplusout.mtr (
+  echo eplusout.mtr >test.mvi
+  echo eplusmtr.csv >>test.mvi
+  "%post_proc%ReadVarsESO.exe" test.mvi %rvset%
   IF ERRORLEVEL 1 SET readvars_status=1
 )
 :skipReadVars

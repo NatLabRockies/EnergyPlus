@@ -1280,6 +1280,19 @@ if(BUILD_TESTING)
   endif()
 
   if(Pytest_AVAILABLE)
+    set(readvars_test "${PROJECT_SOURCE_DIR}/scripts/pytests/test_readvars.py")
+    set(readvars_pytest ${Python_EXECUTABLE} -m pytest --ep-cli-path $<TARGET_FILE:energyplus>)
+    if(PYTHON_CLI)
+      add_test(NAME energyplus.ReadVarsAuxiliaryArguments
+        COMMAND ${readvars_pytest} "${readvars_test}::test_auxiliary_arguments")
+    endif()
+    if(BUILD_FORTRAN)
+      add_test(NAME energyplus.ReadVarsLegacyLaunchers
+        COMMAND ${readvars_pytest} "${readvars_test}::test_legacy_readvars" "${readvars_test}::test_legacy_meter_only")
+      if(PYTHON_CLI)
+        add_test(NAME energyplus.ReadVarsEPLaunch COMMAND ${readvars_pytest} "${readvars_test}::test_eplaunch_meter_only")
+      endif()
+    endif()
     add_test(NAME energyplus.TabularXML_IsValid
       COMMAND ${Python_EXECUTABLE} -m pytest --verbose --ep-cli-path $<TARGET_FILE:energyplus> "${PROJECT_SOURCE_DIR}/scripts/pytests/test_xml_output.py"
     )

@@ -427,13 +427,14 @@ class EPlusRunManager(object):
                     os.remove(txt_run_path)
 
             # run ReadVarsESO to convert the timestep based output files to CSV files
-            readvarseso_command = [energyplus_binary, "auxiliary", "readvars"]
-            if os.path.exists(energyplus_binary):
+            readvars_name = "ReadVarsESO.exe" if platform.system() == "Windows" else "ReadVarsESO"
+            readvars = os.path.join(energyplus_root_folder, "PostProcess", readvars_name)
+            if os.path.isfile(readvars):
                 rvi_path = os.path.join(run_directory, file_name_no_ext + ".rvi")
                 temp_rvi_path = os.path.join(output_directory, "temp.rvi")
                 eplusout_rvi_path = os.path.join(output_directory, "eplusout.rvi")
                 if os.path.exists(rvi_path) or os.path.exists(eplusouteso_path):
-                    command_line_args = readvarseso_command.copy()
+                    command_line_args = [readvars]
                     if os.path.exists(rvi_path):
                         shutil.copy(rvi_path, eplusout_rvi_path)
                         command_line_args.append("eplusout.rvi")
@@ -462,7 +463,7 @@ class EPlusRunManager(object):
                 temp_mvi_path = os.path.join(output_directory, "temp.mvi")
                 eplusout_mvi_path = os.path.join(output_directory, "eplusout.mvi")
                 if os.path.exists(mvi_path) or os.path.exists(eplusoutmtr_path):
-                    command_line_args = readvarseso_command.copy()
+                    command_line_args = [readvars]
                     if os.path.exists(mvi_path):
                         shutil.copy(mvi_path, eplusout_mvi_path)
                         command_line_args.append("eplusout.mvi")

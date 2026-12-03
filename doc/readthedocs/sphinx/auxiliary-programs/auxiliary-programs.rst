@@ -12639,7 +12639,7 @@ Instructions appear at the top of the batch file:
    :   %program_name% contains the name of the executable (normally EnergyPlus.exe)
    :   %input_path%   contains the path to the input file (passed in as first argument)
    :   %output_path%  contains the path where the result files should be stored
-   :   %post_proc%    contains the path to the other post processing programs
+   :   %post_proc%    contains the directory for ReadVarsESO and other postprocessing programs
    :   %weather_path% contains the path to the weather files (used with optional argument 2)
    :   %pausing%      contains Y if pause should occur between major portions of
    :                  batch file (mostly commented out)
