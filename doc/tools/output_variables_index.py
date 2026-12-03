@@ -58,11 +58,14 @@
 
 Subcommands:
 
-  index       Build a JSON index:
+  index              Build a JSON index:
                 - "source": one entry per SetupOutputVariable call (name or name pattern, units, time step, store type, key, file, line)
                 - "docs": one entry per output listed in an Input Output Reference "Outputs" section, with the object (\\subsection) it is documented under
-  check-docs  List documented outputs that no SetupOutputVariable call produces (stale or misspelled doc entries)
-  lookup      Show where an output variable name is produced and documented
+  check-docs         List documented outputs that no SetupOutputVariable call produces (stale or misspelled doc entries)
+  check-source       List produced outputs that are not documented, and units that differ from the docs
+  check-attribution  List outputs documented under an object, but only produced in source files that don't set it up
+                     (found from CurrentModuleObject, so treat it as a hint)
+  lookup             Show where an output variable name is produced and documented
 
 Names built at runtime (std::format("Boiler {} Rate", fuel)) are stored as a pattern in which every replacement field is "{}".
 Names passed as a local constant (array or ternary of literals) are resolved to every literal in its initializer.
@@ -305,6 +308,8 @@ def expand_format(text: str, pos: int, entry: dict) -> list[dict]:
     # An element of some other string array (poll2outVarStrs[i]) may have several words.
     unresolved_args = [a for a in entry.get("format_args", []) if not resolve_identifier(text, pos, a)]
     multiword = ["[" in a and "FuelNames" not in a for a in unresolved_args]
+    # An empty default (std::string x;) is only a real variant where it doesn't leave a double space
+    names = [n for n in names if "  " not in n and n == n.strip()] or names
     result = []
     for name in names:
         name = name.replace("\0", "{}")
@@ -392,7 +397,8 @@ def scan_docs(ep_src: Path) -> list[dict]:
                 level, title = m.group(1), delatex(m.group(2))
                 if level in ("section", "subsection"):
                     obj = title
-                    in_outputs = False
+                    # Some sections hold outputs directly, e.g. "Internal Gain Equipment Outputs"
+                    in_outputs = "output" in title.lower()
                 elif level == "subsubsection":
                     in_outputs = "output" in title.lower()
                 elif level == "paragraph" and in_outputs:
@@ -554,6 +560,105 @@ def cmd_check_docs(args) -> int:
     return 0
 
 
+def norm_units(u: str | None) -> str:
+    """Compare Constant::Units::kg_s with the docs' kg/s, etc."""
+    u = (u or "").split("::")[-1]
+    u = u.lower().replace("%", "perc")
+    u = re.sub(r"[^0-9a-z]", "", u)
+    return "" if u in ("none", "dimensionless") else u
+
+
+class DocIndex:
+    def __init__(self, docs: list[dict]):
+        self.names = defaultdict(list)
+        self.placeholders = []
+        for e in docs:
+            if ":" in e["name"]:
+                continue
+            for n in expand_doc_name(e["name"]):
+                if "<" in n:
+                    self.placeholders.append((doc_pattern_regex(n), e))
+                else:
+                    self.names[n.lower()].append(e)
+
+    def lookup(self, name: str) -> list[dict]:
+        hits = list(self.names.get(name.lower(), []))
+        return hits + [e for rx, e in self.placeholders if rx.match(name)]
+
+    def lookup_pattern(self, entry: dict) -> list[dict]:
+        rx = pattern_regex(entry)
+        probe = entry["name"].replace("{}", "X")
+        hits = [e for k, es in self.names.items() if rx.match(k) for e in es]
+        return hits + [e for drx, e in self.placeholders if drx.match(probe)]
+
+
+def cmd_check_source(args) -> int:
+    index, _ = load_index(args.index)
+    didx = DocIndex(index["docs"])
+    undocumented = defaultdict(list)
+    unit_mismatch = []
+    seen = set()
+    for e in index["source"]:
+        if e["kind"] == "unresolved" or e["name"] in seen:
+            continue
+        seen.add(e["name"])
+        hits = didx.lookup(e["name"]) if e["kind"] == "literal" else didx.lookup_pattern(e)
+        if not hits:
+            undocumented[e["file"]].append(e)
+            continue
+        if (
+            e["kind"] == "literal" and e["units"] and not e["units"].endswith("unitType")
+        ):  # unitType: units passed at runtime
+            doc_units = {norm_units(h.get("units")) for h in hits}
+            if norm_units(e["units"]) not in doc_units:
+                unit_mismatch.append((e, sorted({h.get("units") or "" for h in hits}), hits[0]))
+    total = sum(len(v) for v in undocumented.values())
+    for f in sorted(undocumented, key=lambda f: -len(undocumented[f])):
+        print(f"{f}: {len(undocumented[f])} undocumented")
+        if args.verbose:
+            for e in undocumented[f]:
+                print(f"  {e['line']}: [{e.get('object')}] {e['name']}")
+    if unit_mismatch:
+        print("\nUnits that differ between the source and the docs:")
+        for e, units, h in unit_mismatch:
+            print(
+                f"  {e['file']}:{e['line']}: '{e['name']}' {e['units'].split('::')[-1]} vs docs {units} ({h['file']}:{h['line']})"
+            )
+    print(f"\n{total} produced outputs not documented, {len(unit_mismatch)} with different units")
+    return 0
+
+
+def cmd_check_attribution(args) -> int:
+    """Documented under an object, but only produced in source files that don't set up that object.
+
+    The files setting up an object are those where CurrentModuleObject is the object at some SetupOutputVariable call.
+    Objects that are never found that way are skipped."""
+    index, sidx = load_index(args.index)
+    files_by_object = defaultdict(set)
+    for h in index["source"]:
+        if h.get("object"):
+            files_by_object[h["object"].upper()].add(h["file"])
+    count = 0
+    seen = set()
+    for e in index["docs"]:
+        key = (e["object"], e["name"])
+        if ":" in e["name"] or not e["object"] or key in seen:
+            continue
+        seen.add(key)
+        own_files = files_by_object.get(e["object"].upper())
+        if not own_files:
+            continue
+        hits = [h for n in expand_doc_name(e["name"]) for h in sidx.lookup_doc(n)]
+        if not hits or any(h["file"] in own_files for h in hits):
+            continue
+        count += 1
+        where = sorted({f"{h['file'].split('/')[-1]}:{h['line']}" for h in hits})[:3]
+        own = sorted(f.split("/")[-1] for f in own_files)
+        print(f"{e['file']}:{e['line']}: [{e['object']}] '{e['name']}' is produced in {', '.join(where)}, not in {own}")
+    print(f"\n{count} documented outputs produced outside the object's source files")
+    return 0
+
+
 def cmd_lookup(args) -> int:
     index, sidx = load_index(args.index)
     for name in args.names:
@@ -579,6 +684,17 @@ def main() -> int:
     p = sub.add_parser("check-docs", help="Check documented outputs against the source")
     p.add_argument("--index", required=True)
     p.set_defaults(func=cmd_check_docs)
+    p = sub.add_parser("check-source", help="List produced outputs that are not documented, and unit mismatches")
+    p.add_argument("--index", required=True)
+    p.add_argument(
+        "-v", "--verbose", action="store_true", help="List every undocumented name, not just counts per file"
+    )
+    p.set_defaults(func=cmd_check_source)
+    p = sub.add_parser(
+        "check-attribution", help="List outputs documented under an object other than the one producing them"
+    )
+    p.add_argument("--index", required=True)
+    p.set_defaults(func=cmd_check_attribution)
     p = sub.add_parser("lookup", help="Show where output variable names are produced and documented")
     p.add_argument("--index", required=True)
     p.add_argument("names", nargs="+")
