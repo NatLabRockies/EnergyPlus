@@ -97,14 +97,12 @@ function(ADD_SIMULATION_TEST)
     set(ENERGYPLUS_FLAGS "${ADD_SIM_TEST_ENERGYPLUS_FLAGS} -D")
   endif()
 
-  # Ask EnergyPlus to produce CSV output through ReadVarsESO when the Python auxiliary tools are available.
-  if(PYTHON_CLI)
+  # Ask EnergyPlus to produce CSV output when the Fortran ReadVarsESO executable is available.
+  if(BUILD_FORTRAN)
     set(ENERGYPLUS_FLAGS "${ENERGYPLUS_FLAGS} -r")
-  else()
-    if(ADD_SIM_TEST_PERFORMANCE)
-      # For performance testing, changing whether ReadVarsESO is included changes the measured time.
-      message(WARNING "PYTHON_CLI=FALSE, skipping automatic ReadVarsESO execution.")
-    endif()
+  elseif(ADD_SIM_TEST_PERFORMANCE)
+    # For performance testing, changing whether ReadVarsESO is included changes the measured time.
+    message(WARNING "BUILD_FORTRAN=OFF, skipping automatic ReadVarsESO execution.")
   endif()
 
   get_filename_component(IDF_NAME "${ADD_SIM_TEST_IDF_FILE}" NAME_WE)

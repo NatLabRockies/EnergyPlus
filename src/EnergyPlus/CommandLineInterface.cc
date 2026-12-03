@@ -321,7 +321,7 @@ main([)python";
             exit(0);
         });
 
-        auto *readVarsSubCommand = auxiliaryToolsSubcommand->add_subcommand("readvars", "ReadVarsESO postprocessor");
+        auto *readVarsSubCommand = auxiliaryToolsSubcommand->add_subcommand("readvars", "Python ReadVarsESO postprocessor");
         readVarsSubCommand->set_help_flag();
         readVarsSubCommand->allow_extras();
         readVarsSubCommand->footer(
@@ -948,23 +948,19 @@ state.dataStrGlobals->inputFilePath='{:g}',
 
     int runReadVarsESO(EnergyPlusData &state)
     {
-#ifndef PYTHON_CLI
-        DisplayString(state, "ERROR: ReadVarsESO is unavailable because this EnergyPlus build does not include Python CLI tools.");
-        return static_cast<int>(ReturnCodes::Failure);
-#else
-        fs::path const energyPlusPath = (state.dataStrGlobals->exeDirectoryPath / "energyplus").replace_extension(FileSystem::exeExtension);
-
-        if (!FileSystem::fileExists(energyPlusPath)) {
-            // should report the error differently if the user is calling into E+ through EXE or DLL
-            if (state.dataGlobal->eplusRunningViaAPI) {
-                DisplayString(state,
-                              std::format("ERROR: Could not find EnergyPlus program at: {}. When calling through C API, make sure to call "
-                                          "setEnergyPlusRootDirectory.",
-                                          FileSystem::getAbsolutePath(energyPlusPath)));
-            } else {
-                DisplayString(state, std::format("ERROR: Could not find EnergyPlus program at: {}.", FileSystem::getAbsolutePath(energyPlusPath)));
+        fs::path readVarsPath = (state.dataStrGlobals->exeDirectoryPath / "ReadVarsESO").replace_extension(FileSystem::exeExtension);
+        if (!FileSystem::fileExists(readVarsPath)) {
+            readVarsPath = (state.dataStrGlobals->exeDirectoryPath / "PostProcess" / "ReadVarsESO").replace_extension(FileSystem::exeExtension);
+            if (!FileSystem::fileExists(readVarsPath)) {
+                if (state.dataGlobal->eplusRunningViaAPI) {
+                    DisplayString(
+                        state,
+                        "ERROR: Could not find ReadVarsESO executable. When calling through C API, make sure to call setEnergyPlusRootDirectory.");
+                } else {
+                    DisplayString(state, std::format("ERROR: Could not find ReadVarsESO executable: {}.", FileSystem::getAbsolutePath(readVarsPath)));
+                }
+                return static_cast<int>(ReturnCodes::Failure);
             }
-            return static_cast<int>(ReturnCodes::Failure);
         }
 
         fs::path const RVIfile = (state.dataStrGlobals->inputDirPath / state.dataStrGlobals->inputFilePathNameOnly).replace_extension(".rvi");
@@ -994,10 +990,9 @@ state.dataStrGlobals->inputFilePath='{:g}',
             }
         }
 
-        auto runReadVars = [&state, &energyPlusPath](fs::path const &controlFile) {
+        auto runReadVars = [&state, &readVarsPath](fs::path const &controlFile) {
             // We quote the paths in case they contain spaces. systemCall handles the platform-specific shell invocation.
-            std::string const command =
-                "\"" + FileSystem::toString(energyPlusPath) + "\" auxiliary readvars \"" + FileSystem::toString(controlFile) + "\" unlimited";
+            std::string const command = "\"" + FileSystem::toString(readVarsPath) + "\" \"" + FileSystem::toString(controlFile) + "\" unlimited";
             int const status = FileSystem::systemCall(command);
             if (status != static_cast<int>(ReturnCodes::Success)) {
                 DisplayString(state, std::format("ERROR: ReadVarsESO failed for '{}' with exit code {}.", FileSystem::toString(controlFile), status));
@@ -1031,7 +1026,6 @@ state.dataStrGlobals->inputFilePath='{:g}',
             return static_cast<int>(ReturnCodes::Failure);
         }
         return static_cast<int>(ReturnCodes::Success);
-#endif
     }
 
 } // namespace CommandLineInterface
