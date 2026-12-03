@@ -99,11 +99,11 @@ When the condenser type is ``WaterCooled'', the type of flow loop should be spec
 
 When the condenser type is ``WaterCooled'', and when the water-cooled loop flow type is ``Variable Flow'', the name of a schedule (Ref: Schedule) that defines the desired condenser water outlet temperature must be provided.~ The schedule may define an outlet temperature that varies through time.
 
-\paragraph{Field: Water-cooled Condenser Design~ Flow Rate}\label{field-water-cooled-condenser-design-flow-rate}
+\paragraph{Field: Water-cooled Condenser Design Flow Rate}\label{field-water-cooled-condenser-design-flow-rate}
 
 When the condenser type is ``WaterCooled'', and when the water-cooled loop flow type is ``Constant Flow'', this is the design water flow rate in m\(^{3}\)/s that will be requested initially.~ This requested flow will be passed to the loop simulation, and resulting actual flow will be dependent upon supply system capabilities (e.g., pump capability).~ The design flow rate must always be less than the maximum flow rate, defined below.
 
-\paragraph{Field: Water-cooled Condenser Maximum~ Flow Rate}\label{field-water-cooled-condenser-maximum-flow-rate}
+\paragraph{Field: Water-cooled Condenser Maximum Flow Rate}\label{field-water-cooled-condenser-maximum-flow-rate}
 
 When the condenser type is ``Water Cooled'', this is the maximum water flow rate in m\(^{3}\)/s that will be allowed through the condenser.~ When the loop flow type is Variable Flow, if the calculated flow rate is higher than the maximum flow rate, an error message will be generated, and the flow rate will be reset to the maximum flow rate.
 
@@ -1324,7 +1324,7 @@ Identifies a single SecondarySystem, a single Cascade Condenser, OR or a list of
 
 The name of the condenser that is used to \emph{reject heat from} this refrigeration system. The name will be validated against the condenser names (ref: \hyperref[refrigerationcondenseraircooled]{Refrigeration:Condenser:AirCooled}, \hyperref[refrigerationcondenserwatercooled]{Refrigeration:Condenser:WaterCooled}, \hyperref[refrigerationcondenserevaporativecooled]{Refrigeration:Condenser:EvaporativeCooled}, and \hyperref[refrigerationcondensercascade]{Refrigeration:Condenser:Cascade}) in the input file.
 
-\paragraph{Field:Compressor or ~Compressor List Name}\label{fieldcompressor-or-compressor-list-name}
+\paragraph{Field:Compressor or Compressor List Name}\label{fieldcompressor-or-compressor-list-name}
 
 Identifies a single compressor, or a particular list of compressors, that provide cooling energy to this refrigeration system. The name will be validated against the compressor list names (ref: List:\hyperref[refrigerationcompressor]{Refrigeration:Compressor}s) in the input file.~ If the refrigeration systems contains two stages of compression, this field identifies the low-stage compressors connected to the two-stage system.
 
@@ -1570,7 +1570,7 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE AIR CHILLERS:
 
 This output is the total electric power input to the system compressor(s) in Watts.
 
-\paragraph{Refrigeration System Total Compressor~Electricity Energy {[}J{]}}\label{refrigeration-system-total-compressorelectric-energy-j}
+\paragraph{Refrigeration System Total Compressor Electricity Energy {[}J{]}}\label{refrigeration-system-total-compressorelectric-energy-j}
 
 This is the electricity consumption of the system's compressor(s) in Joules for the timestep being reported. The individual consumption for each compressor is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).
 
@@ -1590,7 +1590,7 @@ This output is the total electric power input to the system's high-stage compres
 
 This is the electricity consumption of the system's high-stage compressor(s) in Joules for the timestep being reported. The individual consumption for each compressor is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).~ This output is valid only for two-stage compression systems.
 
-\paragraph{Refrigeration System Total Low and High Stage Compressor Electricity Energy~ {[}J{]}}\label{refrigeration-system-total-low-and-high-stage-compressor-electric-energy-j}
+\paragraph{Refrigeration System Total Low and High Stage Compressor Electricity Energy {[}J{]}}\label{refrigeration-system-total-low-and-high-stage-compressor-electric-energy-j}
 
 This is the total electricity consumption of the system's low- and high-stage compressor(s) in Joules for the timestep being reported. The individual consumption for each compressor is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).~ This output is valid only for two-stage compression systems.
 
@@ -1708,7 +1708,7 @@ This is the temperature entering the thermal expansion valve before the cases, e
 
 This output is the total electric power input to the system compressor(s) in Watts.
 
-\paragraph{Refrigeration Chiller System Total Compressor~Electricity Energy {[}J{]}}\label{refrigeration-chiller-system-total-compressorelectric-energy-j}
+\paragraph{Refrigeration Chiller System Total Compressor Electricity Energy {[}J{]}}\label{refrigeration-chiller-system-total-compressorelectric-energy-j}
 
 This is the electricity consumption of the system's compressor(s) in Joules for the timestep being reported. The individual consumption for each compressor is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).
 
@@ -2273,7 +2273,7 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE CASES AND/OR WALKINS:
 \item
   Zone,Sum,Refrigeration Compressor Heat Transfer Energy {[}J{]}
 \item
-  Zone,Sum,Refrigeration Compressor Run Time~Fraction {[]}
+  Zone,Sum,Refrigeration Compressor Run Time Fraction {[]}
 \end{itemize}
 
 THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE AIR CHILLERS:
@@ -2305,11 +2305,11 @@ This is the electric energy consumed by the compressor in Joules for the timeste
 
 This output is the heat removed from the refrigerated cases by the compressor in Watts.
 
-\paragraph{Refrigeration Compressor~ Heat Transfer Energy {[}J{]}}\label{refrigeration-compressor-heat-transfer-energy-j}
+\paragraph{Refrigeration Compressor Heat Transfer Energy {[}J{]}}\label{refrigeration-compressor-heat-transfer-energy-j}
 
 This is the heat removed from the refrigerated cases by the compressor in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Compressor Run Time~ Fraction {[]}}\label{refrigeration-compressor-run-time-fraction}
+\paragraph{Refrigeration Compressor Run Time Fraction {[]}}\label{refrigeration-compressor-run-time-fraction}
 
 This is the fraction of the time step when the compressor ran to meet the load.~ It is a value between 0.0 and 1.0.
 
@@ -2331,7 +2331,7 @@ This output is the heat removed from the refrigerated cases by the compressor in
 
 This is the heat removed from the refrigerated cases by the compressor in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Chiller Compressor Run Time~ Fraction {[]}}\label{refrigeration-chiller-compressor-run-time-fraction}
+\paragraph{Refrigeration Chiller Compressor Run Time Fraction {[]}}\label{refrigeration-chiller-compressor-run-time-fraction}
 
 This is the fraction of the time step when the compressor ran to meet the load.~ It is a value between 0.0 and 1.0.
 
@@ -2597,7 +2597,7 @@ This is the total heat recovered from the condenser inlet flow for all purposes 
 
 This is the total heat recovered from the condenser inlet flow for all purposes including defrost and water or air heating for the timestep being reported.
 
-\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w}
+\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w}
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating.
 
@@ -2639,7 +2639,7 @@ This is the total heat recovered from the condenser inlet flow for all purposes 
 
 This is the total heat recovered from the condenser inlet flow for all purposes including defrost and water or air heating for the timestep being reported.
 
-\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w}
+\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w}
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating.
 
@@ -2837,7 +2837,7 @@ FOR CONDENSERS COOLING SYSTEMS SERVING CASES AND/OR WALKINS:
 \item
   Zone, Sum, Refrigeration System Condenser Basin Heater Electricity Energy {[}J{]}
 \item
-  Zone,Average, Refrigeration System Condenser Evaporated Water Volume Flow Rate~ {[}m3/s{]}
+  Zone,Average, Refrigeration System Condenser Evaporated Water Volume Flow Rate {[}m3/s{]}
 \item
   Zone, Sum, Refrigeration System Condenser Evaporated Water Volume {[}m3{]}
 \end{itemize}
@@ -2893,7 +2893,7 @@ This is the total heat transfer across the condenser (i.e., compressor energy an
 
 This is the total heat energy flowing across the condenser for the timestep being reported.
 
-\paragraph{Refrigeration System Condenser Total Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-system-condenser-total-recovered-heat-transfer-rate-w-1}
+\paragraph{Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-system-condenser-total-recovered-heat-transfer-rate-w-1}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose.
 
@@ -2901,7 +2901,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose for the timestep being reported.
 
-\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w-1}
+\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w-1}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for purposes such as water or air heating.
 
@@ -2959,7 +2959,7 @@ This is the total heat transfer across the condenser (i.e., compressor energy an
 
 This is the total heat energy flowing across the condenser for the timestep being reported.
 
-\paragraph{Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-air-chiller-system-condenser-total-recovered-heat-transfer-rate-w-1}
+\paragraph{Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-air-chiller-system-condenser-total-recovered-heat-transfer-rate-w-1}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose.
 
@@ -2967,7 +2967,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose for the timestep being reported.
 
-\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w-1}
+\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-rate-w-1}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for purposes such as water or air heating.
 
@@ -3158,7 +3158,7 @@ This is the total heat transfer across the condenser (i.e., compressor energy an
 
 This is the total heat energy flowing across the condenser for the timestep being reported.
 
-\paragraph{Refrigeration System Condenser Total Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-system-condenser-total-recovered-heat-transfer-rate-w-2}
+\paragraph{Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-system-condenser-total-recovered-heat-transfer-rate-w-2}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose.
 
@@ -3170,7 +3170,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating.
 
-\paragraph{Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy~ {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j-1}
+\paragraph{Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j-1}
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating for the timestep being reported.
 
@@ -3196,7 +3196,7 @@ This is the total heat transfer across the condenser (i.e., compressor energy an
 
 This is the total heat energy flowing across the condenser for the timestep being reported.
 
-\paragraph{Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate~ {[}W{]}}\label{refrigeration-air-chiller-system-condenser-total-recovered-heat-transfer-rate-w-2}
+\paragraph{Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]}}\label{refrigeration-air-chiller-system-condenser-total-recovered-heat-transfer-rate-w-2}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for any purpose.
 
@@ -3208,7 +3208,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating.
 
-\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Energy~ {[}J{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-energy-j-2}
+\paragraph{Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Energy {[}J{]}}\label{refrigeration-air-chiller-system-condenser-non-refrigeration-recovered-heat-transfer-energy-j-2}
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating for the timestep being reported.
 
@@ -3531,7 +3531,7 @@ For ``FluidAlwaysLiquid'', this numeric field is the rated temperature differenc
 
 For ``FluidPhaseChange'', this is the temperature difference (DeltaC) between the primary refrigerant evaporating and secondary refrigerant condensing temperatures at full-load design conditions.
 
-\paragraph{Field: Evaporator ~Range Temperature Difference}\label{field-evaporator-range-temperature-difference}
+\paragraph{Field: Evaporator Range Temperature Difference}\label{field-evaporator-range-temperature-difference}
 
 For ``FluidAlwaysLiquid'', this numeric field is the rated temperature difference (DeltaC) between the circulating secondary fluid entering and leaving the heat exchanger. This value is not used for ``FluidPhaseChange''.
 
@@ -3743,7 +3743,7 @@ This output is the sum of the input inventory values for the cases and walkins a
 
 This output is the calculated volume flow through the pumps for this secondary loop.
 
-\paragraph{Refrigeration Secondary Loop Pipe Heat Gain Rate~ {[}W{]}}\label{refrigeration-secondary-loop-pipe-heat-gain-rate-w}
+\paragraph{Refrigeration Secondary Loop Pipe Heat Gain Rate {[}W{]}}\label{refrigeration-secondary-loop-pipe-heat-gain-rate-w}
 
 This output is the total heat transferred to the pipes in Watts.
 
@@ -3751,7 +3751,7 @@ This output is the total heat transferred to the pipes in Watts.
 
 This is the total heat transferred to the pipes in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Secondary Loop Receiver Heat Gain Rate~ {[}W{]}}\label{refrigeration-secondary-loop-receiver-heat-gain-rate-w}
+\paragraph{Refrigeration Secondary Loop Receiver Heat Gain Rate {[}W{]}}\label{refrigeration-secondary-loop-receiver-heat-gain-rate-w}
 
 This output is the total heat transferred to the receiver in Watts.
 
@@ -3793,7 +3793,7 @@ This output is the sum of the input inventory values for the air chillers~ and t
 
 This output is the calculated volume flow of coolant through the pumps for this secondary loop.
 
-\paragraph{Refrigeration Air Chiller Secondary Loop Pipe Heat Gain Rate~ {[}W{]}}\label{refrigeration-air-chiller-secondary-loop-pipe-heat-gain-rate-w}
+\paragraph{Refrigeration Air Chiller Secondary Loop Pipe Heat Gain Rate {[}W{]}}\label{refrigeration-air-chiller-secondary-loop-pipe-heat-gain-rate-w}
 
 This output is the total heat transferred to the pipes in Watts.
 
@@ -3801,7 +3801,7 @@ This output is the total heat transferred to the pipes in Watts.
 
 This is the total heat transferred to the pipes in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Air Chiller Secondary Loop Receiver Heat Gain Rate~ {[}W{]}}\label{refrigeration-air-chiller-secondary-loop-receiver-heat-gain-rate-w}
+\paragraph{Refrigeration Air Chiller Secondary Loop Receiver Heat Gain Rate {[}W{]}}\label{refrigeration-air-chiller-secondary-loop-receiver-heat-gain-rate-w}
 
 This output is the total heat transferred to the receiver in Watts.
 
@@ -3850,15 +3850,15 @@ FOR THE SUM OF ALL COOLING SYSTEMS SERVING CHILLERS:
 \item
   HVAC,Average, Refrigeration Zone Air Chiller Sensible Heat Transfer Rate {[}W{]}
 \item
-  HVAC,Sum, Refrigeration Zone Air Chiller Sensible Heat Transfer Energy ~{[}J{]}
+  HVAC,Sum, Refrigeration Zone Air Chiller Sensible Heat Transfer Energy {[}J{]}
 \item
-  HVAC,Average, Refrigeration Zone Air Chiller Latent Cooling Rate~{[}W{]}
+  HVAC,Average, Refrigeration Zone Air Chiller Latent Cooling Rate {[}W{]}
 \item
-  HVAC,Sum, Refrigeration Zone Air Chiller Latent Cooling Energy~{[}J{]}
+  HVAC,Sum, Refrigeration Zone Air Chiller Latent Cooling Energy {[}J{]}
 \item
-  HVAC,Average, Refrigeration Zone Air Chiller Total Cooling Rate~{[}W{]}
+  HVAC,Average, Refrigeration Zone Air Chiller Total Cooling Rate {[}W{]}
 \item
-  HVAC,Sum, Refrigeration Zone Air Chiller Total Cooling Energy~{[}J{]}
+  HVAC,Sum, Refrigeration Zone Air Chiller Total Cooling Energy {[}J{]}
 \end{itemize}
 
 \subsubsection{FOR THE SUM OF ALL COOLING SYSTEMS SERVING CASES AND/OR WALKINS:}\label{for-the-sum-of-all-cooling-systems-serving-cases-andor-walkins}
@@ -4005,7 +4005,7 @@ The rated difference between the air entering the refrigeration chiller and the 
 
 The maximum difference between the air entering the refrigeration chiller and the cooling source temperature in °C used to limit capacity during pull-down. The default is 1.3 times the Rated Temperature Difference DT1.
 
-\paragraph{Field: Coil~ Material Correction Factor}\label{field-coil-material-correction-factor}
+\paragraph{Field: Coil Material Correction Factor}\label{field-coil-material-correction-factor}
 
 This field is used to enter the manufacturer's correction factor for coil material corresponding to the rating previously input. The default is 1.0 (dimensionless).
 
@@ -4244,21 +4244,21 @@ This field is the total (sensible plus latent) cooling of the Air Chiller evapor
 
 This field is the sensible cooling rate of the Air Chiller evaporator coil in Watts.
 
-\paragraph{Refrigeration Zone Air Chiller Coil Sensible Cooling Energy ~{[}J{]}}\label{refrigeration-zone-air-chiller-coil-sensible-cooling-energy-j}
+\paragraph{Refrigeration Zone Air Chiller Coil Sensible Cooling Energy {[}J{]}}\label{refrigeration-zone-air-chiller-coil-sensible-cooling-energy-j}
 
 \paragraph{Refrigeration Zone Air Chiller Sensible Heat Transfer Energy {[}J{]}}\label{refrigeration-zone-air-chiller-sensible-heat-transfer-energy-j-1}
 
 This field is the sensible cooling of the Air Chiller evaporator coil in Joules over the timestep being reported.
 
-\paragraph{Refrigeration Zone Air Chiller Coil Latent Cooling Rate ~{[}W{]}}\label{refrigeration-zone-air-chiller-coil-latent-cooling-rate-w-1}
+\paragraph{Refrigeration Zone Air Chiller Coil Latent Cooling Rate {[}W{]}}\label{refrigeration-zone-air-chiller-coil-latent-cooling-rate-w-1}
 
 This field is the latent cooling (dehumidification) rate of the Air Chiller evaporator coil in Watts.
 
-\paragraph{Refrigeration Zone Air Chiller Coil Latent Cooling Energy ~{[}J{]}}\label{refrigeration-zone-air-chiller-coil-latent-cooling-energy-j}
+\paragraph{Refrigeration Zone Air Chiller Coil Latent Cooling Energy {[}J{]}}\label{refrigeration-zone-air-chiller-coil-latent-cooling-energy-j}
 
 This field is the latent cooling (dehumidification) of the Air Chiller evaporator coil in Joules over the timestep being reported.
 
-\paragraph{Refrigeration Zone Air Chiller Coil Water Removed Mass Flow Rate ~{[}kg/s{]}}\label{refrigeration-zone-air-chiller-coil-water-removed-mass-flow-rate-kgs-1}
+\paragraph{Refrigeration Zone Air Chiller Coil Water Removed Mass Flow Rate {[}kg/s{]}}\label{refrigeration-zone-air-chiller-coil-water-removed-mass-flow-rate-kgs-1}
 
 This field is the latent cooling (dehumidification) of the Air Chiller evaporator coil in kilograms per second over the timestep being reported.
 
@@ -4274,11 +4274,11 @@ This field is the electricity (fan, heaters, lights, and electric defrost)used b
 
 This field is the electric power input to the Air Chiller fan(s) in Watts.
 
-\paragraph{Refrigeration Zone Air Chiller Fan Electricity Energy ~{[}J{]}}\label{refrigeration-zone-air-chiller-fan-electric-energy-j}
+\paragraph{Refrigeration Zone Air Chiller Fan Electricity Energy {[}J{]}}\label{refrigeration-zone-air-chiller-fan-electric-energy-j}
 
 This field is the electricity consumption of the Air Chiller fan(s) in Joules over the timestep being reported. This output is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Building (Ref. Output:Meter objects).
 
-\paragraph{Refrigeration Zone Air Chiller Heater Electric Power~ {[}W{]}}\label{refrigeration-zone-air-chiller-heater-electric-power-w}
+\paragraph{Refrigeration Zone Air Chiller Heater Electric Power {[}W{]}}\label{refrigeration-zone-air-chiller-heater-electric-power-w}
 
 This field is the electric power input to the Air Chiller heaters in Watts.
 
@@ -4286,7 +4286,7 @@ This field is the electric power input to the Air Chiller heaters in Watts.
 
 This field is the total electricity consumption of the Air Chiller heaters in Joules over the timestep being reported. This output is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Building (Ref. Output:Meter objects).
 
-\paragraph{Refrigeration Zone Air Chiller Coil Defrost Electricity Rate~ {[}W{]}}\label{refrigeration-zone-air-chiller-coil-defrost-electric-power-w}
+\paragraph{Refrigeration Zone Air Chiller Coil Defrost Electricity Rate {[}W{]}}\label{refrigeration-zone-air-chiller-coil-defrost-electric-power-w}
 
 This field is the electric power input to the Air Chiller electric defrost heater(s) in Watts. This output is available if case defrost type is Electric.
 
@@ -4306,7 +4306,7 @@ This field is the total amount of frost present on the coil during the timestep 
 
 This field is the rate of total cooling delivered to the zone in Watts. A positive value is reported when the zone is cooled by the air chiller, otherwise a zero is reported.
 
-\paragraph{Refrigeration Zone Air Chiller Zone Total Cooling Energy ~{[}J{]}}\label{refrigeration-zone-air-chiller-zone-total-cooling-energy-j}
+\paragraph{Refrigeration Zone Air Chiller Zone Total Cooling Energy {[}J{]}}\label{refrigeration-zone-air-chiller-zone-total-cooling-energy-j}
 
 This field is the amount of total cooling energy delivered to the zone in Joules. A positive value is reported when the zone is cooled by the air chiller, otherwise a zero is reported.
 
@@ -4328,7 +4328,7 @@ This field is the amount of sensible heating energy delivered to the zone in Jou
 
 \emph{The following output variables are available for each zone served by any Air Chiller. An output variable identification is created for each zone exchanging energy with the Air Chiller.~ For example if the Air Chiller, ``DairyRefrigeration chiller'', were exchanging energy with the zone, ``SalesArea'', the output variable identification would be ``DairyRefrigeration chillerInZoneSalesArea''.}
 
-\paragraph{Refrigeration Zone Air Chiller Sensible Cooling Rate~ {[}W{]}}\label{refrigeration-zone-air-chiller-sensible-cooling-rate-w-2}
+\paragraph{Refrigeration Zone Air Chiller Sensible Cooling Rate {[}W{]}}\label{refrigeration-zone-air-chiller-sensible-cooling-rate-w-2}
 
 This field is the rate of sensible cooling delivered to the zone, net of any auxiliary heat input,~ in Watts..
 
@@ -4340,7 +4340,7 @@ This field is the amount of sensible cooling energy, net of any auxiliary heat i
 
 This field is the rate of latent cooling (dehumidification) delivered to the zone in Watts. A negative value will be reported when the Air Chiller provides dehumidification (thereby reducing the zone latent load).
 
-\paragraph{Refrigeration Zone Air Chiller Water Removed Mass Flow Rate~ {[}kg/s{]}}\label{refrigeration-zone-air-chiller-water-removed-mass-flow-rate-kgs-2}
+\paragraph{Refrigeration Zone Air Chiller Water Removed Mass Flow Rate {[}kg/s{]}}\label{refrigeration-zone-air-chiller-water-removed-mass-flow-rate-kgs-2}
 
 This field is the rate of latent cooling (dehumidification) delivered to the zone in kg/s. A negative value (or zero) will be reported when the Air Chiller provides dehumidification (thereby reducing the zone latent load).
 
@@ -4356,7 +4356,7 @@ This field is the total rate of cooling, sensible plus latent, delivered to the 
 
 This field is the total amount of cooling, sensible plus latent, energy delivered to the zone in Joules.
 
-\paragraph{Refrigeration Zone Air Chiller Heating Rate~ {[}W{]}}\label{refrigeration-zone-air-chiller-heating-rate-w-1}
+\paragraph{Refrigeration Zone Air Chiller Heating Rate {[}W{]}}\label{refrigeration-zone-air-chiller-heating-rate-w-1}
 
 This field is the rate of net heating due to any auxiliary or defrost heat input delivered to the zone,~ in Watts.
 
