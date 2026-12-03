@@ -967,7 +967,7 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_NoCapacityTest)
     EXPECT_EQ(state->dataPurchasedAirMgr->PurchAir(1).SupplyAirMassFlowRate, 0.0);
 }
 
-TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedHeatingCapacityDuringSizing)
+TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedCapacityLimitsDuringSizing)
 {
     ASSERT_TRUE(process_idf(delimited_string({
         "Zone, Test Zone;",
@@ -979,7 +979,7 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedHeatingCapacityDuringSizing)
         "  Ideal Loads, , Supply Node, Exhaust Node, ,",
         "  50, 13, , ,",
         "  LimitCapacity, , Autosize,",
-        "  NoLimit, , , , ,",
+        "  LimitCapacity, , Autosize, , ,",
         "  None, , None,",
         "  Ventilation, Outdoor Node;",
     })));
@@ -994,6 +994,7 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedHeatingCapacityDuringSizing)
 
     auto &unit = state->dataPurchasedAirMgr->PurchAir(1);
     ASSERT_EQ(AutoSize, unit.MaxHeatSensCap);
+    ASSERT_EQ(AutoSize, unit.MaxCoolTotCap);
     state->dataEnvrn->StdRhoAir = 1.0;
     state->dataEnvrn->OutBaroPress = 101325.0;
     auto &zoneNode = state->dataLoopNodes->Node(state->dataZoneEquip->ZoneEquipConfig(1).ZoneNode);
@@ -1018,6 +1019,61 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedHeatingCapacityDuringSizing)
     CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
     EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
     EXPECT_DOUBLE_EQ(unit.MixedAirTemp, unit.SupplyTemp);
+
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::SingleCool;
+    auto &coolDemand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputReqToCoolSP;
+    coolDemand = -500.0;
+    outdoorNode.Temp = 35.0;
+    outdoorNode.Enthalpy = Psychrometrics::PsyHFnTdbW(outdoorNode.Temp, outdoorNode.HumRat);
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_NEAR(coolDemand, sensibleOutput, 1.e-6);
+    EXPECT_LT(unit.SupplyTemp, unit.MixedAirTemp);
+
+    unit.MaxCoolTotCap = 0.0;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(unit.MixedAirTemp, unit.SupplyTemp);
+}
+
+TEST_F(ZoneIdealLoadsTest, IdealLoads_CapacitiesFromZoneHVACSizing)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone, Test Zone;",
+        "ZoneHVAC:EquipmentConnections, Test Zone, Equipment, Supply Node, , Zone Node, Return Node;",
+        "ZoneHVAC:EquipmentList, Equipment, SequentialLoad, ZoneHVAC:IdealLoadsAirSystem, Ideal Loads, 1, 1;",
+        "DesignSpecification:ZoneHVAC:Sizing, Capacity Sizing,",
+        "  None, , , , , None, , , , , None, , , , ,",
+        "  FractionOfAutosizedCoolingCapacity, , , 0.25, HeatingDesignCapacity, 100;",
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads, , Supply Node, , ,",
+        "  50, 13, , ,",
+        "  LimitCapacity, , Autosize, LimitCapacity, , Autosize,",
+        "  , , None, , None, , , , , , , , Capacity Sizing;",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetZoneHVACSizing(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+
+    auto &unit = state->dataPurchasedAirMgr->PurchAir(1);
+    ASSERT_EQ(AutoSize, unit.MaxHeatSensCap);
+    ASSERT_EQ(AutoSize, unit.MaxCoolTotCap);
+    auto &zoneSizing = state->dataSize->FinalZoneSizing(1);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    zoneSizing.DesCoolMassFlow = 1.0;
+    zoneSizing.DesCoolCoilInTemp = 30.0;
+    zoneSizing.CoolDesTemp = 20.0;
+    zoneSizing.DesCoolCoilInHumRat = 0.008;
+    zoneSizing.CoolDesHumRat = 0.008;
+    Real64 const designCoolingLoad =
+        zoneSizing.DesCoolMassFlow * (Psychrometrics::PsyHFnTdbW(zoneSizing.DesCoolCoilInTemp, zoneSizing.DesCoolCoilInHumRat) -
+                                      Psychrometrics::PsyHFnTdbW(zoneSizing.CoolDesTemp, zoneSizing.CoolDesHumRat));
+
+    InitPurchasedAir(*state, 1, 1);
+    EXPECT_DOUBLE_EQ(100.0, unit.MaxHeatSensCap);
+    EXPECT_NEAR(0.25 * designCoolingLoad, unit.MaxCoolTotCap, 1.e-6);
 }
 
 TEST_F(ZoneIdealLoadsTest, IdealLoads_EMSOverrideTest_Revised)

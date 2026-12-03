@@ -1349,9 +1349,7 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
 
     // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
     Real64 MaxHeatVolFlowRateDes;     // Autosized maximum heating air flow for reporting
-    Real64 MaxHeatVolFlowRateUser;    // Hardsized maximum heating air flow for reporting
     Real64 MaxCoolVolFlowRateDes;     // Autosized maximum cooling air flow for reporting
-    Real64 MaxCoolVolFlowRateUser;    // Hardsized maximum cooling air flow for reporting
     Real64 MaxHeatSensCapDes;         // Autosized maximum sensible heating capacity for reporting
     Real64 MaxHeatSensCapUser;        // Hardsized maximum sensible heating capacity for reporting
     Real64 MaxCoolTotCapDes;          // Autosized maximum sensible cooling capacity for reporting
@@ -1366,9 +1364,7 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
     auto &PurchAir = state.dataPurchasedAirMgr->PurchAir(PurchAirNum);
 
     MaxHeatVolFlowRateDes = 0.0;
-    MaxHeatVolFlowRateUser = 0.0;
     MaxCoolVolFlowRateDes = 0.0;
-    MaxCoolVolFlowRateUser = 0.0;
     MaxHeatSensCapDes = 0.0;
     MaxHeatSensCapUser = 0.0;
     MaxCoolTotCapDes = 0.0;
@@ -1406,14 +1402,12 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                             TempSize = state.dataSize->ZoneHVACSizing(zoneHVACIndex).MaxHeatAirVolFlow;
                             HeatingAirFlowSizer sizingHeatingAirFlow;
                             sizingHeatingAirFlow.overrideSizingString(SizingString);
-                            // sizingHeatingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                             sizingHeatingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                             HeatingAirVolFlowDes = sizingHeatingAirFlow.size(state, TempSize, ErrorsFound);
                         } else {
                             if (state.dataSize->ZoneHVACSizing(zoneHVACIndex).MaxHeatAirVolFlow > 0.0) {
                                 HeatingAirFlowSizer sizingHeatingAirFlow;
                                 sizingHeatingAirFlow.overrideSizingString(SizingString);
-                                // sizingHeatingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                                 sizingHeatingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                                 HeatingAirVolFlowDes =
                                     sizingHeatingAirFlow.size(state, state.dataSize->ZoneHVACSizing(zoneHVACIndex).MaxHeatAirVolFlow, ErrorsFound);
@@ -1427,7 +1421,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                         state.dataSize->DataScalableSizingON = true;
                         HeatingAirFlowSizer sizingHeatingAirFlow;
                         sizingHeatingAirFlow.overrideSizingString(SizingString);
-                        // sizingHeatingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                         sizingHeatingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                         HeatingAirVolFlowDes = sizingHeatingAirFlow.size(state, TempSize, ErrorsFound);
                     } else if (SAFMethod == FractionOfAutosizedHeatingAirflow) {
@@ -1438,7 +1431,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                             state.dataSize->DataScalableSizingON = true;
                             HeatingAirFlowSizer sizingHeatingAirFlow;
                             sizingHeatingAirFlow.overrideSizingString(SizingString);
-                            // sizingHeatingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                             sizingHeatingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                             HeatingAirVolFlowDes = sizingHeatingAirFlow.size(state, TempSize, ErrorsFound);
                         }
@@ -1462,7 +1454,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                         TempSize = AutoSize;
                         HeatingAirFlowSizer sizingHeatingAirFlow;
                         sizingHeatingAirFlow.overrideSizingString(SizingString);
-                        // sizingHeatingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                         sizingHeatingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                         HeatingAirVolFlowDes = sizingHeatingAirFlow.size(state, TempSize, ErrorsFound);
                     }
@@ -1471,6 +1462,7 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 PurchAir.MaxHeatVolFlowRate = MaxHeatVolFlowRateDes;
                 state.dataSize->ZoneHeatingOnlyFan = false;
 
+                Real64 heatingCapacityInput = 0.0;
                 CapSizingMethod = state.dataSize->ZoneHVACSizing(zoneHVACIndex).HeatingCapMethod;
                 if (CapSizingMethod == HeatingDesignCapacity || CapSizingMethod == CapacityPerFloorArea ||
                     CapSizingMethod == FractionOfAutosizedHeatingCapacity) {
@@ -1479,16 +1471,16 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                             ZoneEqSizing.HeatingCapacity = true;
                             ZoneEqSizing.DesHeatingLoad = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledHeatingCapacity;
                         }
-                        TempSize = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledHeatingCapacity;
+                        heatingCapacityInput = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledHeatingCapacity;
                     } else if (CapSizingMethod == CapacityPerFloorArea) {
                         ZoneEqSizing.HeatingCapacity = true;
                         ZoneEqSizing.DesHeatingLoad = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledHeatingCapacity *
                                                       state.dataHeatBal->Zone(state.dataSize->DataZoneNumber).FloorArea;
-                        TempSize = ZoneEqSizing.DesHeatingLoad;
+                        heatingCapacityInput = ZoneEqSizing.DesHeatingLoad;
                         state.dataSize->DataScalableSizingON = true;
                     } else if (CapSizingMethod == FractionOfAutosizedHeatingCapacity) {
                         state.dataSize->DataFracOfAutosizedHeatingCapacity = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledHeatingCapacity;
-                        TempSize = AutoSize;
+                        heatingCapacityInput = AutoSize;
                     }
                 }
                 SizingString = "";
@@ -1497,12 +1489,17 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 HeatingCapacitySizer sizerHeatingCapacity;
                 sizerHeatingCapacity.overrideSizingString(SizingString);
                 sizerHeatingCapacity.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
-                MaxHeatSensCapDes = sizerHeatingCapacity.size(state, TempSize, ErrorsFound);
+                MaxHeatSensCapDes = sizerHeatingCapacity.size(state, heatingCapacityInput, ErrorsFound);
+                state.dataSize->DataFracOfAutosizedHeatingCapacity = 1.0;
                 state.dataSize->ZoneHeatingOnlyFan = false;
                 if (MaxHeatSensCapDes < HVAC::SmallLoad) {
                     MaxHeatSensCapDes = 0.0;
                 }
-                if (PurchAir.MaxHeatSensCap > 0.0 && MaxHeatSensCapDes > 0.0) {
+                if (limitTypeIncludesCapacity(PurchAir.HeatingLimit) && PurchAir.MaxHeatSensCap == AutoSize) {
+                    PurchAir.MaxHeatSensCap = MaxHeatSensCapDes;
+                    BaseSizer::reportSizerOutput(
+                        state, PurchAir.cObjectName, PurchAir.Name, "Design Size Maximum Sensible Heating Capacity [W]", MaxHeatSensCapDes);
+                } else if (PurchAir.MaxHeatSensCap > 0.0 && MaxHeatSensCapDes > 0.0) {
                     MaxHeatSensCapUser = PurchAir.MaxHeatSensCap;
                     BaseSizer::reportSizerOutput(state,
                                                  PurchAir.cObjectName,
@@ -1561,7 +1558,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                         CoolingAirFlowSizer sizingCoolingAirFlow;
                         std::string stringOverride = "Maximum Cooling Air Flow Rate [m3/s]";
                         sizingCoolingAirFlow.overrideSizingString(stringOverride);
-                        // sizingCoolingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                         sizingCoolingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                         CoolingAirVolFlowDes = sizingCoolingAirFlow.size(state, TempSize, ErrorsFound);
                     } else if (SAFMethod == FractionOfAutosizedCoolingAirflow) {
@@ -1574,7 +1570,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                             CoolingAirFlowSizer sizingCoolingAirFlow;
                             std::string stringOverride = "Maximum Cooling Air Flow Rate [m3/s]";
                             sizingCoolingAirFlow.overrideSizingString(stringOverride);
-                            // sizingCoolingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                             sizingCoolingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                             CoolingAirVolFlowDes = sizingCoolingAirFlow.size(state, TempSize, ErrorsFound);
                         }
@@ -1597,7 +1592,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                         CoolingAirFlowSizer sizingCoolingAirFlow;
                         std::string stringOverride = "Maximum Cooling Air Flow Rate [m3/s]";
                         sizingCoolingAirFlow.overrideSizingString(stringOverride);
-                        // sizingCoolingAirFlow.setHVACSizingIndexData(FanCoil(FanCoilNum).HVACSizingIndex);
                         sizingCoolingAirFlow.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
                         CoolingAirVolFlowDes = sizingCoolingAirFlow.size(state, TempSize, ErrorsFound);
                     }
@@ -1607,6 +1601,7 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 state.dataSize->ZoneCoolingOnlyFan = false;
                 state.dataSize->DataScalableSizingON = false;
 
+                Real64 coolingCapacityInput = 0.0;
                 CapSizingMethod = state.dataSize->ZoneHVACSizing(zoneHVACIndex).CoolingCapMethod;
                 if (CapSizingMethod == CoolingDesignCapacity || CapSizingMethod == CapacityPerFloorArea ||
                     CapSizingMethod == FractionOfAutosizedCoolingCapacity) {
@@ -1617,32 +1612,37 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                         } else {
                             state.dataSize->DataFlowUsedForSizing = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).DesCoolMassFlow;
                         }
-                        TempSize = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledCoolingCapacity;
+                        coolingCapacityInput = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledCoolingCapacity;
                     } else if (CapSizingMethod == CapacityPerFloorArea) {
                         ZoneEqSizing.CoolingCapacity = true;
                         ZoneEqSizing.DesCoolingLoad = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledCoolingCapacity *
                                                       state.dataHeatBal->Zone(state.dataSize->DataZoneNumber).FloorArea;
+                        coolingCapacityInput = ZoneEqSizing.DesCoolingLoad;
                         state.dataSize->DataScalableSizingON = true;
                     } else if (CapSizingMethod == FractionOfAutosizedCoolingCapacity) {
-                        state.dataSize->DataFracOfAutosizedHeatingCapacity = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledCoolingCapacity;
+                        state.dataSize->DataFracOfAutosizedCoolingCapacity = state.dataSize->ZoneHVACSizing(zoneHVACIndex).ScaledCoolingCapacity;
                         state.dataSize->DataFlowUsedForSizing = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).DesCoolMassFlow;
-                        TempSize = AutoSize;
+                        coolingCapacityInput = AutoSize;
                     }
                 }
                 // SizingMethod = CoolingCapacitySizing;
                 SizingString = "";
                 state.dataSize->ZoneCoolingOnlyFan = true;
                 PrintFlag = false;
-                Real64 const CoolingCapacityTempSize = PurchAir.MaxCoolTotCap;
                 CoolingCapacitySizer sizerCoolingCapacity;
                 sizerCoolingCapacity.overrideSizingString(SizingString);
                 sizerCoolingCapacity.initializeWithinEP(state, CompType, CompName, PrintFlag, RoutineName);
-                MaxCoolTotCapDes = sizerCoolingCapacity.size(state, CoolingCapacityTempSize, ErrorsFound);
+                MaxCoolTotCapDes = sizerCoolingCapacity.size(state, coolingCapacityInput, ErrorsFound);
+                state.dataSize->DataFracOfAutosizedCoolingCapacity = 1.0;
                 state.dataSize->ZoneCoolingOnlyFan = false;
                 if (MaxCoolTotCapDes < HVAC::SmallLoad) {
                     MaxCoolTotCapDes = 0.0;
                 }
-                if (PurchAir.MaxCoolTotCap > 0.0 && MaxCoolTotCapDes > 0.0) {
+                if (limitTypeIncludesCapacity(PurchAir.CoolingLimit) && PurchAir.MaxCoolTotCap == AutoSize) {
+                    PurchAir.MaxCoolTotCap = MaxCoolTotCapDes;
+                    BaseSizer::reportSizerOutput(
+                        state, PurchAir.cObjectName, PurchAir.Name, "Design Size Maximum Total Cooling Capacity [W]", MaxCoolTotCapDes);
+                } else if (PurchAir.MaxCoolTotCap > 0.0 && MaxCoolTotCapDes > 0.0) {
                     MaxCoolTotCapUser = PurchAir.MaxCoolTotCap;
                     BaseSizer::reportSizerOutput(state,
                                                  PurchAir.cObjectName,
@@ -1896,7 +1896,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     Real64 OAMassFlowRate;             // Outdoor air mass flow rate [kg/s]
     Real64 OAVolFlowRate;              // Outdoor air volume flow rate at standard density [m3/s]
     Real64 MinOASensOutput;            // Minimum Outdoor air sensible output [W], <0 means OA is cooler than zone air
-    Real64 MinOALatOutput;             // Minimum Outdoor air moisture load [kg/s]
     Real64 SensOutput;                 // Sensible output [W] (positive means heating, negative means cooling)
     Real64 CoolSensOutput;             // Cooling sensible output [W] (positive value means cooling)
     Real64 LatOutput;                  // Latent output [W] (positive value means humidification, negative means dehumidification)
@@ -1911,7 +1910,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     bool UnitOn;
     bool HeatOn;             // Flag for heating and humidification availability schedule, true if heating is on
     bool CoolOn;             // Flag for cooling and dehumidification availability schedule, true if cooling is on
-    bool EconoOn;            // Flag for economizer operation, true if economizer is on
     Real64 SupplyHumRatOrig; // Supply inlet to zone humidity ratio before saturation check [kgWater/kgDryAir]
     Real64 SupplyHumRatSat;  // Supply inlet to zone humidity ratio saturation at SupplyTemp [kgWater/kgDryAir]
     Real64 SupplyEnthalpy;   // Supply inlet to zone enthalpy [J/kg]
@@ -1921,8 +1919,9 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     //         REAL(r64) :: SpecHumIn    ! Specific humidity ratio of inlet [zone] air (kg moisture / kg moist air)
 
     auto &PurchAir = state.dataPurchasedAirMgr->PurchAir(PurchAirNum);
-    bool const limitHeatingCapacity = limitTypeIncludesCapacity(PurchAir.HeatingLimit);
-    bool const limitCoolingCapacity = limitTypeIncludesCapacity(PurchAir.CoolingLimit);
+    // Equipment setup can run before the capacities have been sized.
+    bool const limitHeatingCapacity = limitTypeIncludesCapacity(PurchAir.HeatingLimit) && PurchAir.MaxHeatSensCap != DataSizing::AutoSize;
+    bool const limitCoolingCapacity = limitTypeIncludesCapacity(PurchAir.CoolingLimit) && PurchAir.MaxCoolTotCap != DataSizing::AutoSize;
 
     // Sign convention: SysOutputProvided <0 Supply air is heated on entering zone (zone is cooled)
     //                  SysOutputProvided >0 Supply air is cooled on entering zone (zone is heated)
@@ -1944,7 +1943,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
 
     // default unit to ON
     UnitOn = true;
-    EconoOn = false;
     // get current zone requirements
     QZnHeatSP = state.dataZoneEnergyDemand->ZoneSysEnergyDemand(ControlledZoneNum).RemainingOutputReqToHeatSP;
     QZnCoolSP = state.dataZoneEnergyDemand->ZoneSysEnergyDemand(ControlledZoneNum).RemainingOutputReqToCoolSP;
@@ -1963,7 +1961,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     if (PurchAir.availSched->getCurrentVal() <= 0) {
         UnitOn = false;
     }
-    //         END IF
+
     // Check if heating and cooling available
     HeatOn = true;
     if (PurchAir.heatAvailSched->getCurrentVal() <= 0) {
@@ -1974,7 +1972,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     if (PurchAir.coolAvailSched->getCurrentVal() <= 0) {
         CoolOn = false;
     }
-    //         END IF
 
     if (UnitOn) {
         auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ControlledZoneNum);
@@ -1990,10 +1987,8 @@ void CalcPurchAirLoads(EnergyPlusData &state,
         if (PurchAir.OutdoorAir) {
             CpAir = PsyCpAirFnW(state.dataLoopNodes->Node(OANodeNum).HumRat);
             MinOASensOutput = OAMassFlowRate * CpAir * (state.dataLoopNodes->Node(OANodeNum).Temp - state.dataLoopNodes->Node(ZoneNodeNum).Temp);
-            MinOALatOutput = OAMassFlowRate * (state.dataLoopNodes->Node(OANodeNum).HumRat - state.dataLoopNodes->Node(ZoneNodeNum).HumRat);
         } else {
             MinOASensOutput = 0.0;
-            MinOALatOutput = 0.0;
         }
         // SupplyMassFlowRate = OAMassFlowRate;
 
@@ -2051,7 +2046,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                                 SupplyMassFlowRate = std::clamp(SupplyMassFlowRate, 0.0, PurchAir.MaxCoolMassFlowRate);
                             }
                             if (SupplyMassFlowRate > OAMassFlowRate) {
-                                EconoOn = true;
                                 OAMassFlowRate = SupplyMassFlowRate;
                                 PurchAir.TimeEconoActive = state.dataHVACGlobal->TimeStepSys;
                             }
@@ -2423,8 +2417,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                     PurchAir.SupplyTemp = min(PurchAir.SupplyTemp, PurchAir.MaxHeatSuppAirTemp);
                     // This is the heating mode, so SupplyTemp can't be less than MixedAirTemp
                     PurchAir.SupplyTemp = max(PurchAir.SupplyTemp, PurchAir.MixedAirTemp);
-                    // Equipment setup can run before the heating capacity has been sized.
-                    if (limitHeatingCapacity && PurchAir.MaxHeatSensCap != DataSizing::AutoSize) {
+                    if (limitHeatingCapacity) {
                         CpAir = PsyCpAirFnW(PurchAir.MixedAirHumRat);
                         Real64 const HeatSensOutput = SupplyMassFlowRate * CpAir * (PurchAir.SupplyTemp - PurchAir.MixedAirTemp);
                         if (HeatSensOutput > PurchAir.MaxHeatSensCap) {
@@ -2805,7 +2798,6 @@ void CalcPurchAirMixedAir(EnergyPlusData &state,
     OANodeNum = PurchAir.OutdoorAirNodeNum;
     RecircNodeNum = PurchAir.ZoneRecircAirNodeNum;
 
-    RecircMassFlowRate = 0.0;
     RecircTemp = state.dataLoopNodes->Node(RecircNodeNum).Temp;
     RecircHumRat = state.dataLoopNodes->Node(RecircNodeNum).HumRat;
     RecircEnthalpy = state.dataLoopNodes->Node(RecircNodeNum).Enthalpy;
@@ -2868,7 +2860,6 @@ void CalcPurchAirMixedAir(EnergyPlusData &state,
             // Mixed air temperature is calculated from the mixed air enthalpy and humidity ratio.
             MixedAirTemp = PsyTdbFnHW(MixedAirEnthalpy, MixedAirHumRat);
         } else {
-            RecircMassFlowRate = 0.0;
             MixedAirEnthalpy = OAAfterHtRecEnthalpy;
             MixedAirHumRat = OAAfterHtRecHumRat;
             MixedAirTemp = OAAfterHtRecTemp;
@@ -2880,7 +2871,6 @@ void CalcPurchAirMixedAir(EnergyPlusData &state,
         PurchAir.HtRecLatOutput = OAMassFlowRate * (OAAfterHtRecEnthalpy - OAInletEnthalpy) - PurchAir.HtRecSenOutput;
 
     } else { // No outdoor air
-        RecircMassFlowRate = SupplyMassFlowRate;
         MixedAirTemp = RecircTemp;
         MixedAirHumRat = RecircHumRat;
         MixedAirEnthalpy = RecircEnthalpy;
