@@ -82583,6 +82583,13 @@ GroundHeatExchanger:Surface,
         \key Ground
         \key Exposed
         \default Ground
+   N6 , \field Snow and Ice Retention Fraction
+        \note Fraction of weather-derived snow and ice retained on the surface.
+        \note A value of 1.0 retains all accumulation; lower values model natural shedding on pitched surfaces.
+        \type real
+        \minimum 0.0
+        \maximum 1.0
+        \default 1.0
    A6 ; \field Shading Surface Name
         \note Optional Shading:Site:Detailed surface defining panel orientation and shading exposure.
         \note If omitted, the panel is treated as an unshaded horizontal surface.

@@ -21,7 +21,7 @@ Extend `GroundHeatExchanger:Surface` to estimate snow and ice on its exposed fac
 
 The model estimates new snow from positive changes in weather-file snow depth and liquid precipitation as ice when rain occurs below 0 C. The proposed assumptions are a fresh-snow density of 100 kg/m3 and a latent heat of fusion of 335,000 J/kg. Snow and ice remain at the melting point while available surface energy is used for melting. Mass is depleted by calculated melt energy, rather than by decreases in weather-file snow depth.
 
-The existing implementation does not represent snowpack sensible heating, insulation, compaction, drifting, meltwater runoff, refreezing, or explicit preheat/postheat control. It does not adjust estimated accumulation for panel tilt; detailed geometry affects solar exposure only. The model also does not determine a snow-free target or system operating schedule. These limitations matter because snow-melting energy depends on control strategy, snowfall and weather, pavement thermal mass, and the desired surface condition. This proposal asks the development team to review whether that deliberately simplified first increment is suitable for EnergyPlus, or whether additional physics or controls are required before acceptance.
+The existing implementation does not represent snowpack sensible heating, insulation, compaction, drifting, meltwater runoff, refreezing, or explicit preheat/postheat control. A user-specified Snow and Ice Retention Fraction allows naturally shedding pitched surfaces to retain only a fraction of weather-derived accumulation, with a default of 1.0. This is not an automatic pitch calculation; detailed geometry affects solar exposure only. The model also does not determine a snow-free target or system operating schedule. These limitations matter because snow-melting energy depends on control strategy, snowfall and weather, pavement thermal mass, and the desired surface condition. This proposal asks the development team to review whether that deliberately simplified first increment is suitable for EnergyPlus, or whether additional physics or controls are required before acceptance.
 
 ## Approach
 
@@ -29,7 +29,7 @@ Add per-panel snow/ice mass state to the existing surface heat exchanger. On the
 
 At each timestep, calculate the exterior surface energy balance with the existing hydronic heat transfer, outdoor convection and long-wave exchange, and absorbed short-wave solar radiation. When there is snow or ice and net energy is available, hold the exposed surface at 0 C and apply the remaining energy to fusion, limited by the available mass and timestep duration. Reduce the stored mass by the melt amount, and report the remaining mass, melt rate, melt heat-transfer rate, and melt energy.
 
-An optional `Shading:Site:Detailed` reference supplies exterior surface geometry. Use EnergyPlus's incident short-wave solar calculation for that geometry, including its orientation and shading. When no geometry is specified, preserve the existing unshaded horizontal solar calculation. The referenced geometry should have an area consistent with the panel length and width. In this proposal, the geometry is not used to adjust weather-derived snow or precipitation mass.
+An optional `Shading:Site:Detailed` reference supplies exterior surface geometry. Use EnergyPlus's incident short-wave solar calculation for that geometry, including its orientation and shading. When no geometry is specified, preserve the existing unshaded horizontal solar calculation. The referenced geometry should have an area consistent with the panel length and width. The optional Snow and Ice Retention Fraction, defaulting to 1.0, scales weather-derived snow and freezing-rain accumulation to represent natural shedding on pitched surfaces.
 
 The primary alternative considered is a new, dedicated snow-melting component. Extending `GroundHeatExchanger:Surface` is preferred because it already models embedded hydronic tubing, interacts with the plant loop, and supports ground-coupled or exposed lower surfaces. Reusing the weather file avoids requiring duplicate user schedules or new weather objects. The tradeoff is that the simplified mass estimate and surface balance do not reproduce the detailed transient pavement/snow models in the literature.
 
@@ -45,8 +45,9 @@ Update the `GroundHeatExchanger:Surface` description to document the weather-der
 
 ## Input Description
 
-The existing `GroundHeatExchanger:Surface` fields remain unchanged. Add one optional field:
+The existing `GroundHeatExchanger:Surface` fields remain unchanged. Add two optional fields:
 
+- **Snow and Ice Retention Fraction**: fraction of weather-derived snow depth increases and freezing precipitation retained on the surface, from 0.0 to 1.0, default 1.0.
 - **Shading Surface Name**: name of a `Shading:Site:Detailed` surface whose orientation and incident solar radiation represent the active panel. If omitted, use the existing unshaded horizontal solar calculation.
 
 Snow depth and liquid precipitation are taken from the weather data. No additional accumulation schedule or user-specified snow-density field is proposed.

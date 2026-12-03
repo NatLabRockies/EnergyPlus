@@ -80,6 +80,7 @@ namespace SurfaceGroundHeatExchanger {
         Real64 TubeSpacing;                      // tube spacing
         Real64 SurfaceLength;                    // active length of surface GHE
         Real64 SurfaceWidth;                     // active width of surface GHE
+        Real64 SnowIceRetentionFraction;         // fraction of snow and ice retained on the surface
         std::string ShadingSurfaceName;          // detailed shading surface used for orientation and solar exposure
         int ShadingSurfaceNum;                   // detailed shading surface index
         Real64 TopThermAbs;                      // Thermal absortivity of top layer
@@ -164,7 +165,8 @@ namespace SurfaceGroundHeatExchanger {
 
         // Default Constructor
         SurfaceGroundHeatExchangerData()
-            : DesignMassFlowRate(0.0), TubeDiameter(0.0), TubeSpacing(0.0), SurfaceLength(0.0), SurfaceWidth(0.0), ShadingSurfaceNum(0),
+            : DesignMassFlowRate(0.0), TubeDiameter(0.0), TubeSpacing(0.0), SurfaceLength(0.0), SurfaceWidth(0.0), SnowIceRetentionFraction(1.0),
+              ShadingSurfaceName(), ShadingSurfaceNum(0),
               TopThermAbs(0.0), TopSolarAbs(0.0), BtmThermAbs(0.0), LowerSurfCond(0), TubeCircuits(0), ConstructionNum(0), InletNodeNum(0),
               OutletNodeNum(0), TopRoughness(Material::SurfaceRoughness::Invalid), BtmRoughness(Material::SurfaceRoughness::Invalid), FrozenErrIndex1(0),
               FrozenErrIndex2(0), ConvErrIndex1(0), ConvErrIndex2(0), ConvErrIndex3(0), plantLoc{}, TsrcConstCoef(0.0), TsrcVarCoef(0.0),
@@ -280,7 +282,10 @@ namespace SurfaceGroundHeatExchanger {
 
     void GetSurfaceGroundHeatExchanger(EnergyPlusData &state);
 
-    Real64 estimateSnowIceAccumulation(Real64 SnowDepthIncrease, Real64 LiquidPrecipitation, bool FreezingRain);
+    Real64 estimateSnowIceAccumulation(Real64 SnowDepthIncrease,
+                                       Real64 LiquidPrecipitation,
+                                       bool FreezingRain,
+                                       Real64 SnowIceRetentionFraction = 1.0);
     Real64 calculateSnowIceMeltFlux(Real64 NetHeatFluxAtFreezing, Real64 SnowIceMass, Real64 TimeStepSec);
 
     inline std::array<Real64, Construction::MaxCTFTerms>

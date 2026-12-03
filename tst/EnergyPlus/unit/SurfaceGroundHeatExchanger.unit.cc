@@ -83,6 +83,7 @@ TEST(SurfaceGroundHeatExchanger, EstimateSnowAndFreezingRainAccumulation)
     EXPECT_DOUBLE_EQ(SurfaceGroundHeatExchanger::estimateSnowIceAccumulation(0.1, 0.002, true), 12.0);
     EXPECT_DOUBLE_EQ(SurfaceGroundHeatExchanger::estimateSnowIceAccumulation(-0.1, 0.002, false), 0.0);
     EXPECT_DOUBLE_EQ(SurfaceGroundHeatExchanger::estimateSnowIceAccumulation(0.0, 0.002, false), 0.0);
+    EXPECT_DOUBLE_EQ(SurfaceGroundHeatExchanger::estimateSnowIceAccumulation(0.1, 0.002, true, 0.5), 6.0);
 }
 
 TEST(SurfaceGroundHeatExchanger, MeltFluxIsLimitedByAvailableSnowAndIceMass)
@@ -117,24 +118,25 @@ TEST(SurfaceGroundHeatExchanger, SnowMeltPinsSurfaceToFreezingUntilMassIsDeplete
 TEST_F(EnergyPlusFixture, SurfaceGroundHeatExchangerTracksWeatherAccumulationAndFreezingRain)
 {
     SurfaceGroundHeatExchanger::SurfaceGroundHeatExchangerData surface;
+    surface.SnowIceRetentionFraction = 0.5;
 
     state->dataEnvrn->SnowDepth = 0.1;
     surface.UpdateSnowIceAccumulation(*state);
-    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 10.0);
+    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 5.0);
 
     state->dataEnvrn->SnowDepth = 0.15;
     surface.UpdateSnowIceAccumulation(*state);
-    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 15.0);
+    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 7.5);
 
     state->dataEnvrn->SnowDepth = 0.05;
     surface.UpdateSnowIceAccumulation(*state);
-    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 15.0);
+    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 7.5);
 
     state->dataEnvrn->IsRain = true;
     state->dataEnvrn->OutDryBulbTemp = -1.0;
     state->dataEnvrn->LiquidPrecipitation = 0.002;
     surface.UpdateSnowIceAccumulation(*state);
-    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 17.0);
+    EXPECT_DOUBLE_EQ(surface.SnowIceMass, 8.5);
 }
 
 TEST_F(EnergyPlusFixture, SurfaceGroundHeatExchangerUsesShadedSurfaceSolarRadiation)

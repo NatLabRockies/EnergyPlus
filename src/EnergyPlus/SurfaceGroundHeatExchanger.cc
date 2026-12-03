@@ -313,6 +313,7 @@ namespace SurfaceGroundHeatExchanger {
             // surface geometry data
             state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).SurfaceLength = state.dataIPShortCut->rNumericArgs(4);
             state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).SurfaceWidth = state.dataIPShortCut->rNumericArgs(5);
+            state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).SnowIceRetentionFraction = state.dataIPShortCut->rNumericArgs(6);
             if (state.dataIPShortCut->rNumericArgs(4) <= 0.0) {
                 ShowSevereError(state,
                                 std::format("Invalid {}={:.2f}", state.dataIPShortCut->cNumericFieldNames(4), state.dataIPShortCut->rNumericArgs(4)));
@@ -325,6 +326,15 @@ namespace SurfaceGroundHeatExchanger {
                                 std::format("Invalid {}={:.2f}", state.dataIPShortCut->cNumericFieldNames(5), state.dataIPShortCut->rNumericArgs(5)));
                 ShowContinueError(state, std::format("Entered in {}={}", cCurrentModuleObject, state.dataIPShortCut->cAlphaArgs(1)));
                 ShowContinueError(state, "Value must be greater than 0.0");
+                ErrorsFound = true;
+            }
+            if (state.dataIPShortCut->rNumericArgs(6) < 0.0 || state.dataIPShortCut->rNumericArgs(6) > 1.0) {
+                ShowSevereError(state,
+                                std::format("Invalid {}={:.2f}",
+                                            state.dataIPShortCut->cNumericFieldNames(6),
+                                            state.dataIPShortCut->rNumericArgs(6)));
+                ShowContinueError(state, std::format("Entered in {}={}", cCurrentModuleObject, state.dataIPShortCut->cAlphaArgs(1)));
+                ShowContinueError(state, "Value must be between 0.0 and 1.0");
                 ErrorsFound = true;
             }
 
@@ -1328,9 +1338,13 @@ namespace SurfaceGroundHeatExchanger {
 
         this->PreviousSnowIceMass = this->SnowIceMass;
         if (this->SnowStateInitialized) {
-            this->SnowIceMass += estimateSnowIceAccumulation(currentSnowDepth - this->PreviousSnowDepth, liquidPrecipitation, freezingRain);
+            this->SnowIceMass += estimateSnowIceAccumulation(currentSnowDepth - this->PreviousSnowDepth,
+                                                              liquidPrecipitation,
+                                                              freezingRain,
+                                                              this->SnowIceRetentionFraction);
         } else {
-            this->SnowIceMass = estimateSnowIceAccumulation(currentSnowDepth, liquidPrecipitation, freezingRain);
+            this->SnowIceMass =
+                estimateSnowIceAccumulation(currentSnowDepth, liquidPrecipitation, freezingRain, this->SnowIceRetentionFraction);
             this->SnowStateInitialized = true;
         }
         this->PreviousSnowDepth = currentSnowDepth;
@@ -1364,10 +1378,15 @@ namespace SurfaceGroundHeatExchanger {
         return std::max(0.0, state.dataEnvrn->SOLCOS.z) * state.dataEnvrn->BeamSolarRad + state.dataEnvrn->DifSolarRad;
     }
 
-    Real64 estimateSnowIceAccumulation(Real64 const SnowDepthIncrease, Real64 const LiquidPrecipitation, bool const FreezingRain)
+    Real64 estimateSnowIceAccumulation(Real64 const SnowDepthIncrease,
+                                       Real64 const LiquidPrecipitation,
+                                       bool const FreezingRain,
+                                       Real64 const SnowIceRetentionFraction)
     {
-        Real64 const snowMass = std::max(0.0, SnowDepthIncrease) * FreshSnowDensity;
-        Real64 const freezingRainMass = FreezingRain ? std::max(0.0, LiquidPrecipitation) * WaterDensity : 0.0;
+        Real64 const retentionFraction = std::clamp(SnowIceRetentionFraction, 0.0, 1.0);
+        Real64 const snowMass = std::max(0.0, SnowDepthIncrease) * FreshSnowDensity * retentionFraction;
+        Real64 const freezingRainMass =
+            FreezingRain ? std::max(0.0, LiquidPrecipitation) * WaterDensity * retentionFraction : 0.0;
         return snowMass + freezingRainMass;
     }
 

@@ -3832,6 +3832,8 @@ The heat exchanger may be ground coupled or not. In the latter case the bottom s
 
 Snow and ice mass is estimated from increases in the weather-file snow depth, using a fresh-snow density of 100 kg/m\textsuperscript{3}. Liquid precipitation is added as ice when the outdoor dry-bulb temperature is below freezing. The model limits the surface temperature to 0 C while heat is available to melt the accumulated mass, and accounts for the latent heat of fusion (335,000 J/kg) in the surface heat balance. Melt energy may come from the hydronic panel, the outdoor environment, or absorbed solar radiation. A reduction in weather-file snow depth does not remove modeled snow; mass is removed by the surface energy balance.
 
+The Snow and Ice Retention Fraction scales weather-derived snow depth and freezing-rain accumulation on pitched or shedding surfaces. It ranges from 0.0 to 1.0 and defaults to 1.0. A value of 1.0 retains all estimated accumulation; lower values reduce the retained snow and ice mass.
+
 The optional Shading Surface Name field references a \texttt{Shading:Site:Detailed} surface representing the active panel geometry. EnergyPlus uses that surface's orientation and its calculated incident solar radiation, including external shading, in the panel heat balance. Its geometric area should match the panel area specified by Surface Length and Surface Width. If the field is omitted, the panel remains an unshaded horizontal surface.
 
 \begin{figure}[hbtp] % fig 86
@@ -3888,6 +3890,10 @@ This numeric field contains the surface width in m.
 
 This alpha field expresses the lower surface exposure: Exposed or Ground.
 
+\paragraph{Field: Snow and Ice Retention Fraction}\label{field-snow-and-ice-retention-fraction}
+
+This numeric field specifies the fraction of weather-derived snow and ice retained on the surface. It applies to both increases in weather-file snow depth and liquid precipitation that freezes at the surface. Values range from 0.0 to 1.0. The default is 1.0, representing a surface that retains all estimated accumulation. Lower values represent pitched or otherwise shedding surfaces.
+
 \paragraph{Field: Shading Surface Name}
 
 This optional field references a \texttt{Shading:Site:Detailed} surface that represents the panel's position and orientation and is used by EnergyPlus's native solar and shading calculations. Omit this field for an unshaded horizontal panel. The detailed geometry area should match Surface Length times Surface Width.
@@ -3906,6 +3912,7 @@ GroundHeatExchanger:Surface,
   100.0,                      !- Surface Length {m}
   100.0,                      !- Surface Width {m}
   GROUND,                     !- Lower Surface Environment
+  1.0,                        !- Snow and Ice Retention Fraction
   Pavement Geometry;          !- Shading Surface Name
 
 Shading:Site:Detailed,
