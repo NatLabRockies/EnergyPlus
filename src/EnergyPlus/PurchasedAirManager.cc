@@ -72,7 +72,6 @@
 #include <EnergyPlus/DataZoneEquipment.hh>
 #include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/General.hh>
-#include <EnergyPlus/GeneralRoutines.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/NodeInputManager.hh>
 #include <EnergyPlus/OutAirNodeManager.hh>
@@ -143,6 +142,11 @@ constexpr std::array<std::string_view, (int)Econ::Num> econNamesUC = {"NOECONOMI
 
 [[maybe_unused]] constexpr std::array<std::string_view, (int)HeatRecovery::Num> heatRecoveryNames = {"None", "Sensible", "Enthalpy"};
 constexpr std::array<std::string_view, (int)HeatRecovery::Num> heatRecoveryNamesUC = {"NONE", "SENSIBLE", "ENTHALPY"};
+
+static constexpr bool limitTypeIncludesCapacity(const LimitType limit)
+{
+    return limit == LimitType::Capacity || limit == LimitType::FlowRateAndCapacity;
+}
 
 void SimPurchasedAir(EnergyPlusData &state,
                      std::string const &PurchAirName,
@@ -1695,14 +1699,10 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 state.dataSize->ZoneHeatingOnlyFan = false;
             }
 
-            IsAutoSize = false;
             // SizingMethod = HeatingCapacitySizing;
             FieldNum = 6; // N6, \field Maximum Sensible Heating Capacity
             SizingString = state.dataPurchasedAirMgr->PurchAirNumericFields(PurchAirNum).FieldNames(FieldNum) + " [m3/s]";
-            if ((PurchAir.MaxHeatSensCap == AutoSize) &&
-                ((PurchAir.HeatingLimit == LimitType::Capacity) || (PurchAir.HeatingLimit == LimitType::FlowRateAndCapacity))) {
-                IsAutoSize = true;
-            }
+            IsAutoSize = PurchAir.MaxHeatSensCap == AutoSize && limitTypeIncludesCapacity(PurchAir.HeatingLimit);
             if (!IsAutoSize && !state.dataSize->ZoneSizingRunDone) { // Simulation continue
                 if (PurchAir.MaxHeatSensCap > 0.0) {
                     HeatingCapacitySizer sizerHeatingCapacity;
@@ -1793,14 +1793,10 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 state.dataSize->ZoneCoolingOnlyFan = false;
             }
 
-            IsAutoSize = false;
             //  SizingMethod = CoolingCapacitySizing;
             FieldNum = 8; // N8, \field Maximum Total Cooling Capacity
             SizingString = state.dataPurchasedAirMgr->PurchAirNumericFields(PurchAirNum).FieldNames(FieldNum) + " [m3/s]";
-            if ((PurchAir.MaxCoolTotCap == AutoSize) &&
-                ((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity))) {
-                IsAutoSize = true;
-            }
+            IsAutoSize = PurchAir.MaxCoolTotCap == AutoSize && limitTypeIncludesCapacity(PurchAir.CoolingLimit);
             if (!IsAutoSize && !state.dataSize->ZoneSizingRunDone) { // Simulation continue
                 if (PurchAir.MaxCoolTotCap > 0.0) {
                     CoolingCapacitySizer sizerCoolingCapacity;
@@ -1902,7 +1898,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     Real64 MinOASensOutput;            // Minimum Outdoor air sensible output [W], <0 means OA is cooler than zone air
     Real64 MinOALatOutput;             // Minimum Outdoor air moisture load [kg/s]
     Real64 SensOutput;                 // Sensible output [W] (positive means heating, negative means cooling)
-    Real64 HeatSensOutput;             // Heating sensible output [W]
     Real64 CoolSensOutput;             // Cooling sensible output [W] (positive value means cooling)
     Real64 LatOutput;                  // Latent output [W] (positive value means humidification, negative means dehumidification)
     Real64 CoolLatOutput;              // Cooling latent output [W] (positive value means dehumidification)
@@ -1926,6 +1921,8 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     //         REAL(r64) :: SpecHumIn    ! Specific humidity ratio of inlet [zone] air (kg moisture / kg moist air)
 
     auto &PurchAir = state.dataPurchasedAirMgr->PurchAir(PurchAirNum);
+    bool const limitHeatingCapacity = limitTypeIncludesCapacity(PurchAir.HeatingLimit);
+    bool const limitCoolingCapacity = limitTypeIncludesCapacity(PurchAir.CoolingLimit);
 
     // Sign convention: SysOutputProvided <0 Supply air is heated on entering zone (zone is cooled)
     //                  SysOutputProvided >0 Supply air is cooled on entering zone (zone is heated)
@@ -1943,7 +1940,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     CoolSensOutput = 0.0;
     CoolLatOutput = 0.0;
     CoolTotOutput = 0.0;
-    HeatSensOutput = 0.0;
     LatOutput = 0.0;
 
     // default unit to ON
@@ -2104,8 +2100,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
             }
 
             // If cooling capacity is limited to zero, SupplyMassFlowRate* should be set to zero
-            if (((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity)) &&
-                (PurchAir.MaxCoolTotCap == 0)) {
+            if (limitCoolingCapacity && PurchAir.MaxCoolTotCap == 0.0) {
                 SupplyMassFlowRateForCool = 0;
                 SupplyMassFlowRateForDehum = 0;
                 SupplyMassFlowRateForHumid = 0;
@@ -2152,7 +2147,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
 
                 // Check sensible load vs max total cooling capacity, if specified, and adjust supply temp before applying humidity controls
                 // Will check again later, too
-                if ((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity)) {
+                if (limitCoolingCapacity) {
                     CpAir = PsyCpAirFnW(PurchAir.MixedAirHumRat);
                     CoolSensOutput = SupplyMassFlowRate * (MixedAirEnthalpy - SupplyEnthalpy);
                     if (CoolSensOutput >= PurchAir.MaxCoolTotCap) {
@@ -2221,7 +2216,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                 SupplyEnthalpy = PsyHFnTdbW(PurchAir.SupplyTemp, PurchAir.SupplyHumRat);
 
                 // Check max total Cooling capacity, if specified
-                if ((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity)) {
+                if (limitCoolingCapacity) {
                     // If dehumidifying, compare total cooling to the limit
                     if (PurchAir.SupplyHumRat < PurchAir.MixedAirHumRat) { // Dehumidifying
                         CoolTotOutput = SupplyMassFlowRate * (MixedAirEnthalpy - SupplyEnthalpy);
@@ -2386,8 +2381,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
             }
 
             // If heating capacity is limited to zero, SupplyMassFlowRate* should be set to zero
-            if (((PurchAir.HeatingLimit == LimitType::Capacity) || (PurchAir.HeatingLimit == LimitType::FlowRateAndCapacity)) &&
-                (PurchAir.MaxHeatSensCap == 0)) {
+            if (limitHeatingCapacity && PurchAir.MaxHeatSensCap == 0.0) {
                 SupplyMassFlowRateForHeat = 0;
                 SupplyMassFlowRateForDehum = 0;
                 SupplyMassFlowRateForHumid = 0;
@@ -2429,13 +2423,12 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                     PurchAir.SupplyTemp = min(PurchAir.SupplyTemp, PurchAir.MaxHeatSuppAirTemp);
                     // This is the heating mode, so SupplyTemp can't be less than MixedAirTemp
                     PurchAir.SupplyTemp = max(PurchAir.SupplyTemp, PurchAir.MixedAirTemp);
-                    // Check max heating capacity, if specified
-                    if ((PurchAir.HeatingLimit == LimitType::Capacity) || (PurchAir.HeatingLimit == LimitType::FlowRateAndCapacity)) {
+                    // Equipment setup can run before the heating capacity has been sized.
+                    if (limitHeatingCapacity && PurchAir.MaxHeatSensCap != DataSizing::AutoSize) {
                         CpAir = PsyCpAirFnW(PurchAir.MixedAirHumRat);
-                        HeatSensOutput = SupplyMassFlowRate * CpAir * (PurchAir.SupplyTemp - PurchAir.MixedAirTemp);
-                        if (PurchAir.MaxHeatSensCap != DataSizing::AutoSize && HeatSensOutput > PurchAir.MaxHeatSensCap) {
+                        Real64 const HeatSensOutput = SupplyMassFlowRate * CpAir * (PurchAir.SupplyTemp - PurchAir.MixedAirTemp);
+                        if (HeatSensOutput > PurchAir.MaxHeatSensCap) {
                             PurchAir.SupplyTemp = PurchAir.MaxHeatSensCap / (SupplyMassFlowRate * CpAir) + PurchAir.MixedAirTemp;
-                            HeatSensOutput = PurchAir.MaxHeatSensCap;
                         }
                     }
                 } else { // Heat is off or operating mode is deadband (i.e. don't do any heating)
@@ -2458,7 +2451,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                     if (OperatingMode == OpMode::Heat) {
                         // If this results in dehumidification, must check cooling capacity limit
                         if (PurchAir.MixedAirHumRat > PurchAir.MaxHeatSuppAirHumRat) {
-                            if ((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity)) {
+                            if (limitCoolingCapacity) {
                                 PurchAir.SupplyHumRat = PurchAir.MaxHeatSuppAirHumRat;
                                 SupplyEnthalpy = PsyHFnTdbW(PurchAir.SupplyTemp, PurchAir.SupplyHumRat);
                                 CoolTotOutput = SupplyMassFlowRate * (MixedAirEnthalpy - SupplyEnthalpy);
@@ -2505,7 +2498,7 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                                 CpAir = PsyCpAirFnW(PurchAir.MixedAirHumRat);
                                 SensOutput = SupplyMassFlowRate * CpAir * (PurchAir.SupplyTemp - PurchAir.MixedAirTemp);
                                 LatOutput = SupplyMassFlowRate * (SupplyEnthalpy - MixedAirEnthalpy) - SensOutput;
-                                if ((PurchAir.CoolingLimit == LimitType::Capacity) || (PurchAir.CoolingLimit == LimitType::FlowRateAndCapacity)) {
+                                if (limitCoolingCapacity) {
                                     if (LatOutput > PurchAir.MaxCoolTotCap) {
                                         LatOutput = PurchAir.MaxCoolTotCap;
                                         SupplyEnthalpy = MixedAirEnthalpy + (LatOutput + SensOutput) / SupplyMassFlowRate;
@@ -2528,7 +2521,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
                 SupplyEnthalpy = MixedAirEnthalpy;
                 PurchAir.SupplyHumRat = PurchAir.MixedAirHumRat;
                 PurchAir.SupplyTemp = PurchAir.MixedAirTemp;
-                HeatSensOutput = 0.0;
             }
 
         } // Cooling or heating required
