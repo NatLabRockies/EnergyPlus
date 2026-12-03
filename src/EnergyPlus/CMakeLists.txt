@@ -13,6 +13,9 @@ target_architecture(TARGET_ARCH)
 set(PYTHON_API_VERSION_MAJOR 0)
 set(PYTHON_API_VERSION_MINOR 2)
 set(BUILD_PLATFORM_STRING "${SYSTEM_NICKNAME}_${TARGET_ARCH}")
+if(ENABLE_NATIVE_OPTIMIZATION)
+  string(APPEND BUILD_PLATFORM_STRING " With Native Optimizations")
+endif()
 configure_file(DataStringGlobals.in.cc "${CMAKE_CURRENT_BINARY_DIR}/DataStringGlobals.cc")
 configure_file(ConfiguredFunctions.in.cc "${CMAKE_CURRENT_BINARY_DIR}/ConfiguredFunctions.cc")
 
@@ -286,6 +289,7 @@ set(SRC
     FaultsManager.hh
     FileSystem.cc
     FileSystem.hh
+    FilledArray.hh
     FluidCoolers.cc
     FluidCoolers.hh
     FluidProperties.cc
@@ -899,6 +903,11 @@ else() # windows
   add_executable(energyplus main.cc "${CMAKE_CURRENT_BINARY_DIR}/energyplus.rc")
 endif()
 target_link_libraries(energyplus PRIVATE cli11 energyplusapi project_options project_fp_options project_warnings)
+target_compile_options(energyplus PRIVATE ${ENERGYPLUS_RECORD_SWITCHES_FLAGS})
+if(NOT BUILD_STATIC_ENERGYPLUS_API)
+  # main.cc only, nothing to gain; LTO would also drop the .GCC.command.line section from -frecord-gcc-switches
+  set_target_properties(energyplus PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+endif()
 
 if(WIN32)
   configure_file("${PROJECT_SOURCE_DIR}/scripts/ReadVarsESO.bat" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ReadVarsESO.bat" COPYONLY)
