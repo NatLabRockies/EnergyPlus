@@ -147,7 +147,7 @@ Schedule:Compact,
 \item
   HVAC,Average,Transformer Output Electricity Rate {[}W{]}
 \item
-  HVAC,Sum,Transformer Output Electric Energy {[}J{]}
+  HVAC,Sum,Transformer Output Electricity Energy {[}J{]}
 \item
   HVAC,Average,Transformer Input Electricity Rate {[}W{]}
 \item
@@ -165,9 +165,9 @@ Schedule:Compact,
 \item
   HVAC,Sum,Transformer Thermal Loss Energy {[}J{]}
 \item
-  HVAC,Sum,Transformer Distribution Electric Loss Energy {[}J{]}
+  HVAC,Sum,Transformer Distribution Electricity Loss Energy {[}J{]}
 \item
-  HVAC,Sum,Transformer Cogeneration Electric Loss Energy {[}J{]}
+  HVAC,Sum,Transformer Cogeneration Electricity Loss Energy {[}J{]}
 \end{itemize}
 
 \paragraph{Transformer Efficiency}\label{transformer-efficiency}
@@ -176,7 +176,7 @@ This output field is the efficiency at which the distribution transformer change
 
 \paragraph{Transformer Output Electricity Rate {[}W{]}}\label{transformer-output-electric-power-w}
 
-\paragraph{Transformer Output Electric Energy {[}J{]}}\label{transformer-output-electric-energy-j}
+\paragraph{Transformer Output Electricity Energy {[}J{]}}\label{transformer-output-electric-energy-j}
 
 These outputs are the total electricity power or energy provided by the transformer. They are equal to the metered loads which are wired to the transformer. These values are calculated for each HVAC system timestep being simulated, and the results are averaged (for power) or summed (for energy) for the timestep being reported.
 
@@ -204,11 +204,11 @@ These outputs are the load loss occurred in the transformer. These values are ca
 
 These outputs are the total energy losses occurred in the transformer. They are equal to the sum of the no load loss and the load loss. These values are calculated for each HVAC system timestep being simulated, and the results are averaged (for rate) or summed (for energy) for the timestep being reported.
 
-\paragraph{Transformer Distribution Electric Loss Energy {[}J{]}}\label{transformer-distribution-electric-loss-energy-j}
+\paragraph{Transformer Distribution Electricity Loss Energy {[}J{]}}\label{transformer-distribution-electric-loss-energy-j}
 
 This output is the total energy losses occurred in the transformer when it is used for input power from grid to building. It is set as zero if the transformer is used to transfer energy from onsite power generators to the electricity grid. This output is also added to a meter with ResourceType = Electricity, GroupKey = System.
 
-\paragraph{Transformer Cogeneration Electric Loss Energy {[}J{]}}\label{transformer-cogeneration-electric-loss-energy-j}
+\paragraph{Transformer Cogeneration Electricity Loss Energy {[}J{]}}\label{transformer-cogeneration-electric-loss-energy-j}
 
 This output is the total energy losses occurred in the transformer when it is used for input onsite cogeneration to the grid. It is set as zero if the transformer is used to transfer the electricity grid to building. This output is also added to a meter with ResourceType = ElectricityProduced, EndUseKey = Cogeneration, GroupKey = System.
 
@@ -456,15 +456,15 @@ These outputs are the total excess electricity exported and sent out to the elec
 
 These outputs are the net electricity purchased in both Power and Energy units. This value can be either positive or negative. Positive values are defined as electricity purchased from the utility. Negative values are defined as surplus electricity fed back into the grid.
 
-\paragraph{Facility Total Building Electric Demand Power {[}W{]}}\label{facility-total-building-electric-demand-power-w}
+\paragraph{Facility Total Building Electricity Demand Rate {[}W{]}}\label{facility-total-building-electric-demand-power-w}
 
 This output variable includes all of the electric demand from the building (non-HVAC) portion of the simulation, which would contain lights, electrical equipment, exterior lights and equipment, etc.
 
-\paragraph{Facility Total HVAC Electric Demand Power {[}W{]}}\label{facility-total-hvac-electric-demand-power-w}
+\paragraph{Facility Total HVAC Electricity Demand Rate {[}W{]}}\label{facility-total-hvac-electric-demand-power-w}
 
 This output variable includes all of the electric demand from the HVAC portion of the simulation, which would contain fans, electric coils, pumps, chillers, cooling towers, etc.
 
-\paragraph{Facility Total Electric Demand Power {[}W{]}}\label{facility-total-electric-demand-power-w}
+\paragraph{Facility Total Electricity Demand Rate {[}W{]}}\label{facility-total-electric-demand-power-w}
 
 This is the total of the whole Building and HVAC electric demands.
 
@@ -1323,7 +1323,7 @@ Curve:DoubleExponentialDecay,
 \item
   HVAC,Average, Electric Storage Operating Mode Index {[]}
 \item
-  HVAC,Average,Electric Storage Charge State{[}Ah{]}
+  HVAC,Average,Electric Storage Battery Charge State{[}Ah{]}
 \item
   HVAC,Average, Electric Storage Charge Fraction {[]}
 \item
@@ -1352,7 +1352,7 @@ Curve:DoubleExponentialDecay,
 
 This output reports the battery mode of operation: 0 for idle; 1 for discharging; 2 for charging. It is expected that more operation modes would be added when a smart and active power dispatch controller is used in future.
 
-\paragraph{Electric Storage Charge State {[}Ah{]}}\label{electric-storage-charge-state-ah}
+\paragraph{Electric Storage Battery Charge State {[}Ah{]}}\label{electric-storage-charge-state-ah}
 
 The state of charge is expressed as the amount of charge stored in the battery at a point of time. It has the same unit as the maximum capacity. This value is given for an individual battery module.
 
@@ -1591,7 +1591,7 @@ These outputs are the thermal power or energy losses from both charging and draw
 
 This output reports the fractional battery life used up at a point of time. For example, a value of 0.4 at the end of one year simulation means that 40\% of the battery life is used up.
 
-\paragraph{HVAC,Average,Electric Storage Battery Temperature {[}C{]}}\label{liion-battery-temperature}
+\paragraph{Electric Storage Battery Temperature {[}C{]}}\label{liion-battery-temperature}
 
 The internal temperature of the battery.
 
@@ -2142,7 +2142,7 @@ The output variables that are available for the combustion turbine generator are
 \item
   HVAC,Average,Generator Exhaust Heat Recovery Rate {[}W{]}
 \item
-  HVAC,Sum,Generator Exhaust Heat Recovery {[}J{]}
+  HVAC,Sum,Generator Exhaust Heat Recovery Energy {[}J{]}
 \item
   HVAC,Average,Generator Total Heat Recovery Rate {[}W{]}
 \item

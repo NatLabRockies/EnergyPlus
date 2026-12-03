@@ -214,7 +214,7 @@ If Condenser Type = Water Cooled:
 
 \begin{itemize}
 \item
-  System,Average, Refrigeration Compressor Rack Condenser Refrigerant Mass Flow Rate {[}kg/s{]}
+  System,Average, Refrigeration Compressor Rack Condenser Mass Flow Rate {[}kg/s{]}
 \item
   System,Average, Refrigeration Compressor Rack Condenser Heat Transfer Rate {[}W{]}
 \item
@@ -301,7 +301,7 @@ If Condenser Type = Evap Cooled:
 \item
   HVAC,Average, Refrigeration Air Chiller Compressor Rack Evaporative Condenser Basin Heater Electricity Rate {[}W{]}
 \item
-  HVAC,Sum, Refrigeration Air Chiller Compressor Rack Electric PowerRefrigeration Air Chiller Compressor Rack Evaporative Condenser Basin Heater Electricity Energy {[}J{]}
+  HVAC,Sum, Refrigeration Air Chiller Compressor Rack Evaporative Condenser Basin Heater Electricity Energy {[}J{]}
 \item
   HVAC,Average, Refrigeration Air Chiller Compressor Rack Evaporative Condenser Water Volume Flow Rate {[}m3/s{]}
 \item
@@ -1456,11 +1456,11 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE CASES AND/OR WALKINS:
 \item
   Zone, Sum, Refrigeration System Liquid Suction Subcooler Heat Transfer Energy {[}J{]}
 \item
-  Zone,Average, Refrigeration System Estimated Refrigerant Inventory {[}kg{]}
+  Zone,Average, Refrigeration System Estimated Refrigerant Inventory Mass {[}kg{]}
 \item
   Zone,Average, Refrigeration System Estimated Refrigerant Mass Flow Rate {[}kg/s{]}
 \item
-  Zone,Average, Refrigeration System Condensing Temperature {[}C{]}'
+  Zone,Average, Refrigeration System Condensing Temperature {[}C{]}
 \item
   Zone,Average, Refrigeration System Evaporating Temperature {[}C{]}
 \item
@@ -1533,7 +1533,7 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE AIR CHILLERS:
 \item
   HVAC,Average,Refrigeration Air Chiller System Intercooler Pressure {[}Pa{]}
 \item
-  HVAC,Average, Refrigeration Air Chiller System Condensing Temperature {[}C{]}'
+  HVAC,Average, Refrigeration Air Chiller System Condensing Temperature {[}C{]}
 \item
   HVAC,Average, Refrigeration Air Chiller System Evaporating Temperature {[}C{]}
 \item
@@ -1708,7 +1708,7 @@ This is the temperature entering the thermal expansion valve before the cases, e
 
 This output is the total electric power input to the system compressor(s) in Watts.
 
-\paragraph{Refrigeration Chiller System Total Compressor Electricity Energy {[}J{]}}\label{refrigeration-chiller-system-total-compressorelectric-energy-j}
+\paragraph{Refrigeration Air Chiller System Total Compressor Electricity Energy {[}J{]}}\label{refrigeration-chiller-system-total-compressorelectric-energy-j}
 
 This is the electricity consumption of the system's compressor(s) in Joules for the timestep being reported. The individual consumption for each compressor is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).
 
@@ -2273,7 +2273,7 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE CASES AND/OR WALKINS:
 \item
   Zone,Sum,Refrigeration Compressor Heat Transfer Energy {[}J{]}
 \item
-  Zone,Sum,Refrigeration Compressor Run Time Fraction {[]}
+  Zone,Sum,Refrigeration Compressor Runtime Fraction {[]}
 \end{itemize}
 
 THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE AIR CHILLERS:
@@ -2288,7 +2288,7 @@ THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE AIR CHILLERS:
 \item
   HVAC,Sum,Refrigeration Air Chiller System Compressor Heat Transfer Energy {[}J{]}
 \item
-  HVAC,Average,Refrigeration Chiller Compressor Run TimeFraction {[]}
+  HVAC,Average,Refrigeration Air Chiller System Compressor Runtime Fraction {[]}
 \end{itemize}
 
 \paragraph{THE FOLLOWING OUTPUTS ARE AVAILABLE FOR SYSTEMS THAT SERVE CASES AND/OR WALKINS}\label{the-following-outputs-are-available-for-systems-that-serve-cases-andor-walkins-1}
@@ -2309,7 +2309,7 @@ This output is the heat removed from the refrigerated cases by the compressor in
 
 This is the heat removed from the refrigerated cases by the compressor in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Compressor Run Time Fraction {[]}}\label{refrigeration-compressor-run-time-fraction}
+\paragraph{Refrigeration Compressor Runtime Fraction {[]}}\label{refrigeration-compressor-run-time-fraction}
 
 This is the fraction of the time step when the compressor ran to meet the load.~ It is a value between 0.0 and 1.0.
 
@@ -2331,7 +2331,7 @@ This output is the heat removed from the refrigerated cases by the compressor in
 
 This is the heat removed from the refrigerated cases by the compressor in Joules for the timestep being reported.
 
-\paragraph{Refrigeration Chiller Compressor Run Time Fraction {[]}}\label{refrigeration-chiller-compressor-run-time-fraction}
+\paragraph{Refrigeration Air Chiller System Compressor Runtime Fraction {[]}}\label{refrigeration-chiller-compressor-run-time-fraction}
 
 This is the fraction of the time step when the compressor ran to meet the load.~ It is a value between 0.0 and 1.0.
 
@@ -2537,11 +2537,13 @@ FOR CONDENSERS COOLING SYSTEMS SERVING CASES AND/OR WALKINS:
 \item
   Zone, Sum, Refrigeration System Condenser Heat Transfer Energy {[}J{]}
 \item
-  Zone,Average, Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]} Zone, Sum, Refrigeration System Condenser Total Recovered Heat Transfer Energy {[}J{]}
+  Zone,Average, Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]}
+\item
+  Zone, Sum, Refrigeration System Condenser Total Recovered Heat Transfer Energy {[}J{]}
 \item
   Zone,Average, Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}
 \item
-  Zone, Sum, Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy {[}J{]}
+  Zone, Sum, Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Energy {[}J{]}
 \item
   Zone,Average, Refrigeration System Condenser Defrost Recovered Heat Transfer Rate {[}W{]}
 \item
@@ -2554,13 +2556,15 @@ FOR CONDENSERS COOLING SYSTEMS SERVING AIR CHILLERS:
 \item
   HVAC,Average, Refrigeration System Condenser Fan Electricity Rate {[}W{]}
 \item
-  HVAC, Sum, Refrigeration System Condenser Fan Electric Consumption {[}J{]}
+  HVAC, Sum, Refrigeration System Condenser Fan Electricity Energy {[}J{]}
 \item
   HVAC,Average, Refrigeration Air Chiller System Condenser Heat Transfer Rate {[}W{]}
 \item
   HVAC, Sum, Refrigeration Air Chiller System Condenser Heat Transfer Energy {[}J{]}
 \item
-  HVAC,Average, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]} HVAC, Sum, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Energy {[}J{]}
+  HVAC,Average, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]}
+\item
+  HVAC, Sum, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Energy {[}J{]}
 \item
   HVAC,Average, Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}
 \item
@@ -2577,7 +2581,7 @@ FOR CONDENSERS COOLING SYSTEMS SERVING AIR CHILLERS:
 
 This output is the electric input to the system's condenser fan(s) in Watts.
 
-\paragraph{Refrigeration System Condenser Fan Electric Consumption {[}J{]}}\label{refrigeration-system-condenser-fan-electric-consumption-j}
+\paragraph{Refrigeration System Condenser Fan Electricity Energy {[}J{]}}\label{refrigeration-system-condenser-fan-electric-consumption-j}
 
 This is the electricity consumption of the system's condenser fan(s) in Joules for the timestep being reported. This output is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Plant (Ref. Output:Meter objects).
 
@@ -2806,7 +2810,7 @@ Refrigeration:Condenser:EvaporativeCooled,
 \item
   Zone,Average, Refrigeration System Condenser Fan Electricity Rate {[}W{]}
 \item
-  Zone, Sum, Refrigeration System Condenser Fan Electric Consumption {[}J{]}
+  Zone, Sum, Refrigeration System Condenser Fan Electricity Energy {[}J{]}
 \end{itemize}
 
 FOR CONDENSERS COOLING SYSTEMS SERVING CASES AND/OR WALKINS:
@@ -2905,7 +2909,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser refrigerant inlet flow for purposes such as water or air heating.
 
-\paragraph{Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j}
+\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Energy {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j}
 
 This is the total heat recovered from the condenser refrigerant inlet flow for purposes such as water or air heating for the timestep being reported.
 
@@ -3114,11 +3118,13 @@ FOR CONDENSERS COOLING SYSTEMS SERVING CASES AND/OR WALKINS:
 \item
   Zone, Sum, Refrigeration System Condenser Heat Transfer Energy {[}J{]}
 \item
-  Zone,Average, Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]} Zone, Sum, Refrigeration System Condenser Total Recovered Heat Transfer Energy {[}J{]}
+  Zone,Average, Refrigeration System Condenser Total Recovered Heat Transfer Rate {[}W{]}
+\item
+  Zone, Sum, Refrigeration System Condenser Total Recovered Heat Transfer Energy {[}J{]}
 \item
   Zone,Average, Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}
 \item
-  Zone, Sum, Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy {[}J{]}
+  Zone, Sum, Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Energy {[}J{]}
 \item
   Zone,Average, Refrigeration System Condenser Defrost Recovered Heat Transfer Rate {[}W{]}
 \item
@@ -3135,7 +3141,9 @@ FOR CONDENSERS COOLING SYSTEMS SERVING AIR CHILLERS:
 \item
   HVAC, Sum, Refrigeration Air Chiller System Condenser Heat Transfer Energy {[}J{]}
 \item
-  HVAC,Average, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]} HVAC, Sum, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Energy {[}J{]}
+  HVAC,Average, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Rate {[}W{]}
+\item
+  HVAC, Sum, Refrigeration Air Chiller System Condenser Total Recovered Heat Transfer Energy {[}J{]}
 \item
   HVAC,Average, Refrigeration Air Chiller System Condenser Non Refrigeration Recovered Heat Transfer Rate {[}W{]}
 \item
@@ -3170,7 +3178,7 @@ This is the total heat recovered from the condenser refrigerant inlet flow for a
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating.
 
-\paragraph{Refrigeration System Condenser Heat Recovered for Non-Refrigeration Purposes Energy {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j-1}
+\paragraph{Refrigeration System Condenser Non Refrigeration Recovered Heat Transfer Energy {[}J{]}}\label{refrigeration-system-condenser-heat-recovered-for-non-refrigeration-purposes-energy-j-1}
 
 This is the total heat recovered from the condenser inlet flow for purposes such as water or air heating for the timestep being reported.
 
@@ -3178,7 +3186,7 @@ This is the total heat recovered from the condenser inlet flow for purposes such
 
 This is the total heat recovered from the condenser inlet flow for defrost purposes within the refrigeration system..
 
-\paragraph{Refrigeration System Condenser Heat Energy Recovered for Refrigeration Defrost Energy {[}J{]}}\label{refrigeration-system-condenser-heat-energy-recovered-for-refrigeration-defrost-energy-j}
+\paragraph{Refrigeration System Condenser Defrost Recovered Heat Transfer Energy {[}J{]}}\label{refrigeration-system-condenser-heat-energy-recovered-for-refrigeration-defrost-energy-j}
 
 This is the total heat recovered from the condenser inlet flow for defrost purposes within the refrigeration system for the timestep being reported.
 
@@ -3216,7 +3224,7 @@ This is the total heat recovered from the condenser inlet flow for purposes such
 
 This is the total heat recovered from the condenser inlet flow for defrost purposes within the refrigeration system.
 
-\paragraph{Refrigeration Chiller System Condenser Heat Energy Recovered for Refrigeration Defrost Energy {[}J{]}}\label{refrigeration-chiller-system-condenser-heat-energy-recovered-for-refrigeration-defrost-energy-j}
+\paragraph{Refrigeration Air Chiller System Condenser Defrost Recovered Heat Transfer Energy {[}J{]}}\label{refrigeration-chiller-system-condenser-heat-energy-recovered-for-refrigeration-defrost-energy-j}
 
 This is the total heat recovered from the condenser inlet flow for defrost purposes within the refrigeration system for the timestep being reported.
 
@@ -3669,7 +3677,9 @@ FOR SECONDARY SYSTEMS SERVING CASES AND/OR WALKINS:
 \item
   Zone,Sum,Refrigeration Secondary Loop Total Heat Transfer Energy {[}J{]}
 \item
-  Zone,Average,Refrigeration Secondary Loop Estimated Refrigerant Inventory Mass{[}kg{]} Zone,Average,Refrigeration Secondary Loop Volume Flow Rate {[}m3/s{]}
+  Zone,Average,Refrigeration Secondary Loop Estimated Refrigerant Inventory Mass {[}kg{]}
+\item
+  Zone,Average,Refrigeration Secondary Loop Volume Flow Rate {[}m3/s{]}
 \item
   Zone,Average,Refrigeration Secondary Loop Pipe Heat Gain Rate {[}W{]}
 \item
@@ -3696,7 +3706,7 @@ FOR SECONDARY SYSTEMS SERVING AIR CHILLERS:
 \item
   HVAC,Sum,Refrigeration Air Chiller Secondary Loop Total Heat Transfer Energy {[}J{]}
 \item
-  HVAC,Average,Refrigeration Air Chiller Secondary Loop Estimated Refrigerant Inventory Mass{[}kg{]}
+  HVAC,Average,Refrigeration Air Chiller Secondary Loop Estimated Refrigerant Inventory Mass {[}kg{]}
 \item
   HVAC,Average,Refrigeration Air Chiller Secondary Loop Volume Flow Rate {[}m3/s{]}
 \item
@@ -4175,7 +4185,7 @@ Refrigeration:AirChiller,
 \item
   HVAC,Average,Refrigeration Zone Air Chiller Fan Electricity Rate {[}W{]}
 \item
-  HVAC,Sum,Refrigeration Zone Air Chiller Fan Electricity Energy {[}J{]}
+  HVAC,Sum,Refrigeration Zone Air Chiller Fan Electric Energy {[}J{]}
 \item
   HVAC,Average,Refrigeration Zone Air Chiller Heater Electricity Rate {[}W{]}
 \item
@@ -4221,7 +4231,7 @@ Refrigeration:AirChiller,
 \item
   HVAC,Average, Refrigeration Zone Air Chiller Latent Cooling Rate {[}W{]}
 \item
-  HVAC,Sum,Refrigeration Zone Air Chiller Latent Cooling Energy {[}J
+  HVAC,Sum,Refrigeration Zone Air Chiller Latent Cooling Energy {[}J{]}
 \item
   HVAC,Average,Refrigeration Zone Air Chiller Total Cooling Rate {[}W{]}
 \item
@@ -4274,11 +4284,11 @@ This field is the electricity (fan, heaters, lights, and electric defrost)used b
 
 This field is the electric power input to the Air Chiller fan(s) in Watts.
 
-\paragraph{Refrigeration Zone Air Chiller Fan Electricity Energy {[}J{]}}\label{refrigeration-zone-air-chiller-fan-electric-energy-j}
+\paragraph{Refrigeration Zone Air Chiller Fan Electric Energy {[}J{]}}\label{refrigeration-zone-air-chiller-fan-electric-energy-j}
 
 This field is the electricity consumption of the Air Chiller fan(s) in Joules over the timestep being reported. This output is also added to a meter with Resource Type = Electricity, End Use Key = Refrigeration, Group Key = Building (Ref. Output:Meter objects).
 
-\paragraph{Refrigeration Zone Air Chiller Heater Electric Power {[}W{]}}\label{refrigeration-zone-air-chiller-heater-electric-power-w}
+\paragraph{Refrigeration Zone Air Chiller Heater Electricity Rate {[}W{]}}\label{refrigeration-zone-air-chiller-heater-electric-power-w}
 
 This field is the electric power input to the Air Chiller heaters in Watts.
 

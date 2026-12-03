@@ -134,7 +134,7 @@ This output is the sensible heating energy added to the supply air by the heat e
 
 This output is the latent heating rate (humidification) of the supply air by the heat exchanger in Watts. This rate is determined by taking the difference between the Heat Exchanger Total Heating Rate and the Heat Exchanger Sensible Heating Rate. A positive value is reported if the supply air is humidified by the heat exchanger, else the rate is set to zero.
 
-\paragraph{Heat Exchanger Latent Heating Energy {[}J{]}}\label{heat-exchanger-latent-heating-energy-j}
+\paragraph{Heat Exchanger Latent Gain Energy {[}J{]}}\label{heat-exchanger-latent-heating-energy-j}
 
 This output is the latent heating energy added to the supply air by the heat exchanger in Joules over the timestep being reported.
 
@@ -456,7 +456,9 @@ HeatExchanger:AirToAir:SensibleAndLatent,
 \item
   HVAC,Average,Heat Exchanger Supply Air Bypass Mass Flow Rate {[}kg/s{]}
 \item
-  HVAC,Average,Heat Exchanger Exhaust Air Bypass Mass Flow Rate {[}kg/s{]} HVAC,Average,Heat Exchanger Defrost Time Fraction{[]}
+  HVAC,Average,Heat Exchanger Exhaust Air Bypass Mass Flow Rate {[}kg/s{]}
+\item
+  HVAC,Average,Heat Exchanger Defrost Time Fraction {[]}
 \end{itemize}
 
 \paragraph{Heat Exchanger Sensible Heating Rate {[}W{]}}\label{heat-exchanger-sensible-heating-rate-w-1}

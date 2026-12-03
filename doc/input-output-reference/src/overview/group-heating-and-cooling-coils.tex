@@ -1085,7 +1085,7 @@ Coil:Heating:Electric:MultiStage,
 \item
   HVAC,Average,Heating Coil Heating Rate{[}W{]}
 \item
-  HVAC,Sum,Heating Coil Electric Consumption {[}J{]}
+  HVAC,Sum,Heating Coil Electricity Energy {[}J{]}
 \item
   HVAC,Average,Heating Coil Electricity Rate {[}W{]}
 \item
@@ -1100,7 +1100,7 @@ Heating Coil Heating Energy is the total amount of heat transfer taking place in
 
 Heating Coil Heating Rate is the rate of heat transfer taking place in the coil at the operating conditions. The units are (J/sec) or Watts.
 
-\paragraph{Heating Coil Electric Consumption {[}J{]}}\label{heating-coil-electric-consumption-j}
+\paragraph{Heating Coil Electricity Energy {[}J{]}}\label{heating-coil-electric-consumption-j}
 
 Heating Coil electric consumption after the efficiency of the coil has been taken into account in Joules for the timestep reported.
 
@@ -1212,7 +1212,7 @@ Coil:Heating:Desuperheater,
 \item
   HVAC,Average,Heating Coil Electricity Rate {[}W{]}
 \item
-  HVAC,Sum,Heating Coil Electric Consumption {[}J{]}
+  HVAC,Sum,Heating Coil Electricity Energy {[}J{]}
 \item
   HVAC,Average,Heating Coil Runtime Fraction {[]}
 \item
@@ -1959,19 +1959,19 @@ Coil:Heating:Gas:MultiStage,
 \item
   HVAC,Average,Heating Coil Heating Rate{[}W{]}
 \item
-  HVAC,Sum,Heating Coil Gas Consumption {[}J{]}
+  HVAC,Sum,Heating Coil NaturalGas Energy {[}J{]}
 \item
-  HVAC,Average,Heating Coil Gas Consumption Rate {[}W{]}
+  HVAC,Average,Heating Coil NaturalGas Rate {[}W{]}
 \item
-  HVAC,Sum,Heating Coil Electric Consumption {[}J{]}
+  HVAC,Sum,Heating Coil Electricity Energy {[}J{]}
 \item
   HVAC,Average,Heating Coil Electricity Rate {[}W{]}
 \item
   HVAC,Average,Heating Coil Runtime Fraction
 \item
-  HVAC,Sum,Heating Coil Parasitic Gas Consumption {[}J{]}
+  HVAC,Sum,Heating Coil Ancillary NaturalGas Energy {[}J{]}
 \item
-  HVAC,Average,Heating Coil Parasitic Gas Consumption Rate {[}W{]}
+  HVAC,Average,Heating Coil Ancillary NaturalGas Rate {[}W{]}
 \end{itemize}
 
 \paragraph{Heating Coil Heating Energy {[}J{]}}\label{heating-coil-energy-j-1}
@@ -1982,15 +1982,15 @@ This field is the total heating output of the coil in Joules over the timestep b
 
 This field is the average heating rate output of the coil in Watts over the timestep being reported.
 
-\paragraph{Heating Coil Gas Consumption {[}J{]}}\label{heating-coil-gas-consumption-j}
+\paragraph{Heating Coil NaturalGas Energy {[}J{]}}\label{heating-coil-gas-consumption-j}
 
 This field is the gas consumption of the heating coil in Joules over the timestep being reported, including the impacts of part-load performance if a part load fraction correlation is specified. This output is also added to an output meter with Resource Type = Gas, End Use Key = Heating, Group Key = System (ref. Output:Meter objects).
 
-\paragraph{Heating Coil Gas Consumption Rate {[}W{]}}\label{heating-coil-gas-consumption-rate-w}
+\paragraph{Heating Coil NaturalGas Rate {[}W{]}}\label{heating-coil-gas-consumption-rate-w}
 
 This field is the average gas consumption rate of the coil in Watts over the timestep being reported, including the impacts of part-load performance if a part load fraction correlation is specified.
 
-\paragraph{Heating Coil Electric Consumption {[}J{]}}\label{heating-coil-electric-consumption-j-1}
+\paragraph{Heating Coil Electricity Energy {[}J{]}}\label{heating-coil-electric-consumption-j-1}
 
 This field is the electric consumption of the heating coil auxiliaries in Joules over the timestep being reported (e.g., inducer fan). This output is also added to an output meter with Resource Type = Electricity, End Use Key = Heating, Group Key = System (ref. Output:Meter objects).
 
@@ -2002,11 +2002,11 @@ This field is the average electric consumption rate of the heating coil auxiliar
 
 This is the fraction of the system timestep that the gas heating coil operates. At stage 1, it is the cycling ratio, adjusted by the part-load fraction curve when one is specified; at stages above stage 1, it is 1, and it is 0 when the coil is off.
 
-\paragraph{Heating Coil Parasitic Gas Consumption {[}J{]}}\label{heating-coil-parasitic-gas-consumption-j}
+\paragraph{Heating Coil Ancillary NaturalGas Energy {[}J{]}}\label{heating-coil-parasitic-gas-consumption-j}
 
 This field is the parasitic gas consumption of the heating coil in Joules over the timestep being reported (e.g., standing pilot light). The model assumes that the parasitic load is accumulated only for the portion of the simulation timestep where the gas heating coil is not operating. This output is also added to an output meter with Resource Type = Gas, End Use Key = Heating, Group Key = System (ref. Output:Meter objects).
 
-\paragraph{Heating Coil Parasitic Gas Consumption Rate {[}W{]}}\label{heating-coil-parasitic-gas-consumption-rate-w}
+\paragraph{Heating Coil Ancillary NaturalGas Rate {[}W{]}}\label{heating-coil-parasitic-gas-consumption-rate-w}
 
 This field is the average parasitic gas consumption rate of the heating coil (e.g., standing pilot light) in Watts over the timestep being reported. The model assumes that the parasitic load is present only for the portion of the simulation timestep where the gas heating coil is not operating.
 
@@ -3622,7 +3622,7 @@ Coil:Cooling:DX:VariableSpeed,
 \item
   HVAC,Average,Cooling Coil Neighboring Speed Levels Ratio {[]}
 \item
-  HVAC,Average,VSAirtoAirHP Recoverable Waste Heat {[}W{]}
+  HVAC,Average,Cooling Coil Recoverable Heat Transfer Rate {[}W{]}
 \item
   HVAC,Sum,Cooling Coil Electricity Energy {[}J{]}
 \item
@@ -4987,7 +4987,7 @@ Coil:Heating:DX:VariableSpeed,
 \item
   HVAC,Average,Heating Coil Neighboring Speed Levels Ratio {[]}
 \item
-  HVAC,Average,VSAirtoAirHP Recoverable Waste Heat {[}W{]}
+  HVAC,Average,Heating Coil Recoverable Heat Transfer Rate {[}W{]}
 \item
   HVAC,Sum,Heating Coil Electricity Energy {[}J{]}
 \item
@@ -6111,9 +6111,9 @@ Coil:WaterHeating:AirToWaterHeatPump:Pumped,
 
 \begin{itemize}
 \item
-  HVAC,Average,Cooling Coil Total Heating Rate {[}W{]}
+  HVAC,Average,Cooling Coil Total Water Heating Rate {[}W{]}
 \item
-  HVAC,Sum,Cooling Coil Total Heating Energy {[}J{]}
+  HVAC,Sum,Cooling Coil Total Water Heating Energy {[}J{]}
 \item
   HVAC,Average,Cooling Coil Runtime Fraction {[]}
 \item
@@ -6130,11 +6130,11 @@ Coil:WaterHeating:AirToWaterHeatPump:Pumped,
   HVAC,Sum,Cooling Coil Water Heating Electricity Energy {[}J{]}
 \end{itemize}
 
-\paragraph{Cooling Coil Total Heating Rate {[}W{]}}\label{heating-coil-total-heating-rate-w-6}
+\paragraph{Cooling Coil Total Water Heating Rate {[}W{]}}\label{heating-coil-total-heating-rate-w-6}
 
 This output field is the average total heating rate output of the DX coil in Watts for the timestep being reported. This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{Cooling Coil Total Heating Energy {[}J{]}}\label{heating-coil-total-heating-energy-j-6}
+\paragraph{Cooling Coil Total Water Heating Energy {[}J{]}}\label{heating-coil-total-heating-energy-j-6}
 
 This output field is the total heating output of the DX coil in Joules for the timestep being reported. This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
@@ -6321,9 +6321,9 @@ Coil:WaterHeating:AirToWaterHeatPump:Wrapped,
 
 \begin{itemize}
 \item
-  HVAC,Average,Cooling Coil Total Heating Rate {[}W{]}
+  HVAC,Average,Cooling Coil Total Water Heating Rate {[}W{]}
 \item
-  HVAC,Sum,Cooling Coil Total Heating Energy {[}J{]}
+  HVAC,Sum,Cooling Coil Total Water Heating Energy {[}J{]}
 \item
   HVAC,Average,Cooling Coil Runtime Fraction {[]}
 \item
@@ -6340,11 +6340,11 @@ Coil:WaterHeating:AirToWaterHeatPump:Wrapped,
   HVAC,Sum,Cooling Coil Water Heating Electricity Energy {[}J{]}
 \end{itemize}
 
-\paragraph{Cooling Coil Total Heating Rate {[}W{]}}\label{heating-coil-total-heating-rate-w-7}
+\paragraph{Cooling Coil Total Water Heating Rate {[}W{]}}\label{heating-coil-total-heating-rate-w-7}
 
 This output field is the average total heating rate output of the DX coil in Watts for the timestep being reported. This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{Cooling Coil Total Heating Energy {[}J{]}}\label{heating-coil-total-heating-energy-j-7}
+\paragraph{Cooling Coil Total Water Heating Energy {[}J{]}}\label{heating-coil-total-heating-energy-j-7}
 
 This output field is the total heating output of the DX coil in Joules for the timestep being reported. This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
@@ -6865,94 +6865,94 @@ Coil:WaterHeating:AirToWaterHeatPump:VariableSpeed,
 \end{itemize}
 
 
-\paragraph{HVAC,Average,Cooling Coil Total Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-total-cooling-rate}
+\paragraph{Cooling Coil Total Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-total-cooling-rate}
 This output field is the average total (sensible and latent) cooling rate output of the DX coil in Watts for the timestep being reported.
 This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Sum,Cooling Coil Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-cooling-energy}
+\paragraph{Cooling Coil Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-cooling-energy}
 This output field is the total (sensible plus latent) cooling output of the DX coil in Joules for the timestep being reported.
 This is determined by the coil inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Average,Cooling Coil Sensible Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-sensible-cooling-rate}
+\paragraph{Cooling Coil Sensible Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-sensible-cooling-rate}
 This output field is the average moist air sensible cooling rate output of the DX coil in Watts for the timestep being reported.
 This is determined by the inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Sum,Cooling Coil Sensible Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-sensible-cooling-energy}
+\paragraph{Cooling Coil Sensible Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-sensible-cooling-energy}
 This output field is the moist air sensible cooling output of the DX coil in Joules for the timestep being reported.
 This is determined by the inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Average,Cooling Coil Latent Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-latent-cooling-rate}
+\paragraph{Cooling Coil Latent Cooling Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-latent-cooling-rate}
 This output field is the average latent cooling rate output of the DX coil in Watts for the timestep being reported.
 This is determined by the inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Sum,Cooling Coil Latent Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-latent-cooling-energy}
+\paragraph{Cooling Coil Latent Cooling Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-latent-cooling-energy}
 This output field is the latent cooling output of the DX coil in Joules for the timestep being reported.
 This is determined by the inlet and outlet air conditions and the air mass flow rate through the coil.
 
-\paragraph{HVAC,Average,Cooling Coil Runtime Fraction {[}{]}}\label{vshpwhheating-output-cooling-coil-runtime-fraction}
+\paragraph{Cooling Coil Runtime Fraction {[}{]}}\label{vshpwhheating-output-cooling-coil-runtime-fraction}
 This output field is the average runtime fraction of the DX coil compressor for the timestep being reported.
 This also represents the runtime fraction of the condenser water pump.
 
-\paragraph{HVAC,Average,Cooling Coil Crankcase Heater Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-crankcase-heater-electric-power}
+\paragraph{Cooling Coil Crankcase Heater Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-crankcase-heater-electric-power}
 This output field is the average electricity consumption rate of the DX coil compressor's crankcase heater in Watts for the timestep being reported.
 The crankcase heater operates only when the compressor is off and the air surrounding the compressor is below the Maximum Ambient Temperature for Crankcase Heater Operation, otherwise this output variable is set equal to 0.
 
-\paragraph{HVAC,Sum,Cooling Coil Crankcase Heater Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-crankcase-heater-electric-energy}
+\paragraph{Cooling Coil Crankcase Heater Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-crankcase-heater-electric-energy}
 This output field is the total electricity consumption of the DX coil compressor's crankcase heater in Joules for the timestep being reported.
 This output is also added to a meter with Resource Type = Electricity, End Use Key = DHW, Group Key = Plant (ref. Output:Meter objects).
 
-\paragraph{HVAC,Average,Cooling Coil Total Water Heating Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-total-water-heating-rate}
+\paragraph{Cooling Coil Total Water Heating Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-total-water-heating-rate}
 This output field is the average water heating rate output of the DX coil (condenser coil plus condenser water pump) in Watts for the timestep being reported.
 This is determined using the inlet and outlet water temperatures and the water mass flow rate through the condenser coil.
 
-\paragraph{HVAC,Sum,Cooling Coil Water Side Heat Transfer Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-water-side-heat-transfer-energy}
+\paragraph{Cooling Coil Water Side Heat Transfer Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-water-side-heat-transfer-energy}
 This output field is the total water heating output of the DX coil (condenser coil plus condenser water pump) in Joules for the timestep being reported.
 This is determined using the inlet and outlet water temperatures and the water mass flow rate through the condenser coil.
 
-\paragraph{HVAC,Average,Cooling Coil Water Heating Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-water-heating-electric-power}
+\paragraph{Cooling Coil Water Heating Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-water-heating-electric-power}
 This output field is the average electricity consumption rate of the DX coil compressor and condenser pump in Watts for the timestep being reported.
 
-\paragraph{HVAC,Sum,Cooling Coil Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-electric-energy}
+\paragraph{Cooling Coil Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-electric-energy}
 This output field is the electricity consumption of the DX coil compressor and condenser pump in Joules for the timestep being reported.
 nThis output is also added to a meter with Resource Type = Electricity, End Use Key = DHW, Group Key = Plant (ref. Output:Meter objects).
 
-\paragraph{HVAC,Average,Cooling Coil Part Load Ratio {[}{]}}\label{vshpwhheating-output-cooling-coil-part-load-ratio}
+\paragraph{Cooling Coil Part Load Ratio {[}{]}}\label{vshpwhheating-output-cooling-coil-part-load-ratio}
 This output variable is the ratio of the part-load capacity to the steady state capacity of the DX coil.
 
-\paragraph{HVAC,Average,Cooling Coil Air Mass Flow Rate {[}kg/s{]}}\label{vshpwhheating-output-cooling-coil-air-mass-flow-rate}
+\paragraph{Cooling Coil Air Mass Flow Rate {[}kg/s{]}}\label{vshpwhheating-output-cooling-coil-air-mass-flow-rate}
 The output variable is the average air mass flow rate going through the evaporator over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Air Inlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-air-inlet-temperature}
+\paragraph{Cooling Coil Air Inlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-air-inlet-temperature}
 The output variable is the average entering air dry-bulb temperature over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Air Inlet Humidity Ratio {[}kgWater/kgDryAir{]}}\label{vshpwhheating-output-cooling-coil-air-inlet-humidity-ratio}
+\paragraph{Cooling Coil Air Inlet Humidity Ratio {[}kgWater/kgDryAir{]}}\label{vshpwhheating-output-cooling-coil-air-inlet-humidity-ratio}
 The output variable is the average entering air dry humidity ratio over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Air Outlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-air-outlet-temperature}
+\paragraph{Cooling Coil Air Outlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-air-outlet-temperature}
 The output variable is the average leaving air dry-bulb temperature over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Air Outlet Humidity Ratio {[}kgWater/kgDryAir{]}}\label{vshpwhheating-output-cooling-coil-air-outlet-humidity-ratio}
+\paragraph{Cooling Coil Air Outlet Humidity Ratio {[}kgWater/kgDryAir{]}}\label{vshpwhheating-output-cooling-coil-air-outlet-humidity-ratio}
 The output variable is the average leaving air dry humidity ratio over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Water Mass Flow Rate {[}kg/s{]}}\label{vshpwhheating-output-cooling-coil-water-mass-flow-rate}
+\paragraph{Cooling Coil Water Mass Flow Rate {[}kg/s{]}}\label{vshpwhheating-output-cooling-coil-water-mass-flow-rate}
 The output variable is the average water mass flow rate going through the condenser over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Water Inlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-water-inlet-temperature}
+\paragraph{Cooling Coil Water Inlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-water-inlet-temperature}
 The output variable is the average entering water temperature over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Water Outlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-water-outlet-temperature}
+\paragraph{Cooling Coil Water Outlet Temperature {[}C{]}}\label{vshpwhheating-output-cooling-coil-water-outlet-temperature}
 The output variable is the average leaving water temperature over the timestep being reported.
 
-\paragraph{HVAC,Average,Cooling Coil Upper Speed Level {[}{]}}\label{vshpwhheating-output-cooling-coil-upper-speed-level}
+\paragraph{Cooling Coil Upper Speed Level {[}{]}}\label{vshpwhheating-output-cooling-coil-upper-speed-level}
 The output variable is the average upper speed level, for interpolating performances between two neighboring speed levels.
 
-\paragraph{HVAC,Average,Cooling Coil Neighboring Speed Levels Ratio {[}{]}}\label{vshpwhheating-output-cooling-coil-neighboring-speed-levels-ratio}
+\paragraph{Cooling Coil Neighboring Speed Levels Ratio {[}{]}}\label{vshpwhheating-output-cooling-coil-neighboring-speed-levels-ratio}
 The output variable is the average speed ratio, for interpolating performances between two neighboring speed levels.
 
-\paragraph{HVAC,Average,Cooling Coil Water Heating Pump Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-water-heating-pump-electric-power}
+\paragraph{Cooling Coil Water Heating Pump Electricity Rate {[}W{]}}\label{vshpwhheating-output-cooling-coil-water-heating-pump-electric-power}
 This output field is the average electricity consumption rate of the DX coil condenser water circulation pump in Watts for the timestep being reported.
 
-\paragraph{HVAC,Sum,Cooling Coil Water Heating Pump Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-water-heating-pump-electric-energy}
+\paragraph{Cooling Coil Water Heating Pump Electricity Energy {[}J{]}}\label{vshpwhheating-output-cooling-coil-water-heating-pump-electric-energy}
 This output field is the electricity consumption of the DX coil condenser water circulation pump in Joules for the timestep being reported.
 
 
