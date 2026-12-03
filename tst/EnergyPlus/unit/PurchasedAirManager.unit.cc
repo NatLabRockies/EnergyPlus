@@ -150,7 +150,7 @@ TEST_F(EnergyPlusFixture, SizePurchasedAirTest_Test1)
     state->dataSize->CurSysNum = 0;
 
     state->dataSize->FinalZoneSizing.allocate(1);
-    state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).MinOA = 0.0;
+    state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).MinOA = 0.5; // The zone requires outdoor air, but this unit only recirculates.
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).OutTempAtHeatPeak = 5.0;
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).DesHeatVolFlow = 1.0;
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).DesHeatCoilInTemp = 30.0;
@@ -243,6 +243,7 @@ TEST_F(EnergyPlusFixture, SizePurchasedAirTest_Test2)
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).MaxCoolTotCap = AutoSize;
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).cObjectName = "ZONEHVAC:IDEALLOADSAIRSYSTEM";
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).Name = "Ideal Loads 1";
+    state->dataPurchasedAirMgr->PurchAir(PurchAirNum).OutdoorAir = true;
 
     SizePurchasedAir(*state, PurchAirNum);
     EXPECT_DOUBLE_EQ(1.0, state->dataPurchasedAirMgr->PurchAir(PurchAirNum).MaxHeatVolFlowRate);
