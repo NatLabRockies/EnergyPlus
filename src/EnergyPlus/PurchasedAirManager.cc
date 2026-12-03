@@ -1377,6 +1377,9 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
 
     if (state.dataSize->CurZoneEqNum > 0) {
         auto &ZoneEqSizing = state.dataSize->ZoneEqSizing(state.dataSize->CurZoneEqNum);
+        if (state.dataSize->ZoneSizingRunDone) {
+            ZoneEqSizing.OAVolFlow = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).MinOA;
+        }
         std::string SizingString; // input field sizing description (e.g., Nominal Capacity)
         int FieldNum;             // IDD numeric field number where input field description is found
         bool PrintFlag;           // TRUE when sizing information is reported in the eio file
@@ -1712,7 +1715,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 }
             } else {
                 TempSize = PurchAir.MaxHeatSensCap;
-                ZoneEqSizing.OAVolFlow = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).MinOA;
                 state.dataSize->ZoneHeatingOnlyFan = true;
                 PrintFlag = false;
                 HeatingCapacitySizer sizerHeatingCapacity;
@@ -1806,7 +1808,6 @@ void SizePurchasedAir(EnergyPlusData &state, int const PurchAirNum)
                 }
             } else {
                 state.dataSize->ZoneCoolingOnlyFan = true;
-                ZoneEqSizing.OAVolFlow = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).MinOA;
                 PrintFlag = false;
                 TempSize = PurchAir.MaxCoolTotCap;
                 CoolingCapacitySizer sizerCoolingCapacity;

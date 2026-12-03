@@ -1076,6 +1076,47 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_CapacitiesFromZoneHVACSizing)
     EXPECT_NEAR(0.25 * designCoolingLoad, unit.MaxCoolTotCap, 1.e-6);
 }
 
+TEST_F(ZoneIdealLoadsTest, IdealLoads_ZoneHVACSizingIncludesOutdoorAirInHeatingCapacity)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone, Test Zone;",
+        "ZoneHVAC:EquipmentConnections, Test Zone, Equipment, Supply Node, , Zone Node, Return Node;",
+        "ZoneHVAC:EquipmentList, Equipment, SequentialLoad, ZoneHVAC:IdealLoadsAirSystem, Ideal Loads, 1, 1;",
+        "DesignSpecification:OutdoorAir, Ventilation, Flow/Zone, , , 0.25;",
+        "OutdoorAir:Node, Outdoor Node;",
+        "DesignSpecification:ZoneHVAC:Sizing, Capacity Sizing,",
+        "  None, , , , , None, , , , , None, , , , , None, , , , HeatingDesignCapacity, Autosize;",
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads, , Supply Node, , , 50, 13, , ,",
+        "  LimitCapacity, , Autosize, NoLimit, , , , , None, , None,",
+        "  Ventilation, Outdoor Node, , , , , , Capacity Sizing;",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetOARequirements(*state);
+    SizingManager::GetZoneHVACSizing(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+
+    auto &zoneSizing = state->dataSize->FinalZoneSizing(1);
+    state->dataEnvrn->StdRhoAir = 1.2;
+    zoneSizing.DesHeatVolFlow = 1.0;
+    zoneSizing.DesHeatMassFlow = zoneSizing.DesHeatVolFlow * state->dataEnvrn->StdRhoAir;
+    zoneSizing.MinOA = 0.25;
+    zoneSizing.OutTempAtHeatPeak = -4.0;
+    zoneSizing.ZoneTempAtHeatPeak = 20.0;
+    zoneSizing.HeatDesTemp = 40.0;
+    zoneSizing.HeatDesHumRat = 0.008;
+
+    InitPurchasedAir(*state, 1, 1);
+
+    Real64 const mixedAirTemp = 0.25 * zoneSizing.OutTempAtHeatPeak + 0.75 * zoneSizing.ZoneTempAtHeatPeak;
+    Real64 const heatingLoad =
+        zoneSizing.DesHeatMassFlow * Psychrometrics::PsyCpAirFnW(zoneSizing.HeatDesHumRat) * (zoneSizing.HeatDesTemp - mixedAirTemp);
+    EXPECT_NEAR(heatingLoad, state->dataPurchasedAirMgr->PurchAir(1).MaxHeatSensCap, 1.e-6);
+}
+
 TEST_F(ZoneIdealLoadsTest, IdealLoads_EMSOverrideTest_Revised)
 {
     std::string const idf_objects = delimited_string({
