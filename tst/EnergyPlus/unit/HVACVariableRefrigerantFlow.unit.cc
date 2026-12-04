@@ -9515,7 +9515,13 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
         "     Relief Air Outlet Node 1,!- Relief Air Stream Node Name",
         "     TU1 Inlet Node;          !- Return Air Stream Node Name",
 
-        "Curve:Linear, Cycling Fan Power, 0, 1, 0, 1;",
+        "   Curve:Linear,",
+        "     Cycling Fan Power,       !- Name",
+        "     0,                       !- Coefficient1 Constant",
+        "     1,                       !- Coefficient2 x",
+        "     0,                       !- Minimum Value of x",
+        "     1;                       !- Maximum Value of x",
+
         "   Fan:SystemModel,",
         "     TU1 VRF Supply Fan,      !- Name",
         "     ,           !- Availability Schedule Name",
@@ -11149,6 +11155,15 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     ASSERT_GT(heatingRuntime, 0.0);
     ASSERT_LT(heatingRuntime, 1.0);
     EXPECT_DOUBLE_EQ(heatingRuntime, fan.runtimeFrac);
+
+    state->dataHVACVarRefFlow->HeatingLoad(VRFCond) = false;
+    state->dataHVACVarRefFlow->CoolingLoad(VRFCond) = true;
+    state->dataHVACVarRefFlow->VRF(VRFCond).VRFCondCyclingRatio = 0.5;
+    for (Real64 terminalDuty : {0.25, 0.75}) {
+        tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, terminalDuty, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+        EXPECT_GT(state->dataDXCoils->DXCoil(tu.CoolCoilIndex).CoolingCoilRuntimeFraction, 0.0);
+        EXPECT_DOUBLE_EQ(terminalDuty, fan.runtimeFrac);
+    }
 }
 
 TEST_F(EnergyPlusFixture, VRFTU_SysCurve_ReportOutputVerificationTest)

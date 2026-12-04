@@ -10542,8 +10542,9 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     } else {
         HeatPump.HeatingPLR = 0.0;
     }
-    if (HeatPump.fanType == HVAC::FanType::SystemModel) {
-        auto *fan = static_cast<Fans::FanSystem *>(state.dataFans->fans(HeatPump.FanNum));
+    // An integrated heat pump can select its indoor fan in place of the water heater's fan.
+    auto *activeFan = HeatPump.FanNum > 0 ? state.dataFans->fans(HeatPump.FanNum) : nullptr;
+    if (auto *fan = dynamic_cast<Fans::FanSystem *>(activeFan)) {
         Real64 fanRuntime = 0.0;
         if (HeatPump.HeatingPLR > 0.0) {
             // The evaporator fan cycles with the active water heating coil, including its part-load correction.

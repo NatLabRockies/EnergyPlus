@@ -3046,7 +3046,13 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
         "	1.0,                      !- Upper Limit Value",
         "	CONTINUOUS;               !- Numeric Type",
 
-        "Curve:Linear, Cycling Fan Power, 0, 1, 0, 1;",
+        "    Curve:Linear,",
+        "      Cycling Fan Power,       !- Name",
+        "      0,                       !- Coefficient1 Constant",
+        "      1,                       !- Coefficient2 x",
+        "      0,                       !- Minimum Value of x",
+        "      1;                       !- Maximum Value of x",
+
         "    Fan:SystemModel,",
         "      Zone1FanCoilFan,         !- Name",
         "      FanAndCoilAvailSched,    !- Availability Schedule Name",

@@ -60,6 +60,7 @@
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/EvaporativeCoolers.hh>
+#include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/SimAirServingZones.hh>
 
@@ -877,6 +878,63 @@ TEST_F(EnergyPlusFixture, DirectEvapCoolerAutosizeWithoutSysSizingRunDone)
     });
 
     EXPECT_TRUE(compare_err_stream(error_string, true));
+}
+
+TEST_F(EnergyPlusFixture, ZoneEvapCooler_FanRuntimeAtPartLoad)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "  Fan:SystemModel,",
+        "    Supply Fan,              !- Name",
+        "    ,                        !- Availability Schedule Name",
+        "    Inlet,                   !- Air Inlet Node Name",
+        "    Outlet,                  !- Air Outlet Node Name",
+        "    1.0,                     !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    300,                     !- Design Pressure Rise {Pa}",
+        "    1.0,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    400,                     !- Design Electric Power Consumption {W}",
+        "    ,                        !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    ,                        !- Fan Total Efficiency",
+        "    Fan Power;               !- Electric Power Function of Flow Fraction Curve Name",
+
+        "  Curve:Cubic,",
+        "    Fan Power,               !- Name",
+        "    0,                       !- Coefficient1 Constant",
+        "    0,                       !- Coefficient2 x",
+        "    0,                       !- Coefficient3 x**2",
+        "    1,                       !- Coefficient4 x**3",
+        "    0,                       !- Minimum Value of x",
+        "    1;                       !- Maximum Value of x",
+    })));
+    state->init_state(*state);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    state->dataEvapCoolers->ZoneEvapUnit.allocate(1);
+    auto &unit = state->dataEvapCoolers->ZoneEvapUnit(1);
+    unit.FanIndex = Fans::GetFanIndex(*state, "SUPPLY FAN");
+    auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(unit.FanIndex));
+    unit.OAInletNodeNum = unit.FanInletNodeNum = fan.inletNodeNum;
+    unit.UnitOutletNodeNum = unit.FanOutletNodeNum = fan.outletNodeNum;
+    unit.ZoneNodeNum = fan.inletNodeNum;
+    unit.DesignAirMassFlowRate = 1.0;
+    state->dataLoopNodes->Node(fan.outletNodeNum).MassFlowRateMax = 1.0;
+
+    Real64 sensibleOutput = 0.0;
+    Real64 latentOutput = 0.0;
+    for (auto placement : {HVAC::FanPlace::BlowThru, HVAC::FanPlace::DrawThru}) {
+        unit.fanPlace = placement;
+        for (auto control : {ControlType::ZoneCoolingLoadOnOffCycling,
+                             ControlType::ZoneTemperatureDeadBandOnOffCycling,
+                             ControlType::ZoneCoolingLoadVariableSpeedFan}) {
+            unit.ControlSchemeType = control;
+            CalcZoneEvapUnitOutput(*state, 1, 0.4, sensibleOutput, latentOutput);
+            EXPECT_DOUBLE_EQ(0.4, fan.outletAirMassFlowRate);
+            EXPECT_DOUBLE_EQ(control == ControlType::ZoneCoolingLoadVariableSpeedFan ? 1.0 : 0.4, fan.runtimeFrac);
+        }
+    }
 }
 
 TEST_F(EnergyPlusFixture, EvapCoolerAirLoopPumpCycling)
