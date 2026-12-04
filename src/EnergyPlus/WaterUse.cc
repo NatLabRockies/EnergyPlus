@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -276,6 +277,57 @@ namespace WaterUse {
         this->ReportWaterUse(state);
     }
 
+    std::vector<WaterEquipmentDefinitionData> getWaterEquipmentDefinitions(EnergyPlusData &state, bool &ErrorsFound)
+    {
+        static constexpr std::string_view routineName = "getWaterEquipmentDefinitions";
+        static std::string const objectType = "WaterUse:Equipment:Definition";
+
+        std::vector<WaterEquipmentDefinitionData> defs;
+
+        auto &ip = state.dataInputProcessing->inputProcessor;
+        auto const instances = ip->epJSON.find(objectType);
+        if (instances == ip->epJSON.end()) {
+            return defs;
+        }
+
+        auto const &objectSchemaProps = ip->getObjectSchemaProps(state, objectType);
+        auto &instancesValue = instances.value();
+        defs.reserve(instancesValue.size());
+
+        for (auto instance = instancesValue.begin(); instance != instancesValue.end(); ++instance) {
+            auto const &objectFields = instance.value();
+            ip->markObjectAsUsed(objectType, instance.key());
+
+            auto &def = defs.emplace_back();
+            def.Name = Util::makeUPPER(instance.key());
+
+            ErrorObjectHeader const eoh{routineName, objectType, def.Name};
+
+            // Optional schedule field: blank is OK, missing schedule is an error
+            auto getOptionalSchedule = [&](std::string const &fieldName, std::string_view const fieldDisplayName) -> Sched::Schedule * {
+                std::string const schedName = ip->getAlphaFieldValue(objectFields, objectSchemaProps, fieldName);
+                if (schedName.empty()) {
+                    return nullptr;
+                }
+                Sched::Schedule *sched = Sched::GetSchedule(state, schedName);
+                if (sched == nullptr) {
+                    ShowSevereItemNotFound(state, eoh, fieldDisplayName, schedName);
+                    ErrorsFound = true;
+                }
+                return sched;
+            };
+
+            def.PeakVolFlowRate = ip->getRealFieldValue(objectFields, objectSchemaProps, "peak_flow_rate");
+            def.targetTempSched = getOptionalSchedule("target_temperature_schedule_name", "Target Temperature Schedule Name");
+            def.hotTempSched = getOptionalSchedule("hot_water_supply_temperature_schedule_name", "Hot Water Supply Temperature Schedule Name");
+            def.coldTempSched = getOptionalSchedule("cold_water_supply_temperature_schedule_name", "Cold Water Supply Temperature Schedule Name");
+            def.sensibleFracSched = getOptionalSchedule("sensible_fraction_schedule_name", "Sensible Fraction Schedule Name");
+            def.latentFracSched = getOptionalSchedule("latent_fraction_schedule_name", "Latent Fraction Schedule Name");
+        }
+
+        return defs;
+    }
+
     void GetWaterUseInput(EnergyPlusData &state)
     {
 
@@ -296,13 +348,16 @@ namespace WaterUse {
             "PLANT", "EQUIPMENT", "PLANTANDEQUIPMENT"};
 
         state.dataIPShortCut->cCurrentModuleObject = "WaterUse:Equipment";
-        state.dataWaterUse->numWaterEquipment =
+        int const numLegacyWaterEquipment =
             state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, state.dataIPShortCut->cCurrentModuleObject);
+        int const numWaterEquipmentInstances = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, "WaterUse:Equipment:Instance");
+        // Legacy objects first, then instances
+        state.dataWaterUse->numWaterEquipment = numLegacyWaterEquipment + numWaterEquipmentInstances;
 
         if (state.dataWaterUse->numWaterEquipment > 0) {
             state.dataWaterUse->WaterEquipment.allocate(state.dataWaterUse->numWaterEquipment);
 
-            for (int WaterEquipNum = 1; WaterEquipNum <= state.dataWaterUse->numWaterEquipment; ++WaterEquipNum) {
+            for (int WaterEquipNum = 1; WaterEquipNum <= numLegacyWaterEquipment; ++WaterEquipNum) {
                 auto &thisWEq = state.dataWaterUse->WaterEquipment(WaterEquipNum);
                 state.dataInputProcessing->inputProcessor->getObjectItem(state,
                                                                          state.dataIPShortCut->cCurrentModuleObject,
@@ -371,6 +426,83 @@ namespace WaterUse {
 
             if (ErrorsFound) {
                 ShowFatalError(state, std::format("Errors found in processing input for {}", state.dataIPShortCut->cCurrentModuleObject));
+            }
+        }
+
+        if (numWaterEquipmentInstances > 0) {
+            // WaterUse:Equipment:Instance objects: the physical characteristics come from the referenced
+            // WaterUse:Equipment:Definition, with the peak flow rate scaled by the instance's Multiplier.
+            std::vector<WaterEquipmentDefinitionData> const waterEquipDefs = getWaterEquipmentDefinitions(state, ErrorsFound);
+
+            auto &ipsc = state.dataIPShortCut;
+            ipsc->cCurrentModuleObject = "WaterUse:Equipment:Instance";
+            for (int instanceNum = 1; instanceNum <= numWaterEquipmentInstances; ++instanceNum) {
+                state.dataInputProcessing->inputProcessor->getObjectItem(state,
+                                                                         ipsc->cCurrentModuleObject,
+                                                                         instanceNum,
+                                                                         ipsc->cAlphaArgs,
+                                                                         NumAlphas,
+                                                                         ipsc->rNumericArgs,
+                                                                         NumNumbers,
+                                                                         IOStatus,
+                                                                         _,
+                                                                         ipsc->lAlphaFieldBlanks,
+                                                                         ipsc->cAlphaFieldNames,
+                                                                         ipsc->cNumericFieldNames);
+
+                ErrorObjectHeader const eoh{routineName, ipsc->cCurrentModuleObject, ipsc->cAlphaArgs(1)};
+
+                auto &thisWEq = state.dataWaterUse->WaterEquipment(numLegacyWaterEquipment + instanceNum);
+
+                thisWEq.Name = ipsc->cAlphaArgs(1);
+                if (Util::FindItemInList(thisWEq.Name, state.dataWaterUse->WaterEquipment, numLegacyWaterEquipment + instanceNum - 1) > 0) {
+                    ShowSevereDuplicateName(state, eoh);
+                    ErrorsFound = true;
+                }
+
+                std::string const &defName = ipsc->cAlphaArgs(2);
+                auto const itDef = std::find_if(waterEquipDefs.begin(), waterEquipDefs.end(), [&defName](WaterEquipmentDefinitionData const &def) {
+                    return def.Name == defName;
+                });
+                if (itDef == waterEquipDefs.end()) {
+                    ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(2), defName);
+                    ErrorsFound = true;
+                    continue;
+                }
+
+                // Zone takes precedence over a Space with the same name
+                thisWEq.Zone = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->Zone);
+                if (thisWEq.Zone == 0) {
+                    thisWEq.spaceIndex = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->space);
+                    if (thisWEq.spaceIndex > 0) {
+                        thisWEq.Zone = state.dataHeatBal->space(thisWEq.spaceIndex).zoneNum;
+                    } else {
+                        ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(3), ipsc->cAlphaArgs(3));
+                        ErrorsFound = true;
+                    }
+                }
+
+                if (!ipsc->lAlphaFieldBlanks(4)) {
+                    thisWEq.flowRateFracSched = Sched::GetSchedule(state, ipsc->cAlphaArgs(4));
+                    if (thisWEq.flowRateFracSched == nullptr) {
+                        ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(4), ipsc->cAlphaArgs(4));
+                        ErrorsFound = true;
+                    }
+                }
+
+                Real64 const multiplier = ipsc->rNumericArgs(1);
+                thisWEq.EndUseSubcatName = ipsc->cAlphaArgs(5);
+
+                thisWEq.PeakVolFlowRate = itDef->PeakVolFlowRate * multiplier;
+                thisWEq.targetTempSched = itDef->targetTempSched;
+                thisWEq.hotTempSched = itDef->hotTempSched;
+                thisWEq.coldTempSched = itDef->coldTempSched;
+                thisWEq.sensibleFracSched = itDef->sensibleFracSched;
+                thisWEq.latentFracSched = itDef->latentFracSched;
+            } // instanceNum
+
+            if (ErrorsFound) {
+                ShowFatalError(state, std::format("Errors found in processing input for {}", ipsc->cCurrentModuleObject));
             }
         }
 
@@ -783,14 +915,26 @@ namespace WaterUse {
                                 OutputProcessor::StoreType::Sum,
                                 this->Name);
 
-            SetupZoneInternalGain(state,
-                                  this->Zone,
-                                  this->Name,
-                                  DataHeatBalance::IntGainType::WaterUseEquipment,
-                                  &this->SensibleRateNoMultiplier,
-                                  nullptr,
-                                  nullptr,
-                                  &this->LatentRateNoMultiplier);
+            if (this->spaceIndex > 0) {
+                SetupSpaceInternalGain(state,
+                                       this->spaceIndex,
+                                       1.0,
+                                       this->Name,
+                                       DataHeatBalance::IntGainType::WaterUseEquipment,
+                                       &this->SensibleRateNoMultiplier,
+                                       nullptr,
+                                       nullptr,
+                                       &this->LatentRateNoMultiplier);
+            } else {
+                SetupZoneInternalGain(state,
+                                      this->Zone,
+                                      this->Name,
+                                      DataHeatBalance::IntGainType::WaterUseEquipment,
+                                      &this->SensibleRateNoMultiplier,
+                                      nullptr,
+                                      nullptr,
+                                      &this->LatentRateNoMultiplier);
+            }
         }
     }
 
