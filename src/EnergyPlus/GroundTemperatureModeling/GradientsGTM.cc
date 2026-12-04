@@ -9,6 +9,8 @@
 #include <vector>
 #include <sstream>
 #include <iomanip>
+#include <limits>
+#include <utility>
 
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
@@ -53,56 +55,148 @@ std::unique_ptr<BaseGroundTempsModel> GradientsGTM::factory(
 
 void GradientsGTM::parseGradientSegments(EnergyPlusData &state, nlohmann::json const &object)
 {
+    // Paired-extensible IDD layout:
+    //   upper_depth_1: first upper boundary (fixed field)
+    //   segments: [{lower_depth, gradient}, ...]
+    // Each subsequent upper boundary is the preceding lower boundary.
+    // Flat lower_depth_N/gradient_N fields are supported only for direct
+    // parser callers; this does not add a flat epJSON schema representation.
     idfSegments_.clear();
-    int expectedSegments = object.value("number_of_segments", 0);
+    segments_.clear();
+    transitionDepth = 15.0;
+    blendWidth = 5.0;
+    referenceTemp = 15.0;
 
-    if (object.contains("transition_depth")) transitionDepth = object["transition_depth"].get<Real64>();
-    if (object.contains("blend_width")) blendWidth = object["blend_width"].get<Real64>();
-    if (object.contains("reference_temperature")) referenceTemp = object["reference_temperature"].get<Real64>();
+    bool errorsFound = false;
+    auto error = [&](std::string const &message) {
+        ShowSevereError(state, "GradientsGTM: " + message);
+        errorsFound = true;
+    };
+    auto finishWithError = [&]() {
+        ShowFatalError(state, "GradientsGTM: Invalid paired-segment input; no ground-temperature profile was initialized.");
+    };
+    if (!object.is_object()) {
+        error("Expected an object containing Number of Segments, Upper Depth 1 and lower-depth/gradient pairs.");
+        finishWithError();
+        return;
+    }
 
-    // 1. Nested segments array
-    if (object.contains("segments") && object["segments"].is_array()) {
-        for (auto const &seg : object["segments"]) {
-            GradientSegment gs;
-            gs.upperDepth = seg.value("upper_depth", -999.0); // Force error if missing
-            gs.lowerDepth = seg.value("lower_depth", -999.0);
-            gs.gradient   = seg.value("gradient",    -999.0);
-            idfSegments_.push_back(gs);
+    auto readReal = [&](nlohmann::json const &container, std::string const &key, Real64 defaultValue, bool required) -> Real64 {
+        auto it = container.find(key);
+        if (it == container.end()) {
+            if (required) error("Missing required field '" + key + "'.");
+            return defaultValue;
         }
-    } 
-    // 2. Flat fields fallback
-    else {
-        int segNum = 1;
-        while (true) {
-            std::string upperKey = "upper_depth_" + std::to_string(segNum);
-            if (object.contains(upperKey)) {
-                GradientSegment gs;
-                gs.upperDepth = object.value(upperKey, -999.0);
-                gs.lowerDepth = object.value("lower_depth_" + std::to_string(segNum), -999.0);
-                gs.gradient   = object.value("gradient_" + std::to_string(segNum), -999.0);
-                idfSegments_.push_back(gs);
-                segNum++;
-            } else {
-                break;
+        if (!it->is_number()) {
+            error("Field '" + key + "' must be numeric.");
+            return defaultValue;
+        }
+        Real64 value = it->get<Real64>();
+        if (!std::isfinite(value)) {
+            error("Field '" + key + "' must be finite.");
+            return defaultValue;
+        }
+        return value;
+    };
+
+    int expectedSegments = 0;
+    auto numberIt = object.find("number_of_segments");
+    if (numberIt == object.end() || !numberIt->is_number()) {
+        error("Number of Segments is required and must be an integer of at least 1.");
+    } else {
+        Real64 number = numberIt->get<Real64>();
+        if (!std::isfinite(number) || number < 1.0 || number > static_cast<Real64>(std::numeric_limits<int>::max()) ||
+            std::floor(number) != number) {
+            error("Number of Segments must be a whole number within the supported positive integer range.");
+        } else {
+            expectedSegments = static_cast<int>(number);
+        }
+    }
+
+    transitionDepth = readReal(object, "transition_depth", 15.0, false);
+    blendWidth = readReal(object, "blend_width", 5.0, false);
+    referenceTemp = readReal(object, "reference_temperature", 15.0, false);
+    if (blendWidth < 0.0) error("Blend Width must not be negative.");
+    Real64 upper = readReal(object, "upper_depth_1", 0.0, true);
+    if (upper < 0.0) error("Upper Depth 1 must not be negative.");
+
+    // Do not silently accept an old triplet object and discard its boundaries.
+    for (auto const &item : object.items()) {
+        std::string const &key = item.key();
+        if (key.rfind("upper_depth_", 0) == 0 && key != "upper_depth_1") {
+            error("Legacy field '" + key + "' is not supported by the paired layout. Remove repeated upper depths only after checking continuity.");
+        }
+    }
+
+    std::vector<GradientSegment> parsedSegments;
+    auto appendPair = [&](nlohmann::json const &pair, std::string const &lowerKey, std::string const &gradientKey) {
+        if (!pair.is_object()) {
+            error("Each segment must be an object containing lower_depth and gradient.");
+            return;
+        }
+        if (pair.contains("upper_depth")) {
+            error("Legacy per-segment upper_depth is not supported. Supply Upper Depth 1 once, outside the segments array.");
+        }
+        Real64 lower = readReal(pair, lowerKey, upper, true);
+        Real64 gradient = readReal(pair, gradientKey, 0.0, true);
+        if (lower <= upper) {
+            error("Each lower depth must be greater than the preceding boundary (segment " + std::to_string(parsedSegments.size() + 1) + ").");
+        }
+        parsedSegments.push_back({upper, lower, gradient});
+        upper = lower;
+    };
+
+    auto segmentsIt = object.find("segments");
+    if (segmentsIt != object.end()) {
+        if (!segmentsIt->is_array()) {
+            error("The 'segments' field must be an array of lower-depth/gradient pairs.");
+        } else {
+            for (auto const &pair : *segmentsIt) appendPair(pair, "lower_depth", "gradient");
+        }
+        for (auto const &item : object.items()) {
+            if (item.key().rfind("lower_depth_", 0) == 0 || item.key().rfind("gradient_", 0) == 0) {
+                error("Do not mix a segments array with flat segment fields.");
+            }
+        }
+    } else {
+        // Walk the actual contiguous pair fields rather than allocating from
+        // an untrusted declared count. Extra/missing pairs are rejected below.
+        for (int i = 1;; ++i) {
+            std::string const suffix = std::to_string(i);
+            std::string const lowerKey = "lower_depth_" + suffix;
+            std::string const gradientKey = "gradient_" + suffix;
+            if (!object.contains(lowerKey) && !object.contains(gradientKey)) break;
+            appendPair(object, lowerKey, gradientKey);
+        }
+        // Detect nonconsecutive fields that would otherwise be ignored.
+        for (auto const &item : object.items()) {
+            std::string const &key = item.key();
+            for (std::string const &prefix : {std::string("lower_depth_"), std::string("gradient_")}) {
+                if (key.rfind(prefix, 0) != 0) continue;
+                bool recognized = false;
+                for (std::size_t i = 1; i <= parsedSegments.size(); ++i) {
+                    if (key == prefix + std::to_string(i)) {
+                        recognized = true;
+                        break;
+                    }
+                }
+                if (!recognized) error("Nonconsecutive or invalid flat field '" + key + "'.");
             }
         }
     }
 
-    // 3. Hardening checks
-    if (idfSegments_.empty()) {
-        ShowSevereError(state, "GradientsGTM: No segments were parsed from the IDF!");
-    } else if (expectedSegments > 0 && expectedSegments != static_cast<int>(idfSegments_.size())) {
-        // FIXED LINE HERE: Using standard string concatenation instead of format()
-        ShowSevereError(state, "GradientsGTM: Declared Number of Segments (" + std::to_string(expectedSegments) + ") does not match parsed count (" + std::to_string(idfSegments_.size()) + ").");
+    if (parsedSegments.empty()) error("No lower-depth/gradient pairs were supplied.");
+    if (expectedSegments > 0 && static_cast<std::size_t>(expectedSegments) != parsedSegments.size()) {
+        error("Declared Number of Segments (" + std::to_string(expectedSegments) + ") does not match parsed pair count (" +
+              std::to_string(parsedSegments.size()) + ").");
     }
-    
-    for (const auto &seg : idfSegments_) {
-        if (seg.upperDepth == -999.0 || seg.lowerDepth == -999.0 || seg.gradient == -999.0) {
-            ShowSevereError(state, "GradientsGTM: Missing required fields (upper_depth, lower_depth, or gradient) in segment.");
-            break;
-        }
+    if (errorsFound) {
+        finishWithError();
+        return;
     }
+    idfSegments_ = std::move(parsedSegments);
 }
+
 void GradientsGTM::initialize(EnergyPlusData &state,
                               const std::vector<GradientSegment> &idfSegments,
                               Real64 H)
@@ -127,34 +221,6 @@ void GradientsGTM::setBoreholeDepth(EnergyPlusData &state, Real64 H)
                   return a.upperDepth < b.upperDepth;
               });
 
-    // --- Check for overlapping segments ---
-    for (size_t i = 1; i < segments_.size(); ++i) {
-        Real64 const prevLower = segments_[i-1].lowerDepth;
-        Real64 const thisUpper = segments_[i].upperDepth;
-        if (thisUpper < prevLower - 0.01) {
-            ShowWarningError(state,
-                "GradientsGTM: Adjacent gradient segments overlap.");
-                        ShowContinueError(state,
-                "  Segment " + std::to_string(i) + " ends at " + std::to_string(prevLower) +
-                " m; Segment " + std::to_string(i+1) + " starts at " + std::to_string(thisUpper) + " m.");            ShowContinueError(state,
-                "  The overlapped range will contribute twice to the cumulative temperature.");
-        }
-    }
-
-    // --- Check for gaps between segments ---
-    for (size_t i = 1; i < segments_.size(); ++i) {
-        Real64 const prevLower = segments_[i-1].lowerDepth;
-        Real64 const thisUpper = segments_[i].upperDepth;
-        if (thisUpper > prevLower + 0.01) {
-            ShowWarningError(state,
-                "GradientsGTM: Gap between adjacent gradient segments.");
-                     ShowContinueError(state,
-                "  Segment " + std::to_string(i) + " ends at " + std::to_string(prevLower) +
-                " m; Segment " + std::to_string(i+1) + " starts at " + std::to_string(thisUpper) + " m.");
-                ShowContinueError(state,
-                "  The temperature will be discontinuous across this gap.");
-        }
-    }
 
     // --- Check that the deepest segment reaches the borehole bottom ---
     if (!segments_.empty() && H > 0.0) {

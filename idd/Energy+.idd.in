@@ -1919,7 +1919,7 @@ Site:GroundTemperature:Undisturbed:GradientSegments,
    \memo Vertically-segmented ground temperature model for vertical ground heat
    \memo exchanger simulation. Supports user-specified piecewise-linear temperature
    \memo gradient segments with a Kusuda-to-gradient blending zone at shallow depth.
-   \extensible:3
+   \extensible:2
    \min-fields 8
    A1, \field Name
        \required-field
@@ -1938,17 +1938,17 @@ Site:GroundTemperature:Undisturbed:GradientSegments,
        \units m
        \default 5.0
    N4, \field Reference Temperature
-    \type real
-    \units C
-    \default 15.0
-N5, \field Upper Depth 1
+       \type real
+       \units C
+       \default 15.0
+   N5, \field Upper Depth 1
        \required-field
-       \begin-extensible
        \type real
        \units m
        \minimum 0.0
    N6, \field Lower Depth 1
        \required-field
+       \begin-extensible
        \type real
        \units m
        \minimum 0.0
@@ -1956,15 +1956,11 @@ N5, \field Upper Depth 1
        \required-field
        \type real
        \units K/m
-   N8, \field Upper Depth 2
+   N8, \field Lower Depth 2
        \type real
        \units m
        \minimum 0.0
-   N9, \field Lower Depth 2
-       \type real
-       \units m
-       \minimum 0.0
-   N10; \field Gradient 2
+   N9; \field Gradient 2
        \type real
        \units K/m
 
