@@ -10545,20 +10545,8 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     // An integrated heat pump can select its indoor fan in place of the water heater's fan.
     auto *activeFan = HeatPump.FanNum > 0 ? state.dataFans->fans(HeatPump.FanNum) : nullptr;
     if (auto *fan = dynamic_cast<Fans::FanSystem *>(activeFan)) {
-        Real64 fanRuntime = 0.0;
-        if (HeatPump.HeatingPLR > 0.0) {
-            // The evaporator fan cycles with the active water heating coil, including its part-load correction.
-            if (MaxSpeedNum == 0) {
-                fanRuntime = state.dataDXCoils->DXCoil(HeatPump.DXCoilNum).CoolingCoilRuntimeFraction;
-            } else {
-                int const coilIndex =
-                    HeatPump.bIsIHP ? state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).waterHeatingCoilIndex() : HeatPump.DXCoilNum;
-                if (coilIndex > 0) {
-                    fanRuntime = state.dataVariableSpeedCoils->VarSpeedCoil(coilIndex).RunFrac;
-                }
-            }
-        }
-        fan->setRuntimeFractionFromParent(state, fanRuntime);
+        // The water heater uses this duty to calculate average evaporator airflow.
+        fan->setRuntimeFractionFromParent(state, HeatPump.HeatingPLR);
     }
     // Call the tank one more time with the final PLR
     if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterMixed) {

@@ -12641,9 +12641,7 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         }
     }
 
-    // Heating includes the terminal coil's part-load correction. In cooling, the coil runtime belongs to the outdoor unit.
-    Real64 const heatingRuntime = state.dataHVACVarRefFlow->LoopDXHeatCoilRTF;
-    reportCyclingFanRuntime(state, *this, heatingRuntime > 0.0 ? heatingRuntime : PartLoadRatio);
+    reportCyclingFanRuntime(state, *this, PartLoadRatio);
 
     // track fan power per terminal unit for calculating COP
     this->FanPower = state.dataFans->fans(this->FanIndex)->totalPower;

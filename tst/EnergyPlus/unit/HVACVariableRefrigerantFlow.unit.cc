@@ -11150,11 +11150,10 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     state->dataHVACVarRefFlow->HeatingLoad(VRFCond) = true;
     state->dataHVACVarRefFlow->CompOffMassFlow = 0.0;
     Real64 suppHeatCoilLoad = 0.0;
-    tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.3, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
-    auto const heatingRuntime = state->dataDXCoils->DXCoil(tu.HeatCoilIndex).HeatingCoilRuntimeFraction;
-    ASSERT_GT(heatingRuntime, 0.0);
-    ASSERT_LT(heatingRuntime, 1.0);
-    EXPECT_DOUBLE_EQ(heatingRuntime, fan.runtimeFrac);
+    Real64 constexpr heatingDuty = 0.3;
+    tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, heatingDuty, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+    EXPECT_GT(state->dataDXCoils->DXCoil(tu.HeatCoilIndex).HeatingCoilRuntimeFraction, 0.0);
+    EXPECT_DOUBLE_EQ(heatingDuty, fan.runtimeFrac);
 
     state->dataHVACVarRefFlow->HeatingLoad(VRFCond) = false;
     state->dataHVACVarRefFlow->CoolingLoad(VRFCond) = true;

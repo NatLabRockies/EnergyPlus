@@ -1308,7 +1308,7 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
         "    ,                        !- Maximum Inlet Air Temperature for Compressor Operation {C}",
         "    Outdoors,                !- Compressor Location",
         "    ,                        !- Compressor Ambient Temperature Schedule Name",
-        "    Fan:OnOff,               !- Fan Object Type",
+        "    Fan:SystemModel,         !- Fan Object Type",
         "    HPWHFan,                 !- Fan Name",
         "    DrawThrough,             !- Fan Placement",
         "    15.0,                    !- On Cycle Parasitic Electric Load {W}",
@@ -1385,16 +1385,30 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
         "    ,                        !- Heating COP Function of Water Flow Fraction Curve Name",
         "    HPWHPLFFPLR;             !- Part Load Fraction Correlation Curve Name",
 
-        "  Fan:OnOff,",
+        "  Fan:SystemModel,",
         "    HPWHFan,                 !- Name",
-        "    ,  !- Availability Schedule Name",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    100.0,                   !- Pressure Rise {Pa}",
-        "    0.2685,                  !- Maximum Flow Rate {m3/s}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Airstream Fraction",
+        "    ,                        !- Availability Schedule Name",
         "    DXCoilAirOutletNode,     !- Air Inlet Node Name",
-        "    HPWHAirOutletNode;       !- Air Outlet Node Name",
+        "    HPWHAirOutletNode,       !- Air Outlet Node Name",
+        "    0.2685,                  !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    100.0,                   !- Design Pressure Rise {Pa}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    autosize,                !- Design Electric Power Consumption {W}",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    HPWHFanPower;            !- Electric Power Function of Flow Fraction Curve Name",
+
+        "  Curve:Linear,",
+        "    HPWHFanPower,            !- Name",
+        "    0.0,                     !- Coefficient1 Constant",
+        "    1.0,                     !- Coefficient2 x",
+        "    0.0,                     !- Minimum Value of x",
+        "    1.0;                     !- Maximum Value of x",
 
         "  Curve:Biquadratic,",
         "    HPWHHeatingCapFTemp,     !- Name",
@@ -1443,6 +1457,7 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
 
     WaterThermalTanks::WaterThermalTankData &Tank = state->dataWaterThermalTanks->WaterThermalTank(1);
     WaterThermalTanks::HeatPumpWaterHeaterData &HeatPump = state->dataWaterThermalTanks->HPWaterHeater(1);
+    state->dataEnvrn->OutDryBulbTemp = 30.0;
     state->dataHVACGlobal->HPWHInletDBTemp = 30.0;
     state->dataEnvrn->WaterMainsTemp = 40.0;
     state->dataHVACGlobal->DXCoilTotalCapacity = 3500.0;
@@ -1498,7 +1513,13 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
     Tank.CalcHeatPumpWaterHeater(*state, FirstHVACIteration);
     Tank.UpdateWaterThermalTank(*state);
     // no standby losses, tank at 56 C, tank should heat up to 60 C (within convergence tolerance) and HP should cycle.
-    EXPECT_NEAR(60.0011328, Tank.TankTemp, 0.001);                                // Was 0.0000001 !?!
+    EXPECT_NEAR(60.0011328, Tank.TankTemp, 0.001); // Was 0.0000001 !?!
+    auto const *fan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(HeatPump.FanNum));
+    ASSERT_NE(nullptr, fan);
+    EXPECT_DOUBLE_EQ(HeatPump.HeatingPLR, fan->runtimeFrac);
+    EXPECT_NEAR(HeatPump.OperatingAirMassFlowRate * fan->runtimeFrac, fan->outletAirMassFlowRate, 1e-8);
+    Real64 const coilPLF = 0.75 + 0.25 * HeatPump.HeatingPLR;
+    EXPECT_NEAR(HeatPump.HeatingPLR / coilPLF, state->dataDXCoils->DXCoil(HeatPump.DXCoilNum).CoolingCoilRuntimeFraction, 1e-8);
     EXPECT_NEAR(0.5548081, HeatPump.HeatingPLR, 0.001);                           // Was 0.0000001 !?!
     EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == HeatPump.Mode); // expect HP to switch to floating mode since it reached set point
     EXPECT_NEAR(58.0005664, Tank.TankTempAvg, 0.001);                             // Was 0.0000001 !?!    // average tank temp over time step
