@@ -8,6 +8,10 @@ else()
   add_compile_definitions(EP_nocache_Psychrometrics)
 endif()
 
+if(USE_PSYCH_STATS)
+  add_compile_definitions(EP_psych_stats)
+endif()
+
 if(USE_PSYCH_ERRORS)
   add_compile_definitions(EP_psych_errors)
 endif()
