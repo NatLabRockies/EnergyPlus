@@ -1,13 +1,13 @@
 !1ZoneDataCenterITELiquidCooled.idf
-! Basic file description:  Minimal single-zone test of ElectricEquipment:ITE:LiquidCooled.
+! Basic file description:  Single-zone data center with one liquid-cooled rack connected to two physical cold plates.
 !
-! Highlights:              Exercises the new ElectricEquipment:ITE:LiquidCooled object: a
-!                          transient Compute Load Schedule drives CPU/Fan electricity and total
-!                          heat generation, which is split between the liquid cooling loop and
-!                          the zone air using the Liquid Heat Capture Fraction. No cooling coil
-!                          objects exist yet (Coil:Cooling:ITE:ColdPlate is still under
-!                          development), so the Cooling Coil 1 fields reference a coil name that
-!                          is never instantiated; the parent object does not simulate the coil.
+! Highlights:              Liquid Cooled Rack runs at 1000 W from 08:00 to 20:00 on weekdays and the summer design day.
+!                          It assigns 80% of its heat to liquid cooling: 600 W to Rack Plate A and 200 W to Rack Plate B.
+!                          The plates are in series on a coolant loop served by district cooling at 30 C. Each also has
+!                          a 1000 W supplemental load, on A from 10:00 to 14:00 and on B from 14:00 to 18:00.
+!                          From 08:00 to 10:00 the rack is the only heat source. Compare its reported transfer to liquid
+!                          with the sum of the two plate heat transfer rates. Compare each plate's peak input (1600 W
+!                          and 1200 W) with its Design Size Design Load in eplusout.eio.
 !
 ! Simulation Location/Run: Denver Centennial Golden CO USA WMO=724666, 1 week January run period
 !
@@ -15,7 +15,7 @@
 !
 ! Run Period (Weather File): 1 week in January
 !
-! Run Control:             No sizing, weather file run period only
+! Run Control:             Plant sizing, summer and winter design days, and a one-week January weather run.
 !
 ! Building: Fictional 1 zone building with resistive walls, same envelope as
 !           1ZoneUncontrolled3SurfaceZone.idf.
@@ -35,12 +35,12 @@
 ! Natural Ventilation:            None
 ! Solar Distribution:             MinimalShadowing
 !
-! HVAC:                           NA
+! HVAC:                           Rack coolant loop with 25% propylene glycol
 !
 ! Zonal Equipment:                NA
 ! Central Air Handling Equipment: No
-! Coils:                          None (Coil:Cooling:ITE:ColdPlate not yet implemented)
-! Pumps:                          None
+! Coils:                          Two Coil:Cooling:ITE:ColdPlate objects
+! Pumps:                          One variable-speed coolant pump
 ! Boilers:                        None
 ! Chillers:                       None
 ! Towers:                         None
@@ -68,7 +68,7 @@
   SimulationControl,
     No,                      !- Do Zone Sizing Calculation
     No,                      !- Do System Sizing Calculation
-    No,                      !- Do Plant Sizing Calculation
+    Yes,                     !- Do Plant Sizing Calculation
     Yes,                     !- Run Simulation for Sizing Periods
     Yes,                     !- Run Simulation for Weather File Run Periods
     No,                      !- Do HVAC Sizing Simulation for Sizing Periods
@@ -282,21 +282,68 @@
 
   Schedule:Constant,AlwaysOn,On/Off,1.0;
 
+  ScheduleTypeLimits,Any Number;
+
   Schedule:Compact,
-    ComputeLoadSched,        !- Name
+    ColdPlateAvailability,   !- Name
     Fraction,                !- Schedule Type Limits Name
     Through: 12/31,          !- Field 1
     For: AllDays,            !- Field 2
-    Until: 12:00,0.5,        !- Field 3
-    Until: 24:00,1.0;        !- Field 5
+    Until: 08:00,            !- Field 3
+    0.0,                     !- Field 4
+    Until: 20:00,            !- Field 5
+    1.0,                     !- Field 6
+    Until: 24:00,            !- Field 7
+    0.0;                     !- Field 8
+
+  Schedule:Compact,
+    Rack Compute Load,       !- Name
+    Fraction,                !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: Weekdays SummerDesignDay,  !- Field 2
+    Until: 24:00,            !- Field 3
+    1,                       !- Field 4
+    For: AllOtherDays,       !- Field 5
+    Until: 24:00,            !- Field 6
+    0;                       !- Field 7
+
+  Schedule:Compact,
+    Rack Plate A Supplemental Load,  !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: Weekdays SummerDesignDay,  !- Field 2
+    Until: 10:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 14:00,            !- Field 5
+    1000,                    !- Field 6
+    Until: 24:00,            !- Field 7
+    0,                       !- Field 8
+    For: AllOtherDays,       !- Field 9
+    Until: 24:00,            !- Field 10
+    0;                       !- Field 11
+
+  Schedule:Compact,
+    Rack Plate B Supplemental Load,  !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: Weekdays SummerDesignDay,  !- Field 2
+    Until: 14:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 18:00,            !- Field 5
+    1000,                    !- Field 6
+    Until: 24:00,            !- Field 7
+    0,                       !- Field 8
+    For: AllOtherDays,       !- Field 9
+    Until: 24:00,            !- Field 10
+    0;                       !- Field 11
 
   ElectricEquipment:ITE:LiquidCooled,
-    ITE Rack 1,              !- Name
-    ZONE ONE,                !- Zone or Space Name
-    AlwaysOn,                !- Availability Schedule Name
-    ComputeLoadSched,        !- Compute Load Schedule Name
-    10000,                   !- Design Power Input {W}
-    2.0,                     !- Multiplier
+    Liquid Cooled Rack,      !- Name
+    Zone One,                !- Zone or Space Name
+    ColdPlateAvailability,   !- Availability Schedule Name
+    Rack Compute Load,       !- Compute Load Schedule Name
+    1000,                    !- Design Power Input {W}
+    1,                       !- Multiplier
     0.1,                     !- Design Fan Power Input Fraction
     ,                        !- IT Equipment Power Modifier Curve Name
     0.8,                     !- Liquid Heat Capture Fraction
@@ -304,9 +351,176 @@
     ,                        !- CPU End-Use Subcategory
     ,                        !- Fan End-Use Subcategory
     Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
-    ColdPlate1,              !- Cooling Coil 1 Name
-    1.0,                     !- Cooling Coil 1 Load Fraction
-    ;                        !- Cooling Coil 1 Load Fraction Schedule Name
+    Rack Plate A,            !- Cooling Coil 1 Name
+    0.75,                    !- Cooling Coil 1 Load Fraction
+    ,                        !- Cooling Coil 1 Load Fraction Schedule Name
+    Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+    Rack Plate B,            !- Cooling Coil 2 Name
+    0.25,                    !- Cooling Coil 2 Load Fraction
+    ;                        !- Cooling Coil 2 Load Fraction Schedule Name
+
+  ! To test sizing from the rack alone, clear the IT Equipment Load Schedule Name on Rack Plate A.
+  Coil:Cooling:ITE:ColdPlate,
+    Rack Plate A,            !- Name
+    ColdPlateAvailability,   !- Availability Schedule Name
+    Rack Plates Inlet Node,  !- Inlet Node
+    Rack Plates Intermediate Node,  !- Outlet Node
+    0.025,                   !- Nominal Thermal Resistance {K/W}
+    85,                      !- Maximum Case Temperature {C}
+    80,                      !- Target Case Operating Temperature {C}
+    ,                        !- Thermal Resistance Modifier Curve Name
+    Standard,                !- Thermal Resistance Method
+    autosize,                !- Nominal Liquid Flow Rate {m3/s}
+    autosize,                !- Maximum Liquid Flow Rate {m3/s}
+    0,                       !- Auxiliary Electric Power {W}
+    Zone One,                !- Zone Name
+    ConstantFlow,            !- Flow Mode
+    ,                        !- End-Use Subcategory
+    Rack Plate A Supplemental Load,  !- IT Equipment Load Schedule Name
+    1,                       !- Sizing Factor
+    MaximumITELoad;          !- Nominal Flow Rate Sizing Basis
+
+  ! To test the hard-sized LMTD comparison, set both Rack Plate B flow rates to 0.0001 m3/s and select
+  ! ColdPlateCapacity. The target case temperature of 40 C lies between the design supply and return temperatures.
+  Coil:Cooling:ITE:ColdPlate,
+    Rack Plate B,            !- Name
+    ColdPlateAvailability,   !- Availability Schedule Name
+    Rack Plates Intermediate Node,  !- Inlet Node
+    Rack Plates Outlet Node,  !- Outlet Node
+    0.025,                   !- Nominal Thermal Resistance {K/W}
+    85,                      !- Maximum Case Temperature {C}
+    40,                      !- Target Case Operating Temperature {C}
+    ,                        !- Thermal Resistance Modifier Curve Name
+    LMTD,                    !- Thermal Resistance Method
+    autosize,                !- Nominal Liquid Flow Rate {m3/s}
+    autosize,                !- Maximum Liquid Flow Rate {m3/s}
+    0,                       !- Auxiliary Electric Power {W}
+    Zone One,                !- Zone Name
+    ConstantFlow,            !- Flow Mode
+    ,                        !- End-Use Subcategory
+    Rack Plate B Supplemental Load,  !- IT Equipment Load Schedule Name
+    1,                       !- Sizing Factor
+    MaximumITELoad;          !- Nominal Flow Rate Sizing Basis
+
+  FluidProperties:GlycolConcentration,
+    PG25,                    !- Name
+    PropyleneGlycol,         !- Glycol Type
+    ,                        !- User Defined Glycol Name
+    0.25;                    !- Glycol Concentration
+
+  Sizing:Plant,
+    Rack Coolant Loop,       !- Plant or Condenser Loop Name
+    Cooling,                 !- Loop Type
+    30,                      !- Design Loop Exit Temperature {C}
+    15;                      !- Loop Design Temperature Difference {deltaC}
+
+  PlantLoop,
+    Rack Coolant Loop,       !- Name
+    UserDefinedFluidType,    !- Fluid Type
+    PG25,                    !- User Defined Fluid Type
+    Rack Cooling Operation,  !- Plant Equipment Operation Scheme Name
+    Rack Supply Outlet,      !- Loop Temperature Setpoint Node Name
+    100,                     !- Maximum Loop Temperature {C}
+    0,                       !- Minimum Loop Temperature {C}
+    autosize,                !- Maximum Loop Flow Rate {m3/s}
+    0,                       !- Minimum Loop Flow Rate {m3/s}
+    autocalculate,           !- Plant Loop Volume {m3}
+    Rack Pump Inlet,         !- Plant Side Inlet Node Name
+    Rack Supply Outlet,      !- Plant Side Outlet Node Name
+    Rack Supply Branches,    !- Plant Side Branch List Name
+    ,                        !- Plant Side Connector List Name
+    Rack Plates Inlet Node,  !- Demand Side Inlet Node Name
+    Rack Plates Outlet Node,  !- Demand Side Outlet Node Name
+    Rack Demand Branches;    !- Demand Side Branch List Name
+
+  BranchList,
+    Rack Supply Branches,    !- Name
+    Rack Supply Branch;      !- Branch 1 Name
+
+  Branch,
+    Rack Supply Branch,      !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pump:VariableSpeed,      !- Component 1 Object Type
+    Rack Coolant Pump,       !- Component 1 Name
+    Rack Pump Inlet,         !- Component 1 Inlet Node Name
+    Rack Pump Outlet,        !- Component 1 Outlet Node Name
+    DistrictCooling,         !- Component 2 Object Type
+    Rack District Cooling,   !- Component 2 Name
+    Rack Pump Outlet,        !- Component 2 Inlet Node Name
+    Rack Supply Outlet;      !- Component 2 Outlet Node Name
+
+  BranchList,
+    Rack Demand Branches,    !- Name
+    Rack Plates Branch;      !- Branch 1 Name
+
+  Branch,
+    Rack Plates Branch,      !- Name
+    ,                        !- Pressure Drop Curve Name
+    Coil:Cooling:ITE:ColdPlate,  !- Component 1 Object Type
+    Rack Plate A,            !- Component 1 Name
+    Rack Plates Inlet Node,  !- Component 1 Inlet Node Name
+    Rack Plates Intermediate Node,  !- Component 1 Outlet Node Name
+    Coil:Cooling:ITE:ColdPlate,  !- Component 2 Object Type
+    Rack Plate B,            !- Component 2 Name
+    Rack Plates Intermediate Node,  !- Component 2 Inlet Node Name
+    Rack Plates Outlet Node;  !- Component 2 Outlet Node Name
+
+  Pump:VariableSpeed,
+    Rack Coolant Pump,       !- Name
+    Rack Pump Inlet,         !- Inlet Node Name
+    Rack Pump Outlet,        !- Outlet Node Name
+    autosize,                !- Design Maximum Flow Rate {m3/s}
+    50000,                   !- Design Pump Head {Pa}
+    autosize,                !- Design Power Consumption {W}
+    0.9,                     !- Motor Efficiency
+    0.0,                     !- Fraction of Motor Inefficiencies to Fluid Stream
+    0,                       !- Coefficient 1 of the Part Load Performance Curve
+    1,                       !- Coefficient 2 of the Part Load Performance Curve
+    0,                       !- Coefficient 3 of the Part Load Performance Curve
+    0,                       !- Coefficient 4 of the Part Load Performance Curve
+    0,                       !- Design Minimum Flow Rate {m3/s}
+    Intermittent;            !- Pump Control Type
+
+  DistrictCooling,
+    Rack District Cooling,   !- Name
+    Rack Pump Outlet,        !- Chilled Water Inlet Node Name
+    Rack Supply Outlet,      !- Chilled Water Outlet Node Name
+    autosize;                !- Nominal Capacity {W}
+
+  PlantEquipmentOperationSchemes,
+    Rack Cooling Operation,  !- Name
+    PlantEquipmentOperation:CoolingLoad,  !- Control Scheme 1 Object Type
+    Rack Cooling Load,       !- Control Scheme 1 Name
+    AlwaysOn;                !- Control Scheme 1 Schedule Name
+
+  PlantEquipmentOperation:CoolingLoad,
+    Rack Cooling Load,       !- Name
+    0,                       !- Load Range 1 Lower Limit {W}
+    100000,                  !- Load Range 1 Upper Limit {W}
+    Rack Cooling Equipment;  !- Range 1 Equipment List Name
+
+  PlantEquipmentList,
+    Rack Cooling Equipment,  !- Name
+    DistrictCooling,         !- Equipment 1 Object Type
+    Rack District Cooling;   !- Equipment 1 Name
+
+  ScheduleTypeLimits,
+    Temperature,             !- Name
+    ,                        !- Lower Limit Value
+    ,                        !- Upper Limit Value
+    Continuous,              !- Numeric Type
+    Temperature;             !- Unit Type
+
+  Schedule:Constant,
+    Rack Supply Temperature,  !- Name
+    Temperature,             !- Schedule Type Limits Name
+    30;                      !- Hourly Value
+
+  SetpointManager:Scheduled,
+    Rack Coolant Setpoint,   !- Name
+    Temperature,             !- Control Variable
+    Rack Supply Temperature,  !- Schedule Name
+    Rack Supply Outlet;      !- Setpoint Node or NodeList Name
 
   Output:Variable,*,Zone Mean Air Temperature,hourly;
 
@@ -329,6 +543,36 @@
   Output:Variable,*,Zone ITE Liquid Cooled Air Heat Gain to Zone Rate,hourly;
 
   Output:Variable,*,Space ITE Liquid Cooled Total Electricity Rate,hourly;
+
+  Output:Variable,*,Coil Cooling ITE Cold Plate Heat Transfer Rate,hourly;
+
+  Output:Variable,*,Coil Cooling ITE Cold Plate Zone Heat Gain Rate,hourly;
+
+  Output:Variable,*,Coil Cooling ITE Cold Plate Mass Flow Rate,hourly;
+
+  Output:Variable,*,Coil Cooling ITE Cold Plate Inlet Temperature,hourly;
+
+  Output:Variable,*,Coil Cooling ITE Cold Plate Outlet Temperature,hourly;
+
+  Output:Variable,
+    Rack Plate A Supplemental Load,  !- Key Value
+    Schedule Value,          !- Variable Name
+    hourly;                  !- Reporting Frequency
+
+  Output:Variable,
+    Rack Plate B Supplemental Load,  !- Key Value
+    Schedule Value,          !- Variable Name
+    hourly;                  !- Reporting Frequency
+
+  Output:Variable,
+    Rack Plates Inlet Node,  !- Key Value
+    System Node Mass Flow Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
+
+  Output:Variable,
+    Rack Plates Intermediate Node,  !- Key Value
+    System Node Mass Flow Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
 
   Output:VariableDictionary,IDF;
 
