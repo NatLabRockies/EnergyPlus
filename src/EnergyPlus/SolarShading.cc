@@ -10929,7 +10929,7 @@ void CalcFrameDividerShadow(EnergyPlusData &state,
     DivProjIn = s_surf->FrameDivider(FrDivNum).DividerProjectionIn;
 
     auto &surf = s_surf->Surface(SurfNum);
-    GlArea = surf.Area;
+    GlArea = surf.Area / surf.Multiplier; // The projected shadows below are for one window.
     ElevWin = Constant::PiOvr2 - surf.Tilt * Constant::DegToRad;
     ElevSun = Constant::PiOvr2 - std::acos(state.dataSolarShading->SUNCOS.z);
     AzimWin = surf.Azimuth * Constant::DegToRad;

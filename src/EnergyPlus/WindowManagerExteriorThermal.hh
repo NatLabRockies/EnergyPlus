@@ -94,6 +94,8 @@ namespace Window {
         Num
     };
 
+    bool externalWindowHasInteriorShade(EnergyPlusData const &state, int surfNum);
+
     // Routine that calculates heat transfer balance by using Windows-CalcEngine routines
     void CalcWindowHeatBalanceExternalRoutines(EnergyPlusData &state,
                                                int const SurfNum,          // Surface number
@@ -129,16 +131,12 @@ namespace Window {
         Tarcog::ISO15099::CIGU getIGU() const;
         Tarcog::ISO15099::CIGU getIGU(double width, double height, double tilt);
 
-        static int getActiveConstructionNumber(EnergyPlusData &state, EnergyPlus::DataSurfaces::SurfaceData const &surface, int t_SurfNum);
+        static int getActiveConstructionNumber(EnergyPlusData const &state, EnergyPlus::DataSurfaces::SurfaceData const &surface, int t_SurfNum);
 
         // for assembly windoww reporting
         std::shared_ptr<Tarcog::ISO15099::IIGUSystem> getTarcogSystemForReporting(
             EnergyPlusData &state, bool const useSummerConditions, const double width, const double height, const double tilt);
 
-        // This special case of interior shade is necessary only because of strange calculation of heat flow on interior side
-        // It probably needs to be removed since calculation is no different from any other case. It is left over from
-        // old EnergyPlus code and it needs to be checked.
-        bool isInteriorShade() const;
         double overallUfactorFromFilmsAndCond(double conductance, double insideFilm, double outsideFilm);
 
         // methods specifically for helping in NFRC assembly calculations
@@ -157,10 +155,6 @@ namespace Window {
         int m_ConstructionNumber;
         int m_TotLay;
 
-        // Next two booleans are to keep track of order for shading devices. Some variables
-        // are kept in separate arrays for specular glazings and shading devices and it is
-        // important to keep index numbering in order to extract correct results
-        bool m_InteriorBSDFShade;
         bool m_ExteriorShade;
 
         int getNumOfLayers(EnergyPlusData &state) const;

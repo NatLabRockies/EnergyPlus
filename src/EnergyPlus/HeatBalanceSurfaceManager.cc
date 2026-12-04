@@ -155,35 +155,30 @@ static Real64 sumSurfQRadFromHVACComponents(DataHeatBalFanSys::SurfQRadFromHVACD
            surfaceRadiantSources.ElecBaseboard + surfaceRadiantSources.CoolingPanel;
 }
 
-static Real64 surfQRadHVACReceivingArea(EnergyPlusData &state, int const surfNum)
+Real64 surfQRadHVACReceivingArea(EnergyPlusData const &state, int const surfNum)
 {
-    auto const &surface = state.dataSurface->Surface(surfNum);
-    Real64 receivingArea = surface.Area;
-    if (surface.Class == DataSurfaces::SurfaceClass::Window) {
-        receivingArea += state.dataSurface->SurfWinFrameArea(surfNum) * (1.0 + 0.5 * state.dataSurface->SurfWinProjCorrFrIn(surfNum));
-        if (state.dataSurface->SurfWinStormWinFlag(surfNum) < 1) {
-            receivingArea += state.dataSurface->SurfWinDividerArea(surfNum) * (1.0 + state.dataSurface->SurfWinProjCorrDivIn(surfNum));
+    auto const &surfaces = *state.dataSurface;
+    auto const &surface = surfaces.Surface(surfNum);
+    if (surface.Class != DataSurfaces::SurfaceClass::Window || surface.FrameDivider == 0) {
+        return surface.Area;
+    }
+
+    Real64 const dividerArea = surfaces.SurfWinDividerArea(surfNum);
+    if (state.dataWindowManager->inExtWindowModel->isExternalLibraryModel()) {
+        // The external solver models the glazing and any shade spanning the divider footprint.
+        return (dividerArea > 0.0 && Window::externalWindowHasInteriorShade(state, surfNum)) ? surface.Area + dividerArea : surface.Area;
+    }
+
+    Real64 area = surface.Area + surfaces.SurfWinFrameArea(surfNum) * (1.0 + 0.5 * surfaces.SurfWinProjCorrFrIn(surfNum));
+    if (dividerArea > 0.0) {
+        if (surfaces.SurfWinStormWinFlag(surfNum) < 1) {
+            // The shade spans the divider face. Only transmitted IR also reaches its projections.
+            area += dividerArea * (1.0 + Window::interiorShadeIRTransmittance(state, surfNum) * surfaces.SurfWinProjCorrDivIn(surfNum));
+        } else if (DataSurfaces::ANY_INTERIOR_SHADE_BLIND(surfaces.SurfWinShadingFlag(surfNum))) {
+            area += dividerArea;
         }
     }
-    return receivingArea;
-}
-
-static Real64 calcSurfQRadHVACInPerArea(EnergyPlusData &state, int const surfNum)
-{
-    Real64 radiantFlux = sumSurfQRadFromHVACComponents(state.dataHeatBalFanSys->surfQRadFromHVAC(surfNum));
-    auto const &surface = state.dataSurface->Surface(surfNum);
-    if (surface.Class != DataSurfaces::SurfaceClass::Window) {
-        return radiantFlux;
-    }
-
-    // Radiant HVAC equipment divides its assigned surface power by Surface.Area. For windows this is the glazing area,
-    // while the same incident flux also reaches frames and dividers. Normalize the flux over the complete effective receiving
-    // area so adding those elements to the window heat balance does not create radiant power beyond the equipment output.
-    Real64 const receivingArea = surfQRadHVACReceivingArea(state, surfNum);
-    if (receivingArea > 0.0) {
-        radiantFlux *= surface.Area / receivingArea;
-    }
-    return radiantFlux;
+    return area;
 }
 
 void ManageSurfaceHeatBalance(EnergyPlusData &state)
@@ -3659,10 +3654,11 @@ void InitSolarHeatGains(EnergyPlusData &state)
                         // Solar absorbed by window frame and dividers
                         int FrDivNum = Surface(SurfNum).FrameDivider; // Frame/divider number
                         if (FrDivNum > 0) {
-                            Real64 FrArea = state.dataSurface->SurfWinFrameArea(SurfNum);                    // Frame, divider area (m2)
+                            // Projection lengths describe one window, so use the face areas of one window as well.
+                            Real64 const FrArea = state.dataSurface->SurfWinFrameArea(SurfNum) / surf.Multiplier;
                             Real64 FrProjOut = state.dataSurface->FrameDivider(FrDivNum).FrameProjectionOut; // Frame, divider outside projection (m)
                             Real64 FrProjIn = state.dataSurface->FrameDivider(FrDivNum).FrameProjectionIn;
-                            Real64 DivArea = state.dataSurface->SurfWinDividerArea(SurfNum);
+                            Real64 const DivArea = state.dataSurface->SurfWinDividerArea(SurfNum) / surf.Multiplier;
                             Real64 DivWidth = state.dataSurface->FrameDivider(FrDivNum).DividerWidth;
                             Real64 DivProjOut = state.dataSurface->FrameDivider(FrDivNum).DividerProjectionOut;
                             Real64 DivProjIn = state.dataSurface->FrameDivider(FrDivNum).DividerProjectionIn;
@@ -5500,7 +5496,7 @@ void UpdateFinalSurfaceHeatBalance(EnergyPlusData &state)
     // In that case, all of the system-on flags above are false, but the last surface heat balance still contains the trial source.
     bool radiantSourceChanged = false;
     for (int surfNum : state.dataSurface->allGetsRadiantHeatSurfaceList) {
-        Real64 const radiantSource = calcSurfQRadHVACInPerArea(state, surfNum);
+        Real64 const radiantSource = sumSurfQRadFromHVACComponents(state.dataHeatBalFanSys->surfQRadFromHVAC(surfNum));
         if (radiantSource != state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum)) {
             radiantSourceChanged = true;
             break;
@@ -6981,8 +6977,8 @@ void ReportSurfaceHeatBalance(EnergyPlusData &state)
                 state.dataHeatBalSurf->SurfQRadIntGainsInRep(surfNum) =
                     state.dataHeatBalSurf->SurfQdotRadIntGainsInRep(surfNum) * state.dataGlobal->TimeStepZoneSec;
 
-                state.dataHeatBalSurf->SurfQdotRadHVACInRep(surfNum) =
-                    state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum) * surfQRadHVACReceivingArea(state, surfNum);
+                Real64 const hvacFlux = state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum);
+                state.dataHeatBalSurf->SurfQdotRadHVACInRep(surfNum) = hvacFlux == 0.0 ? 0.0 : hvacFlux * surfQRadHVACReceivingArea(state, surfNum);
                 state.dataHeatBalSurf->SurfQRadHVACInRep(surfNum) =
                     state.dataHeatBalSurf->SurfQdotRadHVACInRep(surfNum) * state.dataGlobal->TimeStepZoneSec;
 
@@ -9621,7 +9617,7 @@ void CalcHeatBalanceInsideSurf2CTFOnly(EnergyPlusData &state,
 void sumSurfQdotRadHVAC(EnergyPlusData &state)
 {
     for (int surfNum : state.dataSurface->allGetsRadiantHeatSurfaceList) {
-        state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum) = calcSurfQRadHVACInPerArea(state, surfNum);
+        state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum) = sumSurfQRadFromHVACComponents(state.dataHeatBalFanSys->surfQRadFromHVAC(surfNum));
     }
 }
 

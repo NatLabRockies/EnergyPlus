@@ -156,7 +156,7 @@ namespace Window {
         }
 
         state.dataHeatBalSurf->SurfHConvInt(SurfNum) = aSystem->getHc(Tarcog::ISO15099::Environment::Indoor);
-        if (ANY_INTERIOR_SHADE_BLIND(state.dataSurface->SurfWinShadingFlag(SurfNum)) || aFactory.isInteriorShade()) {
+        if (externalWindowHasInteriorShade(state, SurfNum)) {
             auto &surfShade = state.dataSurface->surfShades(SurfNum);
             // It is not clear why EnergyPlus keeps this interior calculations separately for interior shade. This does create different
             // solution from heat transfer from tarcog itself. Need to confirm with LBNL team about this approach. Note that heat flow
@@ -394,7 +394,7 @@ namespace Window {
 
     CWCEHeatTransferFactory::CWCEHeatTransferFactory(EnergyPlusData &state, SurfaceData const &surface, int const t_SurfNum, int const t_ConstrNum)
         : m_Surface(surface), m_Window(state.dataSurface->SurfaceWindow(t_SurfNum)), m_ShadePosition(ShadePosition::NoShade), m_SurfNum(t_SurfNum),
-          m_SolidLayerIndex(0), m_ConstructionNumber(t_ConstrNum), m_TotLay(getNumOfLayers(state)), m_InteriorBSDFShade(false), m_ExteriorShade(false)
+          m_SolidLayerIndex(0), m_ConstructionNumber(t_ConstrNum), m_TotLay(getNumOfLayers(state)), m_ExteriorShade(false)
     {
         if (!state.dataConstruction->Construct(m_ConstructionNumber).WindowTypeBSDF &&
             state.dataSurface->SurfWinShadingFlag.size() >= static_cast<size_t>(m_SurfNum)) {
@@ -644,7 +644,6 @@ namespace Window {
             Aleft = matShade->leftOpeningMult;
             Aright = matShade->rightOpeningMult;
             createOpenness = true;
-            m_InteriorBSDFShade = ((2 * t_Index - 1) == m_TotLay);
         }
 
         std::shared_ptr<Tarcog::ISO15099::ISurface> frontSurface = std::make_shared<Tarcog::ISO15099::CSurface>(emissFront, transThermalFront);
@@ -876,8 +875,9 @@ namespace Window {
         return {width, height, tilt};
     }
 
-    int
-    CWCEHeatTransferFactory::getActiveConstructionNumber(EnergyPlusData &state, EnergyPlus::DataSurfaces::SurfaceData const &surface, int t_SurfNum)
+    int CWCEHeatTransferFactory::getActiveConstructionNumber(EnergyPlusData const &state,
+                                                             EnergyPlus::DataSurfaces::SurfaceData const &surface,
+                                                             int t_SurfNum)
     {
         int result = surface.Construction;
         const WinShadingType ShadeFlag = state.dataSurface->SurfWinShadingFlag(t_SurfNum);
@@ -890,9 +890,16 @@ namespace Window {
     }
 
     /////////////////////////////////////////////////////////////////////////////////////////
-    bool CWCEHeatTransferFactory::isInteriorShade() const
+    bool externalWindowHasInteriorShade(EnergyPlusData const &state, int const surfNum)
     {
-        return m_InteriorBSDFShade;
+        auto const &surfaces = *state.dataSurface;
+        auto const flag = surfaces.SurfWinShadingFlag(surfNum);
+        if (ANY_INTERIOR_SHADE_BLIND(flag)) {
+            return true;
+        }
+        int const constrNum = CWCEHeatTransferFactory::getActiveConstructionNumber(state, surfaces.Surface(surfNum), surfNum);
+        auto const &construction = state.dataConstruction->Construct(constrNum);
+        return state.dataMaterial->materials(construction.LayerPoint(construction.TotLayers))->group == Material::Group::ComplexShade;
     }
 
     std::shared_ptr<Tarcog::ISO15099::CEnvironment> CWCEHeatTransferFactory::getOutdoorNfrc(bool const useSummerConditions)

@@ -314,6 +314,8 @@ namespace Window {
 
     Real64 DiffuseAverage(std::array<Real64, numPhis> const &props); // Property value at angles of incidence
 
+    Real64 interiorShadeIRTransmittance(EnergyPlusData const &state, int surfNum);
+
     void CalcWinFrameAndDividerTemps(EnergyPlusData &state,
                                      int SurfNum,     // Surface number
                                      Real64 tout,     // Outside air temperature (K)

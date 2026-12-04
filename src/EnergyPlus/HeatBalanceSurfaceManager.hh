@@ -87,6 +87,8 @@ namespace HeatBalanceSurfaceManager {
 
     // Functions
 
+    Real64 surfQRadHVACReceivingArea(EnergyPlusData const &state, int surfNum);
+
     void ManageSurfaceHeatBalance(EnergyPlusData &state);
 
     // Beginning Initialization Section of the Module

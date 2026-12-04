@@ -74,6 +74,7 @@
 #include <EnergyPlus/HeatBalanceIntRadExchange.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
+#include <EnergyPlus/HighTempRadiantSystem.hh>
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/Material.hh>
 #include <EnergyPlus/Psychrometrics.hh>
@@ -429,102 +430,111 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
 
     state->dataIPShortCut->lAlphaFieldBlanks = true;
 
-    std::string const idf_objects =
-        delimited_string({"Material,",
-                          "  Concrete Block,          !- Name",
-                          "  MediumRough,             !- Roughness",
-                          "  0.1014984,               !- Thickness {m}",
-                          "  0.3805070,               !- Conductivity {W/m-K}",
-                          "  608.7016,                !- Density {kg/m3}",
-                          "  836.8000;                !- Specific Heat {J/kg-K}",
-                          "Construction,",
-                          "  WallConstruction,        !- Name",
-                          "  Concrete Block;          !- Outside Layer",
-                          "WindowMaterial:SimpleGlazingSystem,",
-                          "  WindowMaterial,          !- Name",
-                          "  2.0,                     !- U-Factor {W/m2-K}",
-                          "  0.6,                     !- Solar Heat Gain Coefficient",
-                          "  0.7;                     !- Visible Transmittance",
-                          "Construction,",
-                          "  WindowConstruction,      !- Name",
-                          "  WindowMaterial;          !- Outside Layer",
-                          "WindowProperty:FrameAndDivider,",
-                          "  WindowFrame,             !- Name",
-                          "  0.10,                    !- Frame Width {m}",
-                          "  0.05,                    !- Frame Outside Projection {m}",
-                          "  0.05,                    !- Frame Inside Projection {m}",
-                          "  5.0,                     !- Frame Conductance {W/m2-K}",
-                          "  1.2,                     !- Ratio of Frame-Edge Glass Conductance to Center-Of-Glass Conductance",
-                          "  0.8,                     !- Frame Solar Absorptance",
-                          "  0.8,                     !- Frame Visible Absorptance",
-                          "  0.9,                     !- Frame Thermal Hemispherical Emissivity",
-                          "  DividedLite,             !- Divider Type",
-                          "  0.05,                    !- Divider Width {m}",
-                          "  1,                       !- Number of Horizontal Dividers",
-                          "  1,                       !- Number of Vertical Dividers",
-                          "  0.02,                    !- Divider Outside Projection {m}",
-                          "  0.02,                    !- Divider Inside Projection {m}",
-                          "  5.0,                     !- Divider Conductance {W/m2-K}",
-                          "  1.2,                     !- Ratio of Divider-Edge Glass Conductance to Center-Of-Glass Conductance",
-                          "  0.8,                     !- Divider Solar Absorptance",
-                          "  0.8,                     !- Divider Visible Absorptance",
-                          "  0.9;                     !- Divider Thermal Hemispherical Emissivity",
-                          "FenestrationSurface:Detailed,",
-                          "  FenestrationSurface,     !- Name",
-                          "  Window,                  !- Surface Type",
-                          "  WindowConstruction,      !- Construction Name",
-                          "  Wall,                    !- Building Surface Name",
-                          "  ,                        !- Outside Boundary Condition Object",
-                          "  0.5000000,               !- View Factor to Ground",
-                          "  WindowFrame,             !- Frame and Divider Name",
-                          "  1.0,                     !- Multiplier",
-                          "  4,                       !- Number of Vertices",
-                          "  2.000000,0.000000,6.000000,  !- X,Y,Z ==> Vertex 1 {m}",
-                          "  2.000000,0.000000,2.000000,  !- X,Y,Z ==> Vertex 2 {m}",
-                          "  8.000000,0.000000,2.000000,  !- X,Y,Z ==> Vertex 3 {m}",
-                          "  8.000000,0.000000,6.000000;  !- X,Y,Z ==> Vertex 4 {m}",
-                          "BuildingSurface:Detailed,",
-                          "  Wall,                    !- Name",
-                          "  Wall,                    !- Surface Type",
-                          "  WallConstruction,        !- Construction Name",
-                          "  Zone,                    !- Zone Name",
-                          "    ,                        !- Space Name",
-                          "  Outdoors,                !- Outside Boundary Condition",
-                          "  ,                        !- Outside Boundary Condition Object",
-                          "  SunExposed,              !- Sun Exposure",
-                          "  WindExposed,             !- Wind Exposure",
-                          "  0.5000000,               !- View Factor to Ground",
-                          "  4,                       !- Number of Vertices",
-                          "  0.000000,0.000000,10.00000,  !- X,Y,Z ==> Vertex 1 {m}",
-                          "  0.000000,0.000000,0,  !- X,Y,Z ==> Vertex 2 {m}",
-                          "  10.00000,0.000000,0,  !- X,Y,Z ==> Vertex 3 {m}",
-                          "  10.00000,0.000000,10.00000;  !- X,Y,Z ==> Vertex 4 {m}",
-                          "BuildingSurface:Detailed,",
-                          "  Floor,                   !- Name",
-                          "  Floor,                   !- Surface Type",
-                          "  WallConstruction,        !- Construction Name",
-                          "  Zone,                    !- Zone Name",
-                          "    ,                        !- Space Name",
-                          "  Outdoors,                !- Outside Boundary Condition",
-                          "  ,                        !- Outside Boundary Condition Object",
-                          "  NoSun,                   !- Sun Exposure",
-                          "  NoWind,                  !- Wind Exposure",
-                          "  1.0,                     !- View Factor to Ground",
-                          "  4,                       !- Number of Vertices",
-                          "  0.000000,0.000000,0,  !- X,Y,Z ==> Vertex 1 {m}",
-                          "  0.000000,10.000000,0,  !- X,Y,Z ==> Vertex 2 {m}",
-                          "  10.00000,10.000000,0,  !- X,Y,Z ==> Vertex 3 {m}",
-                          "  10.00000,0.000000,0;  !- X,Y,Z ==> Vertex 4 {m}",
-                          "Zone,",
-                          "  Zone,                    !- Name",
-                          "  0,                       !- Direction of Relative North {deg}",
-                          "  6.000000,                !- X Origin {m}",
-                          "  6.000000,                !- Y Origin {m}",
-                          "  0,                       !- Z Origin {m}",
-                          "  1,                       !- Type",
-                          "  1,                       !- Multiplier",
-                          "  autocalculate,           !- Ceiling Height {m}",
-                          "  autocalculate;           !- Volume {m3}"});
+    std::string const idf_objects = delimited_string({
+        "  Material,",
+        "    Concrete Block,          !- Name",
+        "    MediumRough,             !- Roughness",
+        "    0.1014984,               !- Thickness {m}",
+        "    0.3805070,               !- Conductivity {W/m-K}",
+        "    608.7016,                !- Density {kg/m3}",
+        "    836.8000;                !- Specific Heat {J/kg-K}",
+
+        "  Construction,",
+        "    WallConstruction,        !- Name",
+        "    Concrete Block;          !- Outside Layer",
+
+        "  WindowMaterial:SimpleGlazingSystem,",
+        "    WindowMaterial,          !- Name",
+        "    2.0,                     !- U-Factor {W/m2-K}",
+        "    0.6,                     !- Solar Heat Gain Coefficient",
+        "    0.7;                     !- Visible Transmittance",
+
+        "  Construction,",
+        "    WindowConstruction,      !- Name",
+        "    WindowMaterial;          !- Outside Layer",
+
+        "  WindowProperty:FrameAndDivider,",
+        "    WindowFrame,             !- Name",
+        "    0.10,                    !- Frame Width {m}",
+        "    0.05,                    !- Frame Outside Projection {m}",
+        "    0.05,                    !- Frame Inside Projection {m}",
+        "    5.0,                     !- Frame Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Frame-Edge Glass Conductance to Center-Of-Glass Conductance",
+        "    0.8,                     !- Frame Solar Absorptance",
+        "    0.8,                     !- Frame Visible Absorptance",
+        "    0.9,                     !- Frame Thermal Hemispherical Emissivity",
+        "    DividedLite,             !- Divider Type",
+        "    0.05,                    !- Divider Width {m}",
+        "    1,                       !- Number of Horizontal Dividers",
+        "    1,                       !- Number of Vertical Dividers",
+        "    0.02,                    !- Divider Outside Projection {m}",
+        "    0.02,                    !- Divider Inside Projection {m}",
+        "    5.0,                     !- Divider Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Divider-Edge Glass Conductance to Center-Of-Glass Conductance",
+        "    0.8,                     !- Divider Solar Absorptance",
+        "    0.8,                     !- Divider Visible Absorptance",
+        "    0.9;                     !- Divider Thermal Hemispherical Emissivity",
+
+        "  FenestrationSurface:Detailed,",
+        "    FenestrationSurface,     !- Name",
+        "    Window,                  !- Surface Type",
+        "    WindowConstruction,      !- Construction Name",
+        "    Wall,                    !- Building Surface Name",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    0.5000000,               !- View Factor to Ground",
+        "    WindowFrame,             !- Frame and Divider Name",
+        "    1.0,                     !- Multiplier",
+        "    4,                       !- Number of Vertices",
+        "    2.000000,0.000000,6.000000,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    2.000000,0.000000,2.000000,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    8.000000,0.000000,2.000000,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    8.000000,0.000000,6.000000;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  BuildingSurface:Detailed,",
+        "    Wall,                    !- Name",
+        "    Wall,                    !- Surface Type",
+        "    WallConstruction,        !- Construction Name",
+        "    Zone,                    !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    0.000000,0.000000,10.00000,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    0.000000,0.000000,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    10.00000,0.000000,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    10.00000,0.000000,10.00000;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  BuildingSurface:Detailed,",
+        "    Floor,                   !- Name",
+        "    Floor,                   !- Surface Type",
+        "    WallConstruction,        !- Construction Name",
+        "    Zone,                    !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    NoSun,                   !- Sun Exposure",
+        "    NoWind,                  !- Wind Exposure",
+        "    1.0,                     !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    0.000000,0.000000,0,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    0.000000,10.000000,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    10.00000,10.000000,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    10.00000,0.000000,0;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  Zone,",
+        "    Zone,                    !- Name",
+        "    0,                       !- Direction of Relative North {deg}",
+        "    6.000000,                !- X Origin {m}",
+        "    6.000000,                !- Y Origin {m}",
+        "    0,                       !- Z Origin {m}",
+        "    1,                       !- Type",
+        "    1,                       !- Multiplier",
+        "    autocalculate,           !- Ceiling Height {m}",
+        "    autocalculate;           !- Volume {m3}",
+    });
 
     ASSERT_TRUE(process_idf(idf_objects));
     state->init_state(*state);
@@ -628,8 +638,6 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
 
     // System radiant gains can change between inside heat balance calls as radiant equipment is simulated. They must be
     // applied using the current value without changing the timestep-static absorbed-radiation arrays.
-    s_surf->SurfWinProjCorrFrIn(winNum) = 0.0;
-    s_surf->SurfWinProjCorrDivIn(winNum) = 0.0;
     state->dataSurface->allGetsRadiantHeatSurfaceList.emplace_back(winNum);
     auto &surfQRadFromHVAC = state->dataHeatBalFanSys->surfQRadFromHVAC(winNum);
     setAbsorbed(0.0, 0.0, 0.0, 0.0);
@@ -640,23 +648,203 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
     Real64 const divTempInNoHVAC = s_surf->SurfWinDividerTempIn(winNum);
     Real64 const frameGainNoHVAC = s_surf->SurfWinFrameHeatGain(winNum) - s_surf->SurfWinFrameHeatLoss(winNum);
 
-    surfQRadFromHVAC.HTRadSys = 200.0;
+    Real64 const glassArea = s_surf->Surface(winNum).Area;
+    Real64 const frameArea = s_surf->SurfWinFrameArea(winNum) * (1.0 + 0.5 * s_surf->SurfWinProjCorrFrIn(winNum));
+    Real64 const dividerArea = s_surf->SurfWinDividerArea(winNum);
+    Real64 const dividerProj = s_surf->SurfWinProjCorrDivIn(winNum);
+    Real64 const receivingArea = glassArea + frameArea + dividerArea * (1.0 + dividerProj);
+    state->dataHighTempRadSys->HighTempRadSys.allocate(1);
+    auto &heater = state->dataHighTempRadSys->HighTempRadSys(1);
+    heater.ZonePtr = 1;
+    heater.FracRadiant = 1.0;
+    heater.TotSurfToDistrib = 1;
+    heater.SurfacePtr.dimension(1, winNum);
+    heater.FracDistribToSurf.dimension(1, 1.0);
+    heater.QHTRRadSource = 200.0 * glassArea;
+    HighTempRadiantSystem::DistributeHTRadGains(*state);
     HeatBalanceSurfaceManager::CalcHeatBalanceInsideSurf(*state);
     HeatBalanceSurfaceManager::CalcHeatBalanceInsideSurf(*state);
 
-    Real64 const hvacReceivingArea = s_surf->Surface(winNum).Area + s_surf->SurfWinFrameArea(winNum) + s_surf->SurfWinDividerArea(winNum);
-    Real64 const expectedHVACFlux = surfQRadFromHVAC.HTRadSys * s_surf->Surface(winNum).Area / hvacReceivingArea;
-    EXPECT_NEAR(expectedHVACFlux, state->dataHeatBalSurf->SurfQdotRadHVACInPerArea(winNum), 1.0e-12);
-    EXPECT_NEAR(surfQRadFromHVAC.HTRadSys * s_surf->Surface(winNum).Area,
-                state->dataHeatBalSurf->SurfQdotRadHVACInPerArea(winNum) * hvacReceivingArea,
-                1.0e-12);
+    EXPECT_NEAR(heater.QHTRRadSource / receivingArea, state->dataHeatBalSurf->SurfQdotRadHVACInPerArea(winNum), 1.0e-12);
     HeatBalanceSurfaceManager::ReportSurfaceHeatBalance(*state);
-    EXPECT_NEAR(surfQRadFromHVAC.HTRadSys * s_surf->Surface(winNum).Area, state->dataHeatBalSurf->SurfQdotRadHVACInRep(winNum), 1.0e-12);
+    EXPECT_NEAR(heater.QHTRRadSource, state->dataHeatBalSurf->SurfQdotRadHVACInRep(winNum), 1.0e-12);
     EXPECT_DOUBLE_EQ(0.0, s_surf->SurfWinFrameQRadInAbs(winNum));
     EXPECT_DOUBLE_EQ(0.0, s_surf->SurfWinDividerQRadInAbs(winNum));
     EXPECT_GT(s_surf->SurfWinFrameTempIn(winNum), frameTempInNoHVAC + 1.0);
     EXPECT_GT(s_surf->SurfWinDividerTempIn(winNum), divTempInNoHVAC + 1.0);
     EXPECT_GT(s_surf->SurfWinFrameHeatGain(winNum) - s_surf->SurfWinFrameHeatLoss(winNum), frameGainNoHVAC);
+
+    // EnergyPlus uses the full receiving area to check the radiant flux limit.
+    heater.QHTRRadSource = 0.5 * (glassArea + receivingArea) * DataHeatBalFanSys::MaxRadHeatFlux;
+    HighTempRadiantSystem::DistributeHTRadGains(*state);
+    EXPECT_DOUBLE_EQ(heater.QHTRRadSource / receivingArea, surfQRadFromHVAC.HTRadSys);
+
+    s_surf->SurfWinShadingFlag(winNum) = DataSurfaces::WinShadingType::IntBlind;
+    for (Real64 transmittance : {0.0, 0.4, 1.0}) {
+        s_surf->surfShades(winNum).blind.TAR.IR.Bk.Tra = transmittance;
+        EXPECT_DOUBLE_EQ(glassArea + frameArea + dividerArea * (1.0 + transmittance * dividerProj),
+                         HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(*state, winNum));
+    }
+
+    state->dataWindowManager->inExtWindowModel->setExternalLibraryModel(Window::WindowsModel::External);
+    EXPECT_DOUBLE_EQ(glassArea + dividerArea, HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(*state, winNum));
+    s_surf->SurfWinShadingFlag(winNum) = DataSurfaces::WinShadingType::NoShade;
+    EXPECT_DOUBLE_EQ(glassArea, HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(*state, winNum));
+    EXPECT_THROW(HighTempRadiantSystem::DistributeHTRadGains(*state), FatalError);
+}
+
+TEST_F(EnergyPlusFixture, WindowManager_WindowMultiplierPreservesFrameAndDividerSolarFlux)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "  Zone,",
+        "    Zone;                    !- Name",
+
+        "  Material,",
+        "    Concrete,                !- Name",
+        "    MediumRough,             !- Roughness",
+        "    0.1,                     !- Thickness {m}",
+        "    0.38,                    !- Conductivity {W/m-K}",
+        "    608,                     !- Density {kg/m3}",
+        "    836;                     !- Specific Heat {J/kg-K}",
+
+        "  Construction,",
+        "    WallConstruction,        !- Name",
+        "    Concrete;                !- Outside Layer",
+
+        "  WindowMaterial:SimpleGlazingSystem,",
+        "    Glass,                   !- Name",
+        "    2.0,                     !- U-Factor {W/m2-K}",
+        "    0.6,                     !- Solar Heat Gain Coefficient",
+        "    0.7;                     !- Visible Transmittance",
+
+        "  Construction,",
+        "    Glazing,                 !- Name",
+        "    Glass;                   !- Outside Layer",
+
+        "  WindowProperty:FrameAndDivider,",
+        "    Frame,                   !- Name",
+        "    0.1,                     !- Frame Width {m}",
+        "    0.05,                    !- Frame Outside Projection {m}",
+        "    0.05,                    !- Frame Inside Projection {m}",
+        "    5,                       !- Frame Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Frame-Edge Glass Conductance to Center-Of-Glass Conductance",
+        "    0.8,                     !- Frame Solar Absorptance",
+        "    0.8,                     !- Frame Visible Absorptance",
+        "    0.9,                     !- Frame Thermal Hemispherical Emissivity",
+        "    DividedLite,             !- Divider Type",
+        "    0.05,                    !- Divider Width {m}",
+        "    1,                       !- Number of Horizontal Dividers",
+        "    1,                       !- Number of Vertical Dividers",
+        "    0.02,                    !- Divider Outside Projection {m}",
+        "    0.02,                    !- Divider Inside Projection {m}",
+        "    5,                       !- Divider Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Divider-Edge Glass Conductance to Center-Of-Glass Conductance",
+        "    0.8,                     !- Divider Solar Absorptance",
+        "    0.8,                     !- Divider Visible Absorptance",
+        "    0.9;                     !- Divider Thermal Hemispherical Emissivity",
+
+        "  BuildingSurface:Detailed,",
+        "    Wall,                    !- Name",
+        "    Wall,                    !- Surface Type",
+        "    WallConstruction,        !- Construction Name",
+        "    Zone,                    !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5,                     !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    0,0,10,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    0,0,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    10,0,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    10,0,10;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  BuildingSurface:Detailed,",
+        "    Floor,                   !- Name",
+        "    Floor,                   !- Surface Type",
+        "    WallConstruction,        !- Construction Name",
+        "    Zone,                    !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Ground,                  !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    NoSun,                   !- Sun Exposure",
+        "    NoWind,                  !- Wind Exposure",
+        "    1,                       !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    0,0,0,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    0,10,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    10,10,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    10,0,0;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  FenestrationSurface:Detailed,",
+        "    Single,                  !- Name",
+        "    Window,                  !- Surface Type",
+        "    Glazing,                 !- Construction Name",
+        "    Wall,                    !- Building Surface Name",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    0.5,                     !- View Factor to Ground",
+        "    Frame,                   !- Frame and Divider Name",
+        "    1,                       !- Multiplier",
+        "    4,                       !- Number of Vertices",
+        "    1,0,4,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    1,0,2,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    3,0,2,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    3,0,4;  !- X,Y,Z ==> Vertex 4 {m}",
+
+        "  FenestrationSurface:Detailed,",
+        "    Double,                  !- Name",
+        "    Window,                  !- Surface Type",
+        "    Glazing,                 !- Construction Name",
+        "    Wall,                    !- Building Surface Name",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    0.5,                     !- View Factor to Ground",
+        "    Frame,                   !- Frame and Divider Name",
+        "    2,                       !- Multiplier",
+        "    4,                       !- Number of Vertices",
+        "    4,0,4,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    4,0,2,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    6,0,2,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    6,0,4;  !- X,Y,Z ==> Vertex 4 {m}",
+    })));
+    state->init_state(*state);
+    createFacilityElectricPowerServiceObject(*state);
+    HeatBalanceManager::SetPreConstructionInputParameters(*state);
+    state->dataGlobal->TimeStep = state->dataGlobal->HourOfDay = state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->TimeStepZone = 1.0;
+    state->dataGlobal->TimeStepZoneSec = 3600.0;
+    state->dataGlobal->BeginSimFlag = state->dataGlobal->BeginEnvrnFlag = true;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    HeatBalanceManager::ManageHeatBalance(*state);
+
+    auto &surfaces = *state->dataSurface;
+    int const single = Util::FindItemInList("SINGLE", surfaces.Surface);
+    int const doubled = Util::FindItemInList("DOUBLE", surfaces.Surface);
+    ASSERT_GT(single, 0);
+    ASSERT_GT(doubled, 0);
+    ASSERT_DOUBLE_EQ(2.0 * surfaces.SurfWinFrameArea(single), surfaces.SurfWinFrameArea(doubled));
+    ASSERT_DOUBLE_EQ(2.0 * surfaces.SurfWinDividerArea(single), surfaces.SurfWinDividerArea(doubled));
+
+    state->dataEnvrn->SunIsUp = true;
+    state->dataEnvrn->SOLCOS = {0.0, -0.6, 0.8};
+    state->dataSolarShading->SUNCOS = state->dataEnvrn->SOLCOS;
+    state->dataEnvrn->BeamSolarRad = 500.0;
+    for (int surfNum : {single, doubled}) {
+        state->dataHeatBal->SurfCosIncAng(1, 1, surfNum) = 0.6;
+        state->dataHeatBal->SurfSunlitFrac(1, 1, surfNum) = 1.0;
+        SolarShading::CalcFrameDividerShadow(*state, surfNum, surfaces.Surface(surfNum).FrameDivider, 1);
+    }
+    HeatBalanceSurfaceManager::InitSolarHeatGains(*state);
+
+    EXPECT_LT(surfaces.SurfaceWindow(single).OutProjSLFracMult[1], 1.0);
+    EXPECT_DOUBLE_EQ(surfaces.SurfaceWindow(single).OutProjSLFracMult[1], surfaces.SurfaceWindow(doubled).OutProjSLFracMult[1]);
+    EXPECT_GT(surfaces.SurfWinFrameQRadInAbs(single), 0.0);
+    EXPECT_GT(surfaces.SurfWinDividerQRadInAbs(single), 0.0);
+    EXPECT_DOUBLE_EQ(surfaces.SurfWinFrameQRadInAbs(single), surfaces.SurfWinFrameQRadInAbs(doubled));
+    EXPECT_DOUBLE_EQ(surfaces.SurfWinFrameQRadOutAbs(single), surfaces.SurfWinFrameQRadOutAbs(doubled));
+    EXPECT_DOUBLE_EQ(surfaces.SurfWinDividerQRadInAbs(single), surfaces.SurfWinDividerQRadInAbs(doubled));
+    EXPECT_DOUBLE_EQ(surfaces.SurfWinDividerQRadOutAbs(single), surfaces.SurfWinDividerQRadOutAbs(doubled));
 }
 
 TEST_F(EnergyPlusFixture, WindowManager_TransAndReflAtPhi)

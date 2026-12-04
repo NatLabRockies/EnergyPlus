@@ -928,14 +928,14 @@ namespace ElectricBaseboardRadiator {
 
                 for (int RadSurfNum = 1; RadSurfNum <= elecBaseboard.TotSurfToDistrib; ++RadSurfNum) {
                     int SurfNum = elecBaseboard.SurfacePtr(RadSurfNum);
-                    if (state.dataSurface->Surface(SurfNum).Area > SmallestArea) {
-                        Real64 ThisSurfIntensity =
-                            (elecBaseboard.QBBElecRadSource * elecBaseboard.FracDistribToSurf(RadSurfNum) / state.dataSurface->Surface(SurfNum).Area);
+                    Real64 const receivingArea = HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(state, SurfNum);
+                    if (receivingArea > SmallestArea) {
+                        Real64 ThisSurfIntensity = (elecBaseboard.QBBElecRadSource * elecBaseboard.FracDistribToSurf(RadSurfNum) / receivingArea);
                         state.dataHeatBalFanSys->surfQRadFromHVAC(SurfNum).ElecBaseboard += ThisSurfIntensity;
                         if (ThisSurfIntensity > DataHeatBalFanSys::MaxRadHeatFlux) {
                             ShowSevereError(state, "DistributeBBElecRadGains:  excessive thermal radiation heat flux intensity detected");
                             ShowContinueError(state, "Surface = " + state.dataSurface->Surface(SurfNum).Name);
-                            ShowContinueError(state, std::format("Surface area = {:#G} [m2]", state.dataSurface->Surface(SurfNum).Area));
+                            ShowContinueError(state, std::format("Surface area = {:#G} [m2]", receivingArea));
                             ShowContinueError(state,
                                               "Occurs in " + state.dataElectBaseboardRad->cCMO_BBRadiator_Electric + " = " + elecBaseboard.EquipName);
                             ShowContinueError(state, std::format("Radiation intensity = {:#G} [W/m2]", ThisSurfIntensity));
@@ -946,7 +946,7 @@ namespace ElectricBaseboardRadiator {
                     } else {
                         ShowSevereError(state, "DistributeBBElecRadGains:  surface not large enough to receive thermal radiation heat flux");
                         ShowContinueError(state, "Surface = " + state.dataSurface->Surface(SurfNum).Name);
-                        ShowContinueError(state, std::format("Surface area = {:#G} [m2]", state.dataSurface->Surface(SurfNum).Area));
+                        ShowContinueError(state, std::format("Surface area = {:#G} [m2]", receivingArea));
                         ShowContinueError(state,
                                           "Occurs in " + state.dataElectBaseboardRad->cCMO_BBRadiator_Electric + " = " + elecBaseboard.EquipName);
                         ShowContinueError(

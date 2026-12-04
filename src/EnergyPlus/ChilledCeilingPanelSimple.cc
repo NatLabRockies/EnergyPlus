@@ -1581,14 +1581,15 @@ void DistributeCoolingPanelRadGains(EnergyPlusData &state)
         for (int RadSurfNum = 1; RadSurfNum <= thisCP.TotSurfToDistrib; ++RadSurfNum) {
             int SurfNum = thisCP.SurfacePtr(RadSurfNum);
             auto &ThisSurf(state.dataSurface->Surface(SurfNum));
-            if (ThisSurf.Area > SmallestArea) {
-                Real64 ThisSurfIntensity = (thisCP.CoolingPanelSource * thisCP.FracDistribToSurf(RadSurfNum) / ThisSurf.Area);
+            Real64 const receivingArea = HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(state, SurfNum);
+            if (receivingArea > SmallestArea) {
+                Real64 ThisSurfIntensity = (thisCP.CoolingPanelSource * thisCP.FracDistribToSurf(RadSurfNum) / receivingArea);
                 state.dataHeatBalFanSys->surfQRadFromHVAC(SurfNum).CoolingPanel += ThisSurfIntensity;
                 // CR 8074, trap for excessive intensity (throws off surface balance )
                 if (ThisSurfIntensity > DataHeatBalFanSys::MaxRadHeatFlux) {
                     ShowSevereError(state, "DistributeCoolingPanelRadGains:  excessive thermal radiation heat flux intensity detected");
                     ShowContinueError(state, std::format("Surface = {}", ThisSurf.Name));
-                    ShowContinueError(state, std::format("Surface area = {:.3f} [m2]", ThisSurf.Area));
+                    ShowContinueError(state, std::format("Surface area = {:.3f} [m2]", receivingArea));
                     ShowContinueError(state, std::format("Occurs in {} = {}", cCMO_CoolingPanel_Simple, thisCP.Name));
                     ShowContinueError(state, std::format("Radiation intensity = {:.2f} [W/m2]", ThisSurfIntensity));
                     ShowContinueError(state, std::format("Assign a larger surface area or more surfaces in {}", cCMO_CoolingPanel_Simple));
@@ -1597,7 +1598,7 @@ void DistributeCoolingPanelRadGains(EnergyPlusData &state)
             } else {
                 ShowSevereError(state, "DistributeCoolingPanelRadGains:  surface not large enough to receive thermal radiation heat flux");
                 ShowContinueError(state, std::format("Surface = {}", ThisSurf.Name));
-                ShowContinueError(state, std::format("Surface area = {:.3f} [m2]", ThisSurf.Area));
+                ShowContinueError(state, std::format("Surface area = {:.3f} [m2]", receivingArea));
                 ShowContinueError(state, std::format("Occurs in {} = {}", cCMO_CoolingPanel_Simple, thisCP.Name));
                 ShowContinueError(state, std::format("Assign a larger surface area or more surfaces in {}", cCMO_CoolingPanel_Simple));
                 ShowFatalError(state, "DistributeCoolingPanelRadGains:  surface not large enough to receive thermal radiation heat flux");
