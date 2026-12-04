@@ -5544,22 +5544,55 @@ namespace Window {
 
     //*************************************************************************************
 
-    Real64 interiorShadeIRTransmittance(EnergyPlusData const &state, int const surfNum)
+    int constructionWithActiveShade(EnergyPlusData const &state, int const surfNum)
+    {
+        auto const &surfaces = *state.dataSurface;
+        auto const flag = surfaces.SurfWinShadingFlag(surfNum);
+        if (ANY_SHADE_SCREEN(flag) || ANY_BLIND(flag)) {
+            int const shaded = surfaces.SurfWinActiveShadedConstruction(surfNum);
+            if (shaded > 0) {
+                return shaded;
+            }
+        }
+        // A complex fenestration state includes its shade in the surface construction.
+        return surfaces.Surface(surfNum).Construction;
+    }
+
+    Material::MaterialGlass const &suspendedDividerGlass(EnergyPlusData &state, int const constrNum, FenestrationCommon::Side const side)
+    {
+        auto const &construction = state.dataConstruction->Construct(constrNum);
+        // An integral shade and its gap can lie between the environment and the first glass pane.
+        for (int i = 1; i <= construction.TotLayers; ++i) {
+            int const layer = side == FenestrationCommon::Side::Front ? i : construction.TotLayers + 1 - i;
+            auto const *glass = dynamic_cast<Material::MaterialGlass const *>(state.dataMaterial->materials(construction.LayerPoint(layer)));
+            if (glass != nullptr) {
+                return *glass;
+            }
+        }
+        ShowFatalError(state, std::format("A suspended window divider requires a glass layer in construction \"{}\".", construction.Name));
+    }
+
+    ShadeTransmittance interiorShadeTransmittance(EnergyPlusData const &state, int const surfNum)
     {
         auto const &surfaces = *state.dataSurface;
         switch (surfaces.SurfWinShadingFlag(surfNum)) {
         case WinShadingType::IntShade: {
-            auto const &construction = state.dataConstruction->Construct(surfaces.SurfWinActiveShadedConstruction(surfNum));
-            auto const *shade =
-                dynamic_cast<Material::MaterialFen const *>(state.dataMaterial->materials(construction.LayerPoint(construction.TotLayers)));
-            assert(shade != nullptr);
-            return shade->TransThermal;
+            auto const &construction = state.dataConstruction->Construct(constructionWithActiveShade(state, surfNum));
+            auto const *material = state.dataMaterial->materials(construction.LayerPoint(construction.TotLayers));
+            if (material->group == Material::Group::Shade || material->group == Material::Group::ComplexShade) {
+                auto const &shade = dynamic_cast<Material::MaterialFen const &>(*material);
+                return {shade.Trans, shade.TransThermal};
+            }
+            break;
         }
-        case WinShadingType::IntBlind:
-            return surfaces.surfShades(surfNum).blind.TAR.IR.Bk.Tra;
+        case WinShadingType::IntBlind: {
+            auto const &blind = surfaces.surfShades(surfNum).blind.TAR;
+            return {blind.Sol.Bk.Df.Tra, blind.IR.Bk.Tra};
+        }
         default:
-            return 1.0;
+            break;
         }
+        return {1.0, 1.0};
     }
 
     void CalcWinFrameAndDividerTemps(EnergyPlusData &state,
@@ -5619,17 +5652,12 @@ namespace Window {
         //   with inside projection (W/m2-K)
         Real64 HInConvDiv; // Effective inside convective coeff for divider
         //   with inside projection (W/m2-K)
-        Real64 EmisGlassOut; // Outside surface emissivity of window glazing
-        Real64 EmisGlassIn;  // Inside surface emissivity of window glazing
-        int TotGlassLayers;  // Total number of glass layers
-        int TotLayers;       // Total number of layers in unshaded construction
-        // Real64 DivTempOut;          // Outside surface divider temperature (K)
-        Real64 FrameHeatGain; // Heat gain to zone from frame (W)
-        // Real64 FrameHeatTransfer;   // Heat transfer through frame (W)
-        // Real64 ProjCorrWinHeatGain; // Inside projection correction to IR from divider to zone
-        //   for window heat gain calculation
+        Real64 EmisGlassOut;    // Outside surface emissivity of window glazing
+        Real64 EmisGlassIn;     // Inside surface emissivity of window glazing
+        int TotGlassLayers;     // Total number of glass layers
+        int TotLayers;          // Total number of layers in unshaded construction
+        Real64 FrameHeatGain;   // Heat gain to zone from frame (W)
         Real64 DividerHeatGain; // Heat gain to zone from divider (W)
-        // Real64 DividerHeatTransfer; // Heat transfer through divider (W)
 
         auto &s_mat = state.dataMaterial;
         auto &s_surf = state.dataSurface;
@@ -5668,10 +5696,8 @@ namespace Window {
             HOutRad = 0.5 * s_surf->SurfWinFrameEmis(SurfNum) * Constant::StefanBoltzmann *
                       pow_3(TOutRadFr + s_surf->SurfWinFrameTempSurfOut(SurfNum) + Constant::Kelvin);
             HOutConvFr = HOutConv;
-            // Solar and interior short-wave and radiant internal gains absorbed by the frame, set once per time step in
-            // InitSolarHeatGains and InitIntSolarDistribution. System radiant gains are refreshed before every inside heat
-            // balance, so add them here. The projection long-wave terms below are also added to local copies so that repeated
-            // calls in a time step do not accumulate them.
+            // Start each heat balance with the timestep's absorbed radiation. HVAC output and glazing
+            // temperatures can change between iterations, so add their contributions to the local fluxes.
             Real64 FrameQRadOutAbs = s_surf->SurfWinFrameQRadOutAbs(SurfNum);
             Real64 FrameQRadInAbs = s_surf->SurfWinFrameQRadInAbs(SurfNum);
             FrameQRadInAbs +=
@@ -5681,15 +5707,14 @@ namespace Window {
                 HOutRad *= (1.0 + ProjCorrFrOut);
                 HOutConvFr = HOutConv * (1.0 + ProjCorrFrOut);
                 // Add long-wave from outside window surface absorbed by frame outside projection
-                FrameQRadOutAbs += 0.5 * s_surf->SurfWinProjCorrFrOut(SurfNum) * frdiv.FrameEmis * EmisGlassOut * Constant::StefanBoltzmann *
-                                   pow_4(surfWin.thetaFace[1]);
+                FrameQRadOutAbs += 0.5 * ProjCorrFrOut * frdiv.FrameEmis * EmisGlassOut * Constant::StefanBoltzmann * pow_4(surfWin.thetaFace[1]);
             }
             if (frdiv.FrameProjectionIn > 0.0) {
                 HInRad *= (1.0 + ProjCorrFrIn);
                 HInConvFr = HInConv * (1.0 + ProjCorrFrIn);
                 // Add long-wave from inside window surface absorbed by frame inside projection
-                FrameQRadInAbs += 0.5 * s_surf->SurfWinProjCorrFrIn(SurfNum) * frdiv.FrameEmis * EmisGlassIn * Constant::StefanBoltzmann *
-                                  pow_4(surfWin.thetaFace[2 * TotGlassLayers]);
+                FrameQRadInAbs +=
+                    0.5 * ProjCorrFrIn * frdiv.FrameEmis * EmisGlassIn * Constant::StefanBoltzmann * pow_4(surfWin.thetaFace[2 * TotGlassLayers]);
             }
             Afac = (HOutRad * TOutRadFr + HOutConvFr * tout + FrameQRadOutAbs) / (HOutRad + FrameCon + HOutConvFr);
             Bfac = FrameCon / (HOutRad + FrameCon + HOutConvFr);
@@ -5703,10 +5728,6 @@ namespace Window {
             s_surf->SurfWinFrameNetLWInPerArea(SurfNum) = s_surf->SurfWinFrameEmis(SurfNum) * (1.0 + 0.5 * ProjCorrFrIn) *
                                                           (s_surf->SurfWinIRfromParentZone(SurfNum) -
                                                            Constant::StefanBoltzmann * pow_4(s_surf->SurfWinFrameTempIn(SurfNum) + Constant::Kelvin));
-            // Heat gain to zone from frame
-
-            // FrameHeatTransfer = s_surf->SurfWinFrameArea(SurfNum) * FrameCon *
-            //                     (s_surf->SurfWinFrameTempSurfOut(SurfNum) - s_surf->SurfWinFrameTempIn(SurfNum));
             // HInConvFr already includes the inside projection (1 + ProjCorrFrIn), as in the zone air heat balance
             FrameHeatGain = s_surf->SurfWinFrameArea(SurfNum) * HInConvFr * (s_surf->SurfWinFrameTempIn(SurfNum) + Constant::Kelvin - tin);
 
@@ -5731,12 +5752,14 @@ namespace Window {
                 DivEmisIn = s_surf->SurfWinDividerEmis(SurfNum);
                 DivEmisOut = DivEmisIn;
             } else { // Suspended (between-glass) divider
-                DivEmisOut = s_mat->materials(thisConstruct.LayerPoint(1))->AbsorpThermalFront;
-                DivEmisIn = s_mat->materials(thisConstruct.LayerPoint(thisConstruct.TotLayers))->AbsorpThermalBack;
+                DivEmisOut = suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Front).AbsorpThermalFront;
+                DivEmisIn = suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Back).AbsorpThermalBack;
             }
 
-            TOutRadDiv = TOutRad * root_4((1.0 + s_surf->SurfWinProjCorrDivOut(SurfNum)) / (1.0 + 2.0 * s_surf->SurfWinProjCorrDivOut(SurfNum)));
-            TInRadDiv = TInRad * root_4((1.0 + s_surf->SurfWinProjCorrDivIn(SurfNum)) / (1.0 + 2.0 * s_surf->SurfWinProjCorrDivIn(SurfNum)));
+            Real64 const projIn = s_surf->SurfWinProjCorrDivIn(SurfNum);
+            Real64 const projOut = s_surf->SurfWinProjCorrDivOut(SurfNum);
+            TOutRadDiv = TOutRad * root_4((1.0 + projOut) / (1.0 + 2.0 * projOut));
+            TInRadDiv = TInRad * root_4((1.0 + projIn) / (1.0 + 2.0 * projIn));
             HInRad = 0.5 * DivEmisIn * Constant::StefanBoltzmann * pow_3(TInRadDiv + s_surf->SurfWinDividerTempIn(SurfNum) + Constant::Kelvin);
             HOutRad =
                 0.5 * DivEmisOut * Constant::StefanBoltzmann * pow_3(TOutRadDiv + s_surf->SurfWinDividerTempSurfOut(SurfNum) + Constant::Kelvin);
@@ -5746,32 +5769,31 @@ namespace Window {
             Real64 DividerQRadInAbs = s_surf->SurfWinDividerQRadInAbs(SurfNum);
             Real64 const QRadHVACInPerArea = state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(SurfNum);
             if (QRadHVACInPerArea != 0.0) {
-                Real64 const DividerThermAbs = DivEmisIn * interiorShadeIRTransmittance(state, SurfNum);
-                DividerQRadInAbs += QRadHVACInPerArea * DividerThermAbs * (1.0 + s_surf->SurfWinProjCorrDivIn(SurfNum));
+                Real64 const DividerThermAbs = DivEmisIn * interiorShadeTransmittance(state, SurfNum).infrared;
+                DividerQRadInAbs += QRadHVACInPerArea * DividerThermAbs * (1.0 + projIn);
             }
             auto const &frdiv = s_surf->FrameDivider(FrDivNum);
             if (frdiv.DividerProjectionOut > 0.0) {
-                HOutRad *= (1.0 + 2.0 * s_surf->SurfWinProjCorrDivOut(SurfNum));
+                HOutRad *= (1.0 + 2.0 * projOut);
                 if (ShadeFlag == WinShadingType::ExtShade) {
                     HOutConvDiv = s_surf->SurfWinConvCoeffWithShade(SurfNum);
                 }
-                HOutConvDiv *= (1.0 + 2.0 * s_surf->SurfWinProjCorrDivOut(SurfNum));
+                HOutConvDiv *= (1.0 + 2.0 * projOut);
                 // Add long-wave from outside window surface absorbed by divider outside projection
-                DividerQRadOutAbs += s_surf->SurfWinProjCorrDivOut(SurfNum) * frdiv.DividerEmis * EmisGlassOut * Constant::StefanBoltzmann *
-                                     pow_4(surfWin.thetaFace[1]);
+                DividerQRadOutAbs += projOut * frdiv.DividerEmis * EmisGlassOut * Constant::StefanBoltzmann * pow_4(surfWin.thetaFace[1]);
             }
 
             HInConvDiv = HInConv;
 
             if (frdiv.DividerProjectionIn > 0.0) {
-                HInRad *= (1.0 + 2.0 * s_surf->SurfWinProjCorrDivIn(SurfNum));
+                HInRad *= (1.0 + 2.0 * projIn);
                 if (ShadeFlag == WinShadingType::IntShade) {
                     HInConvDiv = s_surf->SurfWinConvCoeffWithShade(SurfNum);
                 }
-                HInConvDiv *= (1.0 + 2.0 * s_surf->SurfWinProjCorrDivIn(SurfNum));
+                HInConvDiv *= (1.0 + 2.0 * projIn);
                 // Add long-wave from inside window surface absorbed by divider inside projection
-                DividerQRadInAbs += s_surf->SurfWinProjCorrDivIn(SurfNum) * frdiv.DividerEmis * EmisGlassIn * Constant::StefanBoltzmann *
-                                    pow_4(surfWin.thetaFace[2 * TotGlassLayers]);
+                DividerQRadInAbs +=
+                    projIn * frdiv.DividerEmis * EmisGlassIn * Constant::StefanBoltzmann * pow_4(surfWin.thetaFace[2 * TotGlassLayers]);
             }
             Afac = (HOutRad * TOutRadDiv + HOutConvDiv * tout + DividerQRadOutAbs) / (HOutRad + DivCon + HOutConvDiv);
             Bfac = DivCon / (HOutRad + DivCon + HOutConvDiv);
@@ -5781,16 +5803,11 @@ namespace Window {
             s_surf->SurfWinDividerTempSurfOut(SurfNum) = Afac + Bfac * (s_surf->SurfWinDividerTempIn(SurfNum) + Constant::Kelvin) - Constant::Kelvin;
             // Net long-wave radiation from the zone absorbed by the divider (see frame above)
             s_surf->SurfWinDividerNetLWInPerArea(SurfNum) =
-                DivEmisIn * (1.0 + s_surf->SurfWinProjCorrDivIn(SurfNum)) *
+                DivEmisIn * (1.0 + projIn) *
                 (s_surf->SurfWinIRfromParentZone(SurfNum) -
                  Constant::StefanBoltzmann * pow_4(s_surf->SurfWinDividerTempIn(SurfNum) + Constant::Kelvin));
-            // Contribution of divider to window heat gain
-            // ProjCorrWinHeatGain = 1.0 + 2.0 * s_surf->SurfWinProjCorrDivIn(SurfNum);
-
             // HInConvDiv already includes the inside projection (1 + 2 ProjCorrDivIn), as in the zone air heat balance
             DividerHeatGain = s_surf->SurfWinDividerArea(SurfNum) * HInConvDiv * (s_surf->SurfWinDividerTempIn(SurfNum) + Constant::Kelvin - tin);
-            // DividerHeatTransfer = s_surf->SurfWinDividerArea(SurfNum) * DivCon *
-            //                      (s_surf->SurfWinDividerTempSurfOut(SurfNum) - s_surf->SurfWinDividerTempIn(SurfNum));
 
             if (DividerHeatGain > 0.0) {
                 s_surf->SurfWinDividerHeatGain(SurfNum) = DividerHeatGain;
@@ -5806,7 +5823,6 @@ namespace Window {
             if (ANY_INTERIOR_SHADE_BLIND(ShadeFlag)) {
                 s_surf->SurfWinDividerHeatGain(SurfNum) = DividerHeatGain;
             }
-            // DivTempOut = s_surf->SurfWinDividerTempSurfOut(SurfNum) + Constant::Kelvin;
         } // End of check if window has dividers
     } // CalcWinFrameAndDividerTemps()
 

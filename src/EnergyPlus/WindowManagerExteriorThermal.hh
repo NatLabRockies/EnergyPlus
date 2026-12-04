@@ -131,8 +131,6 @@ namespace Window {
         Tarcog::ISO15099::CIGU getIGU() const;
         Tarcog::ISO15099::CIGU getIGU(double width, double height, double tilt);
 
-        static int getActiveConstructionNumber(EnergyPlusData const &state, EnergyPlus::DataSurfaces::SurfaceData const &surface, int t_SurfNum);
-
         // for assembly windoww reporting
         std::shared_ptr<Tarcog::ISO15099::IIGUSystem> getTarcogSystemForReporting(
             EnergyPlusData &state, bool const useSummerConditions, const double width, const double height, const double tilt);

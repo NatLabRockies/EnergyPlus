@@ -544,7 +544,7 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
 
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->TimeStepZone = 1;
-    state->dataGlobal->TimeStepZoneSec = 60.0;
+    state->dataGlobal->TimeStepZoneSec = Constant::rSecsInHour;
     state->dataGlobal->HourOfDay = 1;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->BeginSimFlag = true;
@@ -559,12 +559,7 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
 
     HeatBalanceManager::ManageHeatBalance(*state);
 
-    int winNum = 0;
-    for (int i = 1; i <= state->dataSurface->TotSurfaces; ++i) {
-        if (state->dataSurface->Surface(i).Class == DataSurfaces::SurfaceClass::Window) {
-            winNum = i;
-        }
-    }
+    int const winNum = Util::FindItemInList("FENESTRATIONSURFACE", state->dataSurface->Surface);
     ASSERT_GT(winNum, 0);
 
     auto &s_surf = state->dataSurface;

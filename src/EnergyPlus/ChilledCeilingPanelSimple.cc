@@ -1583,10 +1583,10 @@ void DistributeCoolingPanelRadGains(EnergyPlusData &state)
             auto &ThisSurf(state.dataSurface->Surface(SurfNum));
             Real64 const receivingArea = HeatBalanceSurfaceManager::surfQRadHVACReceivingArea(state, SurfNum);
             if (receivingArea > SmallestArea) {
-                Real64 ThisSurfIntensity = (thisCP.CoolingPanelSource * thisCP.FracDistribToSurf(RadSurfNum) / receivingArea);
+                Real64 const ThisSurfIntensity = thisCP.CoolingPanelSource * thisCP.FracDistribToSurf(RadSurfNum) / receivingArea;
                 state.dataHeatBalFanSys->surfQRadFromHVAC(SurfNum).CoolingPanel += ThisSurfIntensity;
                 // CR 8074, trap for excessive intensity (throws off surface balance )
-                if (ThisSurfIntensity > DataHeatBalFanSys::MaxRadHeatFlux) {
+                if (std::abs(ThisSurfIntensity) > DataHeatBalFanSys::MaxRadHeatFlux) {
                     ShowSevereError(state, "DistributeCoolingPanelRadGains:  excessive thermal radiation heat flux intensity detected");
                     ShowContinueError(state, std::format("Surface = {}", ThisSurf.Name));
                     ShowContinueError(state, std::format("Surface area = {:.3f} [m2]", receivingArea));

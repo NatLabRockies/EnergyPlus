@@ -97,7 +97,7 @@ namespace Window {
         constexpr Real64 solutionTolerance = 0.02;
 
         // Tarcog thermal system for solving heat transfer through the window
-        int activeConstrNum = CWCEHeatTransferFactory::getActiveConstructionNumber(state, surf, SurfNum);
+        int activeConstrNum = constructionWithActiveShade(state, SurfNum);
         auto aFactory = CWCEHeatTransferFactory(state, surf, SurfNum, activeConstrNum); // (AUTO_OK)
         auto aSystem = aFactory.getTarcogSystem(state, HextConvCoeff);                  // (AUTO_OK_SPTR)
         aSystem->setTolerance(solutionTolerance);
@@ -656,8 +656,7 @@ namespace Window {
         }
         static constexpr double standardizedRadiationIntensity = 783.0;
         if (state.dataWindowManager->inExtWindowModel->isExternalLibraryModel()) {
-            auto &surface(state.dataSurface->Surface(m_SurfNum));
-            const int ConstrNum = getActiveConstructionNumber(state, surface, m_SurfNum);
+            const int ConstrNum = constructionWithActiveShade(state, m_SurfNum);
             std::shared_ptr<MultiLayerOptics::CMultiLayerScattered> aLayer =
                 CWindowConstructionsSimplified::instance(state).getEquivalentLayer(state, FenestrationCommon::WavelengthRange::Solar, ConstrNum);
 
@@ -875,21 +874,6 @@ namespace Window {
         return {width, height, tilt};
     }
 
-    int CWCEHeatTransferFactory::getActiveConstructionNumber(EnergyPlusData const &state,
-                                                             EnergyPlus::DataSurfaces::SurfaceData const &surface,
-                                                             int t_SurfNum)
-    {
-        int result = surface.Construction;
-        const WinShadingType ShadeFlag = state.dataSurface->SurfWinShadingFlag(t_SurfNum);
-
-        if (ANY_SHADE_SCREEN(ShadeFlag) || ANY_BLIND(ShadeFlag)) {
-            result = state.dataSurface->SurfWinActiveShadedConstruction(t_SurfNum);
-        }
-
-        return result;
-    }
-
-    /////////////////////////////////////////////////////////////////////////////////////////
     bool externalWindowHasInteriorShade(EnergyPlusData const &state, int const surfNum)
     {
         auto const &surfaces = *state.dataSurface;
@@ -897,7 +881,7 @@ namespace Window {
         if (ANY_INTERIOR_SHADE_BLIND(flag)) {
             return true;
         }
-        int const constrNum = CWCEHeatTransferFactory::getActiveConstructionNumber(state, surfaces.Surface(surfNum), surfNum);
+        int const constrNum = constructionWithActiveShade(state, surfNum);
         auto const &construction = state.dataConstruction->Construct(constrNum);
         return state.dataMaterial->materials(construction.LayerPoint(construction.TotLayers))->group == Material::Group::ComplexShade;
     }

@@ -155,6 +155,17 @@ static Real64 sumSurfQRadFromHVACComponents(DataHeatBalFanSys::SurfQRadFromHVACD
            surfaceRadiantSources.ElecBaseboard + surfaceRadiantSources.CoolingPanel;
 }
 
+// Solar absorbed by a suspended divider and the glass covering it, including reflections between them.
+static Real64 suspendedDividerSolarAbsorptance(Real64 const dividerAbs, Real64 const glassTrans, Real64 const glassRefl)
+{
+    Real64 const glassAbs = 1.0 - glassTrans - glassRefl;
+    if (glassTrans == 0.0) {
+        return glassAbs;
+    }
+    Real64 const dividerRefl = 1.0 - dividerAbs;
+    return glassAbs + glassTrans * (dividerAbs + dividerRefl * glassAbs) / (1.0 - dividerRefl * glassRefl);
+}
+
 Real64 surfQRadHVACReceivingArea(EnergyPlusData const &state, int const surfNum)
 {
     auto const &surfaces = *state.dataSurface;
@@ -173,7 +184,7 @@ Real64 surfQRadHVACReceivingArea(EnergyPlusData const &state, int const surfNum)
     if (dividerArea > 0.0) {
         if (surfaces.SurfWinStormWinFlag(surfNum) < 1) {
             // The shade spans the divider face. Only transmitted IR also reaches its projections.
-            area += dividerArea * (1.0 + Window::interiorShadeIRTransmittance(state, surfNum) * surfaces.SurfWinProjCorrDivIn(surfNum));
+            area += dividerArea * (1.0 + Window::interiorShadeTransmittance(state, surfNum).infrared * surfaces.SurfWinProjCorrDivIn(surfNum));
         } else if (DataSurfaces::ANY_INTERIOR_SHADE_BLIND(surfaces.SurfWinShadingFlag(surfNum))) {
             area += dividerArea;
         }
@@ -3754,30 +3765,17 @@ void InitSolarHeatGains(EnergyPlusData &state)
                             if (DivArea > 0.0) {                                                         // Solar absorbed by window divider
                                 Real64 DividerAbs = state.dataSurface->SurfWinDividerSolAbsorp(SurfNum); // Window divider solar absorptance
                                 if (state.dataSurface->SurfWinDividerType(SurfNum) == DataSurfaces::FrameDividerType::Suspended) {
-                                    // Suspended (between-glass) divider; account for effect glass on outside of divider
-                                    // (note that outside and inside projection for this type of divider are both zero)
-                                    int MatNumGl = thisConstruct.LayerPoint(1); // Outer glass layer material number
-                                    auto const *thisMaterial = dynamic_cast<Material::MaterialFen *>(s_mat->materials(MatNumGl));
-                                    assert(thisMaterial != nullptr);
-                                    Real64 TransGl = thisMaterial->Trans; // Outer glass layer material number, switched construction
-                                    Real64 ReflGl = thisMaterial->ReflectSolBeamFront;
-                                    Real64 AbsGl = 1.0 - TransGl - ReflGl;
-                                    Real64 SwitchFac = state.dataSurface->SurfWinSwitchingFactor(SurfNum);
-                                    int ConstrNumSh = Surface(SurfNum).activeShadedConstruction;
-                                    if (ShadeFlag == DataSurfaces::WinShadingType::SwitchableGlazing) { // Switchable glazing
-                                        auto const &constructionSh = state.dataConstruction->Construct(ConstrNumSh);
-                                        Real64 MatNumGlSh = constructionSh.LayerPoint(1);
-                                        auto const *thisMaterialSh = dynamic_cast<Material::MaterialGlass *>(s_mat->materials(MatNumGlSh));
-                                        assert(thisMaterialSh != nullptr);
-                                        Real64 TransGlSh = thisMaterialSh->Trans;
-                                        Real64 ReflGlSh = thisMaterialSh->ReflectSolBeamFront;
-                                        Real64 AbsGlSh = 1.0 - TransGlSh - ReflGlSh;
-                                        TransGl = Window::InterpSw(SwitchFac, TransGl, TransGlSh);
-                                        ReflGl = Window::InterpSw(SwitchFac, ReflGl, ReflGlSh);
-                                        AbsGl = Window::InterpSw(SwitchFac, AbsGl, AbsGlSh);
+                                    auto const &glass = Window::suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Front);
+                                    Real64 trans = glass.Trans;
+                                    Real64 refl = glass.ReflectSolBeamFront;
+                                    if (ShadeFlag == DataSurfaces::WinShadingType::SwitchableGlazing) {
+                                        auto const &switched =
+                                            Window::suspendedDividerGlass(state, surf.activeShadedConstruction, FenestrationCommon::Side::Front);
+                                        Real64 const factor = state.dataSurface->SurfWinSwitchingFactor(SurfNum);
+                                        trans = Window::InterpSw(factor, trans, switched.Trans);
+                                        refl = Window::InterpSw(factor, refl, switched.ReflectSolBeamFront);
                                     }
-                                    Real64 DividerRefl = 1.0 - DividerAbs; // Window divider solar reflectance
-                                    DividerAbs = AbsGl + TransGl * (DividerAbs + DividerRefl * AbsGl) / (1.0 - DividerRefl * ReflGl);
+                                    DividerAbs = suspendedDividerSolarAbsorptance(DividerAbs, trans, refl);
                                 }
 
                                 Real64 BeamDivHorFaceInc = 0.0;  // Beam solar on divider's horizontal outside projection faces (W/m2)
@@ -3869,7 +3867,7 @@ void InitSolarHeatGains(EnergyPlusData &state)
                                         DividerAbs * (DivIncSolarInBm * (TBlBmBm + TBlBmDif) + DivIncSolarInDif * FrontDiffTrans);
 
                                 } else if (ShadeFlag == DataSurfaces::WinShadingType::ExtShade) { // Exterior shade
-                                    int ConstrNumSh = Surface(SurfNum).activeShadedConstruction;
+                                    int const ConstrNumSh = Window::constructionWithActiveShade(state, SurfNum);
                                     auto const &constructionSh = state.dataConstruction->Construct(ConstrNumSh);
                                     auto const *matFen = dynamic_cast<Material::MaterialFen const *>(s_mat->materials(constructionSh.LayerPoint(1)));
                                     assert(matFen != nullptr);
@@ -4178,37 +4176,24 @@ void InitIntSolarDistribution(EnergyPlusData &state)
             for (int SurfNum = firstSurfWin; SurfNum <= lastSurfWin; ++SurfNum) { // Window
                 auto const &surface = state.dataSurface->Surface(SurfNum);
                 auto const &surfWin = state.dataSurface->SurfaceWindow(SurfNum);
-                int const radEnclosureNum = surface.RadEnclIndex;
+                auto const &radEnclosure = state.dataViewFactor->EnclRadInfo(surface.RadEnclIndex);
                 int const solEnclosureNum = surface.SolarEnclIndex;
                 int const ConstrNum = state.dataSurface->SurfActiveConstruction(SurfNum);
                 auto const &thisConstruct = state.dataConstruction->Construct(ConstrNum);
+
+                // The zone component loads report pulses the radiant gains absorbed by the inside surface.
+                Real64 radiantPower = radEnclosure.radQThermalRad;
+                if (state.dataGlobal->doLoadComponentPulseNow) {
+                    radiantPower += 0.01 * radEnclosure.FloorArea;
+                }
+                state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) =
+                    radiantPower * radEnclosure.radThermAbsMult * state.dataHeatBalSurf->SurfAbsThermalInt(SurfNum);
 
                 if (state.dataSurface->SurfWinWindowModelType(SurfNum) != DataSurfaces::WindowModel::EQL) {
                     int const ConstrNumSh = state.dataSurface->SurfWinActiveShadedConstruction(SurfNum);
 
                     int TotGlassLayers = thisConstruct.TotGlassLayers;
                     DataSurfaces::WinShadingType ShadeFlag = state.dataSurface->SurfWinShadingFlag(SurfNum);
-
-                    // These calculations are repeated from InitInternalHeatGains for the Zone Component Loads Report
-                    Real64 pulseMultipler = 0.01; // use to create a pulse for the load component report computations, the W/sqft pulse for the zone
-                    if (!state.dataGlobal->doLoadComponentPulseNow) {
-                        state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) =
-                            state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                            state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult * state.dataHeatBalSurf->SurfAbsThermalInt(SurfNum);
-                    } else {
-                        // radiant value prior to adjustment for pulse for load component report
-                        Real64 const curQL = state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad;
-                        // for the loads component report during the special sizing run increase the radiant portion
-                        // a small amount to create a "pulse" of heat that is used for the
-                        // radiant value including adjustment for pulse for load component report
-                        Real64 const adjQL = curQL + state.dataViewFactor->EnclRadInfo(radEnclosureNum).FloorArea * pulseMultipler;
-                        // ITABSF is the Inside Thermal Absorptance
-                        // EnclRadThermAbsMult is a multiplier for each zone/enclosure
-                        // SurfQdotRadIntGainsInPerArea is the thermal radiation absorbed on inside surfaces
-                        state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) =
-                            adjQL * state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult *
-                            state.dataHeatBalSurf->SurfAbsThermalInt(SurfNum);
-                    }
 
                     if (NOT_SHADED(ShadeFlag)) { // No window shading
                         for (int IGlass = 1; IGlass <= TotGlassLayers; ++IGlass) {
@@ -4235,15 +4220,13 @@ void InitIntSolarDistribution(EnergyPlusData &state)
                             }
                         }
                         if (ShadeFlag == DataSurfaces::WinShadingType::IntShade) {
-                            state.dataSurface->SurfWinIntLWAbsByShade(SurfNum) = state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                                                                                 constrSh.ShadeAbsorpThermal *
-                                                                                 state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult;
+                            state.dataSurface->SurfWinIntLWAbsByShade(SurfNum) =
+                                radEnclosure.radQThermalRad * constrSh.ShadeAbsorpThermal * radEnclosure.radThermAbsMult;
                         } else if (ShadeFlag == DataSurfaces::WinShadingType::IntBlind) {
                             auto const &surfShade = state.dataSurface->surfShades(SurfNum);
                             Real64 EffBlEmiss = surfShade.effShadeEmi; // Blind emissivity (thermal absorptance) as part of glazing system
-                            state.dataSurface->SurfWinIntLWAbsByShade(SurfNum) = state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                                                                                 EffBlEmiss *
-                                                                                 state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult;
+                            state.dataSurface->SurfWinIntLWAbsByShade(SurfNum) =
+                                radEnclosure.radQThermalRad * EffBlEmiss * radEnclosure.radThermAbsMult;
                         }
 
                         if (DataSurfaces::ANY_SHADE_SCREEN(ShadeFlag)) {
@@ -4276,75 +4259,30 @@ void InitIntSolarDistribution(EnergyPlusData &state)
 
                     } // End of shading flag check
 
-                    // Note that FrameQRadInAbs is initially calculated in InitSolarHeatGains
-                    // System radiant gains are added in CalcWinFrameAndDividerTemps because they can change during HVAC resimulation.
+                    // Add internal gains to the solar fluxes set in InitSolarHeatGains.
+                    Real64 const internalIR = radEnclosure.radQThermalRad * radEnclosure.radThermAbsMult;
                     if (state.dataSurface->SurfWinFrameArea(SurfNum) > 0.0) {
                         state.dataSurface->SurfWinFrameQRadInAbs(SurfNum) +=
                             (state.dataHeatBal->EnclSolQSWRad(solEnclosureNum) * state.dataSurface->SurfWinFrameSolAbsorp(SurfNum) +
-                             state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                                 state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult * state.dataSurface->SurfWinFrameEmis(SurfNum)) *
+                             internalIR * state.dataSurface->SurfWinFrameEmis(SurfNum)) *
                             (1.0 + 0.5 * state.dataSurface->SurfWinProjCorrFrIn(SurfNum)); // Window has a frame
                     }
                     if (state.dataSurface->SurfWinDividerArea(SurfNum) > 0.0) {                     // Window has dividers
                         Real64 DividerThermAbs = state.dataSurface->SurfWinDividerEmis(SurfNum);    // Window divider thermal absorptance
                         Real64 DividerSolAbs = state.dataSurface->SurfWinDividerSolAbsorp(SurfNum); // Window divider solar absorptance
-                        if (state.dataSurface->SurfWinDividerType(SurfNum) ==
-                            DataSurfaces::FrameDividerType::Suspended) {                         // Suspended divider; account for inside glass
-                            Real64 MatNumGl = thisConstruct.LayerPoint(thisConstruct.TotLayers); // Glass layer material number
-                            auto const *thisMaterial = dynamic_cast<const Material::MaterialGlass *>(s_mat->materials(MatNumGl));
-                            assert(thisMaterial != nullptr);
-                            Real64 TransGl = thisMaterial->Trans; // Glass layer solar transmittance, reflectance, absorptance
-                            Real64 ReflGl = thisMaterial->ReflectSolBeamBack;
-                            Real64 AbsGl = 1.0 - TransGl - ReflGl;
-                            Real64 DividerSolRefl = 1.0 - DividerSolAbs; // Window divider solar reflectance
-                            DividerSolAbs = AbsGl + TransGl * (DividerSolAbs + DividerSolRefl * AbsGl) / (1.0 - DividerSolRefl * ReflGl);
-                            DividerThermAbs = thisMaterial->AbsorpThermalBack;
+                        if (state.dataSurface->SurfWinDividerType(SurfNum) == DataSurfaces::FrameDividerType::Suspended) {
+                            auto const &glass = Window::suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Back);
+                            DividerSolAbs = suspendedDividerSolarAbsorptance(DividerSolAbs, glass.Trans, glass.ReflectSolBeamBack);
+                            DividerThermAbs = glass.AbsorpThermalBack;
                         }
-                        // Correct for interior shade transmittance
-                        if (ShadeFlag == DataSurfaces::WinShadingType::IntShade) {
-                            auto const &constructionSh = state.dataConstruction->Construct(ConstrNumSh);
-                            int MatNumSh = constructionSh.LayerPoint(constructionSh.TotLayers); // Shade layer material number
-                            auto const *matSh = dynamic_cast<Material::MaterialFen const *>(s_mat->materials(MatNumSh));
-                            assert(matSh != nullptr);
-                            DividerSolAbs *= matSh->Trans;
-                            DividerThermAbs *= matSh->TransThermal;
-
-                        } else if (ShadeFlag == DataSurfaces::WinShadingType::IntBlind) {
-                            auto const &surfShade = state.dataSurface->surfShades(SurfNum);
-                            Real64 SolBackDiffDiffTrans = surfShade.blind.TAR.Sol.Bk.Df.Tra;
-                            Real64 IRBackTrans = surfShade.blind.TAR.IR.Bk.Tra;
-
-                            DividerSolAbs *= SolBackDiffDiffTrans;
-                            DividerThermAbs *= IRBackTrans;
-                        }
-                        // Note that DividerQRadInAbs is initially calculated in InitSolarHeatGains
+                        auto const trans = Window::interiorShadeTransmittance(state, SurfNum);
+                        DividerSolAbs *= trans.solar;
+                        DividerThermAbs *= trans.infrared;
                         state.dataSurface->SurfWinDividerQRadInAbs(SurfNum) +=
-                            (state.dataHeatBal->EnclSolQSWRad(solEnclosureNum) * DividerSolAbs +
-                             state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                                 state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult * DividerThermAbs) *
+                            (state.dataHeatBal->EnclSolQSWRad(solEnclosureNum) * DividerSolAbs + internalIR * DividerThermAbs) *
                             (1.0 + state.dataSurface->SurfWinProjCorrDivIn(SurfNum));
                     }
                 } else {
-                    // These calculations are repeated from InitInternalHeatGains for the Zone Component Loads Report
-                    if (!state.dataGlobal->doLoadComponentPulseNow) {
-                        state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) =
-                            state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad *
-                            state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult * state.dataHeatBalSurf->SurfAbsThermalInt(SurfNum);
-                    } else {
-                        Real64 constexpr pulseMultiplier = 0.01; // the W/sqft pulse for the zone
-                        // radiant value prior to adjustment for pulse for load component report
-                        Real64 const curQL = state.dataViewFactor->EnclRadInfo(radEnclosureNum).radQThermalRad;
-                        // for the loads component report during the special sizing run increase the radiant portion
-                        // a small amount to create a "pulse" of heat that is used for the
-                        // radiant value including adjustment for pulse for load component report
-                        Real64 const adjQL = curQL + state.dataViewFactor->EnclRadInfo(radEnclosureNum).FloorArea * pulseMultiplier;
-                        // ITABSF is the Inside Thermal Absorptance
-                        // EnclRadThermAbsMult is a multiplier for each zone/radiant enclosure
-                        // SurfQdotRadIntGainsInPerArea is the thermal radiation absorbed on inside surfaces
-                        state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) =
-                            adjQL * state.dataViewFactor->EnclRadInfo(radEnclosureNum).radThermAbsMult *
-                            state.dataHeatBalSurf->SurfAbsThermalInt(SurfNum);
-                    }
                     // Radiations absorbed by the window layers coming from zone side
                     int EQLNum = thisConstruct.EQLConsPtr;
                     for (int Lay = 1; Lay <= state.dataWindowEquivLayer->CFS(EQLNum).NL; ++Lay) {
@@ -4439,7 +4377,6 @@ void ComputeIntThermalAbsorpFactors(EnergyPlusData &state)
 
     // REFERENCES:
     // BLAST Routine: CITAF - Compute Interior Thermal Absorption Factors
-    auto &s_mat = state.dataMaterial;
 
     for (auto const &thisEnclosure : state.dataViewFactor->EnclRadInfo) {
         if (!thisEnclosure.radReCalc) {
@@ -4500,33 +4437,12 @@ void ComputeIntThermalAbsorpFactors(EnergyPlusData &state)
                 Real64 DividerThermAbs = state.dataSurface->SurfWinDividerEmis(SurfNum); // Window divider thermal absorptance
                 // Suspended (between-glass) divider; relevant emissivity is inner glass emissivity
                 if (state.dataSurface->SurfWinDividerType(SurfNum) == DataSurfaces::FrameDividerType::Suspended) {
-                    DividerThermAbs = thisConstruct.InsideAbsorpThermal;
+                    DividerThermAbs = Window::suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Back).AbsorpThermalBack;
                 }
-                if (DataSurfaces::ANY_INTERIOR_SHADE_BLIND(ShadeFlag)) {
-                    // Interior shade or blind in place
-                    int const ConstrNumSh = surf.activeShadedConstruction;
-                    auto const &constructionSh = state.dataConstruction->Construct(ConstrNumSh);
-
-                    if (state.dataSurface->SurfWinHasShadeOrBlindLayer(SurfNum)) {
-                        auto const &surfShade = state.dataSurface->surfShades(SurfNum);
-                        // Shade layer material number
-                        int MatNumSh = constructionSh.LayerPoint(constructionSh.TotLayers);
-                        auto const *matSh = dynamic_cast<Material::MaterialFen const *>(s_mat->materials(MatNumSh));
-                        assert(matSh != nullptr);
-                        // Shade or blind IR transmittance
-                        Real64 TauShIR = matSh->TransThermal;
-                        // Effective emissivity of shade or blind
-                        Real64 EffShDevEmiss = surfShade.effShadeEmi;
-
-                        if (ShadeFlag == DataSurfaces::WinShadingType::IntBlind) {
-                            TauShIR = surfShade.blind.TAR.IR.Bk.Tra;
-                        }
-                        SUM1 += state.dataSurface->SurfWinDividerArea(SurfNum) * (EffShDevEmiss + DividerThermAbs * TauShIR);
-                    } else {
-                        // this is for EMS activated shade/blind but the window construction has no shade/blind layer
-                        SUM1 += state.dataSurface->SurfWinDividerArea(SurfNum) * (1.0 + state.dataSurface->SurfWinProjCorrDivIn(SurfNum)) *
-                                DividerThermAbs;
-                    }
+                if (DataSurfaces::ANY_INTERIOR_SHADE_BLIND(ShadeFlag) && state.dataSurface->SurfWinHasShadeOrBlindLayer(SurfNum)) {
+                    auto const &shade = state.dataSurface->surfShades(SurfNum);
+                    Real64 const tauIR = Window::interiorShadeTransmittance(state, SurfNum).infrared;
+                    SUM1 += state.dataSurface->SurfWinDividerArea(SurfNum) * (shade.effShadeEmi + DividerThermAbs * tauIR);
                 } else {
                     SUM1 +=
                         state.dataSurface->SurfWinDividerArea(SurfNum) * (1.0 + state.dataSurface->SurfWinProjCorrDivIn(SurfNum)) * DividerThermAbs;
@@ -4569,8 +4485,6 @@ void ComputeIntSWAbsorpFactors(EnergyPlusData &state)
 
     // Avoid a division by zero of the user has entered a bunch of surfaces with zero absorptivity on the inside
     Real64 constexpr SmallestAreaAbsProductAllowed(0.01);
-
-    auto &s_mat = state.dataMaterial;
 
     for (auto &thisSolEnclosure : state.dataViewFactor->EnclSolInfo) {
         if (!thisSolEnclosure.radReCalc) {
@@ -4662,15 +4576,8 @@ void ComputeIntSWAbsorpFactors(EnergyPlusData &state)
                     if (state.dataSurface->SurfWinDividerArea(SurfNum) > 0.0) {
                         Real64 DividerAbs = state.dataSurface->SurfWinDividerSolAbsorp(SurfNum); // Window divider solar absorptance
                         if (state.dataSurface->SurfWinDividerType(SurfNum) == DataSurfaces::FrameDividerType::Suspended) {
-                            // Suspended (between-glass) divider: account for glass on inside of divider
-                            Real64 MatNumGl = thisConstruct.LayerPoint(thisConstruct.TotLayers); // Glass material number
-                            auto const *thisMaterial = dynamic_cast<const Material::MaterialGlass *>(s_mat->materials(MatNumGl));
-                            assert(thisMaterial != nullptr);
-                            Real64 TransGl = thisMaterial->Trans; // Glass layer short-wave transmittance, reflectance, absorptance
-                            Real64 ReflGl = thisMaterial->ReflectSolBeamBack;
-                            Real64 AbsGl = 1.0 - TransGl - ReflGl;
-                            Real64 DividerRefl = 1.0 - DividerAbs; // Window divider short-wave reflectance
-                            DividerAbs = AbsGl + TransGl * (DividerAbs + DividerRefl * AbsGl) / (1.0 - DividerRefl * ReflGl);
+                            auto const &glass = Window::suspendedDividerGlass(state, ConstrNum, FenestrationCommon::Side::Back);
+                            DividerAbs = suspendedDividerSolarAbsorptance(DividerAbs, glass.Trans, glass.ReflectSolBeamBack);
                         }
                         if (ANY_INTERIOR_SHADE_BLIND(ShadeFlag)) {
                             SUM1 += state.dataSurface->SurfWinDividerArea(SurfNum) * (DividerAbs + DiffAbsShade);
