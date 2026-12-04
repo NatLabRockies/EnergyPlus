@@ -38,6 +38,8 @@ This will give the following display of options:
 
 EnergyPlus can be run by specifying a number of options followed by the path to the input file (`input-file`). The file itself is usually in IDF (Input Data File) format, but it may also be in IMF (Input Macro File) format to be run with EPMacro using the `--epmacro` option.
 
+Use `-r` or `--readvars` to run the Fortran ReadVarsESO executable after a simulation and convert ESO and MTR output to CSV. To process existing output files with the Python version, run `energyplus auxiliary readvars [ReadVarsESO arguments]`.
+
 Each option has a short form (a single-character preceded by a single dash, e.g., "-h") and a long form (a more descriptive string of characters preceded by double dashes, e.g., "--help").
 
 The options generally fall into four categories:
