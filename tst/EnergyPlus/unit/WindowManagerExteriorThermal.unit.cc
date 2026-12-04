@@ -274,62 +274,44 @@ TEST_F(EnergyPlusFixture, test_getShadeType)
     EXPECT_ENUM_EQ(typeOfShade, DataSurfaces::WinShadingType::BGBlind);
 }
 
-TEST_F(EnergyPlusFixture, WindowManager_InteriorShadeConstructionAndTransmittance)
+TEST_F(EnergyPlusFixture, test_getActiveConstructionNumber)
 {
-    auto &surfaces = *state->dataSurface;
-    surfaces.Surface.allocate(1);
-    surfaces.SurfWinShadingFlag.allocate(1);
-    surfaces.SurfWinActiveShadedConstruction.allocate(1);
-    surfaces.Surface(1).Construction = 1;
-    surfaces.SurfWinActiveShadedConstruction(1) = 2;
+    auto &s_mat = state->dataMaterial;
+    // set up for using CWCEHeatTransferFactory
+    int numSurf = 1;
+    state->dataSurface->Surface.allocate(numSurf);
+    state->dataSurface->SurfaceWindow.allocate(numSurf);
+    state->dataSurface->SurfWinShadingFlag.allocate(numSurf);
+    state->dataSurface->SurfWinActiveShadedConstruction.allocate(numSurf);
 
-    auto &constructions = state->dataConstruction->Construct;
-    constructions.allocate(2);
-    auto *integralShade = new Material::MaterialComplexShade;
-    integralShade->TransThermal = 0.23;
-    auto *shade = new Material::MaterialShade;
-    shade->Trans = 0.34;
-    shade->TransThermal = 0.45;
-    state->dataMaterial->materials.push_back(integralShade);
-    state->dataMaterial->materials.push_back(shade);
-    for (int i : {1, 2}) {
-        constructions(i).TotLayers = 1;
-        constructions(i).LayerPoint.allocate(1);
-        constructions(i).LayerPoint(1) = i;
-    }
+    int numCons = 2;
+    state->dataConstruction->Construct.allocate(numCons);
+    state->dataSurface->Surface(numSurf).Construction = numCons;
+    int numLayers = 2;
+    state->dataConstruction->Construct(numCons).LayerPoint.allocate(numLayers);
+    int materialOutside = 1;
+    int materialInside = 2;
+    state->dataConstruction->Construct(numCons).TotLayers = numLayers;
+    state->dataConstruction->Construct(numCons).LayerPoint(1) = materialOutside;
+    state->dataConstruction->Construct(numCons).LayerPoint(numLayers) = materialInside;
+    state->dataConstruction->Construct(numCons).AbsDiff.allocate(2);
 
-    surfaces.SurfWinShadingFlag(1) = DataSurfaces::WinShadingType::NoShade;
-    EXPECT_EQ(1, constructionWithActiveShade(*state, 1));
-    EXPECT_DOUBLE_EQ(1.0, interiorShadeTransmittance(*state, 1).infrared);
+    s_mat->materials.push_back(new Material::MaterialGlass);
+    s_mat->materials.push_back(new Material::MaterialGlass);
 
-    surfaces.SurfWinShadingFlag(1) = DataSurfaces::WinShadingType::IntShade;
-    EXPECT_EQ(2, constructionWithActiveShade(*state, 1));
-    auto const deployed = interiorShadeTransmittance(*state, 1);
-    EXPECT_DOUBLE_EQ(0.34, deployed.solar);
-    EXPECT_DOUBLE_EQ(0.45, deployed.infrared);
+    auto aFactory = CWCEHeatTransferFactory(*state, state->dataSurface->Surface(numSurf), numSurf, numCons);
 
-    // A complex fenestration state has no separate shaded construction.
-    surfaces.SurfWinActiveShadedConstruction(1) = 0;
-    EXPECT_EQ(1, constructionWithActiveShade(*state, 1));
-    EXPECT_DOUBLE_EQ(0.23, interiorShadeTransmittance(*state, 1).infrared);
-}
+    auto &surface(state->dataSurface->Surface(numSurf));
+    state->dataSurface->SurfWinShadingFlag(numSurf) = DataSurfaces::WinShadingType::ExtBlind;
+    state->dataSurface->SurfWinActiveShadedConstruction(numSurf) = 7;
 
-TEST_F(EnergyPlusFixture, WindowManager_SuspendedDividerUsesNearestGlassBehindShade)
-{
-    auto &materials = state->dataMaterial->materials;
-    materials.push_back(new Material::MaterialComplexShade);
-    materials.push_back(new Material::MaterialComplexWindowGap);
-    auto *outerGlass = new Material::MaterialGlass;
-    auto *innerGlass = new Material::MaterialGlass;
-    materials.push_back(outerGlass);
-    materials.push_back(innerGlass);
-    state->dataConstruction->Construct.allocate(1);
-    auto &window = state->dataConstruction->Construct(1);
-    window.TotLayers = 7;
-    window.LayerPoint.allocate(window.TotLayers);
-    window.LayerPoint = {1, 2, 3, 2, 4, 2, 1};
-    EXPECT_EQ(outerGlass, &suspendedDividerGlass(*state, 1, FenestrationCommon::Side::Front));
-    EXPECT_EQ(innerGlass, &suspendedDividerGlass(*state, 1, FenestrationCommon::Side::Back));
+    int consSelected = aFactory.getActiveConstructionNumber(*state, surface, numSurf);
+    EXPECT_EQ(consSelected, 7);
+
+    state->dataSurface->SurfWinShadingFlag(numSurf) = DataSurfaces::WinShadingType::NoShade;
+
+    consSelected = aFactory.getActiveConstructionNumber(*state, surface, numSurf);
+    EXPECT_EQ(consSelected, numCons);
 }
 
 TEST_F(EnergyPlusFixture, test_getIGU)

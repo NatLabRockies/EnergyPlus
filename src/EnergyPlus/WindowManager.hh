@@ -314,18 +314,6 @@ namespace Window {
 
     Real64 DiffuseAverage(std::array<Real64, numPhis> const &props); // Property value at angles of incidence
 
-    int constructionWithActiveShade(EnergyPlusData const &state, int surfNum);
-
-    Material::MaterialGlass const &suspendedDividerGlass(EnergyPlusData &state, int constrNum, FenestrationCommon::Side side);
-
-    struct ShadeTransmittance
-    {
-        Real64 solar;
-        Real64 infrared;
-    };
-
-    ShadeTransmittance interiorShadeTransmittance(EnergyPlusData const &state, int surfNum);
-
     void CalcWinFrameAndDividerTemps(EnergyPlusData &state,
                                      int SurfNum,     // Surface number
                                      Real64 tout,     // Outside air temperature (K)

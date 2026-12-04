@@ -3429,12 +3429,10 @@ namespace WindowComplexManager {
                 state.dataSurface->SurfWinSysSolReflectance(SurfNum) = 0.0;
             }
 
-            // TARCOG returns the conductance across the gap. Each of its two surface films has twice that conductance.
-            if (ShadeFlag == WinShadingType::ExtShade) {
-                state.dataSurface->SurfWinConvCoeffWithShade(SurfNum) = nlayer > 1 ? 2.0 * hcgap(2) : hcout;
-            }
+            // Save hcv for use in divider calc with interior or exterior shade (see CalcWinFrameAndDividerTemps)
             if (ShadeFlag == WinShadingType::IntShade) {
-                state.dataSurface->SurfWinConvCoeffWithShade(SurfNum) = nlayer > 1 ? 2.0 * hcgap(nlayer) : hcin;
+                state.dataSurface->SurfWinConvCoeffWithShade(SurfNum) = 0.0;
+
                 auto const &surfShade = state.dataSurface->surfShades(SurfNum);
                 SurfInsideTemp = theta(2 * ngllayer + 2) - Constant::Kelvin;
 

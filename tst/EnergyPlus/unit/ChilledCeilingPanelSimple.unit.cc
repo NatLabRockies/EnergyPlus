@@ -56,7 +56,6 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHeatBalFanSys.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
-#include <EnergyPlus/DataSurfaces.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
@@ -64,29 +63,6 @@
 using namespace EnergyPlus::CoolingPanelSimple;
 
 namespace EnergyPlus {
-
-TEST_F(EnergyPlusFixture, CoolingPanel_RadiantFluxLimitAppliesToCooling)
-{
-    state->dataSurface->Surface.allocate(1);
-    auto &wall = state->dataSurface->Surface(1);
-    wall.Class = DataSurfaces::SurfaceClass::Wall;
-    wall.Area = 2.0;
-    state->dataHeatBalFanSys->surfQRadFromHVAC.allocate(1);
-    state->dataHeatBalFanSys->ZoneQCoolingPanelToPerson.allocate(1);
-    state->dataChilledCeilingPanelSimple->CoolingPanel.allocate(1);
-    auto &panel = state->dataChilledCeilingPanelSimple->CoolingPanel(1);
-    panel.ZonePtr = 1;
-    panel.TotSurfToDistrib = 1;
-    panel.SurfacePtr.dimension(1, 1);
-    panel.FracDistribToSurf.dimension(1, 1.0);
-
-    panel.CoolingPanelSource = -wall.Area * DataHeatBalFanSys::MaxRadHeatFlux;
-    DistributeCoolingPanelRadGains(*state);
-    EXPECT_DOUBLE_EQ(-DataHeatBalFanSys::MaxRadHeatFlux, state->dataHeatBalFanSys->surfQRadFromHVAC(1).CoolingPanel);
-
-    panel.CoolingPanelSource -= 1.0;
-    EXPECT_THROW(DistributeCoolingPanelRadGains(*state), FatalError);
-}
 
 TEST_F(EnergyPlusFixture, SetCoolingPanelControlTemp)
 {

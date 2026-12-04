@@ -429,14 +429,13 @@ F\(_{f}\) & Form factor of frame’s outside or inside face for IR & - & - \tabu
 F\(_{p1}\), F\(_{p2}\) & Form factor of frame outside projection for exterior IR; form factor of frame inside projection for interior IR & - & - \tabularnewline
 E\(_{o}\) & Exterior IR incident on window plane & W/m\(^{2}\) & outir \tabularnewline
 E\(_{i}\) & Interior IR incident on window plane & W/m\(^{2}\) & SurroundIRfromParentZone \tabularnewline
-q\(^{\prime\prime}_{HVAC}\) & Current radiant HVAC heat flux incident on a surface & W/m\(^{2}\) & SurfQdotRadHVACInPerArea \tabularnewline
 $\varepsilon$\(_{1}\), $\varepsilon$\(_{2}\) & Outside, inside frame surface emissivity & - & FrameEmis \tabularnewline
 $\theta$\(_{1}\), $\theta$\(_{2}\) & Frame outside, inside surface temperature & K & FrameTempSurfOut, FrameSurfTempIn \tabularnewline
 T\(_{o}\), T\(_{i}\) & Outdoor and indoor air temperatures & K & tout, tin \tabularnewline
 h\(_{o,c}\), h\(_{i,c}\) & Frame outside and inside air film convective conductance & W/m\(^{2}\)-K & HOutConv, HInConv \tabularnewline
 k & Effective inside-surface to outside-surface conductance of frame per unit area of frame projected onto window plane & W/m\(^{2}\)-K & FrameConductance, FrameCon \tabularnewline
-S\(_{1}\) & Q\(_{abs}\)/A\(_{f}\) & W/m\(^{2}\) & FrameQRadOutAbs \tabularnewline
-S\(_{2}\) & Interior short-wave radiation, interior IR from internal sources, and current radiant HVAC heat flux absorbed by inside of frame divided by A\(_{f}\) & W/m\(^{2}\) & FrameQRadInAbs, SurfQdotRadHVACInPerArea \tabularnewline
+S\(_{1}\) & Q\(_{abs}\)/A\(_{f}\) & W/m\(^{2}\)-K & FrameQRadOutAbs \tabularnewline
+S\(_{2}\) & Interior short-wave radiation plus interior IR from internal sources absorbed by inside of frame divided by A\(_{f}\) & W/m\(^{2}\)-K & FrameQRadInAbs \tabularnewline
 $\eta$\(_{1}\), $\eta$\(_{2}\) & A\(_{p1}\)/A\(_{f}\), A\(_{p2}\)/A\(_{f}\) & - & - \tabularnewline
 H & Height of glazed portion of window & m & Surface\%Height \tabularnewline
 W & Width of glazed portion of window & m & Surface\%Width \tabularnewline
@@ -594,24 +593,6 @@ where
 
 and \emph{E\(_{i}\)} is the interior IR irradiance incident on the plane of the window.
 
-The room-side frame remains exposed when an interior shade or blind is deployed. Its absorbed radiant HVAC flux per unit frame face area is
-
-\begin{equation}
-S_{2,HVAC}^{fr} = q^{\prime\prime}_{HVAC}\varepsilon_2\left(1 + \frac{1}{2}\eta_2\right).
-\end{equation}
-
-Radiant HVAC equipment assigns a fixed radiant power to a target surface. For a window, EnergyPlus divides that power by the effective receiving area of the glazing, frame, and divider.
-
-\begin{equation}
-q^{\prime\prime}_{HVAC} = \frac{Q_{HVAC,surf}}{A_g + A_f\left(1 + \frac{1}{2}\eta_2\right) + A_d\left(1 + \tau_{IR}\eta_{d,2}\right)},
-\end{equation}
-
-where \(A_g\) is the glazing area, \(A_d\) is the divider face area, and \(\eta_{d,2}\) is the room-side divider projection area ratio defined below. An interior shade or blind spans the divider face. Its IR transmittance \(\tau_{IR}\) weights the divider projection term. With the shade retracted, \(\tau_{IR}=1\).
-
-With a storm window in place, the divider term is \(A_d\) when an interior shade or blind covers it and zero otherwise. The external Windows Calculation Engine uses \(A_g + A_d\) when an interior shade or blind covers the divider and \(A_g\) otherwise. EnergyPlus also uses the receiving area to check the equipment flux limit and report incident power.
-
-EnergyPlus calculates absorbed solar radiation, interior short-wave radiation, and IR from internal gains once per zone timestep. Each inside surface heat-balance iteration starts with those fluxes and adds the current radiant HVAC contribution to the frame and divider.
-
 Solving Equations~\ref{eq:horEquation} and~\ref{eq:hirEquation} simultaneously gives:
 
 \begin{equation}
@@ -682,47 +663,7 @@ Assuming that the inside and outside frame profile is rectangular introduces an 
 
 \subsubsection{Divider Temperature Calculation}\label{divider-temperature-calculation}
 
-EnergyPlus solves the same inside and outside heat balances for a divider as for a frame. A projecting divider has two projection surfaces, one on each side of its face. Let \(A_{pd,j}\) be the area of one projection surface on side \(j\), with \(j=1\) outdoors and \(j=2\) indoors. The ratio to divider face area is
-
-\begin{equation}
-\eta_{d,j} = \frac{A_{pd,j}}{A_d}.
-\end{equation}
-
-For isotropic radiation incident from the room or exterior, the form factor of each projection surface is 0.5. The effective divider area receiving radiation from the corresponding environment is therefore
-
-\begin{equation}
-A_d + 2\left(\frac{1}{2}A_{pd,j}\right) = A_d(1 + \eta_{d,j}).
-\end{equation}
-
-Both complete projection surfaces emit IR and exchange heat by convection. The area used for those terms is
-
-\begin{equation}
-A_d + 2A_{pd,j} = A_d(1 + 2\eta_{d,j}).
-\end{equation}
-
-For example, the effective room-side radiative temperature for the divider is
-
-\begin{equation}
-T_{i,r,d} = \left[\frac{E_i}{\sigma}\frac{1 + \eta_{d,2}}{1 + 2\eta_{d,2}}\right]^{1/4}.
-\end{equation}
-
-Each projection surface sees adjacent glazing over the other half of its view. Together the two surfaces give an area factor of \(\eta_{d,j}\) for IR exchange with the glazing.
-
-An interior shade or blind covers the glazing and divider. The fraction of incident room-side IR that reaches the divider is \(\tau_{IR}\), giving an effective thermal absorptance of
-
-\begin{equation}
-\alpha_{d,eff} = \varepsilon_{d,i}\tau_{IR},
-\end{equation}
-
-where \(\varepsilon_{d,i}\) is the room-side divider emissivity for a divided-lite divider or the room-side glass absorptance for a suspended divider. Use \(\tau_{IR}=1\) for an exposed divider, the thermal transmittance of the shade for an interior shade, and the back-side IR transmittance at the current slat angle for an interior blind.
-
-The current radiant HVAC contribution absorbed by the divider per unit divider face area is consequently
-
-\begin{equation}
-S_{2,HVAC}^{d} = q^{\prime\prime}_{HVAC}\alpha_{d,eff}(1 + \eta_{d,2}).
-\end{equation}
-
-The model assumes rectangular divider profiles and isotropic incident radiation. The radiant HVAC flux is independent of source direction and source-to-divider view factors. The shading correction includes direct IR transmission only. Complex fenestration states specify solar optics for the whole window. In the divider calculation, the standalone solar transmittance of an integral complex shade defaults to zero.
+The divider inside and outside surface temperatures are determined by a heat balance calculation that is analogous to the frame heat balance calculation described above.
 
 \subsubsection{Long-Wave Exchange of Frame and Divider with the Zone}\label{long-wave-exchange-of-frame-and-divider-with-the-zone}
 
