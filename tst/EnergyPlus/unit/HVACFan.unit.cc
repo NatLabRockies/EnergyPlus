@@ -341,6 +341,13 @@ TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteRuntimeFraction)
     EXPECT_DOUBLE_EQ(0.3, fanSystem.runtimeFracAtSpeed[1]);
     EXPECT_DOUBLE_EQ(0.5, fanSystem.runtimeFrac);
 
+    // Two half-timestep modes fill the timestep even when the PLF increases both per-speed runtimes.
+    state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
+    fanSystem.calcSimpleSystemFan(*state, _, 100.0, 0.5, 0.5, 1.0, 0.5, 100.0);
+    EXPECT_DOUBLE_EQ(0.625, fanSystem.runtimeFracAtSpeed[0]);
+    EXPECT_DOUBLE_EQ(0.625, fanSystem.runtimeFracAtSpeed[1]);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+
     fanSystem.calcSimpleSystemFan(*state, 0.75, 100.0, _, _, _, _, _);
     EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
     EXPECT_DOUBLE_EQ(fanSystem.runtimeFracAtSpeed[0] + fanSystem.runtimeFracAtSpeed[1], fanSystem.runtimeFrac);
@@ -392,6 +399,10 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousRuntimeFraction)
     fanSystem.calcSimpleSystemFan(*state, 0.25, _, _, _, _, _, _);
     EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
 
+    fanSystem.calcSimpleSystemFan(*state, 0.25, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(1.5625, fanSystem.totalPower);
+
     fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.4, 0.0, 0.0, _);
     EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
     EXPECT_DOUBLE_EQ(5.0, fanSystem.totalPower);
@@ -412,6 +423,12 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousRuntimeFraction)
     fanSystem.inletAirMassFlowRate = 0.25;
     fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
     EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+
+    fanSystem.EMSMaxMassFlowOverrideOn = true;
+    fanSystem.EMSAirMassFlowValue = 0.25;
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.5, 1.0, 0.5, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+    fanSystem.EMSMaxMassFlowOverrideOn = false;
 
     fanSystem.isSecondaryDriver = true;
     state->dataHVACGlobal->TurnFansOff = true;

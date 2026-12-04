@@ -124,7 +124,7 @@ TEST_F(EnergyPlusFixture, WindowAC_VStest1)
         "    Zone1WindACAirOutletNode,!- Air Outlet Node Name",
         "    OutdoorAir:Mixer,        !- Outdoor Air Mixer Object Type",
         "    Zone1WindACOAMixer,      !- Outdoor Air Mixer Name",
-        "    Fan:OnOff,               !- Supply Air Fan Object Type",
+        "    Fan:SystemModel,         !- Supply Air Fan Object Type",
         "    Zone1WindACFan,          !- Supply Air Fan Name",
         "    Coil:Cooling:DX:VariableSpeed,  !- Cooling Coil Object Type",
         "    Zone1WindAC_VS_DXCoil,       !- DX Cooling Coil Name",
@@ -146,16 +146,24 @@ TEST_F(EnergyPlusFixture, WindowAC_VStest1)
         "    Zone1WindACExhNode,      !- Relief Air Stream Node Name",
         "    Zone1WindACAirInletNode; !- Return Air Stream Node Name",
 
-        "  Fan:OnOff,",
+        "  Fan:SystemModel,",
         "    Zone1WindACFan,          !- Name",
-        "    ,    !- Availability Schedule Name",
-        "    0.5,                     !- Fan Total Efficiency",
-        "    75.0,                    !- Pressure Rise {Pa}",
-        "    autosize,                !- Maximum Flow Rate {m3/s}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Airstream Fraction",
+        "    ,                        !- Availability Schedule Name",
         "    Zone1WindACOAMixerOutletNode,  !- Air Inlet Node Name",
-        "    Zone1WindACFanOutletNode;!- Air Outlet Node Name",
+        "    Zone1WindACFanOutletNode,!- Air Outlet Node Name",
+        "    autosize,                !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0,                       !- Electric Power Minimum Flow Rate Fraction",
+        "    75,                      !- Design Pressure Rise {Pa}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    autosize,                !- Design Electric Power Consumption {W}",
+        "    TotalEfficiencyAndPressure, !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure",
+        "    0.5,                     !- Fan Total Efficiency",
+        "    Fan Power Curve;         !- Electric Power Function of Flow Fraction Curve Name",
+        "  Curve:Cubic, Fan Power Curve, 0, 0, 0, 1, 0, 1;",
 
         "  Coil:Cooling:DX:VariableSpeed,",
         "    Zone1WindAC_VS_DXCoil,    !- Name",
@@ -506,6 +514,11 @@ TEST_F(EnergyPlusFixture, WindowAC_VStest1)
     WindowAC::SimWindowAC(*state, "ZONE1WINDAC", 1, true, qDotMet, lDotProvid, compIndex);
     // check output
     EXPECT_NEAR(qDotMet, -295.0, 0.1);
+    auto const *fanSystem = dynamic_cast<Fans::FanSystem const *>(fan);
+    ASSERT_NE(nullptr, fanSystem);
+    ASSERT_GT(windowAC.FanPartLoadRatio, 0.0);
+    ASSERT_LT(windowAC.FanPartLoadRatio, 1.0);
+    EXPECT_DOUBLE_EQ(windowAC.FanPartLoadRatio, fanSystem->runtimeFrac);
 
     // #8124 Retrieve zero value data without heating loads
     EXPECT_EQ("0.0", OutputReportPredefined::RetrievePreDefTableEntry(*state, state->dataOutRptPredefined->pdchZnHtCalcDesLd, "WEST ZONE"));
@@ -585,7 +598,6 @@ TEST_F(EnergyPlusFixture, WindowAC_DesignSpecificationZoneHVACSizing)
         "    ,                        !- Availability Manager List Name",
         "    WindowACSizing;          !- Design Specification ZoneHVAC Sizing Object Name",
 
-        // NOTE: Only difference here is that I'm setting a DesignSpecification:ZoneHVAC:Sizing
         "  DesignSpecification:ZoneHVAC:Sizing,",
         "    WindowACSizing,          !- Name",
         "    FractionOfAutosizedCoolingAirflow,  !- Cooling Supply Air Flow Rate Method",

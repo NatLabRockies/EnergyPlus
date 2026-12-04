@@ -176,14 +176,8 @@ void FanBase::simulate(EnergyPlusData &state,
             Real64 _flowRatio1 = _massFlowRate1 / maxAirMassFlowRate;
             Real64 _flowRatio2 = _massFlowRate2 / maxAirMassFlowRate;
             _thisFan->calcSimpleSystemFan(state, _flowFraction, _, _flowRatio1, _runTimeFraction1, _flowRatio2, _runTimeFraction2, _);
-        } else if (present(_pressureRise) && present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _flowFraction, _pressureRise, _, _, _, _, _);
-        } else if (present(_pressureRise) && !present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _, _pressureRise, _, _, _, _, _);
-        } else if (!present(_pressureRise) && present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _flowFraction, _, _, _, _, _, _);
         } else {
-            _thisFan->calcSimpleSystemFan(state, _, _, _, _, _, _, _);
+            _thisFan->calcSimpleSystemFan(state, _flowFraction, _pressureRise, _, _runTimeFraction1, _, _, _);
         }
     }
 
@@ -3057,12 +3051,15 @@ void FanSystem::calcSimpleSystemFan(
                 if (_useFlowRatiosAndRunTimeFracs) {
                     _locFlowRatio = _localFlowRatio[mode];
                     _locRuntimeFrac = _localRuntimeFrac[mode];
+                    runtimeFrac += _locRuntimeFrac;
                 } else {
                     _locFlowRatio = _localFlowFrac;
                     _locRuntimeFrac = 1.0;
+                    // Power uses average airflow. A cycling parent can supply the on-time for reporting.
+                    // Night ventilation uses a single operating interval regardless of the parent's modes.
+                    runtimeFrac = (!state.dataHVACGlobal->NightVentOn && present(_runTimeFrac1)) ? _runTimeFrac1() : 1.0;
                 }
 
-                runtimeFrac += _locRuntimeFrac;
                 Real64 _localFlowFracForPower = max(minPowerFlowFrac, _locFlowRatio);
                 Real64 _localPowerFrac = (state.dataHVACGlobal->NightVentOn)
                                              ? _locFlowRatio
@@ -3143,8 +3140,10 @@ void FanSystem::calcSimpleSystemFan(
     }
 
     if (speedControl == SpeedControl::Discrete) {
+        // Each mode applies its own part-load correction, but all modes share one timestep.
         runtimeFrac = std::accumulate(runtimeFracAtSpeed.begin(), runtimeFracAtSpeed.end(), 0.0);
     }
+    runtimeFrac = std::clamp(runtimeFrac, 0.0, 1.0);
 
     if (heatLossDest == HeatLossDest::Zone) {
         Real64 _powerLossToZone = totalPower - powerLossToAir;
