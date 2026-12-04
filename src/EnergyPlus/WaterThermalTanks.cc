@@ -859,7 +859,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
         if (Util::SameString(heatSourceObjType, "Refrigeration:CompressorRack")) {
             DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::CompressorRackRefrigeratedCase;
             for (int RackNum = 1; RackNum <= state.dataRefrigCase->NumRefrigeratedRacks; ++RackNum) {
-                if (!Util::SameString(state.dataHeatBal->HeatReclaimRefrigeratedRack(RackNum).Name, cAlphaArgs(10))) {
+                auto const &heatReclaim = state.dataHeatBal->HeatReclaimRefrigeratedRack(RackNum);
+                if (!Util::SameString(heatReclaim.Name, cAlphaArgs(10)) || !Util::SameString(heatReclaim.SourceType, heatSourceObjType)) {
                     continue;
                 }
                 DesupHtr.ReclaimHeatingSourceIndexNum = RackNum;
@@ -891,7 +892,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                    (Util::SameString(heatSourceObjType, "Refrigeration:Condenser:WaterCooled"))) {
             DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::CondenserRefrigeration;
             for (int CondNum = 1; CondNum <= state.dataRefrigCase->NumRefrigCondensers; ++CondNum) {
-                if (!Util::SameString(state.dataHeatBal->HeatReclaimRefrigCondenser(CondNum).Name, cAlphaArgs(10))) {
+                auto const &heatReclaim = state.dataHeatBal->HeatReclaimRefrigCondenser(CondNum);
+                if (!Util::SameString(heatReclaim.Name, cAlphaArgs(10)) || !Util::SameString(heatReclaim.SourceType, heatSourceObjType)) {
                     continue;
                 }
                 DesupHtr.ReclaimHeatingSourceIndexNum = CondNum;
@@ -931,7 +933,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                 DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::DXMultiSpeed;
             }
             DXCoils::GetDXCoilIndex(state, DesupHtr.HeatingSourceName, DesupHtr.ReclaimHeatingSourceIndexNum, errFlag, cCurrentModuleObject);
-            if (allocated(state.dataHeatBal->HeatReclaimDXCoil)) {
+            if (DesupHtr.ReclaimHeatingSourceIndexNum > 0 && allocated(state.dataHeatBal->HeatReclaimDXCoil) &&
+                Util::SameString(state.dataHeatBal->HeatReclaimDXCoil(DesupHtr.ReclaimHeatingSourceIndexNum).SourceType, heatSourceObjType)) {
                 DataHeatBalance::HeatReclaimDataBase &HeatReclaim = state.dataHeatBal->HeatReclaimDXCoil(DesupHtr.ReclaimHeatingSourceIndexNum);
                 if (!allocated(HeatReclaim.WaterHeatingDesuperheaterReclaimedHeat)) {
                     HeatReclaim.WaterHeatingDesuperheaterReclaimedHeat.allocate(state.dataWaterThermalTanks->numWaterHeaterDesuperheater);
@@ -949,6 +952,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                                     DesupHtr.HeatingSourceName));
                     ErrorsFound = true;
                 }
+            } else if (DesupHtr.ReclaimHeatingSourceIndexNum > 0) {
+                DesupHtr.ReclaimHeatingSourceIndexNum = 0;
             }
         } else if (Util::SameString(heatSourceObjType, "Coil:Cooling:DX:VariableSpeed") ||
                    Util::SameString(heatSourceObjType, "Coil:Cooling:WaterToAirHeatPump:VariableSpeedEquationFit")) {
@@ -959,7 +964,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                 DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::AirWaterHeatPumpVSEQ;
             }
             DesupHtr.ReclaimHeatingSourceIndexNum = VariableSpeedCoils::GetCoilIndexVariableSpeed(state, heatSourceObjType, cAlphaArgs(10), errFlag);
-            if (allocated(state.dataHeatBal->HeatReclaimVS_Coil)) {
+            if (DesupHtr.ReclaimHeatingSourceIndexNum > 0 && allocated(state.dataHeatBal->HeatReclaimVS_Coil) &&
+                Util::SameString(state.dataHeatBal->HeatReclaimVS_Coil(DesupHtr.ReclaimHeatingSourceIndexNum).SourceType, heatSourceObjType)) {
                 DataHeatBalance::HeatReclaimDataBase &HeatReclaim = state.dataHeatBal->HeatReclaimVS_Coil(DesupHtr.ReclaimHeatingSourceIndexNum);
                 if (!allocated(HeatReclaim.WaterHeatingDesuperheaterReclaimedHeat)) {
                     HeatReclaim.WaterHeatingDesuperheaterReclaimedHeat.allocate(state.dataWaterThermalTanks->numWaterHeaterDesuperheater);
@@ -977,11 +983,15 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                                     DesupHtr.HeatingSourceName));
                     ErrorsFound = true;
                 }
+            } else if (DesupHtr.ReclaimHeatingSourceIndexNum > 0) {
+                DesupHtr.ReclaimHeatingSourceIndexNum = 0;
             }
         } else if (Util::SameString(heatSourceObjType, "Coil:Cooling:WaterToAirHeatPump:EquationFit")) {
             DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::AirWaterHeatPumpEQ;
             DesupHtr.ReclaimHeatingSourceIndexNum = WaterToAirHeatPumpSimple::GetCoilIndex(state, heatSourceObjType, cAlphaArgs(10), errFlag);
-            if (allocated(state.dataHeatBal->HeatReclaimSimple_WAHPCoil)) {
+            if (DesupHtr.ReclaimHeatingSourceIndexNum > 0 && allocated(state.dataHeatBal->HeatReclaimSimple_WAHPCoil) &&
+                Util::SameString(state.dataHeatBal->HeatReclaimSimple_WAHPCoil(DesupHtr.ReclaimHeatingSourceIndexNum).SourceType,
+                                 heatSourceObjType)) {
                 DataHeatBalance::HeatReclaimDataBase &HeatReclaim =
                     state.dataHeatBal->HeatReclaimSimple_WAHPCoil(DesupHtr.ReclaimHeatingSourceIndexNum);
                 if (!allocated(HeatReclaim.WaterHeatingDesuperheaterReclaimedHeat)) {
@@ -1000,6 +1010,8 @@ bool getDesuperHtrInput(EnergyPlusData &state)
                                     DesupHtr.HeatingSourceName));
                     ErrorsFound = true;
                 }
+            } else if (DesupHtr.ReclaimHeatingSourceIndexNum > 0) {
+                DesupHtr.ReclaimHeatingSourceIndexNum = 0;
             }
         } else if (Util::SameString(heatSourceObjType, "Coil:Cooling:DX")) {
             DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::CoilCoolingDX;
@@ -1625,10 +1637,9 @@ bool getHPWaterHeaterInput(EnergyPlusData &state)
             VariableSpeedCoils::setVarSpeedHPWHFanIndex(state, HPWH.DXCoilNum, HPWH.FanNum);
         } else {
             // LOL
-            DXCoils::SetDXCoolingCoilData(state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.FanName);
-            DXCoils::SetDXCoolingCoilData(state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.FanNum);
-            DXCoils::SetDXCoolingCoilData(
-                state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.fanType);
+            DXCoils::SetDXCoolingCoilData(state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.FanName);
+            DXCoils::SetDXCoolingCoilData(state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.FanNum);
+            DXCoils::SetDXCoolingCoilData(state, HPWH.DXCoilNum, errFlag, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, HPWH.fanType);
         }
 
         if (errFlag) {
@@ -8286,67 +8297,70 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             for (int i = 0; i < nTankNodes; i++) {
                 const int NodeNum = i + 1;
                 const auto &tank_node = this->Node(NodeNum);
+                // Accumulate in locals: GCC can't prove A/B don't alias Node, so with LTO it reloaded them from memory after every update
+                Real64 a = A[i];
+                Real64 b = B[i];
 
                 // Parasitic Loads and Losses to Ambient
                 if (this->HeaterOn1 || this->HeaterOn2) {
                     // Parasitic Loads
-                    B[i] += tank_node.OnCycParaLoad;
+                    b += tank_node.OnCycParaLoad;
                     // Losses to Ambient
-                    A[i] += -tank_node.OnCycLossCoeff;
-                    B[i] += tank_node.OnCycLossCoeff * this->AmbientTemp;
+                    a += -tank_node.OnCycLossCoeff;
+                    b += tank_node.OnCycLossCoeff * this->AmbientTemp;
                 } else {
                     // Parasitic Loads
-                    B[i] += tank_node.OffCycParaLoad;
+                    b += tank_node.OffCycParaLoad;
                     // Losses to Ambient
-                    A[i] += -tank_node.OffCycLossCoeff;
-                    B[i] += tank_node.OffCycLossCoeff * this->AmbientTemp;
+                    a += -tank_node.OffCycLossCoeff;
+                    b += tank_node.OffCycLossCoeff * this->AmbientTemp;
                 }
 
                 // Conduction to adjacent nodes
-                A[i] += -(tank_node.CondCoeffDn + tank_node.CondCoeffUp);
+                a += -(tank_node.CondCoeffDn + tank_node.CondCoeffUp);
                 if (NodeNum > 1) {
-                    B[i] += tank_node.CondCoeffUp * Tavg[i - 1];
+                    b += tank_node.CondCoeffUp * Tavg[i - 1];
                 }
                 if (NodeNum < nTankNodes) {
-                    B[i] += tank_node.CondCoeffDn * Tavg[i + 1];
+                    b += tank_node.CondCoeffDn * Tavg[i + 1];
                 }
 
                 // Use side plant connection
                 const Real64 use_e_mdot_cp = tank_node.UseMassFlowRate * Cp;
-                A[i] += -use_e_mdot_cp;
-                B[i] += use_e_mdot_cp * this->UseInletTemp;
+                a += -use_e_mdot_cp;
+                b += use_e_mdot_cp * this->UseInletTemp;
 
                 // Source side heat transfer rate
                 if ((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped)) {
                     // Pumped Condenser Heat Pump Water Heater
                     if (tank_node.SourceMassFlowRate > 0.0) {
-                        B[i] += Qheatpump;
+                        b += Qheatpump;
                     }
                 } else {
                     // Source side plant connection (constant temperature)
                     const Real64 src_e_mdot_cp = tank_node.SourceMassFlowRate * Cp;
-                    A[i] += -src_e_mdot_cp;
-                    B[i] += src_e_mdot_cp * this->SourceInletTemp;
+                    a += -src_e_mdot_cp;
+                    b += src_e_mdot_cp * this->SourceInletTemp;
                 }
 
                 // Wrapped condenser heat pump water heater
                 if ((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterWrapped)) {
-                    B[i] += Qheatpump * tank_node.HPWHWrappedCondenserHeatingFrac;
+                    b += Qheatpump * tank_node.HPWHWrappedCondenserHeatingFrac;
                 }
 
                 // Internodal flow
-                A[i] += -(tank_node.MassFlowFromUpper + tank_node.MassFlowFromLower) * Cp;
+                a += -(tank_node.MassFlowFromUpper + tank_node.MassFlowFromLower) * Cp;
                 if (NodeNum > 1) {
-                    B[i] += tank_node.MassFlowFromUpper * Cp * Tavg[i - 1];
+                    b += tank_node.MassFlowFromUpper * Cp * Tavg[i - 1];
                 }
                 if (NodeNum < nTankNodes) {
-                    B[i] += tank_node.MassFlowFromLower * Cp * Tavg[i + 1];
+                    b += tank_node.MassFlowFromLower * Cp * Tavg[i + 1];
                 }
 
                 // Divide by mass and specific heat
                 // m * cp * dT/dt = q_net  =>  dT/dt = a * T + b
-                A[i] /= tank_node.Mass * Cp;
-                B[i] /= tank_node.Mass * Cp;
+                A[i] = a / (tank_node.Mass * Cp);
+                B[i] = b / (tank_node.Mass * Cp);
 
             } // end for each node
 
