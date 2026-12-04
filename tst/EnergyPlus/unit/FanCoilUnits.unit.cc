@@ -53,6 +53,7 @@
 #include <ObjexxFCL/Array1D.hh>
 
 // EnergyPlus Headers
+#include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
@@ -3045,6 +3046,7 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
         "	1.0,                      !- Upper Limit Value",
         "	CONTINUOUS;               !- Numeric Type",
 
+        "Curve:Linear, Cycling Fan Power, 0, 1, 0, 1;",
         "    Fan:SystemModel,",
         "      Zone1FanCoilFan,         !- Name",
         "      FanAndCoilAvailSched,    !- Availability Schedule Name",
@@ -3368,6 +3370,14 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
     EXPECT_NEAR(state->dataFanCoilUnits->FanCoil(1).PLR, 0.756, 0.001);
     EXPECT_NEAR(QZnReq, QUnitOut, 5.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, thisFanCoil.PLR * thisFanCoil.MaxAirMassFlow * thisFanCoil.MedSpeedRatio, 0.0000000001);
+
+    auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(thisFanCoil.FanIndex));
+    fan.speedControl = Fans::SpeedControl::Continuous;
+    fan.powerModFuncFlowFracCurveNum = Curve::GetCurveIndex(*state, "CYCLING FAN POWER");
+    Sim4PipeFanCoil(*state, FanCoilNum, ZoneNum, FirstHVACIteration, QUnitOut, QLatOut);
+    ASSERT_GT(thisFanCoil.PLR, 0.0);
+    ASSERT_LT(thisFanCoil.PLR, 1.0);
+    EXPECT_DOUBLE_EQ(thisFanCoil.PLR, fan.runtimeFrac);
 }
 
 TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)

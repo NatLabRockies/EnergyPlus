@@ -419,6 +419,19 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousRuntimeFraction)
     fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, _, _, _, _);
     EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
 
+    fanSystem.EMSMaxMassFlowOverrideOn = true;
+    fanSystem.EMSAirMassFlowValue = 0.25;
+    fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, 0.0, _, _, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem.outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(1.5625, fanSystem.totalPower);
+    fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    fanSystem.EMSAirMassFlowValue = 0.0;
+    fanSystem.calcSimpleSystemFan(*state, 1.0, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
+    fanSystem.EMSMaxMassFlowOverrideOn = false;
+
     state->dataHVACGlobal->NightVentOn = true;
     fanSystem.inletAirMassFlowRate = 0.25;
     fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);

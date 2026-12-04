@@ -170,6 +170,32 @@ TEST_F(EnergyPlusFixture, ASIHP_GetLowSpeedNumIHP)
     EXPECT_EQ(IHP.MinSpedSHDWH, GetLowSpeedNumIHP(*state, 1));
 }
 
+TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilIndex)
+{
+    IntegratedHeatPumpData ihp;
+    ihp.DWHCoilIndex = 1;
+    ihp.SCWHCoilIndex = 2;
+    ihp.SCDWHWHCoilIndex = 3;
+    ihp.SHDWHWHCoilIndex = 4;
+
+    for (auto mode : {IHPOperationMode::Idle, IHPOperationMode::SpaceClg, IHPOperationMode::SpaceHtg}) {
+        ihp.CurMode = mode;
+        EXPECT_EQ(0, ihp.waterHeatingCoilIndex());
+    }
+    ihp.CurMode = IHPOperationMode::DedicatedWaterHtg;
+    EXPECT_EQ(1, ihp.waterHeatingCoilIndex());
+    for (auto mode : {IHPOperationMode::SCWHMatchSC, IHPOperationMode::SCWHMatchWH}) {
+        ihp.CurMode = mode;
+        EXPECT_EQ(2, ihp.waterHeatingCoilIndex());
+    }
+    ihp.CurMode = IHPOperationMode::SpaceClgDedicatedWaterHtg;
+    EXPECT_EQ(3, ihp.waterHeatingCoilIndex());
+    for (auto mode : {IHPOperationMode::SHDWHElecHeatOff, IHPOperationMode::SHDWHElecHeatOn}) {
+        ihp.CurMode = mode;
+        EXPECT_EQ(4, ihp.waterHeatingCoilIndex());
+    }
+}
+
 TEST_F(EnergyPlusFixture, ASIHP_GetMaxSpeedNumIHP)
 {
 

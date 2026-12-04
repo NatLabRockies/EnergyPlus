@@ -416,6 +416,8 @@ namespace Fans {
                             ObjexxFCL::Optional<Real64 const> pressureRise2 // Pressure difference to use for operating mode 2
         );
 
+        void setRuntimeFractionFromParent(EnergyPlusData const &state, Real64 fraction);
+
         void update(EnergyPlusData &state) override;
 
         void report(EnergyPlusData &state) override;

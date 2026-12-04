@@ -3269,13 +3269,13 @@ namespace FanCoilUnits {
         if (fanCoil.CapCtrlMeth_Num == CCM::CycFan) {
             // cycling fan coil unit calculation
             if (fanCoil.SpeedFanSel == 1) {
-                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, fanCoil.LowSpeedRatio);
+                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, fanCoil.LowSpeedRatio, _, _, _, PartLoad);
             } else if (fanCoil.SpeedFanSel == 2) {
-                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, fanCoil.MedSpeedRatio);
+                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, fanCoil.MedSpeedRatio, _, _, _, PartLoad);
             } else if (fanCoil.SpeedFanSel == 3) {
-                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, 1.0);
+                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, 1.0, _, _, _, PartLoad);
             } else { // using 1.0 here for fan speed ratio seems wrong if FCU max flow rate is different than the fan maximum flow rate
-                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, 0.0, _, 0.0);
+                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, 0.0, _, 0.0, _, 0.0);
             }
             if (fanCoil.coolCoilType == HVAC::CoilType::CoolingWaterHXAssisted) {
                 HVACHXAssistedCoolingCoil::SimHXAssistedCoolingCoil(
@@ -3308,7 +3308,7 @@ namespace FanCoilUnits {
             } else {
                 // FanFlowRatio needs to be accurate here for new fan model
                 Real64 ActFanFlowRatio = state.dataFanCoilUnits->FanFlowRatio * PartLoad;
-                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, _, _, ActFanFlowRatio);
+                state.dataFans->fans(fanCoil.FanIndex)->simulate(state, FirstHVACIteration, _, _, ActFanFlowRatio, _, PartLoad);
             }
             if (fanCoil.coolCoilType == HVAC::CoilType::CoolingWaterHXAssisted) {
                 HVACHXAssistedCoolingCoil::SimHXAssistedCoolingCoil(

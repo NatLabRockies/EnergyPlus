@@ -9182,6 +9182,22 @@ void VRFTerminalUnitEquipment::ControlVRFToLoad(EnergyPlusData &state,
     }
 }
 
+static void reportCyclingFanRuntime(EnergyPlusData &state, VRFTerminalUnitEquipment const &unit, Real64 const cyclingFraction)
+{
+    if (unit.fanType == HVAC::FanType::SystemModel && unit.fanOp == HVAC::FanOp::Cycling && !unit.isInOASys) {
+        auto *fan = static_cast<Fans::FanSystem *>(state.dataFans->fans(unit.FanIndex));
+        // The fan runs during both intervals when blending adjacent speeds or supplying off-cycle airflow.
+        Real64 runtime = 1.0;
+        if (unit.SpeedNum <= 1 && state.dataHVACVarRefFlow->CompOffMassFlow == 0.0) {
+            runtime = cyclingFraction;
+            if (runtime == 0.0 && unit.SpeedNum == 0) {
+                runtime = unit.SuppHeatPartLoadRatio;
+            }
+        }
+        fan->setRuntimeFractionFromParent(state, runtime);
+    }
+}
+
 void VRFTerminalUnitEquipment::CalcVRF(EnergyPlusData &state,
                                        int const VRFTUNum,                           // Unit index in VRF terminal unit array
                                        bool const FirstHVACIteration,                // flag for 1st HVAC iteration in the time step
@@ -9324,6 +9340,8 @@ void VRFTerminalUnitEquipment::CalcVRF(EnergyPlusData &state,
             state.dataFans->fans(this->FanIndex)->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
         }
     }
+
+    reportCyclingFanRuntime(state, *this, PartLoadRatio);
 
     // track fan power per terminal unit for calculating COP
     this->FanPower = (this->FanIndex == 0) ? 0.0 : state.dataFans->fans(this->FanIndex)->totalPower;
@@ -12622,6 +12640,10 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
             fan->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
         }
     }
+
+    // The heating coil's part-load factor drives fan power. Its runtime gives the actual cycling interval.
+    Real64 const coilRuntime = max(state.dataHVACVarRefFlow->LoopDXHeatCoilRTF, state.dataHVACVarRefFlow->LoopDXCoolCoilRTF);
+    reportCyclingFanRuntime(state, *this, coilRuntime > 0.0 ? coilRuntime : PartLoadRatio);
 
     // track fan power per terminal unit for calculating COP
     this->FanPower = state.dataFans->fans(this->FanIndex)->totalPower;

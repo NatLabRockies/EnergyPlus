@@ -9515,6 +9515,7 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
         "     Relief Air Outlet Node 1,!- Relief Air Stream Node Name",
         "     TU1 Inlet Node;          !- Return Air Stream Node Name",
 
+        "Curve:Linear, Cycling Fan Power, 0, 1, 0, 1;",
         "   Fan:SystemModel,",
         "     TU1 VRF Supply Fan,      !- Name",
         "     ,           !- Availability Schedule Name",
@@ -11134,6 +11135,20 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     EXPECT_EQ(Result_AirMassFlowRate, 0.0);
     Result_FanPower = state->dataFans->fans(1)->totalPower;
     EXPECT_EQ(Result_FanPower, 0.0);
+
+    auto &tu = state->dataHVACVarRefFlow->VRFTU(VRFTUNum);
+    auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(tu.FanIndex));
+    fan.speedControl = Fans::SpeedControl::Continuous;
+    fan.powerModFuncFlowFracCurveNum = Curve::GetCurveIndex(*state, "CYCLING FAN POWER");
+    state->dataHVACVarRefFlow->CoolingLoad(VRFCond) = false;
+    state->dataHVACVarRefFlow->HeatingLoad(VRFCond) = true;
+    state->dataHVACVarRefFlow->CompOffMassFlow = 0.0;
+    Real64 suppHeatCoilLoad = 0.0;
+    tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.3, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+    auto const heatingRuntime = state->dataDXCoils->DXCoil(tu.HeatCoilIndex).HeatingCoilRuntimeFraction;
+    ASSERT_GT(heatingRuntime, 0.0);
+    ASSERT_LT(heatingRuntime, 1.0);
+    EXPECT_DOUBLE_EQ(heatingRuntime, fan.runtimeFrac);
 }
 
 TEST_F(EnergyPlusFixture, VRFTU_SysCurve_ReportOutputVerificationTest)

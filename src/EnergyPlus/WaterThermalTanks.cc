@@ -10542,6 +10542,23 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     } else {
         HeatPump.HeatingPLR = 0.0;
     }
+    if (HeatPump.fanType == HVAC::FanType::SystemModel) {
+        auto *fan = static_cast<Fans::FanSystem *>(state.dataFans->fans(HeatPump.FanNum));
+        Real64 fanRuntime = 0.0;
+        if (HeatPump.HeatingPLR > 0.0) {
+            // The evaporator fan cycles with the active water heating coil, including its part-load correction.
+            if (MaxSpeedNum == 0) {
+                fanRuntime = state.dataDXCoils->DXCoil(HeatPump.DXCoilNum).CoolingCoilRuntimeFraction;
+            } else {
+                int const coilIndex =
+                    HeatPump.bIsIHP ? state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).waterHeatingCoilIndex() : HeatPump.DXCoilNum;
+                if (coilIndex > 0) {
+                    fanRuntime = state.dataVariableSpeedCoils->VarSpeedCoil(coilIndex).RunFrac;
+                }
+            }
+        }
+        fan->setRuntimeFractionFromParent(state, fanRuntime);
+    }
     // Call the tank one more time with the final PLR
     if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterMixed) {
         this->CalcWaterThermalTankMixed(state);
