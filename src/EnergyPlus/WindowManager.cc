@@ -5816,13 +5816,6 @@ namespace Window {
             }
             s_surf->SurfWinHeatGain(SurfNum) += DividerHeatGain;
             s_surf->SurfWinGainFrameDividerToZoneRep(SurfNum) += DividerHeatGain;
-            // If interior shade is present it is assumed that both the convective and IR radiative gain
-            // from the inside surface of the divider goes directly into the zone air -- i.e., the IR radiative
-            // interaction between divider and shade is ignored due to the difficulty of calculating this interaction
-            // at the same time that the interaction between glass and shade is calculated.
-            if (ANY_INTERIOR_SHADE_BLIND(ShadeFlag)) {
-                s_surf->SurfWinDividerHeatGain(SurfNum) = DividerHeatGain;
-            }
         } // End of check if window has dividers
     } // CalcWinFrameAndDividerTemps()
 

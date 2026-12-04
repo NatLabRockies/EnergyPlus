@@ -7985,6 +7985,12 @@ void CalcHeatBalanceInsideSurf(EnergyPlusData &state,
         if (state.dataHeatBal->AnyEMPD) {
             state.dataHeatBalSurf->MinIterations = DataHeatBalSurface::MinEMPDIterations;
         }
+        // The first enclosure exchange precedes the window solve. Exchange again with the updated frame and divider fluxes.
+        if (std::ranges::any_of(state.dataSurface->AllHTWindowSurfaceList,
+                                [&](int surfNum) { return state.dataSurface->Surface(surfNum).FrameDivider > 0; }) &&
+            !state.dataWindowManager->inExtWindowModel->isExternalLibraryModel()) {
+            state.dataHeatBalSurf->MinIterations = std::max(state.dataHeatBalSurf->MinIterations, 2);
+        }
         if (state.dataGlobal->DisplayAdvancedReportVariables) {
             SetupOutputVariable(state,
                                 "Surface Inside Face Heat Balance Calculation Iteration Count",

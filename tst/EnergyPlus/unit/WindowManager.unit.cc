@@ -559,6 +559,7 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerAbsorbedRadiationIsUsed)
 
     HeatBalanceManager::ManageHeatBalance(*state);
 
+    EXPECT_GE(state->dataHeatBalSurf->MinIterations, 2);
     int const winNum = Util::FindItemInList("FENESTRATIONSURFACE", state->dataSurface->Surface);
     ASSERT_GT(winNum, 0);
 
@@ -3466,7 +3467,7 @@ TEST_F(EnergyPlusFixture, WindowManager_FrameAndDividerHeatGainWithInsideProject
 TEST_F(EnergyPlusFixture, WindowManager_InteriorShadeAndBlindDividerProjectionHeatReachesZoneAir)
 {
     // Isolate conduction and convection so a three-resistance series circuit gives an independent heat-flow reference.
-    // For an interior shade/blind, calcSumHAT takes the signed divider report as an internal gain, rather than using h*A*T.
+    // For an interior shade/blind, calcSumHAT includes the net divider heat flow in the internal gains.
     std::string const idf_objects = delimited_string({
         "Material,Concrete Block,MediumRough,0.1014984,0.3805070,608.7016,836.8000;",
         "Construction,WallConstruction,Concrete Block;",
@@ -3575,15 +3576,9 @@ TEST_F(EnergyPlusFixture, WindowManager_InteriorShadeAndBlindDividerProjectionHe
                 EXPECT_NEAR(expected, s_surf->SurfWinHeatGain(winNum), 1.0e-9);
                 EXPECT_NEAR(expected, s_surf->SurfWinGainFrameDividerToZoneRep(winNum), 1.0e-9);
                 EXPECT_NEAR(std::max(-expected, 0.0), s_surf->SurfWinDividerHeatLoss(winNum), 1.0e-9);
+                EXPECT_NEAR(std::max(expected, 0.0), s_surf->SurfWinDividerHeatGain(winNum), 1.0e-9);
                 auto const sums = spaceHB.calcSumHAT(*state, surface.Zone, surface.spaceNum);
-                if (shade == DataSurfaces::WinShadingType::ShadeOff) {
-                    EXPECT_NEAR(std::max(expected, 0.0), s_surf->SurfWinDividerHeatGain(winNum), 1.0e-9);
-                    EXPECT_NEAR(0.0, sums.sumIntGain, 1.0e-9);
-                } else {
-                    // This signed value, including a cold divider's negative gain, is what the zone air solver consumes.
-                    EXPECT_NEAR(expected, s_surf->SurfWinDividerHeatGain(winNum), 1.0e-9);
-                    EXPECT_NEAR(expected, sums.sumIntGain, 1.0e-9);
-                }
+                EXPECT_NEAR(shade == DataSurfaces::WinShadingType::ShadeOff ? 0.0 : expected, sums.sumIntGain, 1.0e-9);
                 EXPECT_NEAR(expected, sums.sumHATsurf - sums.sumHATref - sums.sumHA * insideC + sums.sumIntGain, 1.0e-9);
             }
         }
