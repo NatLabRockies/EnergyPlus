@@ -172,24 +172,28 @@ namespace ConstructionAssignments {
         return {.searchDistance = SearchDistanceType::Invalid, .constructionNum = 0};
     }
 
-    ConstructionWithSearchDistance
-    resolveConstructionWithSearchDistance(EnergyPlusData &state, DataSurfaces::SurfaceData const &surface, bool &ErrorsFound)
+    ConstructionWithSearchDistance resolveConstructionWithSearchDistance(EnergyPlusData &state,
+                                                                         DataSurfaces::SurfaceData const &surface,
+                                                                         DataSurfaces::SurfaceData const *otherSurface,
+                                                                         bool &ErrorsFound)
     {
 
         ConstructionWithSearchDistance thisCWSD = constructionWithSearchDistance(state, surface);
 
         // If no adjacent surface, return
-        if (surface.ExtBoundCond <= 0) {
+        if (otherSurface == nullptr) {
             return thisCWSD;
         }
 
-        auto const &otherSurface = state.dataSurface->Surface(surface.ExtBoundCond);
-        ConstructionWithSearchDistance adjacentCWSD = constructionWithSearchDistance(state, otherSurface);
+        ConstructionWithSearchDistance adjacentCWSD = constructionWithSearchDistance(state, *otherSurface);
 
         // This surface is deferring to the adjacent surface's resolved construction: it needs the
         // reverse (outside-to-inside) layer order, not the identical construction number, since
-        // this surface is the other side of the same physical assembly.
+        // this surface is the other side of the same physical assembly. An air boundary has no layers to reverse.
         auto reversedAdjacent = [&]() -> ConstructionWithSearchDistance {
+            if (state.dataConstruction->Construct(adjacentCWSD.constructionNum).TypeIsAirBoundary) {
+                return adjacentCWSD;
+            }
             int const reversedConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, adjacentCWSD.constructionNum, ErrorsFound);
             return {.searchDistance = adjacentCWSD.searchDistance, .constructionNum = reversedConstrNum};
         };
@@ -265,7 +269,7 @@ namespace ConstructionAssignments {
             std::format(
                 R"(resolveConstructionWithSearchDistance: Surface="{}" and adjacent surface="{}" have different constructions with the same search distance. Using construction="{}".)",
                 surface.Name,
-                otherSurface.Name,
+                otherSurface->Name,
                 state.dataConstruction->Construct(thisCWSD.constructionNum).Name));
         return thisCWSD;
     }
