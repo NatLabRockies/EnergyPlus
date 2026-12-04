@@ -52,12 +52,15 @@
 
 // EnergyPlus Headers
 #include <EnergyPlus/BranchInputManager.hh>
+#include <EnergyPlus/DXCoils.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DesiccantDehumidifiers.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
+#include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatingCoils.hh>
@@ -3961,16 +3964,23 @@ TEST_F(EnergyPlusFixture, DesiccantDehum_OnPrimaryAirSystemTest)
         "    HX Process Outlet Node,  !- Air Inlet Node Name",
         "    Desiccant Supply Fan Outlet Node;  !- Air Outlet Node Name",
 
-        "  Fan:ConstantVolume,",
+        "  Fan:SystemModel,",
         "    Desiccant Regen Fan,     !- Name",
-        "    FanAvailSched,           !- Availability Schedule Name",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    205.5,                   !- Pressure Rise {Pa}",
-        "    autosize,                !- Maximum Flow Rate {m3/s}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Airstream Fraction",
+        "    ,                        !- Availability Schedule Name",
         "    HX Regen Outlet Node,    !- Air Inlet Node Name",
-        "    Regen Fan Outlet Node;   !- Air Outlet Node Name",
+        "    Regen Fan Outlet Node,   !- Air Outlet Node Name",
+        "    autosize,                !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    205.5,                   !- Design Pressure Rise {Pa}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    autosize,                !- Design Electric Power Consumption {W}",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    EXHAUSTFANPLF;           !- Electric Power Function of Flow Fraction Curve Name",
 
         "  Dehumidifier:Desiccant:System,",
         "    Desiccant 1,             !- Name",
@@ -3978,7 +3988,7 @@ TEST_F(EnergyPlusFixture, DesiccantDehum_OnPrimaryAirSystemTest)
         "    HeatExchanger:Desiccant:BalancedFlow,  !- Desiccant Heat Exchanger Object Type",
         "    Desiccant Heat Exchanger 1,  !- Desiccant Heat Exchanger Name",
         "    HX Process Outlet Node,  !- Sensor Node Name",
-        "    Fan:ConstantVolume,      !- Regeneration Air Fan Object Type",
+        "    Fan:SystemModel,         !- Regeneration Air Fan Object Type",
         "    Desiccant Regen Fan,     !- Regeneration Air Fan Name",
         "    DrawThrough,             !- Regeneration Air Fan Placement",
         "    Coil:Heating:Fuel,        !- Regeneration Air Heater Object Type",
@@ -4096,6 +4106,35 @@ TEST_F(EnergyPlusFixture, DesiccantDehum_OnPrimaryAirSystemTest)
         }
     }
     EXPECT_EQ(RegCoilCapacity, state->dataHeatingCoils->HeatingCoil(CoilIndex).NominalCapacity);
+
+    auto &dehumidifier = state->dataDesiccantDehumidifiers->DesicDehum(DesicDehumNum);
+    ASSERT_TRUE(dehumidifier.RegenInletIsOutsideAirNode);
+    auto const *fan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(dehumidifier.RegenFanIndex));
+    ASSERT_NE(nullptr, fan);
+
+    // The outdoor regeneration fan cycles with the companion coil.
+    state->dataGlobal->BeginEnvrnFlag = true;
+    Real64 constexpr cyclingRatio = 0.25;
+    auto &processInlet = state->dataLoopNodes->Node(dehumidifier.ProcAirInNode);
+    processInlet.MassFlowRate = 0.8;
+    processInlet.HumRat = 0.012;
+    state->dataDXCoils->DXCoilPartLoadRatio(dehumidifier.DXCoilIndex) = cyclingRatio;
+    CalcGenericDesiccantDehumidifier(*state, DesicDehumNum, 0.010, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(cyclingRatio, dehumidifier.PartLoad);
+    EXPECT_DOUBLE_EQ(processInlet.MassFlowRate * cyclingRatio, fan->outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(cyclingRatio, fan->runtimeFrac);
+
+    // With ducted regeneration air, the upstream flow continues while the wheel cycles.
+    dehumidifier.RegenInletIsOutsideAirNode = false;
+    dehumidifier.Preheat = Selection::No;
+    Real64 constexpr ductFlow = 0.15;
+    auto &regenInlet = state->dataLoopNodes->Node(dehumidifier.RegenAirInNode);
+    regenInlet.MassFlowRate = ductFlow;
+    regenInlet.MassFlowRateMaxAvail = ductFlow;
+    CalcGenericDesiccantDehumidifier(*state, DesicDehumNum, 0.010, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(cyclingRatio, dehumidifier.PartLoad);
+    EXPECT_DOUBLE_EQ(ductFlow, fan->outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(1.0, fan->runtimeFrac);
 }
 
 TEST_F(EnergyPlusFixture, DesiccantDehum_RegenAirHeaterHWCoilSizingTest)
