@@ -8417,6 +8417,90 @@ TEST_F(EnergyPlusFixture, VRFTU_SupplementalHeatingCoilGetInput)
     EXPECT_EQ(VRFTU_5.SuppHeatCoilName, "TU5 SUPP HEATING COIL");
 }
 
+TEST_F(EnergyPlusFixture, VRFTU_SysCurve_CyclingFanRuntime)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "  Fan:SystemModel,",
+        "    Supply Fan,              !- Name",
+        "    ,                        !- Availability Schedule Name",
+        "    Inlet,                   !- Air Inlet Node Name",
+        "    Fan Outlet,              !- Air Outlet Node Name",
+        "    1.0,                     !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    300,                     !- Design Pressure Rise {Pa}",
+        "    1.0,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    400,                     !- Design Electric Power Consumption {W}",
+        "    ,                        !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    ,                        !- Fan Total Efficiency",
+        "    Fan Power;               !- Electric Power Function of Flow Fraction Curve Name",
+
+        "  Curve:Cubic,",
+        "    Fan Power,               !- Name",
+        "    0,                       !- Coefficient1 Constant",
+        "    0,                       !- Coefficient2 x",
+        "    0,                       !- Coefficient3 x**2",
+        "    1,                       !- Coefficient4 x**3",
+        "    0,                       !- Minimum Value of x",
+        "    1;                       !- Maximum Value of x",
+
+        "  Coil:Heating:Electric,",
+        "    Heating Coil,            !- Name",
+        "    ,                        !- Availability Schedule Name",
+        "    1.0,                     !- Efficiency",
+        "    10000,                   !- Nominal Capacity {W}",
+        "    Fan Outlet,              !- Air Inlet Node Name",
+        "    Unit Outlet;             !- Air Outlet Node Name",
+    })));
+    state->init_state(*state);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    auto &vrf = *state->dataHVACVarRefFlow;
+    vrf.VRF.allocate(1);
+    vrf.VRFTU.allocate(1);
+    auto &tu = vrf.VRFTU(1);
+    tu.VRFSysNum = 1;
+    tu.fanType = HVAC::FanType::SystemModel;
+    tu.fanOp = HVAC::FanOp::Cycling;
+    tu.fanPlace = HVAC::FanPlace::BlowThru;
+    tu.FanIndex = Fans::GetFanIndex(*state, "SUPPLY FAN");
+    auto const &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(tu.FanIndex));
+    tu.availSched = tu.fanAvailSched = fan.availSched;
+    tu.VRFTUInletNodeNum = fan.inletNodeNum;
+    tu.HeatingCoilPresent = tu.CoolingCoilPresent = false;
+    tu.SuppHeatingCoilPresent = true;
+    tu.suppHeatCoilType = HVAC::CoilType::HeatingElectric;
+    tu.SuppHeatCoilName = "HEATING COIL";
+    bool errorsFound = false;
+    HeatingCoils::GetCoilIndex(*state, tu.SuppHeatCoilName, tu.SuppHeatCoilIndex, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    tu.SuppHeatCoilAirOutletNode = HeatingCoils::GetCoilOutletNode(*state, "Coil:Heating:Electric", tu.SuppHeatCoilName, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    tu.VRFTUOutletNodeNum = tu.SuppHeatCoilAirOutletNode;
+    tu.SuppHeatCoilAirInletNode = fan.outletNodeNum;
+    tu.MaxOATSuppHeatingCoil = 21.0;
+    tu.MaxSATFromSuppHeatCoil = 50.0;
+    state->dataLoopNodes->Node(fan.outletNodeNum).MassFlowRateMax = 1.0;
+    vrf.CompOnMassFlow = 0.8;
+    vrf.CompOffMassFlow = 0.0;
+
+    Real64 airflowRatio = 0.0;
+    Real64 loadMet = 0.0;
+    Real64 suppLoad = 0.0;
+    tu.CalcVRF(*state, 1, false, 0.25, loadMet, airflowRatio, suppLoad);
+    EXPECT_DOUBLE_EQ(0.25, fan.runtimeFrac);
+    EXPECT_DOUBLE_EQ(0.2, fan.outletAirMassFlowRate);
+
+    tu.SuppHeatPartLoadRatio = 0.4;
+    suppLoad = 4000.0;
+    tu.CalcVRF(*state, 1, false, 0.0, loadMet, airflowRatio, suppLoad);
+    EXPECT_DOUBLE_EQ(0.4, fan.runtimeFrac);
+    EXPECT_DOUBLE_EQ(vrf.CompOnMassFlow * tu.SuppHeatPartLoadRatio, fan.outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(4000.0, state->dataHeatingCoils->HeatingCoil(tu.SuppHeatCoilIndex).ElecUseRate);
+}
+
 TEST_F(EnergyPlusFixture, VRFTU_CalcVRFSupplementalHeatingCoilElectric)
 {
     // PURPOSE OF THE TEST:
@@ -11163,6 +11247,23 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
         EXPECT_GT(state->dataDXCoils->DXCoil(tu.CoolCoilIndex).CoolingCoilRuntimeFraction, 0.0);
         EXPECT_DOUBLE_EQ(terminalDuty, fan.runtimeFrac);
     }
+
+    // A terminal in the outdoor-air system receives average flow directly at its cooling coil inlet.
+    tu.isInOASys = true;
+    tu.OAMixerUsed = false;
+    tu.VRFTUOAMixerOANodeNum = 0;
+    tu.VRFTUInletNodeNum = state->dataDXCoils->DXCoil(tu.CoolCoilIndex).AirInNode;
+    auto &inlet = state->dataLoopNodes->Node(tu.VRFTUInletNodeNum);
+    inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.2;
+    for (Real64 terminalDuty : {0.25, 0.0}) {
+        tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, terminalDuty, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+        EXPECT_DOUBLE_EQ(0.2, fan.outletAirMassFlowRate);
+        EXPECT_DOUBLE_EQ(1.0, fan.runtimeFrac);
+    }
+    inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.0;
+    tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.25, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+    EXPECT_DOUBLE_EQ(0.0, fan.outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, fan.runtimeFrac);
 }
 
 TEST_F(EnergyPlusFixture, VRFTU_SysCurve_ReportOutputVerificationTest)

@@ -12562,18 +12562,24 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
             MixedAir::SimOAMixer(state, this->OAMixerName, this->OAMixerIndex);
         }
     }
-    // if blow through, simulate fan then coils
-    if (this->fanPlace == HVAC::FanPlace::BlowThru) {
-        auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
-        if (vrfTU.fanType == HVAC::FanType::SystemModel) {
-            if (OnOffAirFlowRatio > 0.0) {
-                state.dataFans->fans(vrfTU.FanIndex)->simulate(state, FirstHVACIteration, _, _);
-            } else {
-                state.dataFans->fans(vrfTU.FanIndex)->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
-            }
+    auto simulateFan = [&]() {
+        auto *fan = state.dataFans->fans(this->FanIndex);
+        if (this->fanType != HVAC::FanType::SystemModel) {
+            fan->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
+        } else if (this->isInOASys && static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
+            // The outdoor-air system supplies the average inlet flow independently of compressor cycling.
+            fan->simulate(state, FirstHVACIteration);
+        } else if (OnOffAirFlowRatio <= 0.0) {
+            fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
+        } else if (this->fanPlace == HVAC::FanPlace::DrawThru) {
+            Real64 const runtime = (localFanOp == HVAC::FanOp::Cycling) ? state.dataHVACGlobal->OnOffFanPartLoadFraction : 1.0;
+            fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, runtime, 0, 0, _);
         } else {
-            state.dataFans->fans(vrfTU.FanIndex)->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
+            fan->simulate(state, FirstHVACIteration);
         }
+    };
+    if (this->fanPlace == HVAC::FanPlace::BlowThru) {
+        simulateFan();
     }
     if (this->CoolingCoilPresent) {
         // above condition for heat pump mode, below condition for heat recovery mode
@@ -12622,23 +12628,8 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         state.dataHVACVarRefFlow->LoopDXHeatCoilRTF = 0.0;
     }
 
-    Real64 OnOffFanPartLoadFraction = 1.0;
-    auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
-    if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
-        OnOffFanPartLoadFraction = state.dataHVACGlobal->OnOffFanPartLoadFraction;
-    }
-    // if draw through, simulate coils then fan
     if (this->fanPlace == HVAC::FanPlace::DrawThru) {
-        auto *fan = state.dataFans->fans(vrfTU.FanIndex);
-        if (vrfTU.fanType == HVAC::FanType::SystemModel) {
-            if (OnOffAirFlowRatio > 0.0) {
-                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, OnOffFanPartLoadFraction, 0, 0, _);
-            } else {
-                fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
-            }
-        } else {
-            fan->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
-        }
+        simulateFan();
     }
 
     reportCyclingFanRuntime(state, *this, PartLoadRatio);

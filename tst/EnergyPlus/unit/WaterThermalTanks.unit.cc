@@ -1273,9 +1273,50 @@ TEST_F(EnergyPlusFixture, HPWHOutdoorAirMissingNodeNameWarning)
     EXPECT_TRUE(compare_err_stream(error_string, true));
 }
 
-TEST_F(EnergyPlusFixture, HPWHTestSPControl)
+class HPWHFanTest : public EnergyPlusFixture, public ::testing::WithParamInterface<std::string>
 {
+};
+
+TEST_P(HPWHFanTest, HPWHTestSPControl)
+{
+    bool const useSystemFan = GetParam() == "Fan:SystemModel";
+    std::string const systemFan = delimited_string({
+        "  Fan:SystemModel,",
+        "    HPWHFan,                 !- Name",
+        "    ,                        !- Availability Schedule Name",
+        "    DXCoilAirOutletNode,     !- Air Inlet Node Name",
+        "    HPWHAirOutletNode,       !- Air Outlet Node Name",
+        "    0.2685,                  !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    100.0,                   !- Design Pressure Rise {Pa}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    autosize,                !- Design Electric Power Consumption {W}",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    HPWHFanPower;            !- Electric Power Function of Flow Fraction Curve Name",
+    });
+    std::string const onOffFan = delimited_string({
+        "  Fan:OnOff,",
+        "    HPWHFan,                 !- Name",
+        "    ,                        !- Availability Schedule Name",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    100.0,                   !- Pressure Rise {Pa}",
+        "    0.2685,                  !- Maximum Flow Rate {m3/s}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Airstream Fraction",
+        "    DXCoilAirOutletNode,     !- Air Inlet Node Name",
+        "    HPWHAirOutletNode;       !- Air Outlet Node Name",
+    });
     std::string const idf_objects = delimited_string({
+        "  Schedule:Constant,",
+        "    Coil Availability,       !- Name",
+        "    ,                        !- Schedule Type Limits Name",
+        "    1.0;                     !- Hourly Value",
+
         "  Schedule:Constant, CompSetSch, , 60.0;",
         "  Schedule:Constant, TankSetSch, , 30.0;",
         "  Schedule:Constant, AmbTempSch, , 25.0;",
@@ -1308,7 +1349,7 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
         "    ,                        !- Maximum Inlet Air Temperature for Compressor Operation {C}",
         "    Outdoors,                !- Compressor Location",
         "    ,                        !- Compressor Ambient Temperature Schedule Name",
-        "    Fan:SystemModel,         !- Fan Object Type",
+        "    " + GetParam() + ",  !- Fan Object Type",
         "    HPWHFan,                 !- Fan Name",
         "    DrawThrough,             !- Fan Placement",
         "    15.0,                    !- On Cycle Parasitic Electric Load {W}",
@@ -1355,7 +1396,7 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
 
         "  Coil:WaterHeating:AirToWaterHeatPump:Pumped,",
         "    HPWHDXCoil,              !- Name",
-        "    ,                        !- Availability Schedule Name",
+        "    Coil Availability,       !- Availability Schedule Name",
         "    4000.0,                  !- Rated Heating Capacity {W}",
         "    3.2,                     !- Rated COP {W/W}",
         "    0.6956,                  !- Rated Sensible Heat Ratio",
@@ -1385,23 +1426,7 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
         "    ,                        !- Heating COP Function of Water Flow Fraction Curve Name",
         "    HPWHPLFFPLR;             !- Part Load Fraction Correlation Curve Name",
 
-        "  Fan:SystemModel,",
-        "    HPWHFan,                 !- Name",
-        "    ,                        !- Availability Schedule Name",
-        "    DXCoilAirOutletNode,     !- Air Inlet Node Name",
-        "    HPWHAirOutletNode,       !- Air Outlet Node Name",
-        "    0.2685,                  !- Design Maximum Air Flow Rate {m3/s}",
-        "    Continuous,              !- Speed Control Method",
-        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
-        "    100.0,                   !- Design Pressure Rise {Pa}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Air Stream Fraction",
-        "    autosize,                !- Design Electric Power Consumption {W}",
-        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
-        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
-        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    HPWHFanPower;            !- Electric Power Function of Flow Fraction Curve Name",
+        useSystemFan ? systemFan : onOffFan,
 
         "  Curve:Linear,",
         "    HPWHFanPower,            !- Name",
@@ -1514,16 +1539,32 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
     Tank.UpdateWaterThermalTank(*state);
     // no standby losses, tank at 56 C, tank should heat up to 60 C (within convergence tolerance) and HP should cycle.
     EXPECT_NEAR(60.0011328, Tank.TankTemp, 0.001); // Was 0.0000001 !?!
-    auto const *fan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(HeatPump.FanNum));
-    ASSERT_NE(nullptr, fan);
-    EXPECT_DOUBLE_EQ(HeatPump.HeatingPLR, fan->runtimeFrac);
-    EXPECT_NEAR(HeatPump.OperatingAirMassFlowRate * fan->runtimeFrac, fan->outletAirMassFlowRate, 1e-8);
+    if (useSystemFan) {
+        auto const *fan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(HeatPump.FanNum));
+        ASSERT_NE(nullptr, fan);
+        EXPECT_DOUBLE_EQ(HeatPump.HeatingPLR, fan->runtimeFrac);
+        EXPECT_NEAR(HeatPump.OperatingAirMassFlowRate * fan->runtimeFrac, fan->outletAirMassFlowRate, 1e-8);
+    }
     Real64 const coilPLF = 0.75 + 0.25 * HeatPump.HeatingPLR;
     EXPECT_NEAR(HeatPump.HeatingPLR / coilPLF, state->dataDXCoils->DXCoil(HeatPump.DXCoilNum).CoolingCoilRuntimeFraction, 1e-8);
     EXPECT_NEAR(0.5548081, HeatPump.HeatingPLR, 0.001);                           // Was 0.0000001 !?!
     EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == HeatPump.Mode); // expect HP to switch to floating mode since it reached set point
     EXPECT_NEAR(58.0005664, Tank.TankTempAvg, 0.001);                             // Was 0.0000001 !?!    // average tank temp over time step
     EXPECT_NEAR(58.0005664, Tank.SourceOutletTemp, 0.001);                        // Was 0.0000001 !?!  // source outlet = average tank temp
+
+    // Switch the DX coil off immediately after a timestep with positive fan power and flow.
+    auto *fan = state->dataFans->fans(HeatPump.FanNum);
+    ASSERT_GT(fan->totalPower, 0.0);
+    ASSERT_GT(fan->outletAirMassFlowRate, 0.0);
+    HeatPump.dxCoilAvailSched->currentVal = 0.0;
+    Tank.CalcHeatPumpWaterHeater(*state, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(0.0, HeatPump.HeatingPLR);
+    EXPECT_DOUBLE_EQ(0.0, fan->totalPower);
+    EXPECT_DOUBLE_EQ(0.0, fan->outletAirMassFlowRate);
+    if (useSystemFan) {
+        EXPECT_DOUBLE_EQ(0.0, static_cast<Fans::FanSystem *>(fan)->runtimeFrac);
+    }
+    HeatPump.dxCoilAvailSched->currentVal = 1.0;
 
     // HP in heating mode and tank at moderate temp with use node adding heat to tank
     Tank.TankTemp = 56.0;
@@ -1583,6 +1624,8 @@ TEST_F(EnergyPlusFixture, HPWHTestSPControl)
     EXPECT_ENUM_EQ(Tank.OffCycParaFuelType, Constant::eFuel::Electricity);
     EXPECT_ENUM_EQ(Tank.OnCycParaFuelType, Constant::eFuel::Electricity);
 }
+
+INSTANTIATE_TEST_SUITE_P(FanTypes, HPWHFanTest, ::testing::Values("Fan:OnOff", "Fan:SystemModel"));
 
 TEST_F(EnergyPlusFixture, StratifiedTankUseEnergy)
 {
