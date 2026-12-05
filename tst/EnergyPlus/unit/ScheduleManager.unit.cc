@@ -94,6 +94,31 @@ TEST_F(EnergyPlusFixture, ScheduleManager_isMinuteMultipleOfTimestep)
     EXPECT_FALSE(Sched::isMinuteMultipleOfTimestep(53, 12));
 }
 
+TEST_F(EnergyPlusFixture, FMUImportWritesOnlyMappedDaySchedule)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "ScheduleTypeLimits, Any Number;",
+        "ExternalInterface:FunctionalMockupUnitImport:To:Schedule, A Target, Any Number, model.fmu, instance, outputA, 0.1;",
+        "ExternalInterface:FunctionalMockupUnitImport:To:Schedule, B Neighbor, Any Number, model.fmu, instance, outputB, 0.2;",
+    })));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    state->init_state(*state);
+
+    auto *target = Sched::GetSchedule(*state, "A TARGET");
+    auto *neighbor = Sched::GetSchedule(*state, "B NEIGHBOR");
+    ASSERT_NE(nullptr, target);
+    ASSERT_NE(nullptr, neighbor);
+    int const dayNum = Sched::GetExternalInterfaceDayScheduleNum(*state, "A TARGET");
+    ASSERT_GT(dayNum, 0);
+    // The old lookup returned the target's schedule number, which selects the neighbor's day schedule.
+    EXPECT_EQ(target->Num, Sched::GetExternalInterfaceDayScheduleNum(*state, "B NEIGHBOR"));
+    Sched::ExternalInterfaceSetSchedule(*state, dayNum, 0.75);
+
+    EXPECT_EQ(std::vector<Real64>(96, 0.75), target->getDayVals(*state, 1, 1));
+    EXPECT_EQ(std::vector<Real64>(96, 0.2), neighbor->getDayVals(*state, 1, 1));
+}
+
 TEST_F(EnergyPlusFixture, ScheduleManager_UpdateScheduleVals)
 {
     auto &s_glob = state->dataGlobal;

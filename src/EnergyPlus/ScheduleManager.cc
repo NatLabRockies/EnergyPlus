@@ -2984,6 +2984,18 @@ namespace Sched {
         return (sched == nullptr) ? -1 : sched->Num;
     }
 
+    int GetExternalInterfaceDayScheduleNum(EnergyPlusData &state, std::string const &name)
+    {
+        auto *sched = GetSchedule(state, name);
+        if (sched == nullptr || sched->type != SchedType::External) {
+            return SchedNum_Invalid;
+        }
+
+        // Every date and day type of an external schedule shares one writable day schedule.
+        auto *externalSched = static_cast<ScheduleDetailed *>(sched);
+        return externalSched->weekScheds[1]->dayScheds[(int)DayType::Sunday]->Num;
+    }
+
     Sched::WeekSchedule *GetWeekSchedule(EnergyPlusData &state, std::string const &name)
     {
         auto const &s_sched = state.dataSched;
