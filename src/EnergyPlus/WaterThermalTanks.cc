@@ -10314,6 +10314,12 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
         }
     }
 
+    bool const coilAvailable = HeatPump.dxCoilAvailSched->getCurrentVal() > 0.0;
+    if (!coilAvailable) {
+        state.dataWaterThermalTanks->hpPartLoadRatio = 0.0;
+        this->SourceMassFlowRate = 0.0;
+    }
+
     // set air-side mass flow rate for final calculation
     if (InletAirMixerNode > 0) {
         state.dataLoopNodes->Node(InletAirMixerNode).MassFlowRate =
@@ -10342,7 +10348,7 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     // set water-side mass flow rate for final calculation
     state.dataLoopNodes->Node(HPWaterInletNode).MassFlowRate = MdotWater * state.dataWaterThermalTanks->hpPartLoadRatio;
 
-    if (HeatPump.dxCoilAvailSched->getCurrentVal() > 0) {
+    if (coilAvailable) {
 
         if (MaxSpeedNum > 0) {
 
@@ -10538,10 +10544,19 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
                 state.dataFans->fans(HeatPump.FanNum)->simulate(state, FirstHVACIteration, _, _);
             }
         }
-        HeatPump.HeatingPLR = state.dataWaterThermalTanks->hpPartLoadRatio;
-    } else {
-        HeatPump.HeatingPLR = 0.0;
+        // An integrated heat pump can select its indoor fan in place of the water heater's fan.
+        auto *activeFan = HeatPump.FanNum > 0 ? state.dataFans->fans(HeatPump.FanNum) : nullptr;
+        if (auto *fan = dynamic_cast<Fans::FanSystem *>(activeFan)) {
+            fan->setRuntimeFractionFromParent(state, state.dataWaterThermalTanks->hpPartLoadRatio);
+        }
+    } else if (HeatPump.FanNum > 0 &&
+               (!HeatPump.bIsIHP || HeatPump.FanNum != state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).IDFanID)) {
+        // Clear the dedicated fan's trial flow and power. The air system owns the shared indoor fan.
+        auto *fan = state.dataFans->fans(HeatPump.FanNum);
+        state.dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = 0.0;
+        fan->simulate(state, FirstHVACIteration, _, _, 0.0);
     }
+    HeatPump.HeatingPLR = state.dataWaterThermalTanks->hpPartLoadRatio;
     // Call the tank one more time with the final PLR
     if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterMixed) {
         this->CalcWaterThermalTankMixed(state);

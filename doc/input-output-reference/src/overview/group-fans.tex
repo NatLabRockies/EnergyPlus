@@ -289,11 +289,15 @@ This output contains the average power in Watts lost to the process air stream f
 
 \paragraph{Fan Runtime Fraction {[]}}\label{fan-runtime-fraction-fansysmodel}
 
-This output contains the fraction of time that this fan operated at any speed for the timestep being reported. It is available for both discrete and continuous speed control. For discrete speed control, it is the sum of the runtime fractions at each speed. For continuous speed control, it is 1.0 when the fan runs throughout the timestep, even at reduced airflow, and less than 1.0 when the parent system cycles the fan. It is zero when the fan is off.
+This output is the fraction of the timestep that the fan operated at any speed. It is zero when the fan is off. For discrete speed control, the fan sums the per-speed runtime fractions and limits the overall result to 1.0. The per-speed fractions can sum to more than 1.0 when the part-load correction applies to multiple operating modes.
+
+For continuous speed control, the fan reports the fraction of the timestep that the parent system assigns to fan operation when calculating airflow. For example, a cycling heat pump water heater uses its part-load ratio for evaporator airflow. A coil part-load factor below 1 can therefore give the compressor a longer reported runtime than the fan. If the fan supplies air during both the compressor-on and compressor-off intervals, its runtime fraction is 1.0.
+
+When the parent supplies only average airflow, the fan assumes it runs throughout the timestep at any positive airflow. In the average-airflow calculation, a running fan reports 1.0 if the Energy Management System supplies positive airflow through the Fan Air Mass Flow Rate actuator while the parent requests zero on-time. During night ventilation, a running fan reports 1.0.
 
 \paragraph{Fan Runtime Fraction Speed <\#> {[]}}\label{fan-runtime-fraction-speed-fansysmodel}
 
-This output contains the fraction of time that this fan operated at each speed for the timestep being reported. The overall runtime fraction is the sum of the runtime fractions for each speed. Applicable only for two-speed and multi-speed fans that can be discretely varied (i.e., Speed Control Method = Discrete).
+This output contains the fraction of time that this fan operated at each speed for the timestep being reported. Applicable only for two-speed and multi-speed fans that can be discretely varied (i.e., Speed Control Method = Discrete).
 
 \subsection{Fan:ConstantVolume}\label{fanconstantvolume}
 

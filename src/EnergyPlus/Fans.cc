@@ -176,14 +176,8 @@ void FanBase::simulate(EnergyPlusData &state,
             Real64 _flowRatio1 = _massFlowRate1 / maxAirMassFlowRate;
             Real64 _flowRatio2 = _massFlowRate2 / maxAirMassFlowRate;
             _thisFan->calcSimpleSystemFan(state, _flowFraction, _, _flowRatio1, _runTimeFraction1, _flowRatio2, _runTimeFraction2, _);
-        } else if (present(_pressureRise) && present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _flowFraction, _pressureRise, _, _, _, _, _);
-        } else if (present(_pressureRise) && !present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _, _pressureRise, _, _, _, _, _);
-        } else if (!present(_pressureRise) && present(_flowFraction)) {
-            _thisFan->calcSimpleSystemFan(state, _flowFraction, _, _, _, _, _, _);
         } else {
-            _thisFan->calcSimpleSystemFan(state, _, _, _, _, _, _, _);
+            _thisFan->calcSimpleSystemFan(state, _flowFraction, _pressureRise, _, _runTimeFraction1, _, _, _);
         }
     }
 
@@ -3057,12 +3051,13 @@ void FanSystem::calcSimpleSystemFan(
                 if (_useFlowRatiosAndRunTimeFracs) {
                     _locFlowRatio = _localFlowRatio[mode];
                     _locRuntimeFrac = _localRuntimeFrac[mode];
+                    runtimeFrac += _locRuntimeFrac;
                 } else {
                     _locFlowRatio = _localFlowFrac;
                     _locRuntimeFrac = 1.0;
+                    runtimeFrac = 1.0;
                 }
 
-                runtimeFrac += _locRuntimeFrac;
                 Real64 _localFlowFracForPower = max(minPowerFlowFrac, _locFlowRatio);
                 Real64 _localPowerFrac = (state.dataHVACGlobal->NightVentOn)
                                              ? _locFlowRatio
@@ -3143,8 +3138,12 @@ void FanSystem::calcSimpleSystemFan(
     }
 
     if (speedControl == SpeedControl::Discrete) {
+        // Each mode applies its own part-load correction, but all modes share one timestep.
         runtimeFrac = std::accumulate(runtimeFracAtSpeed.begin(), runtimeFracAtSpeed.end(), 0.0);
+    } else if (!_useFlowRatiosAndRunTimeFracs && present(_runTimeFrac1)) {
+        setRuntimeFractionFromParent(state, _runTimeFrac1);
     }
+    runtimeFrac = std::clamp(runtimeFrac, 0.0, 1.0);
 
     if (heatLossDest == HeatLossDest::Zone) {
         Real64 _powerLossToZone = totalPower - powerLossToAir;
@@ -3153,6 +3152,17 @@ void FanSystem::calcSimpleSystemFan(
     }
     state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0; // reset to 1
 } // FanSystem::report()
+
+// Apply the parent's on-time after the fan has determined whether it actually operated.
+void FanSystem::setRuntimeFractionFromParent(EnergyPlusData const &state, Real64 const fraction)
+{
+    if (speedControl == SpeedControl::Continuous && runtimeFrac > 0.0 && !state.dataHVACGlobal->NightVentOn) {
+        // EMS can drive the fan even when the parent requests zero on-time.
+        if (fraction > 0.0 || !EMSMaxMassFlowOverrideOn) {
+            runtimeFrac = std::clamp(fraction, 0.0, 1.0);
+        }
+    }
+}
 
 void FanSystem::update(EnergyPlusData &state) // does not change state of object, only update elsewhere
 {
