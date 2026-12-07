@@ -9184,11 +9184,11 @@ void VRFTerminalUnitEquipment::ControlVRFToLoad(EnergyPlusData &state,
 
 static void reportCyclingFanRuntime(EnergyPlusData &state, VRFTerminalUnitEquipment const &unit, Real64 const cyclingFraction)
 {
-    if (unit.fanType == HVAC::FanType::SystemModel && unit.fanOp == HVAC::FanOp::Cycling && !unit.isInOASys) {
+    if (unit.fanType == HVAC::FanType::SystemModel && unit.fanOp == HVAC::FanOp::Cycling) {
         auto *fan = static_cast<Fans::FanSystem *>(state.dataFans->fans(unit.FanIndex));
-        // The fan runs during both intervals when blending adjacent speeds or supplying off-cycle airflow.
+        // Outdoor-air systems supply ventilation independently of the terminal's compressor duty.
         Real64 runtime = 1.0;
-        if (unit.SpeedNum <= 1 && state.dataHVACVarRefFlow->CompOffMassFlow == 0.0) {
+        if (!unit.isInOASys && unit.SpeedNum <= 1 && state.dataHVACVarRefFlow->CompOffMassFlow == 0.0) {
             runtime = cyclingFraction;
             if (runtime == 0.0 && unit.SpeedNum == 0) {
                 runtime = unit.SuppHeatPartLoadRatio;
@@ -12566,9 +12566,6 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         auto *fan = state.dataFans->fans(this->FanIndex);
         if (this->fanType != HVAC::FanType::SystemModel) {
             fan->simulate(state, FirstHVACIteration, state.dataHVACVarRefFlow->FanSpeedRatio);
-        } else if (this->isInOASys && static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
-            // The outdoor-air system supplies the average inlet flow independently of compressor cycling.
-            fan->simulate(state, FirstHVACIteration);
         } else if (OnOffAirFlowRatio <= 0.0) {
             fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
         } else if (this->fanPlace == HVAC::FanPlace::DrawThru) {

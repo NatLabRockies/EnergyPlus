@@ -467,6 +467,8 @@ namespace WaterThermalTanks {
                                  Real64 &OptLoad) override;
 
         void oneTimeInit(EnergyPlusData &state) override;
+
+        bool waterHeatingCoilScheduledOff(EnergyPlusData const &state) const;
     };
 
     struct WaterThermalTankData : PlantComponent
