@@ -8,9 +8,9 @@ This will eventually become a more structured file, but currently it is not clea
 
 ### Fan:SystemModel Runtime Fraction output
 
-* Output:Variable "Fan Runtime Fraction" is now reported for every Fan:SystemModel. Previously it was only available for single-speed fans with Discrete speed control.
+* Output:Variable "Fan Runtime Fraction" is now reported for every Fan:SystemModel. Previously it was only available for single-speed fans with Discrete speed control; multispeed Discrete fans reported only "Fan Runtime Fraction Speed N", and Continuous fans reported no runtime.
     * Continuous speed control: reports the fraction of the timestep the parent system assigns to fan operation (1.0 when the fan runs throughout the timestep, even at reduced airflow).
-    * Multispeed Discrete speed control: reports the overall runtime across all speeds, limited to 1.0. The existing "Fan Runtime Fraction Speed N" outputs are unchanged.
+    * Multi-speed Discrete speed control: reports the overall runtime across all speeds, limited to 1.0. The existing "Fan Runtime Fraction Speed N" outputs are unchanged.
     * Single-speed Discrete speed control: unchanged, except the value is now limited to 1.0.
 
 See Pull Request [#11924](https://github.com/NatLabRockies/EnergyPlus/pull/11924).
