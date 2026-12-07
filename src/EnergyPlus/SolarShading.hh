@@ -229,6 +229,8 @@ namespace SolarShading {
 
     void UpdateImportedDiffuseShading(EnergyPlusData &state);
 
+    std::string shadingTimeStamp(int month, int day, int hour, int timeStep, int timeStepsInHour);
+
     void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying);
 
     void DetermineShadowingCombinations(EnergyPlusData &state);
@@ -395,6 +397,8 @@ struct SolarShadingData : BaseGlobalStruct
     std::unordered_map<std::string, int> diffuseShadingCalendarRows; // Timestamp to row for calendar-dated exports
     int importedDiffuseShadingRows = 0;                              // Number of data rows imported; 0 when nothing was imported
     bool importedDiffuseShadingChecked = false;                      // True once an import has been attempted for this run
+
+    bool exportDiffuseShadingYear = false; // Distinguish repeated dates in multi-year shading exports
 
     int FBKSHC = 0;                 // HC location of first back surface
     int FGSSHC = 0;                 // HC location of first general shadowing surface
@@ -567,6 +571,7 @@ struct SolarShadingData : BaseGlobalStruct
         this->diffuseShadingCalendarRows.clear();
         this->importedDiffuseShadingRows = 0;
         this->importedDiffuseShadingChecked = false;
+        this->exportDiffuseShadingYear = false;
         this->FBKSHC = 0;
         this->FGSSHC = 0;
         this->FINSHC = 0;

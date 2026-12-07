@@ -81,6 +81,7 @@
 #include <EnergyPlus/SolarShading.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
+#include <EnergyPlus/WeatherManager.hh>
 #include <EnergyPlus/WindowManager.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
@@ -911,8 +912,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
     ASSERT_GT(windowSurfNum, 0);
 
     // The example file of Resources is read first, so that the reader is exercised against a file in exactly
-    // the format ReportDiffuseShading writes: a quoted four column header for every surface, a label where a
-    // timestamp would stand, and one data row which applies to the whole run. It was produced by this model.
+    // the format ReportDiffuseShading writes: four quoted columns per surface and one timestamped row for the whole run.
     //
     // Only the companion name is derived from the path of the Schedule:File:Shading file, so the shading file
     // of the pair is not read here and does not have to be present; a model would hold both.
@@ -934,7 +934,8 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
 
         std::istringstream fields(record);
         std::string label;
-        ASSERT_TRUE(std::getline(fields, label, ',')); // Where a timestamp would stand
+        ASSERT_TRUE(std::getline(fields, label, ','));
+        EXPECT_EQ(" 01/01 00:10", label);
 
         for (int const SurfNum : surfaceList) {
             std::array<Real64, 4> values = {};
@@ -988,7 +989,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
         ASSERT_TRUE(file.is_open());
         writeHeader(file);
 
-        file << " 06/17 09:30";
+        file << "constant";
         Real64 ratioIsoSky = 0.10;
         for (int const SurfNum : surfaceList) {
             std::array<Real64, 4> const values = {ratioIsoSky, ratioIsoSky + 0.5, ratioIsoSky + 0.2, 0.4};
@@ -1084,9 +1085,142 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
     fs::remove(diffuseFilePath);
 }
 
+TEST_F(EnergyPlusFixture, SolarShading_MatchDiffuseColumnsBySurfaceAndQuantity)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(3);
+    state->dataSurface->Surface(3).Name = "Zone:East";
+    state->dataSurface->Surface(1).Name = "West, \"Upper\"";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {3, 1};
+    auto const base = fs::temp_directory_path() / "SolarShadingNamed.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "SolarShadingNamed_diffuse.csv";
+    {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "\"Calendar Date/Time\",\"west, \"\"upper\"\": viewFactorGroundIR\",Zone:East: ViewFactorSkyIR,Note,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioHoriz\",Zone:East:surfDifShdgRatioIsoSky,"
+                "\"West, \"\"Upper\"\": ViewFactorSkyIR\",ZONE:EAST: ViewFactorGroundIR,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioIsoSky\",Zone:East: SurfDifShdgRatioHoriz,Calendar Year\r\n"
+                " 07/01 01:00,0.24,0.13,\"comma, here\",0.22,0.11,0.23,0.14,0.21,0.12,2026\r\n"
+                "07/01 02:00,0.44,0.33,,0.42,0.31,0.43,0.34,0.41,0.32,2026\r\n";
+    }
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    auto const &shading = *state->dataSolarShading;
+    ASSERT_EQ(2, shading.importedDiffuseShadingRows);
+    state->dataEnvrn->Month = 7;
+    state->dataEnvrn->DayOfMonth = 1;
+    state->dataGlobal->TimeStepsInHour = 1;
+    EXPECT_EQ(1, ImportedDiffuseShadingRow(*state, 2, 1));
+    EXPECT_EQ((std::array<Real64, 4>{0.11, 0.12, 0.13, 0.14}), shading.importedDiffuseShading.at(3).at(0));
+    EXPECT_EQ((std::array<Real64, 4>{0.21, 0.22, 0.23, 0.24}), shading.importedDiffuseShading.at(1).at(0));
+    EXPECT_EQ((std::array<Real64, 4>{0.31, 0.32, 0.33, 0.34}), shading.importedDiffuseShading.at(3).at(1));
+    EXPECT_EQ((std::array<Real64, 4>{0.41, 0.42, 0.43, 0.44}), shading.importedDiffuseShading.at(1).at(1));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffuseCalendarTimeStamps)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffuseCalendar.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffuseCalendar_diffuse.csv";
+    auto writeFile = [&](std::string_view first, std::string_view second) {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR\n"
+             << first << ",0.1,0.2,0.3,0.4\n"
+             << second << ",0.5,0.6,0.7,0.8\n";
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+    };
+    for (auto const bad : {"02/30 00:15", "02/29 24:15", "02/29 00:60", "2/29 00:15", "2025-02-29 00:15"}) {
+        writeFile(" 01/01 00:15", bad);
+        EXPECT_FALSE(ImportDiffuseShading(*state)) << bad;
+        EXPECT_TRUE(compare_err_stream_substring("Invalid calendar timestamp"));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+    }
+    for (bool constantFirst : {true, false}) {
+        writeFile(constantFirst ? "constant" : "01/01 00:15", constantFirst ? "01/01 00:15" : "Constant");
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(compare_err_stream_substring("A Constant row must be the only data row"));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    writeFile(" 02/29 24:00", "2028-03-01 00:15");
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->CalendarYear = 2028;
+    state->dataEnvrn->Month = 2;
+    state->dataEnvrn->DayOfMonth = 29;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 24, 4));
+    state->dataEnvrn->Month = 3;
+    state->dataEnvrn->DayOfMonth = 1;
+    EXPECT_EQ(1, ImportedDiffuseShadingRow(*state, 1, 1));
+    EXPECT_EQ(-1, ImportedDiffuseShadingRow(*state, 1, 2));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffuseConstantWithCalendarHeader)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffuseConstant.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffuseConstant_diffuse.csv";
+    {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR,Calendar "
+                "Year\n"
+                "\" CoNsTaNt \",0.2,0.4,0.6,0.4,\n\n";
+    }
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    ASSERT_EQ(1, state->dataSolarShading->importedDiffuseShadingRows);
+    EXPECT_EQ((std::array<Real64, 4>{0.2, 0.4, 0.6, 0.4}), state->dataSolarShading->importedDiffuseShading.at(1).at(0));
+    state->dataGlobal->TimeStepsInHour = 4;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 1, 1));
+    state->dataEnvrn->DayOfYear = 365;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 24, 4));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_RejectMissingOrDuplicateDiffuseColumn)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Scheduled;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "SolarShadingHeaders.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "SolarShadingHeaders_diffuse.csv";
+    for (bool duplicate : {false, true}) {
+        {
+            std::ofstream file(diffuse);
+            ASSERT_TRUE(file);
+            file << "Surface Name,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,";
+            file << (duplicate ? "Wall: ViewFactorGroundIR,WALL: VIEWFACTORSKYIR" : "Other: ViewFactorGroundIR");
+            file << "\nConstant,0.11,0.12,0.13,0.14" << (duplicate ? ",0.15" : "") << '\n';
+        }
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(
+            compare_err_stream_substring(duplicate ? "Duplicate column \"Wall: ViewFactorSkyIR\"" : "Missing column \"Wall: ViewFactorGroundIR\""));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    fs::remove(diffuse);
+}
+
 TEST_F(EnergyPlusFixture, SolarShading_RejectMalformedDiffuseValue)
 {
     state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
     state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
     state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingMalformed.csv";
     fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingMalformed_diffuse.csv";
@@ -1094,10 +1228,13 @@ TEST_F(EnergyPlusFixture, SolarShading_RejectMalformedDiffuseValue)
         {
             std::ofstream file(diffusePath);
             ASSERT_TRUE(file);
-            file << "Surface Name,iso,horiz,sky,ground\nfirst,0.4,0.4,0.5,0.5\nsecond,0.4," << field << ",0.5,0.5\n";
+            file << "Surface Name,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR\n"
+                    "first,0.4,0.4,0.5,0.5\nsecond,0.4,"
+                 << field << ",0.5,0.5\n";
         }
         state->dataSolarShading->importedDiffuseShadingChecked = false;
         EXPECT_FALSE(ImportDiffuseShading(*state)) << field;
+        EXPECT_TRUE(compare_err_stream_substring("at row 3."));
         EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
         EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
     }
@@ -1479,6 +1616,10 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
 
     fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingRoundTrip_diffuse.csv";
     state->files.shadeDiffuse.filePath = diffusePath;
+    auto &periods = state->dataWeather->RunPeriodInput;
+    periods.allocate(1);
+    periods(1).startYear = 2026;
+    periods(1).endYear = 2027;
     state->dataGlobal->DoWeathSim = true;
     state->dataSysVars->ReportExtShadingSunlitFrac = true;
     state->dataSolarShading->CalcSkyDifShading = true;
@@ -1504,6 +1645,18 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
     state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum) = 0.25;
     ReportDiffuseShading(*state, true);
     state->files.shadeDiffuse.close();
+    {
+        std::ifstream exported(diffusePath);
+        std::string line;
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.ends_with(",Calendar Year"));
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.starts_with(" 06/17 08:40,"));
+        EXPECT_TRUE(line.ends_with(",2026"));
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.starts_with(" 06/17 08:40,"));
+        EXPECT_TRUE(line.ends_with(",2027"));
+    }
 
     state->dataSysVars->shadingMethod = ShadingMethod::Imported;
     state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingRoundTrip.csv";

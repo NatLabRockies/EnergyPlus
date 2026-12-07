@@ -2979,13 +2979,9 @@ namespace HeatBalanceManager {
             // have already populated it along with the other slots for the day.
             int const hour = state.dataGlobal->HourOfDay;
             int const step = state.dataGlobal->TimeStep;
-            int const minutes = 60 * step / state.dataGlobal->TimeStepsInHour;
             print(state.files.shade,
-                  " {:02}/{:02} {:02}:{:02},",
-                  state.dataEnvrn->Month,
-                  state.dataEnvrn->DayOfMonth,
-                  hour - 1 + minutes / 60,
-                  minutes % 60);
+                  " {},",
+                  shadingTimeStamp(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, hour, step, state.dataGlobal->TimeStepsInHour));
             for (int surfNum = 1; surfNum <= state.dataSurface->TotSurfaces; ++surfNum) {
                 print(state.files.shade, "{:10.8F},", state.dataHeatBal->SurfSunlitFrac(hour, step, surfNum));
             }

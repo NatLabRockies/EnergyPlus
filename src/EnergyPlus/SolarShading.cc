@@ -56,6 +56,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 
 // ObjexxFCL Headers
@@ -101,6 +102,7 @@
 #include <EnergyPlus/SolarShading.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
 #include <EnergyPlus/Vectors.hh>
+#include <EnergyPlus/WeatherManager.hh>
 #include <EnergyPlus/WindowComplexManager.hh>
 #include <EnergyPlus/WindowEquivalentLayer.hh>
 #include <EnergyPlus/WindowManager.hh>
@@ -4927,15 +4929,104 @@ static fs::path DiffuseShadingFilePath(EnergyPlusData &state)
     return shadingFilePath.parent_path() / (shadingFilePath.stem().string() + "_diffuse.csv");
 }
 
-static bool NextDiffuseShadingValue(std::istringstream &record, Real64 &value)
-{
-    // Reads the next comma separated field of a record of the diffuse shading file as a number. Returns
-    // false once the record is exhausted or when a field is not a complete, finite number.
+static constexpr std::array<std::string_view, 4> diffuseShadingQuantities = {
+    "SurfDifShdgRatioIsoSky", "SurfDifShdgRatioHoriz", "ViewFactorSkyIR", "ViewFactorGroundIR"};
 
-    std::string field;
-    if (!std::getline(record, field, ',')) {
-        return false;
+// A quoted CSV cell can contain commas and doubled quotation marks.
+static bool readDiffuseShadingField(std::istringstream &fields, std::string &value)
+{
+    if ((fields >> std::ws).peek() != '"') {
+        return static_cast<bool>(std::getline(fields, value, ','));
     }
+    fields.get();
+    value.clear();
+    std::string part;
+    while (std::getline(fields, part, '"') && !fields.eof()) {
+        value += part;
+        if (fields.peek() != '"') {
+            fields >> std::ws;
+            return fields.eof() || fields.get() == ',';
+        }
+        fields.get();
+        value += '"';
+    }
+    return false;
+}
+
+struct DiffuseShadingColumn
+{
+    std::size_t surfaceIndex;
+    std::size_t quantity;
+};
+
+static bool readDiffuseShadingHeader(EnergyPlusData &state,
+                                     fs::path const &filePath,
+                                     std::string const &record,
+                                     bool &calendarRows,
+                                     std::optional<std::size_t> &yearColumn,
+                                     std::vector<std::optional<DiffuseShadingColumn>> &columns)
+{
+    std::istringstream fields(record);
+    std::string label;
+    auto invalidHeader = [&]() {
+        ShowWarningError(state, std::format("ImportDiffuseShading: Invalid CSV header in {}. Diffuse shading will be calculated instead.", filePath));
+        return false;
+    };
+    if (!readDiffuseShadingField(fields, label)) {
+        return invalidHeader();
+    }
+    calendarRows = Util::SameString(label, "Calendar Date/Time");
+
+    std::unordered_map<std::string, std::size_t> byName;
+    for (std::size_t i = 0; fields.peek() != std::char_traits<char>::eof(); ++i) {
+        if (!readDiffuseShadingField(fields, label)) {
+            return invalidHeader();
+        }
+        if (calendarRows && Util::SameString(label, "Calendar Year")) {
+            if (yearColumn) {
+                return invalidHeader();
+            }
+            yearColumn = i;
+            columns.resize(i + 1);
+            continue;
+        }
+        auto const colon = label.rfind(':');
+        if (colon == std::string::npos) {
+            continue;
+        }
+        std::string_view const header(label);
+        auto key = Util::makeUPPER(std::format("{}: {}", stripped(header.substr(0, colon)), stripped(header.substr(colon + 1))));
+        auto [it, inserted] = byName.try_emplace(std::move(key), i);
+        if (!inserted) {
+            it->second = std::string::npos;
+        }
+    }
+
+    auto const &surfaces = state.dataSurface->AllExtSolAndShadingSurfaceList;
+    for (std::size_t i = 0; i < surfaces.size(); ++i) {
+        auto const &surface = state.dataSurface->Surface(surfaces[i]);
+        for (std::size_t q = 0; q < diffuseShadingQuantities.size(); ++q) {
+            auto const name = std::format("{}: {}", surface.Name, diffuseShadingQuantities[q]);
+            auto const it = byName.find(Util::makeUPPER(name));
+            if (it == byName.end() || it->second == std::string::npos) {
+                ShowWarningError(state,
+                                 std::format("ImportDiffuseShading: {} column \"{}\" in {}. Diffuse shading will be calculated instead.",
+                                             it == byName.end() ? "Missing" : "Duplicate",
+                                             name,
+                                             filePath));
+                return false;
+            }
+            if (it->second >= columns.size()) {
+                columns.resize(it->second + 1);
+            }
+            columns[it->second] = DiffuseShadingColumn{i, q};
+        }
+    }
+    return true;
+}
+
+static bool parseDiffuseShadingValue(std::string const &field, Real64 &value)
+{
     char const *const begin = field.c_str();
     char *end = nullptr;
     Real64 const parsed = std::strtod(begin, &end);
@@ -4946,23 +5037,40 @@ static bool NextDiffuseShadingValue(std::istringstream &record, Real64 &value)
     return true;
 }
 
-// Calendar-dated exports use an end-of-timestep label, including 24:00 at midnight.
-static bool validDiffuseShadingTimeStamp(std::string const &stamp)
+// Imported dates can omit the year. Keep the first occurrence for annual reuse and index explicit years separately.
+static bool indexDiffuseShadingTimeStamp(std::unordered_map<std::string, int> &calendar, std::string stamp, std::optional<std::string> year, int row)
 {
-    if (stamp.size() != 16 || stamp[4] != '-' || stamp[7] != '-' || stamp[10] != ' ' || stamp[13] != ':') {
+    if (stamp.size() == 16 && stamp[4] == '-' && stamp[7] == '-') {
+        // Older companions included the year in the timestamp.
+        if (year && *year != stamp.substr(0, 4)) {
+            return false;
+        }
+        year = stamp.substr(0, 4);
+        stamp.erase(0, 5);
+        stamp[2] = '/';
+    }
+    if (stamp.size() != 11 || stamp[2] != '/' || stamp[5] != ' ' || stamp[8] != ':' || (year && year->size() != 4)) {
         return false;
     }
-    auto number = [&stamp](int start, int width) {
+    auto number = [](std::string_view digits) {
         unsigned value = 0;
-        auto const *end = stamp.data() + start + width;
-        auto const result = std::from_chars(stamp.data() + start, end, value);
+        auto const *end = digits.data() + digits.size();
+        auto const result = std::from_chars(digits.data(), end, value);
         return result.ec == std::errc{} && result.ptr == end ? static_cast<int>(value) : -1;
     };
-    int const year = number(0, 4);
-    auto const date = std::chrono::year(year) / number(5, 2) / number(8, 2);
-    int const hour = number(11, 2);
-    int const minute = number(14, 2);
-    return year > 0 && date.ok() && hour >= 0 && minute >= 0 && minute < 60 && (hour < 24 || (hour == 24 && minute == 0));
+    std::string_view const dateTime(stamp);
+    int const calendarYear = year ? number(*year) : 2000; // A yearless schedule may include February 29.
+    auto const date = std::chrono::year(calendarYear) / number(dateTime.substr(0, 2)) / number(dateTime.substr(3, 2));
+    int const hour = number(dateTime.substr(6, 2));
+    int const minute = number(dateTime.substr(9, 2));
+    if (calendarYear <= 0 || !date.ok() || hour < 0 || hour > 24 || minute < 0 || minute >= 60 || (hour == 24 && minute != 0)) {
+        return false;
+    }
+    if (year) {
+        calendar[std::format("{} {}", *year, stamp)] = row;
+    }
+    calendar.try_emplace(std::move(stamp), row);
+    return true;
 }
 
 bool ImportDiffuseShading(EnergyPlusData &state)
@@ -4975,9 +5083,8 @@ bool ImportDiffuseShading(EnergyPlusData &state)
 
     // METHODOLOGY EMPLOYED:
     // The file is a csv holding a header row followed by either a single data row, which then applies to the
-    // whole run, or one data row per timestep. Each positional data row begins with an unused label and
-    // then holds four values for each surface of AllExtSolAndShadingSurfaceList, in that order:
-    // DifShdgRatioIsoSky, DifShdgRatioHoriz, ViewFactorSkyIR and ViewFactorGroundIR. The two view factors are
+    // whole run, or one data row per timestep. After the leading label or timestamp, the header identifies
+    // each data column by its surface name and quantity. The two view factors are
     // the unshaded values, so that the shading ratio is applied to them here exactly as it is applied to the
     // values a model calculates for itself. ReportDiffuseShading writes this same format.
 
@@ -5016,58 +5123,84 @@ bool ImportDiffuseShading(EnergyPlusData &state)
     }
 
     auto const &surfaceList = s_surf->AllExtSolAndShadingSurfaceList;
-    bool const calendarRows = record.starts_with("Calendar Date/Time,");
+    if (record.ends_with('\r')) {
+        record.pop_back();
+    }
+    bool calendarRows = false;
+    std::vector<std::optional<DiffuseShadingColumn>> columns;
+    std::optional<std::size_t> yearColumn;
+    if (!readDiffuseShadingHeader(state, filePath, record, calendarRows, yearColumn, columns)) {
+        return false;
+    }
+    std::vector<std::array<Real64, 4>> rowValues(surfaceList.size());
+    std::string field;
     std::unordered_map<std::string, int> calendarRowIndex;
     int rowCount = 0;
     int lineNumber = 1;
+    bool constantCalendarRow = false;
     while (std::getline(file, record)) {
         ++lineNumber;
+        if (record.ends_with('\r')) {
+            record.pop_back();
+        }
         if (record.find_first_not_of(" \t\r\n") == std::string::npos) {
             continue; // Skip blank records, a trailing newline is common
         }
 
         std::istringstream fields(record);
         std::string timeStamp;
-        std::getline(fields, timeStamp, ',');
+        if (!readDiffuseShadingField(fields, timeStamp)) {
+            ShowWarningError(state,
+                             std::format("ImportDiffuseShading: Invalid CSV label in {} at row {}. Diffuse shading will be calculated instead.",
+                                         filePath,
+                                         lineNumber));
+            s_shade->importedDiffuseShading.clear();
+            return false;
+        }
         if (calendarRows) {
-            if (!validDiffuseShadingTimeStamp(timeStamp)) {
+            timeStamp = stripped(timeStamp);
+            constantCalendarRow = constantCalendarRow || Util::SameString(timeStamp, "Constant");
+            if (constantCalendarRow && rowCount > 0) {
                 ShowWarningError(
                     state,
-                    std::format("ImportDiffuseShading: Invalid calendar timestamp in {} at row {}. Diffuse shading will be calculated instead.",
+                    std::format("ImportDiffuseShading: A Constant row must be the only data row in {}. Diffuse shading will be calculated instead.",
+                                filePath));
+                s_shade->importedDiffuseShading.clear();
+                return false;
+            }
+        }
+        std::optional<std::string> year;
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            if (constantCalendarRow && yearColumn == i && i + 1 == columns.size()) {
+                break; // A constant schedule has no year, so a trailing Calendar Year field may be empty.
+            }
+            auto const &column = columns[i];
+            if (!readDiffuseShadingField(fields, field) ||
+                (column && !parseDiffuseShadingValue(field, rowValues[column->surfaceIndex][column->quantity]))) {
+                ShowWarningError(
+                    state,
+                    std::format("ImportDiffuseShading: Missing or invalid value in {} at row {}. Diffuse shading will be calculated instead.",
                                 filePath,
                                 lineNumber));
                 s_shade->importedDiffuseShading.clear();
                 return false;
             }
-            calendarRowIndex[timeStamp] = rowCount;
-            // Permit reuse in a different year, while preserving distinct rows for years present in the export.
-            calendarRowIndex.try_emplace(timeStamp.substr(5), rowCount);
-        }
-
-        bool complete = true;
-        for (int const SurfNum : surfaceList) {
-            std::array<Real64, 4> values = {1.0, 1.0, 0.0, 0.0};
-            for (Real64 &value : values) {
-                if (!NextDiffuseShadingValue(fields, value)) {
-                    complete = false;
-                    break;
-                }
+            if (yearColumn == i) {
+                year = stripped(field);
             }
-            if (!complete) {
-                break;
-            }
-            s_shade->importedDiffuseShading[SurfNum].push_back(values);
         }
-
-        if (!complete) {
+        if (calendarRows && !constantCalendarRow &&
+            !indexDiffuseShadingTimeStamp(calendarRowIndex, std::move(timeStamp), std::move(year), rowCount)) {
             ShowWarningError(state,
-                             format("ImportDiffuseShading: \"{}\" row {} does not hold four values for each of the {} exterior solar and shading "
-                                    "surfaces of the model. Diffuse shading will be calculated instead.",
-                                    FileSystem::toString(filePath),
-                                    lineNumber,
-                                    surfaceList.size()));
+                             std::format("ImportDiffuseShading: Invalid calendar timestamp in {} at row {}. Expected MM/DD HH:MM. Diffuse shading "
+                                         "will be calculated instead.",
+                                         filePath,
+                                         lineNumber));
             s_shade->importedDiffuseShading.clear();
             return false;
+        }
+        for (std::size_t i = 0; i < surfaceList.size(); ++i) {
+            s_shade->importedDiffuseShading[surfaceList[i]].push_back(rowValues[i]);
         }
         ++rowCount;
     }
@@ -5095,15 +5228,10 @@ bool ImportDiffuseShading(EnergyPlusData &state)
     return true;
 }
 
-static std::string diffuseShadingTimeStamp(EnergyPlusData const &state, int hour, int timeStep)
+std::string shadingTimeStamp(int month, int day, int hour, int timeStep, int timeStepsInHour)
 {
-    int const minutes = 60 * timeStep / state.dataGlobal->TimeStepsInHour;
-    return std::format("{:04}-{:02}-{:02} {:02}:{:02}",
-                       state.dataGlobal->CalendarYear,
-                       state.dataEnvrn->Month,
-                       state.dataEnvrn->DayOfMonth,
-                       hour - 1 + minutes / 60,
-                       minutes % 60);
+    int const minutes = 60 * timeStep / timeStepsInHour;
+    return std::format("{:02}/{:02} {:02}:{:02}", month, day, hour - 1 + minutes / 60, minutes % 60);
 }
 
 int ImportedDiffuseShadingRow(EnergyPlusData &state, int const iHour, int const iTimeStep)
@@ -5128,10 +5256,10 @@ int ImportedDiffuseShadingRow(EnergyPlusData &state, int const iHour, int const 
     auto const &calendar = s_shade->diffuseShadingCalendarRows;
     if (!calendar.empty()) {
         // Exported weather periods can start midyear, wrap around January, or contain gaps.
-        auto const stamp = diffuseShadingTimeStamp(state, iHour, iTimeStep);
-        auto it = calendar.find(stamp);
+        auto const stamp = shadingTimeStamp(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, iHour, iTimeStep, state.dataGlobal->TimeStepsInHour);
+        auto it = calendar.find(std::format("{:04} {}", state.dataGlobal->CalendarYear, stamp));
         if (it == calendar.end()) {
-            it = calendar.find(stamp.substr(5));
+            it = calendar.find(stamp);
         }
         if (it != calendar.end()) {
             return it->second;
@@ -5178,9 +5306,22 @@ static void writeDiffuseShadingHeader(EnergyPlusData &state, bool timeVarying)
     auto &file = state.files.shadeDiffuse.ensure_open(state, "ReportDiffuseShading", state.files.outputControl.extshd);
     print(file, "{}", timeVarying ? "Calendar Date/Time" : "Surface Name");
     for (int surfNum : state.dataSurface->AllExtSolAndShadingSurfaceList) {
-        print(file,
-              ",\"{0}: SurfDifShdgRatioIsoSky\",\"{0}: SurfDifShdgRatioHoriz\",\"{0}: ViewFactorSkyIR\",\"{0}: ViewFactorGroundIR\"",
-              state.dataSurface->Surface(surfNum).Name);
+        std::string name;
+        for (char c : state.dataSurface->Surface(surfNum).Name) {
+            if (c == '"') {
+                name += '"';
+            }
+            name += c;
+        }
+        for (auto quantity : diffuseShadingQuantities) {
+            print(file, ",\"{}: {}\"", name, quantity);
+        }
+    }
+    auto const &periods = state.dataWeather->RunPeriodInput;
+    auto spansYears = [&periods](auto const &period) { return period.startYear != periods(1).startYear || period.endYear != periods(1).startYear; };
+    state.dataSolarShading->exportDiffuseShadingYear = timeVarying && std::any_of(periods.begin(), periods.end(), spansYears);
+    if (state.dataSolarShading->exportDiffuseShadingYear) {
+        print(file, ",Calendar Year");
     }
     print(file, "\n");
 }
@@ -5193,7 +5334,11 @@ void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying)
     int const step = state.dataGlobal->TimeStep;
     // The sky sweep skips slots below the horizon. Their arrays can still contain a previous day's values.
     bool const haveTimestepRatios = timeVarying && state.dataBSDFWindow->SUNCOSTS(step, hour).z >= DataEnvironment::SunIsUpValue;
-    print(file, "{}", timeVarying ? diffuseShadingTimeStamp(state, hour, step) : "Constant");
+    // A constant row represents the entire schedule. Label it with the first annual timestep.
+    auto const stepsPerHour = state.dataGlobal->TimeStepsInHour;
+    auto const stamp = timeVarying ? shadingTimeStamp(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, hour, step, stepsPerHour)
+                                   : shadingTimeStamp(1, 1, 1, 1, stepsPerHour);
+    print(file, " {}", stamp);
     for (int surfNum : state.dataSurface->AllExtSolAndShadingSurfaceList) {
         auto const &surface = state.dataSurface->Surface(surfNum);
         Real64 const iso = haveTimestepRatios ? shading.SurfDifShdgRatioIsoSkyHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioIsoSky(surfNum);
@@ -5201,6 +5346,9 @@ void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying)
         // For constant shading this row is written before the IR adjustment, including when iso is zero.
         Real64 const ground = 1.0 - surface.ViewFactorSkyIR - (surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0);
         print(file, ",{:.8F},{:.8F},{:.8F},{:.8F}", iso, horiz, surface.ViewFactorSkyIR, ground);
+    }
+    if (shading.exportDiffuseShadingYear) {
+        print(file, ",{:04}", state.dataGlobal->CalendarYear);
     }
     print(file, "\n");
 }
