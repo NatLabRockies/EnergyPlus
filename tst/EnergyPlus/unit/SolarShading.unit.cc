@@ -1134,7 +1134,7 @@ TEST_F(EnergyPlusFixture, SolarShading_DiffuseCalendarTimeStamps)
         ASSERT_TRUE(file);
         file << "Calendar Date/Time,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR\n"
              << first << ",0.1,0.2,0.3,0.4\n"
-             << second << ",0.5,0.6,0.7,0.8\n";
+             << second << ",0.5,0.6,0.7,0.3\n";
         state->dataSolarShading->importedDiffuseShadingChecked = false;
     };
     for (auto const bad : {"02/30 00:15", "02/29 24:15", "02/29 00:60", "2/29 00:15", "2025-02-29 00:15"}) {
@@ -1240,6 +1240,69 @@ TEST_F(EnergyPlusFixture, SolarShading_RejectMalformedDiffuseValue)
         EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
     }
     fs::remove(diffusePath);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffusePhysicalLimits)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    auto &surface = state->dataSurface->Surface(1);
+    surface.Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffusePhysicalLimits.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffusePhysicalLimits_diffuse.csv";
+    auto writeFile = [&](std::string_view rows) {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall:SurfDifShdgRatioIsoSky,Wall:SurfDifShdgRatioHoriz,Wall:ViewFactorSkyIR,Wall:ViewFactorGroundIR\n" << rows;
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+    };
+
+    struct BadRow
+    {
+        std::string_view fields;
+        std::string_view warning;
+        Real64 surrounding = 0.0;
+    };
+    constexpr BadRow badRows[] = {
+        {"-0.1,0.5,0.4,0.5", "SurfDifShdgRatioIsoSky = -0.1"},
+        {"1.2,0.5,0.4,0.5", "SurfDifShdgRatioIsoSky = 1.2"},
+        {"0.5,-0.1,0.4,0.5", "SurfDifShdgRatioHoriz = -0.1"},
+        {"0.5,1.2,0.4,0.5", "SurfDifShdgRatioHoriz = 1.2"},
+        {"0.5,0.5,-0.1,0.5", "ViewFactorSkyIR = -0.1"},
+        {"0.5,0.5,1.2,0.5", "ViewFactorSkyIR = 1.2"},
+        {"0.5,0.5,0.4,-0.1", "ViewFactorGroundIR = -0.1"},
+        {"0.5,0.5,0.4,1.2", "ViewFactorGroundIR = 1.2"},
+        {"0.5,0.5,0.8,0.7", "exceeds 1"},
+        {"0.5,0.5,0.5,0.50000002", "exceeds 1"},
+        {"0.5,0.5,0.4,0.5", "surrounding surface view factor (0.25) exceeds 1", 0.25},
+    };
+    for (auto const &bad : badRows) {
+        SCOPED_TRACE(bad.fields);
+        surface.ViewFactorSrdSurfs = bad.surrounding;
+        surface.SurfHasSurroundingSurfProperty = bad.surrounding > 0.0;
+        writeFile(std::format("01/01 01:00,0,1,0.25,0.5\n01/01 02:00,{}\n", bad.fields));
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(compare_err_stream_substring("surface \"Wall\"", false));
+        EXPECT_TRUE(compare_err_stream_substring("at row 3.", false));
+        EXPECT_TRUE(compare_err_stream_substring(std::string(bad.warning)));
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_TRUE(state->dataSolarShading->diffuseShadingCalendarRows.empty());
+        EXPECT_FALSE(ImportDiffuseShading(*state)); // The rejected file stays disabled on subsequent calls.
+    }
+
+    surface.SurfHasSurroundingSurfProperty = false;
+    writeFile("01/01 01:00,0,1,0,1\n01/01 02:00,1,0,1,0\n01/01 03:00,1,1,0.5,0.50000001\n01/01 04:00,0,0,0.25,0.5\n");
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    auto const &rows = state->dataSolarShading->importedDiffuseShading.at(1);
+    ASSERT_EQ(4u, rows.size());
+    EXPECT_EQ((DiffuseShadingValues{0.0, 1.0, 0.0, 1.0}), rows[0]);
+    EXPECT_EQ((DiffuseShadingValues{1.0, 0.0, 1.0, 0.0}), rows[1]);
+    EXPECT_EQ((DiffuseShadingValues{1.0, 1.0, 0.5, 0.5}), rows[2]);
+    EXPECT_EQ((DiffuseShadingValues{0.0, 0.0, 0.25, 0.5}), rows[3]);
+    fs::remove(diffuse);
 }
 
 TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)

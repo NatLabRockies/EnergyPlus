@@ -55,6 +55,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -67,7 +68,6 @@
 #include <WCEMultiLayerOptics.hpp>
 
 // EnergyPlus Headers
-#include <EnergyPlus/CommandLineInterface.hh>
 #include <EnergyPlus/Construction.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataDaylightingDevices.hh>
@@ -5048,6 +5048,32 @@ static bool parseDiffuseShadingValue(std::string const &field, Real64 &value)
     return true;
 }
 
+static std::optional<std::string> validateDiffuseShadingValues(DiffuseShadingValues &values, Real64 surroundingViewFactor)
+{
+    for (auto const &field : diffuseShadingFields) {
+        Real64 const value = values.*field.member;
+        if (value < 0.0 || value > 1.0) {
+            return std::format("{} = {} is outside [0, 1].", field.name, value);
+        }
+    }
+
+    Real64 const available = 1.0 - surroundingViewFactor;
+    Real64 const skyAndGround = values.skyIRViewFactor + values.groundIRViewFactor;
+    // Each of the two exported factors is rounded to eight decimal places.
+    constexpr Real64 csvRoundoff = 1.0e-8 + std::numeric_limits<Real64>::epsilon();
+    if (skyAndGround > available + csvRoundoff) {
+        return std::format("ViewFactorSkyIR ({}) + ViewFactorGroundIR ({}) + surrounding surface view factor ({}) exceeds 1.",
+                           values.skyIRViewFactor,
+                           values.groundIRViewFactor,
+                           surroundingViewFactor);
+    }
+    if (skyAndGround > available) {
+        values.skyIRViewFactor = std::min(values.skyIRViewFactor, available);
+        values.groundIRViewFactor = available - values.skyIRViewFactor;
+    }
+    return std::nullopt;
+}
+
 // Imported dates can omit the year. Keep the first occurrence for annual reuse and index explicit years separately.
 static bool indexDiffuseShadingTimeStamp(std::unordered_map<std::string, int> &calendar, std::string stamp, std::optional<std::string> year, int row)
 {
@@ -5211,6 +5237,19 @@ bool ImportDiffuseShading(EnergyPlusData &state)
             return false;
         }
         for (std::size_t i = 0; i < surfaceList.size(); ++i) {
+            auto const &surface = s_surf->Surface(surfaceList[i]);
+            if (auto error = validateDiffuseShadingValues(rowValues[i], surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0)) {
+                ShowWarningError(
+                    state,
+                    std::format(
+                        "ImportDiffuseShading: Invalid shading for surface \"{}\" in {} at row {}. {} Diffuse shading will be calculated instead.",
+                        surface.Name,
+                        filePath,
+                        lineNumber,
+                        *error));
+                s_shade->importedDiffuseShading.clear();
+                return false;
+            }
             s_shade->importedDiffuseShading[surfaceList[i]].push_back(rowValues[i]);
         }
         ++rowCount;
