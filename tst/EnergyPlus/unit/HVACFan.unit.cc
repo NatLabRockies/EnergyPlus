@@ -306,7 +306,8 @@ TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteSpeedRuntimeIncludesPLFCorrection
     EXPECT_DOUBLE_EQ(37.5, fanSystem.totalPower);
 }
 
-// Verify overall discrete runtime sums per-speed runtimes across operating modes, including PLF correction and off-state resets.
+// Verify overall discrete runtime sums per-speed runtimes across operating modes, including PLF correction and off-state resets,
+// and is capped at 1.0 when PLF-corrected operating modes would sum to more than one timestep.
 TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteRuntimeFraction)
 {
     state->init_state(*state);
@@ -370,7 +371,9 @@ TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteRuntimeFraction)
     EXPECT_DOUBLE_EQ(fanSystem.runtimeFracAtSpeed[0], fanSystem.runtimeFrac);
 }
 
-// Verify continuous runtime follows parent cycling rather than airflow, sums active modes, and is zero when the fan is off.
+// Verify continuous runtime follows parent on-time rather than airflow: parent-supplied mode runtimes are summed, an average-flow
+// call reports 1.0 unless the parent passes its on-time, EMS airflow overrides and night ventilation are counted once, and the
+// runtime is zero when the fan is off.
 TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousRuntimeFraction)
 {
     state->init_state(*state);

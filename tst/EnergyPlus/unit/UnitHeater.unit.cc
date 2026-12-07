@@ -1395,6 +1395,7 @@ TEST_F(EnergyPlusFixture, UnitHeater_SimUnitHeaterTest)
     EXPECT_NEAR(HWCoilHeatingRate, state->dataWaterCoils->WaterCoil(CoilNum).TotWaterHeatingCoilRate, ConvTol);
 }
 
+// Verify a cycling unit heater passes its part-load ratio to a continuous-speed system fan as on-time, including full load and off.
 TEST_F(EnergyPlusFixture, UnitHeater_CyclingFanRuntime)
 {
     ASSERT_TRUE(process_idf(delimited_string({

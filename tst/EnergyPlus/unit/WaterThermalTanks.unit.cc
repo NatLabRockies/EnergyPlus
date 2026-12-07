@@ -1277,6 +1277,8 @@ class HPWHFanTest : public EnergyPlusFixture, public ::testing::WithParamInterfa
 {
 };
 
+// Verify heat pump water heater setpoint control with an on/off fan or a continuous-speed system fan. The system fan runs for
+// the heat pump part-load ratio that sets evaporator airflow, and switching the DX coil off clears the fan flow, power, and runtime.
 TEST_P(HPWHFanTest, HPWHTestSPControl)
 {
     bool const useSystemFan = GetParam() == "Fan:SystemModel";

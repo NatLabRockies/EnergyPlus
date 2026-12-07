@@ -170,6 +170,7 @@ TEST_F(EnergyPlusFixture, ASIHP_GetLowSpeedNumIHP)
     EXPECT_EQ(IHP.MinSpedSHDWH, GetLowSpeedNumIHP(*state, 1));
 }
 
+// Verify the integrated heat pump selects the water heating coil for each operating mode, and none for space-only or idle modes.
 TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilIndex)
 {
     IntegratedHeatPumpData ihp;

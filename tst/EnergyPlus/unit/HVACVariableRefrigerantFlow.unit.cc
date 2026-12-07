@@ -8417,6 +8417,8 @@ TEST_F(EnergyPlusFixture, VRFTU_SupplementalHeatingCoilGetInput)
     EXPECT_EQ(VRFTU_5.SuppHeatCoilName, "TU5 SUPP HEATING COIL");
 }
 
+// Verify a cycling system-curve VRF terminal reports its part-load ratio as continuous-speed fan runtime, and falls back to the
+// supplemental heating part-load ratio when only the supplemental heater runs.
 TEST_F(EnergyPlusFixture, VRFTU_SysCurve_CyclingFanRuntime)
 {
     ASSERT_TRUE(process_idf(delimited_string({
@@ -11226,6 +11228,8 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     Result_FanPower = state->dataFans->fans(1)->totalPower;
     EXPECT_EQ(Result_FanPower, 0.0);
 
+    // repeat with continuous speed control: the fan runtime follows the terminal duty in heating and cooling,
+    // independent of the condenser cycling ratio
     auto &tu = state->dataHVACVarRefFlow->VRFTU(VRFTUNum);
     auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(tu.FanIndex));
     fan.speedControl = Fans::SpeedControl::Continuous;

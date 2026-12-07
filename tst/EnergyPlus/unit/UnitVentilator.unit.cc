@@ -275,6 +275,7 @@ TEST_F(EnergyPlusFixture, UnitVentilatorCalcMdotCCoilCycFanTest)
     EXPECT_NEAR(QCoilReq, QZnReq, 0.1);
 }
 
+// Verify a cycling unit ventilator passes its part-load ratio to a continuous-speed system fan as on-time, including full load and off.
 TEST_F(EnergyPlusFixture, UnitVentilator_CyclingFanRuntime)
 {
     ASSERT_TRUE(process_idf(delimited_string({

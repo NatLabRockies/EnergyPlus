@@ -880,6 +880,8 @@ TEST_F(EnergyPlusFixture, DirectEvapCoolerAutosizeWithoutSysSizingRunDone)
     EXPECT_TRUE(compare_err_stream(error_string, true));
 }
 
+// Verify a zone evaporative cooler unit passes its part-load ratio to a continuous-speed system fan as on-time under on/off
+// cycling control (both fan placements), and reports full runtime under variable-speed fan control, where the ratio sets speed.
 TEST_F(EnergyPlusFixture, ZoneEvapCooler_FanRuntimeAtPartLoad)
 {
     ASSERT_TRUE(process_idf(delimited_string({

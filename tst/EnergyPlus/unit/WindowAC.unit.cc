@@ -70,6 +70,8 @@ class WindowACFanTest : public EnergyPlusFixture, public ::testing::WithParamInt
 {
 };
 
+// Verify a variable-speed window air conditioner with an on/off fan or a continuous-speed system fan;
+// the system fan runtime equals the unit fan part-load ratio while cycling.
 TEST_P(WindowACFanTest, WindowAC_VStest1)
 {
     // this unit test runs the window air conditioner with a Coil:Cooling:DX:VariableSpeed coil

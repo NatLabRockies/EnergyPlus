@@ -2918,6 +2918,9 @@ class DesiccantRegenFanTest : public EnergyPlusFixture, public ::testing::WithPa
 {
 };
 
+// Verify the desiccant dehumidifier on a primary air system with a constant-volume or continuous-speed system regeneration fan.
+// With the system fan, the regeneration fan runs for the dehumidifier cycling ratio when it draws outdoor air,
+// and for the whole timestep when ducted regeneration air keeps flowing while the wheel cycles.
 TEST_P(DesiccantRegenFanTest, DesiccantDehum_OnPrimaryAirSystemTest)
 {
 

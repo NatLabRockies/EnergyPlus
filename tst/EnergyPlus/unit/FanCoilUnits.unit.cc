@@ -3377,6 +3377,7 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
     EXPECT_NEAR(QZnReq, QUnitOut, 5.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, thisFanCoil.PLR * thisFanCoil.MaxAirMassFlow * thisFanCoil.MedSpeedRatio, 0.0000000001);
 
+    // repeat with continuous speed control: the fan runs for the fan coil part-load ratio
     auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(thisFanCoil.FanIndex));
     fan.speedControl = Fans::SpeedControl::Continuous;
     fan.powerModFuncFlowFracCurveNum = Curve::GetCurveIndex(*state, "CYCLING FAN POWER");
@@ -3390,6 +3391,9 @@ class MultiSpeedFanCoilTest : public EnergyPlusFixture, public ::testing::WithPa
 {
 };
 
+// Verify a multispeed cycling fan coil with an electric heating coil, using discrete or continuous fan speed control.
+// With continuous speed control, the fan runtime equals the fan coil part-load ratio while cycling at low speed,
+// and is 1.0 when the fan coil runs for the whole timestep.
 TEST_P(MultiSpeedFanCoilTest, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
 {
     int FanCoilNum(1);
