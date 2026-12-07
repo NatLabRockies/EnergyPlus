@@ -125,6 +125,8 @@ def prepare_and_run_transition(transitionclidir: Path, tmp_path: Path):
         version_ori: tuple[int, int, int],
         version_new: tuple[int, int, int],
         expected_audit_text: str = "",
+        *,
+        diff_only: bool = False,
     ):
         v_ori = "-".join(map(str, version_ori))
         v_new = "-".join(map(str, version_new))
@@ -136,13 +138,18 @@ def prepare_and_run_transition(transitionclidir: Path, tmp_path: Path):
         # The audit is written to the transition directory; remove any stale copy so it reflects this run only
         audit_file_path = transitionclidir / "Transition.audit"
         audit_file_path.unlink(missing_ok=True)
-        subprocess.check_call([cli_path, idf_file_path], cwd=transitionclidir)
-        new_text = (tmp_path / "in.idfnew").read_text()
+        mode = "diff" if diff_only else "full"
+        subprocess.check_call([cli_path, idf_file_path, mode], cwd=transitionclidir)
+        output_path = idf_file_path.with_suffix(".idfdif" if diff_only else ".idfnew")
+        new_text = output_path.read_text()
         audit_text = audit_file_path.read_text() if audit_file_path.is_file() else ""
         if expected_audit_text:
             assert expected_audit_text in audit_text
         assert "Version,{};\n".format(".".join(map(str, version_new[:2]))) in new_text
 
+        if diff_only:
+            assert new_text.strip() == expected_idf_text.strip()
+            return audit_text
         expected_idf_text = add_required_objects(idf_text=expected_idf_text, version=version_new)
         # If we can't find the expected_idf_text in the new text, print a diff
         if expected_idf_text not in new_text:
@@ -151,7 +158,7 @@ def prepare_and_run_transition(transitionclidir: Path, tmp_path: Path):
                     expected_idf_text.splitlines(keepends=True),
                     new_text.splitlines(keepends=True),
                     fromfile="expected",
-                    tofile=str(tmp_path / "in.idfnew"),
+                    tofile=str(output_path),
                 )
             )
             assert False, diff_str
