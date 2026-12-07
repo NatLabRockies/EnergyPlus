@@ -49,7 +49,6 @@
 #define SolarShading_hh_INCLUDED
 
 // C++ Headers
-#include <array>
 #include <fstream>
 #include <memory>
 #include <unordered_map>
@@ -223,6 +222,16 @@ namespace SolarShading {
 
     void FigureSolarBeamAtTimestep(EnergyPlusData &state, int const iHour, int const iTimeStep);
 
+    struct DiffuseShadingValues
+    {
+        Real64 isoSkyRatio = 0.0;
+        Real64 horizonRatio = 0.0;
+        Real64 skyIRViewFactor = 0.0;
+        Real64 groundIRViewFactor = 0.0;
+
+        bool operator==(DiffuseShadingValues const &) const = default;
+    };
+
     bool ImportDiffuseShading(EnergyPlusData &state);
 
     int ImportedDiffuseShadingRow(EnergyPlusData &state, int const iHour, int const iTimeStep);
@@ -391,9 +400,8 @@ struct SolarShadingData : BaseGlobalStruct
     Array1D<Real64> SurfMultHorizonZenith;      // Contribution to eff sky view factor from horizon or zenith brightening
 
     // Externally-computed diffuse sky shading, read by ImportDiffuseShading from the companion file of the
-    // Schedule:File:Shading file. Indexed [surface number][row], where each row holds
-    // {DifShdgRatioIsoSky, DifShdgRatioHoriz, ViewFactorSkyIR, ViewFactorGroundIR}. Empty when nothing was imported.
-    std::unordered_map<int, std::vector<std::array<Real64, 4>>> importedDiffuseShading;
+    // Schedule:File:Shading file. Indexed by surface number and then by row.
+    std::unordered_map<int, std::vector<SolarShading::DiffuseShadingValues>> importedDiffuseShading;
     std::unordered_map<std::string, int> diffuseShadingCalendarRows; // Timestamp to row for calendar-dated exports
     int importedDiffuseShadingRows = 0;                              // Number of data rows imported; 0 when nothing was imported
     bool importedDiffuseShadingChecked = false;                      // True once an import has been attempted for this run

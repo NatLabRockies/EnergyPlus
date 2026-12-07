@@ -4929,8 +4929,18 @@ static fs::path DiffuseShadingFilePath(EnergyPlusData &state)
     return shadingFilePath.parent_path() / (shadingFilePath.stem().string() + "_diffuse.csv");
 }
 
-static constexpr std::array<std::string_view, 4> diffuseShadingQuantities = {
-    "SurfDifShdgRatioIsoSky", "SurfDifShdgRatioHoriz", "ViewFactorSkyIR", "ViewFactorGroundIR"};
+struct DiffuseShadingField
+{
+    std::string_view name;
+    Real64 DiffuseShadingValues::*member;
+};
+
+static constexpr DiffuseShadingField diffuseShadingFields[] = {
+    {"SurfDifShdgRatioIsoSky", &DiffuseShadingValues::isoSkyRatio},
+    {"SurfDifShdgRatioHoriz", &DiffuseShadingValues::horizonRatio},
+    {"ViewFactorSkyIR", &DiffuseShadingValues::skyIRViewFactor},
+    {"ViewFactorGroundIR", &DiffuseShadingValues::groundIRViewFactor},
+};
 
 // A quoted CSV cell can contain commas and doubled quotation marks.
 static bool readDiffuseShadingField(std::istringstream &fields, std::string &value)
@@ -4956,7 +4966,7 @@ static bool readDiffuseShadingField(std::istringstream &fields, std::string &val
 struct DiffuseShadingColumn
 {
     std::size_t surfaceIndex;
-    std::size_t quantity;
+    Real64 DiffuseShadingValues::*member;
 };
 
 static bool readDiffuseShadingHeader(EnergyPlusData &state,
@@ -4990,12 +5000,13 @@ static bool readDiffuseShadingHeader(EnergyPlusData &state,
             columns.resize(i + 1);
             continue;
         }
+        // A surface name can itself contain colons. Only the final colon separates the quantity.
         auto const colon = label.rfind(':');
         if (colon == std::string::npos) {
             continue;
         }
         std::string_view const header(label);
-        auto key = Util::makeUPPER(std::format("{}: {}", stripped(header.substr(0, colon)), stripped(header.substr(colon + 1))));
+        auto key = Util::makeUPPER(std::format("{}:{}", stripped(header.substr(0, colon)), stripped(header.substr(colon + 1))));
         auto [it, inserted] = byName.try_emplace(std::move(key), i);
         if (!inserted) {
             it->second = std::string::npos;
@@ -5005,8 +5016,8 @@ static bool readDiffuseShadingHeader(EnergyPlusData &state,
     auto const &surfaces = state.dataSurface->AllExtSolAndShadingSurfaceList;
     for (std::size_t i = 0; i < surfaces.size(); ++i) {
         auto const &surface = state.dataSurface->Surface(surfaces[i]);
-        for (std::size_t q = 0; q < diffuseShadingQuantities.size(); ++q) {
-            auto const name = std::format("{}: {}", surface.Name, diffuseShadingQuantities[q]);
+        for (auto const &field : diffuseShadingFields) {
+            auto const name = std::format("{}:{}", surface.Name, field.name);
             auto const it = byName.find(Util::makeUPPER(name));
             if (it == byName.end() || it->second == std::string::npos) {
                 ShowWarningError(state,
@@ -5019,7 +5030,7 @@ static bool readDiffuseShadingHeader(EnergyPlusData &state,
             if (it->second >= columns.size()) {
                 columns.resize(it->second + 1);
             }
-            columns[it->second] = DiffuseShadingColumn{i, q};
+            columns[it->second] = DiffuseShadingColumn{i, field.member};
         }
     }
     return true;
@@ -5132,7 +5143,7 @@ bool ImportDiffuseShading(EnergyPlusData &state)
     if (!readDiffuseShadingHeader(state, filePath, record, calendarRows, yearColumn, columns)) {
         return false;
     }
-    std::vector<std::array<Real64, 4>> rowValues(surfaceList.size());
+    std::vector<DiffuseShadingValues> rowValues(surfaceList.size());
     std::string field;
     std::unordered_map<std::string, int> calendarRowIndex;
     int rowCount = 0;
@@ -5176,7 +5187,7 @@ bool ImportDiffuseShading(EnergyPlusData &state)
             }
             auto const &column = columns[i];
             if (!readDiffuseShadingField(fields, field) ||
-                (column && !parseDiffuseShadingValue(field, rowValues[column->surfaceIndex][column->quantity]))) {
+                (column && !parseDiffuseShadingValue(field, rowValues[column->surfaceIndex].*column->member))) {
                 ShowWarningError(
                     state,
                     std::format("ImportDiffuseShading: Missing or invalid value in {} at row {}. Diffuse shading will be calculated instead.",
@@ -5283,8 +5294,8 @@ void UpdateImportedDiffuseShading(EnergyPlusData &state)
             for (int ts = 1; ts <= state.dataGlobal->TimeStepsInHour; ++ts) {
                 int const row = std::max(0, ImportedDiffuseShadingRow(state, h, ts));
                 for (auto const &[surfNum, values] : shading.importedDiffuseShading) {
-                    shading.SurfDifShdgRatioIsoSkyHRTS(ts, h, surfNum) = values[row][0];
-                    shading.SurfDifShdgRatioHorizHRTS(ts, h, surfNum) = values[row][1];
+                    shading.SurfDifShdgRatioIsoSkyHRTS(ts, h, surfNum) = values[row].isoSkyRatio;
+                    shading.SurfDifShdgRatioHorizHRTS(ts, h, surfNum) = values[row].horizonRatio;
                 }
             }
         }
@@ -5294,10 +5305,10 @@ void UpdateImportedDiffuseShading(EnergyPlusData &state)
     int const row = std::max(0, ImportedDiffuseShadingRow(state, hour, step));
     for (auto const &[surfNum, values] : shading.importedDiffuseShading) {
         auto &surface = state.dataSurface->Surface(surfNum);
-        shading.SurfCurDifShdgRatioIsoSky(surfNum) = values[row][0];
-        shading.SurfDifShdgRatioHoriz(surfNum) = values[row][1];
-        surface.ViewFactorSkyIR = values[row][2];
-        surface.ViewFactorGroundIR = values[row][3];
+        shading.SurfCurDifShdgRatioIsoSky(surfNum) = values[row].isoSkyRatio;
+        shading.SurfDifShdgRatioHoriz(surfNum) = values[row].horizonRatio;
+        surface.ViewFactorSkyIR = values[row].skyIRViewFactor;
+        surface.ViewFactorGroundIR = values[row].groundIRViewFactor;
     }
 }
 
@@ -5313,8 +5324,8 @@ static void writeDiffuseShadingHeader(EnergyPlusData &state, bool timeVarying)
             }
             name += c;
         }
-        for (auto quantity : diffuseShadingQuantities) {
-            print(file, ",\"{}: {}\"", name, quantity);
+        for (auto const &field : diffuseShadingFields) {
+            print(file, ",\"{}:{}\"", name, field.name);
         }
     }
     auto const &periods = state.dataWeather->RunPeriodInput;
@@ -5341,11 +5352,16 @@ void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying)
     print(file, " {}", stamp);
     for (int surfNum : state.dataSurface->AllExtSolAndShadingSurfaceList) {
         auto const &surface = state.dataSurface->Surface(surfNum);
-        Real64 const iso = haveTimestepRatios ? shading.SurfDifShdgRatioIsoSkyHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioIsoSky(surfNum);
-        Real64 const horiz = haveTimestepRatios ? shading.SurfDifShdgRatioHorizHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioHoriz(surfNum);
-        // For constant shading this row is written before the IR adjustment, including when iso is zero.
-        Real64 const ground = 1.0 - surface.ViewFactorSkyIR - (surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0);
-        print(file, ",{:.8F},{:.8F},{:.8F},{:.8F}", iso, horiz, surface.ViewFactorSkyIR, ground);
+        DiffuseShadingValues const values{
+            .isoSkyRatio = haveTimestepRatios ? shading.SurfDifShdgRatioIsoSkyHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioIsoSky(surfNum),
+            .horizonRatio = haveTimestepRatios ? shading.SurfDifShdgRatioHorizHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioHoriz(surfNum),
+            .skyIRViewFactor = surface.ViewFactorSkyIR,
+            // For constant shading this row is written before the IR adjustment, including when the isotropic ratio is zero.
+            .groundIRViewFactor = 1.0 - surface.ViewFactorSkyIR - (surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0),
+        };
+        for (auto const &field : diffuseShadingFields) {
+            print(file, ",{:.8F}", values.*field.member);
+        }
     }
     if (shading.exportDiffuseShadingYear) {
         print(file, ",{:04}", state.dataGlobal->CalendarYear);
@@ -11036,8 +11052,8 @@ void SkyDifSolarShading(EnergyPlusData &state)
 
     if (importedDiffuseShading) {
         for (auto const &[surfNum, rows] : state.dataSolarShading->importedDiffuseShading) {
-            state.dataSolarShading->SurfDifShdgRatioIsoSky(surfNum) = rows.front()[0];
-            state.dataSolarShading->SurfDifShdgRatioHoriz(surfNum) = rows.front()[1];
+            state.dataSolarShading->SurfDifShdgRatioIsoSky(surfNum) = rows.front().isoSkyRatio;
+            state.dataSolarShading->SurfDifShdgRatioHoriz(surfNum) = rows.front().horizonRatio;
         }
     } else {
         for (int IPhi = 0; IPhi < NPhi; ++IPhi) { // Loop over patch altitude values
@@ -11127,9 +11143,9 @@ void SkyDifSolarShading(EnergyPlusData &state)
                 auto const &values = it->second.front();
                 // Constant shading moves the obstructed sky IR contribution to the ground.
                 // Detailed shading uses the unshaded IR factors independently of solar transmittance.
-                Real64 const obstructed = detailedShading ? 0.0 : values[2] * (1.0 - values[0]);
-                surface.ViewFactorSkyIR = values[2] - obstructed;
-                surface.ViewFactorGroundIR = values[3] + obstructed;
+                Real64 const obstructed = detailedShading ? 0.0 : values.skyIRViewFactor * (1.0 - values.isoSkyRatio);
+                surface.ViewFactorSkyIR = values.skyIRViewFactor - obstructed;
+                surface.ViewFactorGroundIR = values.groundIRViewFactor + obstructed;
                 continue;
             }
         }

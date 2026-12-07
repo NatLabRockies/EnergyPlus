@@ -911,8 +911,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
     int const windowSurfNum = Util::FindItemInList("ZN001:WALL-SOUTH:WIN001", state->dataSurface->Surface);
     ASSERT_GT(windowSurfNum, 0);
 
-    // The example file of Resources is read first, so that the reader is exercised against a file in exactly
-    // the format ReportDiffuseShading writes: four quoted columns per surface and one timestamped row for the whole run.
+    // The example file supplies four named quantities per surface in one Constant row for the whole run.
     //
     // Only the companion name is derived from the path of the Schedule:File:Shading file, so the shading file
     // of the pair is not read here and does not have to be present; a model would hold both.
@@ -935,7 +934,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
         std::istringstream fields(record);
         std::string label;
         ASSERT_TRUE(std::getline(fields, label, ','));
-        EXPECT_EQ(" 01/01 00:10", label);
+        EXPECT_EQ("Constant", label);
 
         for (int const SurfNum : surfaceList) {
             std::array<Real64, 4> values = {};
@@ -1089,7 +1088,7 @@ TEST_F(EnergyPlusFixture, SolarShading_MatchDiffuseColumnsBySurfaceAndQuantity)
 {
     state->dataSysVars->shadingMethod = ShadingMethod::Imported;
     state->dataSurface->Surface.allocate(3);
-    state->dataSurface->Surface(3).Name = "Zone:East";
+    state->dataSurface->Surface(3).Name = "Zone:Level 1:East";
     state->dataSurface->Surface(1).Name = "West, \"Upper\"";
     state->dataSurface->AllExtSolAndShadingSurfaceList = {3, 1};
     auto const base = fs::temp_directory_path() / "SolarShadingNamed.csv";
@@ -1098,10 +1097,10 @@ TEST_F(EnergyPlusFixture, SolarShading_MatchDiffuseColumnsBySurfaceAndQuantity)
     {
         std::ofstream file(diffuse);
         ASSERT_TRUE(file);
-        file << "\"Calendar Date/Time\",\"west, \"\"upper\"\": viewFactorGroundIR\",Zone:East: ViewFactorSkyIR,Note,"
-                "\"West, \"\"Upper\"\": SurfDifShdgRatioHoriz\",Zone:East:surfDifShdgRatioIsoSky,"
-                "\"West, \"\"Upper\"\": ViewFactorSkyIR\",ZONE:EAST: ViewFactorGroundIR,"
-                "\"West, \"\"Upper\"\": SurfDifShdgRatioIsoSky\",Zone:East: SurfDifShdgRatioHoriz,Calendar Year\r\n"
+        file << "\"Calendar Date/Time\",\"west, \"\"upper\"\": viewFactorGroundIR\",Zone:Level 1:East: ViewFactorSkyIR,Note,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioHoriz\",Zone:Level 1:East:surfDifShdgRatioIsoSky,"
+                "\"West, \"\"Upper\"\": ViewFactorSkyIR\",ZONE:LEVEL 1:EAST: ViewFactorGroundIR,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioIsoSky\",Zone:Level 1:East: SurfDifShdgRatioHoriz,Calendar Year\r\n"
                 " 07/01 01:00,0.24,0.13,\"comma, here\",0.22,0.11,0.23,0.14,0.21,0.12,2026\r\n"
                 "07/01 02:00,0.44,0.33,,0.42,0.31,0.43,0.34,0.41,0.32,2026\r\n";
     }
@@ -1112,10 +1111,12 @@ TEST_F(EnergyPlusFixture, SolarShading_MatchDiffuseColumnsBySurfaceAndQuantity)
     state->dataEnvrn->DayOfMonth = 1;
     state->dataGlobal->TimeStepsInHour = 1;
     EXPECT_EQ(1, ImportedDiffuseShadingRow(*state, 2, 1));
-    EXPECT_EQ((std::array<Real64, 4>{0.11, 0.12, 0.13, 0.14}), shading.importedDiffuseShading.at(3).at(0));
-    EXPECT_EQ((std::array<Real64, 4>{0.21, 0.22, 0.23, 0.24}), shading.importedDiffuseShading.at(1).at(0));
-    EXPECT_EQ((std::array<Real64, 4>{0.31, 0.32, 0.33, 0.34}), shading.importedDiffuseShading.at(3).at(1));
-    EXPECT_EQ((std::array<Real64, 4>{0.41, 0.42, 0.43, 0.44}), shading.importedDiffuseShading.at(1).at(1));
+    // These synthetic values distinguish every surface, timestep, and quantity.
+    // Equal sky and ground view factors would hide a swap between those columns.
+    EXPECT_EQ((DiffuseShadingValues{0.11, 0.12, 0.13, 0.14}), shading.importedDiffuseShading.at(3).at(0));
+    EXPECT_EQ((DiffuseShadingValues{0.21, 0.22, 0.23, 0.24}), shading.importedDiffuseShading.at(1).at(0));
+    EXPECT_EQ((DiffuseShadingValues{0.31, 0.32, 0.33, 0.34}), shading.importedDiffuseShading.at(3).at(1));
+    EXPECT_EQ((DiffuseShadingValues{0.41, 0.42, 0.43, 0.44}), shading.importedDiffuseShading.at(1).at(1));
     fs::remove(diffuse);
 }
 
@@ -1181,7 +1182,7 @@ TEST_F(EnergyPlusFixture, SolarShading_DiffuseConstantWithCalendarHeader)
     }
     ASSERT_TRUE(ImportDiffuseShading(*state));
     ASSERT_EQ(1, state->dataSolarShading->importedDiffuseShadingRows);
-    EXPECT_EQ((std::array<Real64, 4>{0.2, 0.4, 0.6, 0.4}), state->dataSolarShading->importedDiffuseShading.at(1).at(0));
+    EXPECT_EQ((DiffuseShadingValues{0.2, 0.4, 0.6, 0.4}), state->dataSolarShading->importedDiffuseShading.at(1).at(0));
     state->dataGlobal->TimeStepsInHour = 4;
     EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 1, 1));
     state->dataEnvrn->DayOfYear = 365;
@@ -1209,7 +1210,7 @@ TEST_F(EnergyPlusFixture, SolarShading_RejectMissingOrDuplicateDiffuseColumn)
         state->dataSolarShading->importedDiffuseShadingChecked = false;
         EXPECT_FALSE(ImportDiffuseShading(*state));
         EXPECT_TRUE(
-            compare_err_stream_substring(duplicate ? "Duplicate column \"Wall: ViewFactorSkyIR\"" : "Missing column \"Wall: ViewFactorGroundIR\""));
+            compare_err_stream_substring(duplicate ? "Duplicate column \"Wall:ViewFactorSkyIR\"" : "Missing column \"Wall:ViewFactorGroundIR\""));
         EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
         EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
     }
@@ -1650,6 +1651,8 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
         std::string line;
         ASSERT_TRUE(std::getline(exported, line));
         EXPECT_TRUE(line.ends_with(",Calendar Year"));
+        EXPECT_NE(std::string::npos, line.find("\"ZN001:WALL-SOUTH:WIN001:SurfDifShdgRatioIsoSky\""));
+        EXPECT_EQ(std::string::npos, line.find(": "));
         ASSERT_TRUE(std::getline(exported, line));
         EXPECT_TRUE(line.starts_with(" 06/17 08:40,"));
         EXPECT_TRUE(line.ends_with(",2026"));
