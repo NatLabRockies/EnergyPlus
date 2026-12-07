@@ -190,6 +190,9 @@ public:
         }
         fs::path const outputTblHtmFilePath = t_expectedParams.outDirPath / std::format("{}{}.htm", t_expectedParams.prefixOutName, tableSuffix);
         result &= FORMAT_EXPECT_EQ(outputTblHtmFilePath, state->dataStrGlobals->outputTblHtmFilePath, ss);
+        auto const &beamPath = state->files.shade.filePath;
+        fs::path const diffusePath = beamPath.parent_path() / (beamPath.stem().string() + "_diffuse.csv");
+        result &= FORMAT_EXPECT_EQ(diffusePath, state->files.shadeDiffuse.filePath, ss);
         if (!result) {
             return ::testing::AssertionFailure() << ss.str();
         }

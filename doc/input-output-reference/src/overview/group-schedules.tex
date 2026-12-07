@@ -791,6 +791,12 @@ The first row of the CSV file should be the header, and the first column of the 
 
 With a \textbf{Schedule:File:Shading} object defined, the shading schedules for all exterior surfaces (if defined) can be imported altogether without repeatedly defining \hyperref[schedulefile]{Schedule:File} objects.
 
+With the \textbf{Scheduled} or \textbf{Imported} shading calculation method, EnergyPlus also looks for a diffuse shading CSV beside the sunlit fraction file. For example, the companion to \texttt{buildingShading.csv} is \texttt{buildingShading\_diffuse.csv}. Selecting \textbf{Output External Shading Calculation Results} in \hyperref[shadowcalculation]{ShadowCalculation} writes this companion when EnergyPlus calculates diffuse shading.
+
+Each data row starts with a label followed by four numbers per exterior solar or shading surface, in the order of the exported column headers. The four values are the isotropic sky diffuse shading ratio, the horizon diffuse shading ratio, the unshaded sky infrared view factor, and the unshaded ground infrared view factor. For constant shading under the simple sky diffuse model, EnergyPlus assigns the obstructed part of the sky infrared view factor to the ground. Time-varying imports supply both infrared view factors at each zone timestep, including at night.
+
+Use \texttt{Surface Name} as the first header cell for a positional schedule. One row applies throughout the run. A day of timestep rows repeats daily. Longer schedules begin on January 1. Missing timesteps use the first row. EnergyPlus exports time-varying results with the first header cell \texttt{Calendar Date/Time} and an end-of-timestep timestamp in \texttt{YYYY-MM-DD HH:MM} format. Partial weather run periods retain their original dates. For a simulation year absent from the file, a matching month, day, and time uses the first occurrence. If a required value is missing, malformed, or nonfinite, EnergyPlus warns and calculates diffuse shading internally.
+
 \subsubsection{Inputs}\label{inputs-schedule-file-shading}
 
 \paragraph{Field: File Name}\label{schedulefileshading-field-file-name}

@@ -2945,6 +2945,15 @@ namespace HeatBalanceManager {
             OpenShadingFile(state);
         }
 
+        if (state.dataGlobal->BeginSimFlag) {
+            state.dataSolarShading->CalcSkyDifShading = true;
+            SkyDifSolarShading(state);
+            state.dataSolarShading->CalcSkyDifShading = false;
+        }
+        if (state.dataSolarShading->importedDiffuseShadingRows > 1) {
+            UpdateImportedDiffuseShading(state);
+        }
+
         if (state.dataGlobal->BeginDayFlag) {
             if (!state.dataGlobal->WarmupFlag) {
                 if (state.dataGlobal->DayOfSim == 1) {
@@ -2963,27 +2972,26 @@ namespace HeatBalanceManager {
             PerformSolarCalculations(state);
         }
 
-        if (state.dataGlobal->BeginDayFlag && !state.dataGlobal->WarmupFlag && state.dataGlobal->KindOfSim == Constant::KindOfSim::RunPeriodWeather &&
-            state.dataSysVars->ReportExtShadingSunlitFrac) {
-            for (int iHour = 1; iHour <= Constant::iHoursInDay; ++iHour) { // Do for all hours.
-                for (int TS = 1; TS <= state.dataGlobal->TimeStepsInHour; ++TS) {
-                    constexpr const char *ShdFracFmt1(" {:02}/{:02} {:02}:{:02},");
-                    if (TS == state.dataGlobal->TimeStepsInHour) {
-                        print(state.files.shade, ShdFracFmt1, state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, iHour, 0);
-                    } else {
-                        print(state.files.shade,
-                              ShdFracFmt1,
-                              state.dataEnvrn->Month,
-                              state.dataEnvrn->DayOfMonth,
-                              iHour - 1,
-                              (60 / state.dataGlobal->TimeStepsInHour) * TS);
-                    }
-                    for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                        constexpr const char *ShdFracFmt2("{:10.8F},");
-                        print(state.files.shade, ShdFracFmt2, state.dataHeatBal->SurfSunlitFrac(iHour, TS, SurfNum));
-                    }
-                    print(state.files.shade, "\n");
-                }
+        bool const exportShading = state.dataSysVars->ReportExtShadingSunlitFrac && !state.dataGlobal->WarmupFlag &&
+                                   state.dataGlobal->KindOfSim == Constant::KindOfSim::RunPeriodWeather;
+        if (exportShading) {
+            // Timestep shadow calculations only populate the current slot. Periodic calculations
+            // have already populated it along with the other slots for the day.
+            int const hour = state.dataGlobal->HourOfDay;
+            int const step = state.dataGlobal->TimeStep;
+            int const minutes = 60 * step / state.dataGlobal->TimeStepsInHour;
+            print(state.files.shade,
+                  " {:02}/{:02} {:02}:{:02},",
+                  state.dataEnvrn->Month,
+                  state.dataEnvrn->DayOfMonth,
+                  hour - 1 + minutes / 60,
+                  minutes % 60);
+            for (int surfNum = 1; surfNum <= state.dataSurface->TotSurfaces; ++surfNum) {
+                print(state.files.shade, "{:10.8F},", state.dataHeatBal->SurfSunlitFrac(hour, step, surfNum));
+            }
+            print(state.files.shade, "\n");
+            if (state.dataSolarShading->importedDiffuseShadingRows == 0 && state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS.allocated()) {
+                ReportDiffuseShading(state, true);
             }
         }
 

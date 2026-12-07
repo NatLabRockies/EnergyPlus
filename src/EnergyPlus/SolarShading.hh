@@ -227,7 +227,9 @@ namespace SolarShading {
 
     int ImportedDiffuseShadingRow(EnergyPlusData &state, int const iHour, int const iTimeStep);
 
-    void ReportDiffuseShading(EnergyPlusData &state);
+    void UpdateImportedDiffuseShading(EnergyPlusData &state);
+
+    void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying);
 
     void DetermineShadowingCombinations(EnergyPlusData &state);
 
@@ -390,8 +392,9 @@ struct SolarShadingData : BaseGlobalStruct
     // Schedule:File:Shading file. Indexed [surface number][row], where each row holds
     // {DifShdgRatioIsoSky, DifShdgRatioHoriz, ViewFactorSkyIR, ViewFactorGroundIR}. Empty when nothing was imported.
     std::unordered_map<int, std::vector<std::array<Real64, 4>>> importedDiffuseShading;
-    int importedDiffuseShadingRows = 0;         // Number of data rows imported; 0 when nothing was imported
-    bool importedDiffuseShadingChecked = false; // True once an import has been attempted for this run
+    std::unordered_map<std::string, int> diffuseShadingCalendarRows; // Timestamp to row for calendar-dated exports
+    int importedDiffuseShadingRows = 0;                              // Number of data rows imported; 0 when nothing was imported
+    bool importedDiffuseShadingChecked = false;                      // True once an import has been attempted for this run
 
     int FBKSHC = 0;                 // HC location of first back surface
     int FGSSHC = 0;                 // HC location of first general shadowing surface
@@ -561,6 +564,7 @@ struct SolarShadingData : BaseGlobalStruct
         this->SurfMultCircumSolar.deallocate();
         this->SurfMultHorizonZenith.deallocate();
         this->importedDiffuseShading.clear();
+        this->diffuseShadingCalendarRows.clear();
         this->importedDiffuseShadingRows = 0;
         this->importedDiffuseShadingChecked = false;
         this->FBKSHC = 0;

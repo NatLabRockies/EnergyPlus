@@ -962,6 +962,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
         EXPECT_NEAR(fromExample[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum), 1e-8) << name;
         EXPECT_NEAR(fromExample[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHoriz(SurfNum), 1e-8) << name;
         EXPECT_NEAR(fromExample[SurfNum][2], state->dataSurface->Surface(SurfNum).ViewFactorSkyIR, 1e-8) << name;
+        EXPECT_NEAR(fromExample[SurfNum][3], state->dataSurface->Surface(SurfNum).ViewFactorGroundIR, 1e-8) << name;
     }
 
     auto writeHeader = [&](std::ofstream &file) {
@@ -990,7 +991,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
         file << " 06/17 09:30";
         Real64 ratioIsoSky = 0.10;
         for (int const SurfNum : surfaceList) {
-            std::array<Real64, 4> const values = {ratioIsoSky, ratioIsoSky + 0.5, ratioIsoSky + 0.2, 1.0 - (ratioIsoSky + 0.2)};
+            std::array<Real64, 4> const values = {ratioIsoSky, ratioIsoSky + 0.5, ratioIsoSky + 0.2, 0.4};
             expected[SurfNum] = values;
             file << "," << values[0] << "," << values[1] << "," << values[2] << "," << values[3];
             ratioIsoSky += 0.001;
@@ -1009,12 +1010,16 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
         EXPECT_NEAR(expected[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum), 1e-6) << name;
         EXPECT_NEAR(expected[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHoriz(SurfNum), 1e-6) << name;
         EXPECT_NEAR(expected[SurfNum][2], state->dataSurface->Surface(SurfNum).ViewFactorSkyIR, 1e-6) << name;
+        EXPECT_NEAR(expected[SurfNum][3], state->dataSurface->Surface(SurfNum).ViewFactorGroundIR, 1e-6) << name;
         // A single row does not vary over the run, so it reaches the per timestep ratios as well
         EXPECT_NEAR(expected[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, SurfNum), 1e-6) << name;
         EXPECT_NEAR(expected[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, SurfNum), 1e-6) << name;
     }
 
-    // A file holding one data row per timestep of a day is applied per timestep instead
+    // A varying file drives the heat balance even without varying transmittance on a local shade.
+    state->dataSurface->ShadingTransmittanceVaries = false;
+    state->dataSysVars->DetailedSkyDiffuseAlgorithm = false;
+    state->dataSysVars->DetailedSolarTimestepIntegration = false;
     int const rowsPerDay = state->dataGlobal->TimeStepsInHour * Constant::iHoursInDay;
     {
         std::ofstream file(diffuseFilePath);
@@ -1025,7 +1030,7 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
             file << " 06/17 00:00";
             for (std::size_t surfIndex = 0; surfIndex < surfaceList.size(); ++surfIndex) {
                 Real64 const ratioIsoSky = 0.001 * row;
-                file << "," << ratioIsoSky << "," << (ratioIsoSky + 0.5) << ",0.5,0.5";
+                file << "," << ratioIsoSky << "," << (ratioIsoSky + 0.5) << "," << (ratioIsoSky + 0.2) << "," << (0.6 - ratioIsoSky);
             }
             file << "\n";
         }
@@ -1040,18 +1045,63 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
     SolarShading::SkyDifSolarShading(*state);
     state->dataSolarShading->CalcSkyDifShading = false;
 
-    EXPECT_EQ(rowsPerDay, state->dataSolarShading->importedDiffuseShadingRows);
-
-    state->dataBSDFWindow->SUNCOSTS(4, 9).x = 0.1;
-    state->dataBSDFWindow->SUNCOSTS(4, 9).y = 0.1;
-    state->dataBSDFWindow->SUNCOSTS(4, 9).z = 0.1;
-    FigureSolarBeamAtTimestep(*state, state->dataGlobal->HourOfDay, state->dataGlobal->TimeStep);
+    ASSERT_EQ(rowsPerDay, state->dataSolarShading->importedDiffuseShadingRows);
+    state->dataGlobal->BeginDayFlag = true;
+    UpdateImportedDiffuseShading(*state);
 
     int const expectedRow = (9 - 1) * state->dataGlobal->TimeStepsInHour + (4 - 1);
     EXPECT_NEAR(0.001 * expectedRow, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 1e-6);
     EXPECT_NEAR(0.001 * expectedRow + 0.5, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 1e-6);
 
+    EXPECT_NEAR(0.2 + 0.001 * expectedRow, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR, 1e-6);
+    EXPECT_NEAR(0.6 - 0.001 * expectedRow, state->dataSurface->Surface(windowSurfNum).ViewFactorGroundIR, 1e-6);
+
+    state->dataGlobal->BeginDayFlag = false;
+    state->dataGlobal->HourOfDay = 24;
+    state->dataGlobal->TimeStep = state->dataGlobal->TimeStepsInHour;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_NEAR(0.2 + 0.001 * (rowsPerDay - 1), state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR, 1e-6);
+
+    // Extend the schedule by one timestep. Day two uses that row, then returns to the first row.
+    for (auto &[surfNum, rows] : state->dataSolarShading->importedDiffuseShading) {
+        rows.push_back({0.9, 0.8, 0.7, 0.3});
+    }
+    ++state->dataSolarShading->importedDiffuseShadingRows;
+    state->dataEnvrn->DayOfYear = 2;
+    state->dataGlobal->BeginDayFlag = true;
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->TimeStep = 1;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.9, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(1, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.0, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(2, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.7, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR);
+    state->dataEnvrn->DayOfYear = 3;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.0, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(1, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.2, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR);
+    EXPECT_DOUBLE_EQ(0.6, state->dataSurface->Surface(windowSurfNum).ViewFactorGroundIR);
+
     fs::remove(diffuseFilePath);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_RejectMalformedDiffuseValue)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingMalformed.csv";
+    fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingMalformed_diffuse.csv";
+    for (auto const *field : {"0.42junk", "NaN", "Inf", "1e999", ""}) {
+        {
+            std::ofstream file(diffusePath);
+            ASSERT_TRUE(file);
+            file << "Surface Name,iso,horiz,sky,ground\nfirst,0.4,0.4,0.5,0.5\nsecond,0.4," << field << ",0.5,0.5\n";
+        }
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+        EXPECT_FALSE(ImportDiffuseShading(*state)) << field;
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    fs::remove(diffusePath);
 }
 
 TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
@@ -1427,6 +1477,10 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
     state->dataSysVars->DetailedSkyDiffuseAlgorithm = true;
     state->dataHeatBal->SolarDistribution = DataHeatBalance::Shadowing::FullExterior;
 
+    fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingRoundTrip_diffuse.csv";
+    state->files.shadeDiffuse.filePath = diffusePath;
+    state->dataGlobal->DoWeathSim = true;
+    state->dataSysVars->ReportExtShadingSunlitFrac = true;
     state->dataSolarShading->CalcSkyDifShading = true;
     SolarShading::InitSolarCalculations(*state);
     SolarShading::SkyDifSolarShading(*state);
@@ -1440,6 +1494,33 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
     int windowSurfNum = Util::FindItemInList("ZN001:WALL-SOUTH:WIN001", state->dataSurface->Surface);
     EXPECT_NEAR(0.6504, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 0.0001);
     EXPECT_NEAR(0.9152, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 0.0001);
+
+    // Export the computed timestep, then a different value at the same calendar time in a second year.
+    state->dataGlobal->CalendarYear = 2026;
+    state->dataEnvrn->Month = 6;
+    state->dataEnvrn->DayOfMonth = 17;
+    ReportDiffuseShading(*state, true);
+    state->dataGlobal->CalendarYear = 2027;
+    state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum) = 0.25;
+    ReportDiffuseShading(*state, true);
+    state->files.shadeDiffuse.close();
+
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingRoundTrip.csv";
+    state->dataSolarShading->importedDiffuseShadingChecked = false;
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    ASSERT_EQ(2, state->dataSolarShading->importedDiffuseShadingRows);
+    state->dataGlobal->BeginDayFlag = true;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.25, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum));
+    state->dataGlobal->CalendarYear = 2026;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_NEAR(0.6504, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 0.0001);
+    EXPECT_NEAR(0.9152, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 0.0001);
+    EXPECT_EQ(-1, ImportedDiffuseShadingRow(*state, 10, 1));
+    state->dataGlobal->CalendarYear = 2028;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 9, 4));
+    fs::remove(diffusePath);
 }
 
 TEST_F(EnergyPlusFixture, SolarShadingTest_ExternalShadingIO)
@@ -5031,7 +5112,8 @@ TEST_F(EnergyPlusFixture, ShadowCalculation_CSV)
             }
 
             for (int SurfNum = 1; SurfNum <= state->dataSurface->TotSurfaces; ++SurfNum) {
-                expected_values += std::format("{:10.8F},", 0.0);
+                Real64 const fraction = iHour == 1 && TS == 1 ? 0.0 : 0.01 * (iHour + TS + SurfNum);
+                expected_values += std::format("{:10.8F},", fraction);
             }
             expected_values += "\n";
         }
@@ -5047,7 +5129,20 @@ TEST_F(EnergyPlusFixture, ShadowCalculation_CSV)
 
     state->dataSolarShading->GetInputFlag = false;
     state->dataSolarShading->ShadowingCalcFrequency = 20; // Default IDD
-    HeatBalanceManager::InitHeatBalance(*state);
+    for (int hour = 1; hour <= HoursInDay; ++hour) {
+        for (int step = 1; step <= NumTimeSteps; ++step) {
+            state->dataGlobal->HourOfDay = hour;
+            state->dataGlobal->TimeStep = step;
+            if (!state->dataGlobal->BeginSimFlag) {
+                for (int surfNum = 1; surfNum <= state->dataSurface->TotSurfaces; ++surfNum) {
+                    state->dataHeatBal->SurfSunlitFrac(hour, step, surfNum) = 0.01 * (hour + step + surfNum);
+                }
+            }
+            HeatBalanceManager::InitHeatBalance(*state);
+            state->dataGlobal->BeginSimFlag = false;
+            state->dataGlobal->BeginDayFlag = false;
+        }
+    }
 
     {
         auto const stream_str = state->files.shade.get_output();
