@@ -1856,20 +1856,21 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
         // Reduce operands down to literals
         for (int OperandNum = 1; OperandNum <= thisErlExpression.NumOperands; ++OperandNum) {
             auto &thisOperand = Operand(OperandNum);
-            thisOperand = thisErlExpression.Operand(OperandNum);
-            if (thisOperand.Type == Value::Expression) {
-                thisOperand = EvaluateExpression(state, thisOperand.Expression, seriousErrorFound); // recursive call
+            auto const &operandDef = thisErlExpression.Operand(OperandNum);
+            if (operandDef.Type == Value::Expression) {
+                thisOperand = EvaluateExpression(state, operandDef.Expression, seriousErrorFound); // recursive call
                 // check if recursive call found an error in nested expression, want to preserve error message from that
                 if (seriousErrorFound) {
                     ReturnValue.Type = Value::Error;
                     ReturnValue.Error = thisOperand.Error;
                 }
 
-            } else if (thisOperand.Type == Value::Variable) {
-                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(thisOperand.Variable);
+            } else if (operandDef.Type == Value::Variable) {
+                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(operandDef.Variable);
                 if (thisErlVar.Value.initialized) { // check that value has been initialized
                     thisOperand = thisErlVar.Value;
                 } else { // value has never been set
+                    thisOperand = operandDef;
 
                     ReturnValue.Type = Value::Error;
                     ReturnValue.Error =
@@ -1886,6 +1887,8 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
                         }
                     }
                 }
+            } else {
+                thisOperand = operandDef;
             }
         }
 
