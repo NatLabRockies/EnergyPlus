@@ -8096,6 +8096,10 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
     std::vector<Real64> Tavg;
     Tavg.resize(nTankNodes);
 
+    // exp(A * dt) for each node; A and dt are fixed within an internal time step
+    std::vector<Real64> ExpAdt;
+    ExpAdt.resize(nTankNodes);
+
     int SubTimestepCount = 0;
 
     while (TimeRemaining > 0.0) {
@@ -8285,9 +8289,40 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             Tavg[i] = NodeTemp;
         }
 
+        // The A coefficients don't depend on the node temperatures, so they (and exp(A * dt)) don't change during the convergence iterations
+        for (int i = 0; i < nTankNodes; i++) {
+            const int NodeNum = i + 1;
+            const auto &tank_node = this->Node(NodeNum);
+            Real64 a = 0.0;
+
+            // Losses to Ambient
+            if (this->HeaterOn1 || this->HeaterOn2) {
+                a += -tank_node.OnCycLossCoeff;
+            } else {
+                a += -tank_node.OffCycLossCoeff;
+            }
+
+            // Conduction to adjacent nodes
+            a += -(tank_node.CondCoeffDn + tank_node.CondCoeffUp);
+
+            // Use side plant connection
+            a += -(tank_node.UseMassFlowRate * Cp);
+
+            // Source side plant connection (constant temperature)
+            if (!((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped))) {
+                a += -(tank_node.SourceMassFlowRate * Cp);
+            }
+
+            // Internodal flow
+            a += -(tank_node.MassFlowFromUpper + tank_node.MassFlowFromLower) * Cp;
+
+            // Divide by mass and specific heat
+            A[i] = a / (tank_node.Mass * Cp);
+            ExpAdt[i] = exp(A[i] * dt);
+        }
+
         for (int ConvergenceCounter = 1; ConvergenceCounter <= 10; ConvergenceCounter++) {
 
-            std::fill(A.begin(), A.end(), 0.0);
             std::fill(B.begin(), B.end(), 0.0);
 
             // Heater Coefficients
@@ -8297,67 +8332,60 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             for (int i = 0; i < nTankNodes; i++) {
                 const int NodeNum = i + 1;
                 const auto &tank_node = this->Node(NodeNum);
+                // Accumulate in a local: GCC can't prove B doesn't alias Node, so with LTO it reloaded it from memory after every update
+                Real64 b = B[i];
 
                 // Parasitic Loads and Losses to Ambient
                 if (this->HeaterOn1 || this->HeaterOn2) {
                     // Parasitic Loads
-                    B[i] += tank_node.OnCycParaLoad;
+                    b += tank_node.OnCycParaLoad;
                     // Losses to Ambient
-                    A[i] += -tank_node.OnCycLossCoeff;
-                    B[i] += tank_node.OnCycLossCoeff * this->AmbientTemp;
+                    b += tank_node.OnCycLossCoeff * this->AmbientTemp;
                 } else {
                     // Parasitic Loads
-                    B[i] += tank_node.OffCycParaLoad;
+                    b += tank_node.OffCycParaLoad;
                     // Losses to Ambient
-                    A[i] += -tank_node.OffCycLossCoeff;
-                    B[i] += tank_node.OffCycLossCoeff * this->AmbientTemp;
+                    b += tank_node.OffCycLossCoeff * this->AmbientTemp;
                 }
 
                 // Conduction to adjacent nodes
-                A[i] += -(tank_node.CondCoeffDn + tank_node.CondCoeffUp);
                 if (NodeNum > 1) {
-                    B[i] += tank_node.CondCoeffUp * Tavg[i - 1];
+                    b += tank_node.CondCoeffUp * Tavg[i - 1];
                 }
                 if (NodeNum < nTankNodes) {
-                    B[i] += tank_node.CondCoeffDn * Tavg[i + 1];
+                    b += tank_node.CondCoeffDn * Tavg[i + 1];
                 }
 
                 // Use side plant connection
-                const Real64 use_e_mdot_cp = tank_node.UseMassFlowRate * Cp;
-                A[i] += -use_e_mdot_cp;
-                B[i] += use_e_mdot_cp * this->UseInletTemp;
+                b += tank_node.UseMassFlowRate * Cp * this->UseInletTemp;
 
                 // Source side heat transfer rate
                 if ((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped)) {
                     // Pumped Condenser Heat Pump Water Heater
                     if (tank_node.SourceMassFlowRate > 0.0) {
-                        B[i] += Qheatpump;
+                        b += Qheatpump;
                     }
                 } else {
                     // Source side plant connection (constant temperature)
-                    const Real64 src_e_mdot_cp = tank_node.SourceMassFlowRate * Cp;
-                    A[i] += -src_e_mdot_cp;
-                    B[i] += src_e_mdot_cp * this->SourceInletTemp;
+                    b += tank_node.SourceMassFlowRate * Cp * this->SourceInletTemp;
                 }
 
                 // Wrapped condenser heat pump water heater
                 if ((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterWrapped)) {
-                    B[i] += Qheatpump * tank_node.HPWHWrappedCondenserHeatingFrac;
+                    b += Qheatpump * tank_node.HPWHWrappedCondenserHeatingFrac;
                 }
 
                 // Internodal flow
-                A[i] += -(tank_node.MassFlowFromUpper + tank_node.MassFlowFromLower) * Cp;
                 if (NodeNum > 1) {
-                    B[i] += tank_node.MassFlowFromUpper * Cp * Tavg[i - 1];
+                    b += tank_node.MassFlowFromUpper * Cp * Tavg[i - 1];
                 }
                 if (NodeNum < nTankNodes) {
-                    B[i] += tank_node.MassFlowFromLower * Cp * Tavg[i + 1];
+                    b += tank_node.MassFlowFromLower * Cp * Tavg[i + 1];
                 }
 
                 // Divide by mass and specific heat
                 // m * cp * dT/dt = q_net  =>  dT/dt = a * T + b
-                A[i] /= tank_node.Mass * Cp;
-                B[i] /= tank_node.Mass * Cp;
+                B[i] = b / (tank_node.Mass * Cp);
 
             } // end for each node
 
@@ -8366,7 +8394,7 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             for (int i = 0; i < nTankNodes; ++i) {
                 const Real64 Tstart = this->Node[i].Temp;
                 const Real64 b_a = B[i] / A[i];
-                const Real64 e_a_dt = exp(A[i] * dt);
+                const Real64 e_a_dt = ExpAdt[i];
                 Tavg[i] = (Tstart + b_a) * (e_a_dt - 1.0) / (A[i] * dt) - b_a;
                 const Real64 Tfinal_old = Tfinal[i];
                 Tfinal[i] = (Tstart + b_a) * e_a_dt - b_a;
@@ -8429,8 +8457,8 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
                             FinalFactorMixing = dt / NodeCapacitance;
                             AvgFactorMixing = FinalFactorMixing / 2.0;
                         } else {
-                            FinalFactorMixing = (exp(A[k] * dt) - 1.0) / A[k] / NodeCapacitance;
-                            AvgFactorMixing = ((exp(A[k] * dt) - 1.0) / A[k] / dt - 1.0) / A[k] / NodeCapacitance;
+                            FinalFactorMixing = (ExpAdt[k] - 1.0) / A[k] / NodeCapacitance;
+                            AvgFactorMixing = ((ExpAdt[k] - 1.0) / A[k] / dt - 1.0) / A[k] / NodeCapacitance;
                         }
                         const Real64 Q_AdiabaticMixing = (Tmixed - Tfinal[k]) / FinalFactorMixing;
                         Tfinal[k] = Tmixed;

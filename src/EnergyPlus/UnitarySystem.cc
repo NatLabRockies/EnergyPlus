@@ -836,8 +836,11 @@ namespace UnitarySystems {
                     }
                 }
 
-                PlantUtilities::InitComponentNodes(
-                    state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                // InitWaterCoil sets the water-side hardware limits from the coil's design volume flow.
+                if (this->m_heatCoilType == HVAC::CoilType::HeatingSteam) {
+                    PlantUtilities::InitComponentNodes(
+                        state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                }
             }
             if (this->m_SuppCoilFluidInletNode > 0) {
                 if (this->m_MaxSuppCoilFluidFlow == DataSizing::AutoSize) {
@@ -10513,8 +10516,11 @@ namespace UnitarySystems {
                     }
                 }
 
-                PlantUtilities::InitComponentNodes(
-                    state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                // InitWaterCoil sets the water-side hardware limits from the coil's design volume flow.
+                if (this->m_heatCoilType == HVAC::CoilType::HeatingSteam) {
+                    PlantUtilities::InitComponentNodes(
+                        state, 0.0, this->MaxHeatCoilFluidFlow, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum);
+                }
             }
             if (this->m_SuppCoilFluidInletNode > 0) {
                 if (this->m_MaxSuppCoilFluidFlow == DataSizing::AutoSize) {
@@ -12349,7 +12355,7 @@ namespace UnitarySystems {
             } else {
                 mdot = this->HeatCoilWaterFlowRatio * this->MaxHeatCoilFluidFlow;
             }
-            state.dataLoopNodes->Node(this->HeatCoilFluidInletNode).MassFlowRate = mdot;
+            PlantUtilities::SetComponentFlowRate(state, mdot, this->HeatCoilFluidInletNode, this->HeatCoilFluidOutletNodeNum, this->HeatCoilPlantLoc);
             WaterCoils::SimulateWaterCoilComponents(
                 state, CompName, FirstHVACIteration, this->m_HeatingCoilIndex, QActual, this->m_FanOpMode, PartLoadRatio);
         } break;
