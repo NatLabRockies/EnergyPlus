@@ -11261,7 +11261,7 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.2;
     tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.25, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
     EXPECT_DOUBLE_EQ(1.0, fan.runtimeFrac);
-    // The existing draw-through calculation weights airflow and power by the coil's 0.5 runtime.
+    // The existing draw-through calculation weights airflow and power by the coil part-load fraction (0.5 here, equal to the coil runtime).
     EXPECT_DOUBLE_EQ(0.5, state->dataDXCoils->DXCoil(tu.CoolCoilIndex).CoolingCoilRuntimeFraction);
     EXPECT_DOUBLE_EQ(0.1, fan.outletAirMassFlowRate);
     EXPECT_NEAR(20.611, fan.totalPower, 0.001);

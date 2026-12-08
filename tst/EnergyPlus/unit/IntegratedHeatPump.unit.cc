@@ -199,6 +199,8 @@ TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilIndex)
     }
 }
 
+// Verify the heat pump water heater checks the availability schedule of the water heating coil active in the current mode, so
+// dedicated water heating can run while the combined space-cooling and water-heating coil is scheduled off.
 TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilAvailabilityFollowsMode)
 {
     state->init_state(*state);
@@ -220,6 +222,40 @@ TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilAvailabilityFollowsMode)
     EXPECT_TRUE(hpwh.waterHeatingCoilScheduledOff(*state));
     ihp.CurMode = IHPOperationMode::SpaceClg;
     EXPECT_FALSE(hpwh.waterHeatingCoilScheduledOff(*state));
+}
+
+// Verify a scheduled-off water heating coil clears the condenser flow left by the part-load search from both the tank and the
+// integrated heat pump, so their reported flows agree.
+TEST_F(EnergyPlusFixture, ASIHP_ScheduledOffClearsCondenserWaterFlow)
+{
+    state->init_state(*state);
+    state->dataWaterThermalTanks->HPWaterHeater.allocate(1);
+    auto &hpwh = state->dataWaterThermalTanks->HPWaterHeater(1);
+    hpwh.bIsIHP = true;
+    hpwh.DXCoilNum = 1;
+    state->dataIntegratedHP->IntegratedHeatPumps.allocate(1);
+    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(1);
+
+    WaterThermalTanks::WaterThermalTankData tank;
+    tank.HeatPumpNum = 1;
+
+    // trial values from the part-load search
+    state->dataWaterThermalTanks->hpPartLoadRatio = 0.4;
+    tank.SourceMassFlowRate = 0.05;
+    ihp.TankSourceWaterMassFlowRate = 0.05;
+
+    tank.clearScheduledOffHeatPumpFlows(*state);
+    EXPECT_DOUBLE_EQ(0.0, state->dataWaterThermalTanks->hpPartLoadRatio);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, ihp.TankSourceWaterMassFlowRate);
+
+    // a stand-alone heat pump water heater leaves the integrated heat pump untouched
+    hpwh.bIsIHP = false;
+    ihp.TankSourceWaterMassFlowRate = 0.05;
+    tank.SourceMassFlowRate = 0.05;
+    tank.clearScheduledOffHeatPumpFlows(*state);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.05, ihp.TankSourceWaterMassFlowRate);
 }
 
 TEST_F(EnergyPlusFixture, ASIHP_GetMaxSpeedNumIHP)

@@ -9506,6 +9506,17 @@ bool HeatPumpWaterHeaterData::waterHeatingCoilScheduledOff(EnergyPlusData const 
     return dxCoilAvailSched->getCurrentVal() <= 0.0;
 }
 
+void WaterThermalTankData::clearScheduledOffHeatPumpFlows(EnergyPlusData &state)
+{
+    state.dataWaterThermalTanks->hpPartLoadRatio = 0.0;
+    this->SourceMassFlowRate = 0.0;
+    auto const &heatPump = state.dataWaterThermalTanks->HPWaterHeater(this->HeatPumpNum);
+    if (heatPump.bIsIHP) {
+        // The part-load search runs the integrated heat pump, which keeps the last trial condenser flow for reporting.
+        state.dataIntegratedHP->IntegratedHeatPumps(heatPump.DXCoilNum).TankSourceWaterMassFlowRate = 0.0;
+    }
+}
+
 void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool const FirstHVACIteration)
 {
 
@@ -10349,8 +10360,7 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
 
     bool const coilScheduledOff = HeatPump.waterHeatingCoilScheduledOff(state);
     if (coilScheduledOff) {
-        state.dataWaterThermalTanks->hpPartLoadRatio = 0.0;
-        this->SourceMassFlowRate = 0.0;
+        this->clearScheduledOffHeatPumpFlows(state);
     }
 
     // set air-side mass flow rate for final calculation

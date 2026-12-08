@@ -860,6 +860,8 @@ namespace WaterThermalTanks {
 
         void CalcHeatPumpWaterHeater(EnergyPlusData &state, bool FirstHVACIteration);
 
+        void clearScheduledOffHeatPumpFlows(EnergyPlusData &state);
+
         void ConvergeSingleSpeedHPWHCoilAndTank(EnergyPlusData &state, Real64 partLoadRatio);
 
         void SetVSHPWHFlowRates(EnergyPlusData &state,
