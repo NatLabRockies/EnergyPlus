@@ -5523,20 +5523,18 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
         thisAirRpt.SumMCpDTzones = state.afn->exchangeData(ZoneNum).SumMMCpT - state.afn->exchangeData(ZoneNum).SumMMCp * thisHB->MAT;
     }
 
-    // Sum all system air flow: reusing how SumSysMCp, SumSysMCpT are calculated in CalcZoneSums
-    // Plenum and controlled zones have a different set of inlet nodes which must be calculated.
+    // Use the same supply nodes and airflow allocation as the zone or space temperature corrector.
+    bool const isSpaceControlled = reportSpaceNum > 0 && thisZone.IsControlled && state.dataZoneEquip->spaceEquipConfig(reportSpaceNum).IsControlled;
     Real64 QSensRate = 0.0;
     if (thisZone.IsControlled) {
-        auto &zoneEquipConfig = state.dataZoneEquip->ZoneEquipConfig(ZoneNum);
-        for (int NodeNum = 1; NodeNum <= zoneEquipConfig.NumInletNodes; ++NodeNum) {
-            // Get node conditions
-            Real64 const NodeTemp = state.dataLoopNodes->Node(zoneEquipConfig.InletNode(NodeNum)).Temp;
-            Real64 const MassFlowRate = state.dataLoopNodes->Node(zoneEquipConfig.InletNode(NodeNum)).MassFlowRate;
-            QSensRate = calcZoneSensibleOutput(MassFlowRate, NodeTemp, thisHB->MAT, thisHB->airHumRat);
-            thisAirRpt.SumMCpDTsystem += QSensRate;
+        auto const &equipConfig =
+            isSpaceControlled ? state.dataZoneEquip->spaceEquipConfig(reportSpaceNum) : state.dataZoneEquip->ZoneEquipConfig(ZoneNum);
+        for (int NodeNum = 1; NodeNum <= equipConfig.NumInletNodes; ++NodeNum) {
+            auto const &inlet = state.dataLoopNodes->Node(equipConfig.InletNode(NodeNum));
+            thisAirRpt.SumMCpDTsystem += calcZoneSensibleOutput(inlet.MassFlowRate, inlet.Temp, thisHB->MAT, thisHB->airHumRat);
 
-            if (zoneEquipConfig.InletNodeADUNum(NodeNum) > 0) {
-                auto &airDistUnit = state.dataDefineEquipment->AirDistUnit(zoneEquipConfig.InletNodeADUNum(NodeNum));
+            if (reportSpaceNum == 0 && equipConfig.InletNodeADUNum(NodeNum) > 0) {
+                auto &airDistUnit = state.dataDefineEquipment->AirDistUnit(equipConfig.InletNodeADUNum(NodeNum));
                 Real64 ADUHeatAddRate = calcZoneSensibleOutput(state.dataLoopNodes->Node(airDistUnit.OutletNodeNum).MassFlowRate,
                                                                state.dataLoopNodes->Node(airDistUnit.OutletNodeNum).Temp,
                                                                thisHB->MAT,
@@ -5592,6 +5590,14 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
                     thisAirRpt.SumMCpDTzones += QSensRate;
                 }
             }
+        }
+    }
+
+    if (reportSpaceNum > 0) {
+        // Space heat balances use flow per zone copy. The zone total also feeds the building sensible heat summary.
+        thisAirRpt.SumMCpDTsystem /= thisZone.Multiplier * thisZone.ListMultiplier;
+        if (!isSpaceControlled) {
+            thisAirRpt.SumMCpDTsystem *= state.dataHeatBal->space(reportSpaceNum).fracZoneVolume;
         }
     }
 
