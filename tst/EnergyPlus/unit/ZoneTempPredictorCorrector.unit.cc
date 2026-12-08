@@ -1125,6 +1125,42 @@ TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcZoneOrSpaceSums_SurfCon
     EXPECT_NEAR(7328.768356, thisZoneHB.SumSysMCpT, 0.0001);
 }
 
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_SpaceConvectiveGainReports)
+{
+    state->init_state(*state);
+    state->dataHeatBal->Zone.allocate(1);
+    auto &zone = state->dataHeatBal->Zone(1);
+    state->dataHeatBal->space.allocate(2);
+    state->dataHeatBal->spaceIntGainDevices.allocate(2);
+    state->dataHeatBalFanSys->SumConvHTRadSys.dimension(1, 0.0);
+    state->dataHeatBalFanSys->SumConvPool.dimension(1, 0.0);
+
+    for (int spaceNum : {1, 2}) {
+        zone.spaceIndexes.push_back(spaceNum);
+        auto &gains = state->dataHeatBal->spaceIntGainDevices(spaceNum);
+        gains.numberOfDevices = 1;
+        gains.device.allocate(1);
+    }
+    auto &eastDevice = state->dataHeatBal->spaceIntGainDevices(1).device(1);
+    auto &westDevice = state->dataHeatBal->spaceIntGainDevices(2).device(1);
+    eastDevice.ConvectGainRate = 150.0;
+    westDevice.ConvectGainRate = 450.0;
+    westDevice.ReturnAirConvGainRate = 40.0;
+
+    ZoneHeatBalanceData zoneHB;
+    SpaceHeatBalanceData eastHB, westHB;
+    AirReportVars zoneReport, eastReport, westReport;
+    for (bool redirectReturnAir : {false, true}) {
+        zone.NoHeatToReturnAir = redirectReturnAir;
+        CalcZoneComponentLoadSums(*state, 1, &zoneHB, zoneReport);
+        CalcZoneComponentLoadSums(*state, 1, &eastHB, eastReport, 1);
+        CalcZoneComponentLoadSums(*state, 1, &westHB, westReport, 2);
+        EXPECT_DOUBLE_EQ(150.0, eastReport.SumIntGains);
+        EXPECT_DOUBLE_EQ(redirectReturnAir ? 490.0 : 450.0, westReport.SumIntGains);
+        EXPECT_DOUBLE_EQ(eastReport.SumIntGains + westReport.SumIntGains, zoneReport.SumIntGains);
+    }
+}
+
 TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_ThirdOrderComponentLoadStorageTest)
 {
     state->init_state(*state);

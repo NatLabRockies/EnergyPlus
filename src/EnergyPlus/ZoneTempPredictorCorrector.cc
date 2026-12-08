@@ -49,6 +49,7 @@
 #include <cmath>
 #include <format>
 #include <numeric>
+#include <span>
 #include <string>
 
 // ObjexxFCL Headers
@@ -3904,7 +3905,7 @@ Real64 correctZoneAirTemps(EnergyPlusData &state,
         CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->zoneHeatBalance(zoneNum), state.dataHeatBal->ZnAirRpt(zoneNum));
         if (state.dataHeatBal->doSpaceHeatBalanceSimulation) {
             for (int spaceNum : thisZone.spaceIndexes) {
-                CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->spaceHeatBalance(spaceNum), state.dataHeatBal->spaceAirRpt(spaceNum));
+                CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->spaceHeatBalance(spaceNum), state.dataHeatBal->spaceAirRpt(spaceNum), spaceNum);
             }
         }
     }
@@ -5463,7 +5464,8 @@ SumHATOutput SpaceHeatBalanceData::calcSumHAT(EnergyPlusData &state, int const z
 void CalcZoneComponentLoadSums(EnergyPlusData &state,
                                int ZoneNum, // Zone number
                                ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData *thisHB,
-                               DataHeatBalance::AirReportVars &thisAirRpt)
+                               DataHeatBalance::AirReportVars &thisAirRpt,
+                               int const reportSpaceNum)
 {
 
     // SUBROUTINE INFORMATION:
@@ -5500,15 +5502,6 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
     auto &thisZone = state.dataHeatBal->Zone(ZoneNum);
 
     Real64 TimeStepSysSec = state.dataHVACGlobal->TimeStepSysSec;
-
-    // Sum all convective internal gains: SumIntGain
-    thisAirRpt.SumIntGains = InternalHeatGains::zoneSumAllInternalConvectionGains(state, ZoneNum);
-
-    // Add heat to return air if zonal system (no return air) or cycling system (return air frequently very
-    // low or zero)
-    if (thisZone.NoHeatToReturnAir) {
-        thisAirRpt.SumIntGains += InternalHeatGains::zoneSumAllReturnAirConvectionGains(state, ZoneNum, 0);
-    }
 
     // sum non-system air flow transfers between zones
     thisAirRpt.SumMCpDTzones = thisHB->MCPTM - thisHB->MCPM * thisHB->MAT; // but maybe it should be ZTAV(ZoneNum)
@@ -5606,8 +5599,17 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
     thisAirRpt.SumNonAirSystem =
         thisHB->NonAirSystemResponse + state.dataHeatBalFanSys->SumConvHTRadSys(ZoneNum) + state.dataHeatBalFanSys->SumConvPool(ZoneNum);
 
-    // Sum all surface convection: SumHA, SumHATsurf, SumHATref (and additional contributions to SumIntGain)
-    for (int spaceNum : state.dataHeatBal->Zone(ZoneNum).spaceIndexes) {
+    // Sum the internal and surface gains for the spaces included in this report.
+    std::span<const int> reportSpaces = thisZone.spaceIndexes;
+    if (reportSpaceNum > 0) {
+        reportSpaces = {&reportSpaceNum, 1};
+    }
+    for (int spaceNum : reportSpaces) {
+        thisAirRpt.SumIntGains += InternalHeatGains::spaceSumAllInternalConvectionGains(state, spaceNum);
+        if (thisZone.NoHeatToReturnAir) {
+            thisAirRpt.SumIntGains += InternalHeatGains::spaceSumAllReturnAirConvectionGains(state, spaceNum, 0);
+        }
+
         auto const &thisSpace = state.dataHeatBal->space(spaceNum);
         for (int SurfNum = thisSpace.HTSurfaceFirst; SurfNum <= thisSpace.HTSurfaceLast; ++SurfNum) {
 
