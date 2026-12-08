@@ -1824,9 +1824,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
     Real64 UnitCircleTest;  // local temporary for Box-Muller algo
     Real64 TestValue;       // local temporary
 
-    // Object Data
-    Array1D<ErlValueType> Operand;
-
     constexpr std::string_view EMSBuiltInFunction = "EMS Built-In Function";
 
     ReturnValue.Type = Value::Number;
@@ -1834,8 +1831,28 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
 
     if (ExpressionNum > 0) {
         auto const &thisErlExpression = state.dataRuntimeLang->ErlExpression(ExpressionNum);
-        // is there a way to keep these and not allocate and deallocate all the time?
-        Operand.allocate(thisErlExpression.NumOperands);
+        // Reuse an operand buffer per recursion depth rather than allocating a new array on every call.
+        // std::deque keeps references to existing buffers valid when a deeper level is added.
+        auto &langProc = *state.dataRuntimeLangProcessor;
+        if (langProc.OperandPoolDepth >= static_cast<int>(langProc.OperandPool.size())) {
+            langProc.OperandPool.emplace_back();
+        }
+        auto &Operand = langProc.OperandPool[langProc.OperandPoolDepth];
+        struct OperandPoolDepthGuard
+        {
+            int &depth;
+            explicit OperandPoolDepthGuard(int &d) : depth(d)
+            {
+                ++depth;
+            }
+            ~OperandPoolDepthGuard()
+            {
+                --depth;
+            }
+        } const depthGuard(langProc.OperandPoolDepth);
+        if (static_cast<int>(Operand.size()) < thisErlExpression.NumOperands) {
+            Operand.allocate(thisErlExpression.NumOperands);
+        }
         // Reduce operands down to literals
         for (int OperandNum = 1; OperandNum <= thisErlExpression.NumOperands; ++OperandNum) {
             auto &thisOperand = Operand(OperandNum);
@@ -2788,7 +2805,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
             } break;
             } // switch (FunctionCode)
         }
-        Operand.deallocate();
     }
 
     return ReturnValue;

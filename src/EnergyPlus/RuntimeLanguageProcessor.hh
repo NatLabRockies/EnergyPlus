@@ -48,6 +48,9 @@
 #ifndef RuntimeLanguageProcessor_hh_INCLUDED
 #define RuntimeLanguageProcessor_hh_INCLUDED
 
+// C++ Headers
+#include <deque>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 #include <ObjexxFCL/Optional.hh>
@@ -224,6 +227,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     bool WriteTraceMyOneTimeFlag = false;
     Array1D<RuntimeLanguageProcessor::TokenType> Token;
     Array1D<RuntimeLanguageProcessor::TokenType> PEToken;
+    std::deque<Array1D<DataRuntimeLanguage::ErlValueType>> OperandPool; // EvaluateExpression operand buffers, one per recursion depth
+    int OperandPoolDepth = 0;
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
     {
@@ -236,6 +241,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     void clear_state() override
     {
         this->AlreadyDidOnce = false;
+        this->OperandPool.clear();
+        this->OperandPoolDepth = 0;
         this->GetInput = true;
         this->InitializeOnce = true;
         this->MyEnvrnFlag = true;
