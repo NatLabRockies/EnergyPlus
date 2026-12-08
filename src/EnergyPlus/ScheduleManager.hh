@@ -419,6 +419,7 @@ namespace Sched {
     std::vector<WeekRuleSchedule *> GetPrioritizedWeekRuleSchedules(EnergyPlusData &state, std::string const &scheduleYearRulesName, int const day);
 
     int GetScheduleNum(EnergyPlusData &state, std::string const &name);
+    int GetExternalInterfaceDayScheduleNum(EnergyPlusData &state, std::string const &name);
     Schedule *GetSchedule(EnergyPlusData &state, std::string const &name);
     Schedule *GetScheduleAlwaysOn(EnergyPlusData const &state);
     Schedule *GetScheduleAlwaysOff(EnergyPlusData const &state);
