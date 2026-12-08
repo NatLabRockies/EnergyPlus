@@ -885,7 +885,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                     // #10279 - We don't do `thisErlVar.Value = ReturnValue;` because we don't want to copy TrendVariable stuff
                     thisErlVar.Value.Type = ReturnValue.Type;
                     thisErlVar.Value.Number = ReturnValue.Number;
-                    // thisErlVar.Value.String = ReturnValue.String;
                     thisErlVar.Value.Error = ReturnValue.Error;
                     thisErlVar.Value.initialized = ReturnValue.initialized;
                     if (thisErlVar.IsActuator) {
@@ -900,7 +899,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Run) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 ReturnValue = EvaluateStack(state, thisInstruction.Argument1);
             } else if ((SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::If) ||
@@ -926,14 +924,12 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
                 // For debug purposes only...
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = ""; // IntegerToString(InstructionNum)
 
                 continue;
                 // PE if this ever went out of bounds, would the DO loop save it?  or need check here?
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::EndIf) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::While) {
@@ -3834,51 +3830,6 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
     return newValue;
 }
 
-ErlValueType StringValue(std::string const &String)
-{
-    // FUNCTION INFORMATION:
-    //       AUTHOR         P. Ellis
-    //       DATE WRITTEN   unknown
-    //       MODIFIED       na
-    //       RE-ENGINEERED  na
-
-    // PURPOSE OF THIS FUNCTION:
-    // convert string to Erl Value structure
-
-    // METHODOLOGY EMPLOYED:
-    // <description>
-
-    // REFERENCES:
-    // na
-
-    // USE STATEMENTS:
-    // na
-
-    // Return value
-    ErlValueType Value;
-
-    // Locals
-    // FUNCTION ARGUMENT DEFINITIONS:
-    // na
-
-    // FUNCTION PARAMETER DEFINITIONS:
-    // na
-
-    // INTERFACE BLOCK SPECIFICATIONS:
-    // na
-
-    // DERIVED TYPE DEFINITIONS:
-    // na
-
-    // FUNCTION LOCAL VARIABLE DECLARATIONS:
-    // na
-
-    Value.Type = Value::String;
-    Value.String = String;
-
-    return Value;
-}
-
 std::string ValueToString(ErlValueType const &Value)
 {
     // FUNCTION INFORMATION:
@@ -3917,14 +3868,6 @@ std::string ValueToString(ErlValueType const &Value)
         } else {
             String = std::format("{:.6E}", Value.Number); // scientific notation representation for small numbers
         }
-        break;
-
-    case Value::String:
-        String = Value.String;
-        break;
-
-    case Value::Array:
-        // TBD
         break;
 
     case Value::Error:

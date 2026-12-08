@@ -160,8 +160,6 @@ namespace RuntimeLanguageProcessor {
 
     ErlValueType SetErlValueNumber(Real64 Number, ObjexxFCL::Optional<ErlValueType const> OrigValue = _);
 
-    ErlValueType StringValue(std::string const &String);
-
     std::string ValueToString(ErlValueType const &Value);
 
     int FindEMSVariable(EnergyPlusData &state,
