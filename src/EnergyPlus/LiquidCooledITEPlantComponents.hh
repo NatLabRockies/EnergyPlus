@@ -124,6 +124,8 @@ namespace LiquidCooledITEPlantComponents {
                             // object, or of the zone of this object when there is no paired object; 1 for Follow IT Equipment Multipliers = None
         Real64 plateZoneMultiplier = 1.0; // zone multiplier times zone list multiplier of the Zone Name zone, which receives the zone heat gain
 
+        int pairedITEquipmentNum = 0;
+
         Real64 nominalMassFlowRate = 0.0; // nominal coolant mass flow rate per plate [kg/s]
         Real64 maximumMassFlowRate = 0.0; // maximum coolant mass flow rate per plate [kg/s]
 
@@ -153,7 +155,7 @@ namespace LiquidCooledITEPlantComponents {
         }
         void oneTimeInit_new(EnergyPlusData &state) override;
         void sizeColdPlate(EnergyPlusData &state);
-        void checkDesignLoadCapability(EnergyPlusData &state, Real64 scheduleMaxLoad, Real64 loadLimit, bool loadWasLimited);
+        void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 loadLimit, bool loadWasLimited);
         void setMassFlowRates(EnergyPlusData &state);
         void doPhysics(EnergyPlusData &state);
         void report(EnergyPlusData &state);
@@ -170,6 +172,8 @@ namespace LiquidCooledITEPlantComponents {
             return this->nIte * this->nZone;
         }
     };
+
+    void getColdPlateInput(EnergyPlusData &state);
 
 } // namespace LiquidCooledITEPlantComponents
 

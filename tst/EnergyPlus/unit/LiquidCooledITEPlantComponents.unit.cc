@@ -60,13 +60,17 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/FluidProperties.hh>
+#include <EnergyPlus/HeatBalanceManager.hh>
+#include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
+#include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 namespace EnergyPlus {
 
@@ -284,7 +288,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_FALSE(has_err_output(true));
     state->dataPlnt->PlantFinalSizesOkayToReport = true;
     coldPlate.sizeColdPlate(*state);
-    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT Equipment Load Schedule value (3000.00 W)", false));
+    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (3000.00 W)", false));
     EXPECT_TRUE(compare_err_stream_substring("limited to 2200.00 W. The design load used for autosizing was limited", true));
     EXPECT_TRUE(compare_eio_stream_substring("Design Size Design Load [W], 2200", true));
     EXPECT_NEAR(loadLimit / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // flows are still set
@@ -384,7 +388,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
     EXPECT_NEAR(loadLimit / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
     // (c) A schedule that is 0 everywhere is a fatal error when the nominal flow rate is autosized
     ASSERT_THROW(resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "ZERO", sizingFactor), std::runtime_error);
-    EXPECT_TRUE(compare_err_stream_substring("requires an IT Equipment Load Schedule with a maximum value greater than 0 W", true));
+    EXPECT_TRUE(compare_err_stream_substring("requires a maximum IT load greater than 0 W", true));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
@@ -458,7 +462,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     // (a) At the autosized maximum flow rate the LMTD effectiveness is low: Tcase = Tin + dT / eps = 87.7 C, above the maximum case temperature
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
     EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
-    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT Equipment Load Schedule value (2100.00 W)", false));
+    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W)", false));
     EXPECT_TRUE(compare_err_stream_substring("The design load used for autosizing was not limited", true));
 
     // (b) A hard-sized maximum flow rate of 3 times the nominal flow rate lowers the case temperature needed to 84.2 C: no warning
@@ -513,8 +517,9 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_InputChecks)
     state->dataHeatBal->Zone(1).Name = "ZONE ONE";
 
     ASSERT_THROW(CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(*state), std::runtime_error);
-    EXPECT_TRUE(compare_err_stream_substring(
-        "Nominal Flow Rate Sizing Basis = MaximumITELoad requires an IT Equipment Load Schedule Name for object \"PLATE1\"", false));
+    EXPECT_TRUE(compare_err_stream_substring("Nominal Flow Rate Sizing Basis = MaximumITELoad requires an IT Equipment Load Schedule Name or a "
+                                             "paired ElectricEquipment:ITE:LiquidCooled object for object \"PLATE1\"",
+                                             false));
     EXPECT_TRUE(compare_err_stream_substring("has a negative value for object \"PLATE2\"", false));
     EXPECT_TRUE(compare_err_stream_substring("has a negative value for object \"PLATE3\"", false));
     EXPECT_TRUE(compare_err_stream_substring("Errors found in processing input for Coil:Cooling:ITE:ColdPlate", true));
@@ -654,6 +659,63 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneMultiplierInput)
     EXPECT_EQ(6.0, coldPlate.plateCount());
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneOrSpaceNameInput)
+{
+    // The heat not removed by the coolant goes to the Zone or Space named by the cold plate: a Zone name spreads it over the Spaces of the
+    // Zone, a Space name puts all of it in that Space. The zone multipliers are those of the zone of the space.
+    auto const plate = [](std::string const &name, std::string const &zoneOrSpace) {
+        return std::format("Coil:Cooling:ITE:ColdPlate,{},,{} Inlet,{} "
+                           "Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,{},VariableFlow,General,,1,ColdPlateCapacity;\n",
+                           name,
+                           name,
+                           name,
+                           zoneOrSpace);
+    };
+    ASSERT_TRUE(process_idf(std::string(pg25Idf) + plate("Plate1", "Zone One") + plate("Plate2", "Space B") + plate("Plate3", "Nowhere")));
+    state->init_state(*state);
+    state->dataGlobal->NumOfZones = 1;
+    state->dataHeatBal->Zone.allocate(1);
+    auto &zone = state->dataHeatBal->Zone(1);
+    zone.Name = "ZONE ONE";
+    zone.Multiplier = 2;
+    zone.numSpaces = 2;
+    zone.spaceIndexes.emplace_back(1);
+    zone.spaceIndexes.emplace_back(2);
+    zone.FloorArea = 100.0;
+    state->dataGlobal->numSpaces = 2;
+    state->dataHeatBal->space.allocate(2);
+    state->dataHeatBal->space(1).Name = "SPACE A";
+    state->dataHeatBal->space(1).zoneNum = 1;
+    state->dataHeatBal->space(1).FloorArea = 25.0;
+    state->dataHeatBal->space(2).Name = "SPACE B";
+    state->dataHeatBal->space(2).zoneNum = 1;
+    state->dataHeatBal->space(2).FloorArea = 75.0;
+    state->dataHeatBal->spaceIntGainDevices.allocate(2);
+
+    // A name that is neither a Zone nor a Space is an input error
+    ASSERT_THROW(CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Zone or Space Name = NOWHERE, item not found.", false));
+
+    auto const &plates = state->dataLiquidCooledITE->coldPlates;
+    ASSERT_EQ(3u, plates.size());
+    for (int i : {0, 1}) {
+        EXPECT_EQ(2.0, plates[i].plateZoneMultiplier);
+        EXPECT_EQ(2.0, plates[i].plateCount());
+    }
+    // PLATE1 (Zone) is a device of both Spaces with their floor area fractions; PLATE2 (Space B) of Space B only
+    auto const &spaceA = state->dataHeatBal->spaceIntGainDevices(1);
+    auto const &spaceB = state->dataHeatBal->spaceIntGainDevices(2);
+    ASSERT_EQ(1, spaceA.numberOfDevices);
+    ASSERT_EQ(2, spaceB.numberOfDevices);
+    EXPECT_EQ("PLATE1", spaceA.device(1).CompObjectName);
+    EXPECT_NEAR(0.25, spaceA.device(1).spaceGainFrac, 1.0e-12);
+    EXPECT_EQ("PLATE1", spaceB.device(1).CompObjectName);
+    EXPECT_NEAR(0.75, spaceB.device(1).spaceGainFrac, 1.0e-12);
+    EXPECT_EQ("PLATE2", spaceB.device(2).CompObjectName);
+    EXPECT_NEAR(1.0, spaceB.device(2).spaceGainFrac, 1.0e-12);
+    EXPECT_EQ(&plates[1].zoneHeatGainRate, spaceB.device(2).PtrConvectGainRate);
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_FollowMultipliersInput)
 {
     // Follow IT Equipment Multipliers = None: N is 1 in a zone without multipliers
@@ -694,6 +756,158 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_FollowMultipliersInput)
     EXPECT_EQ(1.0, plates[1].plateCount());
     EXPECT_EQ(3.0, plates[2].plateCount());
     EXPECT_EQ(3.0, plates[2].plateZoneMultiplier);
+}
+
+namespace {
+    // A rack of 5 identical 1500 W racks (Multiplier) in ZONE ONE, a zone with a zone multiplier of 2, that sends 80% of its heat to two
+    // cold plates: PLATEA (75%) and PLATEB (25%). PLATEB is in ZONE TWO, which has no zone multiplier, and also has its own 400 W load.
+    std::string pairedITEquipmentIdf(std::string const &plateBFollow = "ITEMultiplierAndZoneMultiplier", std::string const &plateAName = "PlateA")
+    {
+        return std::string(pg25Idf) +
+               " Zone,ZONE ONE,0,0,0,0,1,2,autocalculate,autocalculate;\n"
+               " Zone,ZONE TWO,0,0,0,0,1,1,autocalculate,autocalculate;\n"
+               " Schedule:Constant,AlwaysOn,,1.0;\n"
+               " Schedule:Constant,PlateB Load,,400.0;\n"
+               " ElectricEquipment:ITE:LiquidCooled,Rack,ZONE ONE,AlwaysOn,AlwaysOn,1500,5,0.0,,0.8,,,,\n"
+               "  Coil:Cooling:ITE:ColdPlate," +
+               plateAName +
+               ",0.75,,\n"
+               "  Coil:Cooling:ITE:ColdPlate,PlateB,0.25,;\n"
+               " Coil:Cooling:ITE:ColdPlate,PlateA,,PlateA Inlet,PlateA Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,ZONE ONE,"
+               "ConstantFlow,General,,1,MaximumITELoad;\n"
+               " Coil:Cooling:ITE:ColdPlate,PlateB,,PlateB Inlet,PlateB Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,ZONE TWO,"
+               "ConstantFlow,General,PlateB Load,1,MaximumITELoad," +
+               plateBFollow + ";\n";
+    }
+
+    void getPairedITEquipmentInput(EnergyPlusData &state)
+    {
+        bool errorsFound = false;
+        state.dataGlobal->TimeStepsInHour = 1;
+        state.dataGlobal->MinutesInTimeStep = 60;
+        state.init_state(state);
+        HeatBalanceManager::GetZoneData(state, errorsFound);
+        ASSERT_FALSE(errorsFound);
+        state.dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(2);
+        state.dataZoneTempPredictorCorrector->zoneHeatBalance(1).MAT = 24.0;
+        state.dataZoneTempPredictorCorrector->zoneHeatBalance(2).MAT = 24.0;
+        // The IT equipment input pairs the cold plates, before the plant input is read
+        InternalHeatGains::GetInternalHeatGainsInput(state);
+        state.dataInternalHeatGains->GetInternalHeatGainsInputFlag = false;
+    }
+
+    // Put a cold plate read from the input alone on the demand side of a plant loop, as in setupColdPlate, to size it
+    void connectToPlantLoop(EnergyPlusData &state, CoilCoolingITEColdPlateData &coldPlate)
+    {
+        state.dataPlnt->TotNumLoops = 1;
+        state.dataPlnt->PlantLoop.allocate(1);
+        auto &loop = state.dataPlnt->PlantLoop(1);
+        loop.FluidName = "PG25";
+        loop.glycol = Fluid::GetGlycol(state, "PG25");
+        ASSERT_NE(nullptr, loop.glycol);
+        loop.PlantSizNum = 1;
+        auto &demandSide = loop.LoopSide(DataPlant::LoopSideLocation::Demand);
+        demandSide.TotalBranches = 1;
+        demandSide.Branch.allocate(1);
+        demandSide.Branch(1).TotalComponents = 1;
+        demandSide.Branch(1).Comp.allocate(1);
+        state.dataSize->PlantSizData.allocate(1);
+        state.dataSize->PlantSizData(1).ExitTemp = designInletTemp;
+        state.dataSize->PlantSizData(1).DeltaT = loopDeltaT;
+        coldPlate.plantLoc.loopNum = 1;
+        coldPlate.plantLoc.loopSideNum = DataPlant::LoopSideLocation::Demand;
+        coldPlate.plantLoc.branchNum = 1;
+        coldPlate.plantLoc.compNum = 1;
+        coldPlate.plantLoc.loop = &loop;
+        coldPlate.plantLoc.side = &demandSide;
+        coldPlate.plantLoc.branch = &demandSide.Branch(1);
+        coldPlate.plantLoc.comp = &demandSide.Branch(1).Comp(1);
+        coldPlate.myPlantScanFlag = false;
+    }
+
+    // Design load of one cold plate that gives its autosized nominal flow rate
+    Real64 designLoadFromFlow(EnergyPlusData &state, CoilCoolingITEColdPlateData const &coldPlate)
+    {
+        auto *glycol = coldPlate.plantLoc.loop->glycol;
+        Real64 const cp = glycol->getSpecificHeat(state, designInletTemp, "designLoadFromFlow");
+        Real64 const rho = glycol->getDensity(state, coldPlate.getReferenceTemperature(state), "designLoadFromFlow");
+        return coldPlate.nominalFlowRate * rho * cp * loopDeltaT;
+    }
+} // namespace
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
+{
+    ASSERT_TRUE(process_idf(pairedITEquipmentIdf()));
+    getPairedITEquipmentInput(*state);
+    EXPECT_FALSE(compare_err_stream_substring("not yet simulated", false, false));
+
+    // Pairing: each coil of the rack knows its cold plate, and each cold plate takes N from the rack and its zone
+    auto &plates = state->dataLiquidCooledITE->coldPlates;
+    ASSERT_EQ(2u, plates.size());
+    auto &plateA = plates[0];
+    auto &plateB = plates[1];
+    auto const &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    EXPECT_EQ(0, rack.CoolingCoils[0].coldPlateIndex);
+    EXPECT_EQ(1, rack.CoolingCoils[1].coldPlateIndex);
+    for (auto const *plate : {&plateA, &plateB}) {
+        EXPECT_EQ(1, plate->pairedITEquipmentNum);
+        EXPECT_EQ(5.0, plate->nIte);
+        EXPECT_EQ(2.0, plate->nZone); // the zone multiplier of the zone of the rack, also for PLATEB in ZONE TWO
+        EXPECT_EQ(10.0, plate->plateCount());
+    }
+    EXPECT_EQ(2.0, plateA.plateZoneMultiplier);
+    EXPECT_EQ(1.0, plateB.plateZoneMultiplier);
+
+    // Each time step the rack passes its share to each cold plate: 5 x 1500 W x 0.8 = 6000 W, split 4500 W / 1500 W
+    InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    constexpr Real64 tol = 1.0e-6;
+    EXPECT_NEAR(4500.0, plateA.loadFromITEquipment, tol);
+    EXPECT_NEAR(1500.0, plateB.loadFromITEquipment, tol);
+    EXPECT_NEAR(6000.0, rack.PowerRpt[(int)DataHeatBalance::LiquidITERptVars::LiquidHeatGain], tol);
+    EXPECT_NEAR(1500.0, rack.PowerRpt[(int)DataHeatBalance::LiquidITERptVars::AirHeatGain], tol);
+
+    // MaximumITELoad sizing uses the design load of the rack for one cold plate: 1500 W x 0.8 x 0.75 = 900 W for PLATEA (no schedule),
+    // and 1500 W x 0.8 x 0.25 = 300 W plus the 400 W schedule for PLATEB
+    connectToPlantLoop(*state, plateA);
+    plateA.sizeColdPlate(*state);
+    EXPECT_NEAR(900.0, designLoadFromFlow(*state, plateA), 1.0e-6);
+    connectToPlantLoop(*state, plateB);
+    plateB.sizeColdPlate(*state);
+    EXPECT_NEAR(700.0, designLoadFromFlow(*state, plateB), 1.0e-6);
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPlate)
+{
+    // A cold plate named by the rack that does not exist is an input error of the rack. The cold plates are then not processed, so the
+    // unpaired PLATEA (MaximumITELoad without a load schedule) does not add an error that would hide the cause.
+    ASSERT_TRUE(process_idf(pairedITEquipmentIdf("ITEMultiplierAndZoneMultiplier", "Missing Plate")));
+    ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = RACK", false));
+    EXPECT_TRUE(compare_err_stream_substring("(coil 1) = MISSING PLATE, item not found.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Errors found in Getting Internal Gains Input", false));
+    EXPECT_FALSE(compare_err_stream_substring("PLATEA", false, false));
+    EXPECT_TRUE(state->dataLiquidCooledITE->coldPlates.empty());
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentNoColdPlateObjects)
+{
+    // The same error when the input has no Coil:Cooling:ITE:ColdPlate object at all
+    ASSERT_TRUE(process_idf(std::string(pg25Idf) + " Zone,ZONE ONE,0,0,0,0,1,1,autocalculate,autocalculate;\n"
+                                                   " Schedule:Constant,AlwaysOn,,1.0;\n"
+                                                   " ElectricEquipment:ITE:LiquidCooled,Rack,ZONE ONE,AlwaysOn,AlwaysOn,1500,1,0.0,,0.8,,,,\n"
+                                                   "  Coil:Cooling:ITE:ColdPlate,PlateA,1.0,;\n"));
+    ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("(coil 1) = PLATEA, item not found.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Errors found in Getting Internal Gains Input", false));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentNoneInMultipliedZone)
+{
+    // None is checked against the zone of the rack, which has a zone multiplier of 2, even though the zone of PLATEB has none
+    ASSERT_TRUE(process_idf(pairedITEquipmentIdf("None")));
+    ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring(
+        "Follow IT Equipment Multipliers = None is not allowed for object \"PLATEB\" because zone \"ZONE ONE\" has a zone multiplier of 2.", false));
 }
 
 } // namespace EnergyPlus

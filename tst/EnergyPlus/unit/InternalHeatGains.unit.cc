@@ -72,6 +72,7 @@
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/OutputReportTabular.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
@@ -3734,6 +3735,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BasicCalc)
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  0.5,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -3832,6 +3848,36 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_GetITEColdPlateDesignLoadPerPlate)
         "  ColdPlate2,              !- Cooling Coil 1 Name",
         "  ,                        !- Cooling Coil 1 Load Fraction",
         "  LoadFracSched;           !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate2,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate2 Inlet,        !- Inlet Node",
+        "  ColdPlate2 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -3905,6 +3951,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_AvailabilityOff)
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  1.0,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -3971,6 +4032,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_CaptureFractionSched
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  1.0,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4051,6 +4127,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_PowerModifierCurve)
         "  Dimensionless,           !- Input Unit Type for X",
         "  Temperature,             !- Input Unit Type for Y",
         "  Dimensionless;           !- Output Unit Type",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4129,6 +4220,36 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ZoneRollupMultipleIn
         "  ColdPlate2,              !- Cooling Coil 1 Name",
         "  1.0,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate2,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate2 Inlet,        !- Inlet Node",
+        "  ColdPlate2 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4146,10 +4267,12 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ZoneRollupMultipleIn
     InternalHeatGains::GetInternalHeatGainsInput(*state);
     ASSERT_EQ(state->dataHeatBal->TotITELiquidCooledEquip, 2);
 
-    // The coil-not-simulated warning is issued once per run, not once per object
-    EXPECT_TRUE(match_err_stream("reference Cooling Coil objects that are not yet simulated"));
-    EXPECT_TRUE(match_err_stream("Occurs for 2 object(s)."));
-    EXPECT_FALSE(match_err_stream("not yet simulated[\\s\\S]*not yet simulated", true));
+    // Cold plates are simulated, so no coil-not-simulated warning is issued; each rack is paired with its cold plate
+    EXPECT_FALSE(match_err_stream("not yet simulated", true));
+    auto const &coldPlates = state->dataLiquidCooledITE->coldPlates;
+    ASSERT_EQ(coldPlates.size(), 2u);
+    EXPECT_EQ(state->dataHeatBal->ZoneITELiquidCooled(1).CoolingCoils[0].coldPlateIndex, 0);
+    EXPECT_EQ(state->dataHeatBal->ZoneITELiquidCooled(2).CoolingCoils[0].coldPlateIndex, 1);
 
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
 
@@ -4164,6 +4287,14 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ZoneRollupMultipleIn
     EXPECT_NEAR(thisZnRpt.LiquidITEHeatCaptureFraction, 0.7, tol);
     auto const &thisSpaceRpt = state->dataHeatBal->spaceRpt(state->dataHeatBal->ZoneITELiquidCooled(1).spaceIndex);
     EXPECT_NEAR(thisSpaceRpt.LiquidITEHeatCaptureFraction, 0.7, tol);
+    // Each rack passes its liquid load to its cold plate
+    EXPECT_NEAR(coldPlates[0].loadFromITEquipment, 8000.0, tol);
+    EXPECT_NEAR(coldPlates[1].loadFromITEquipment, 2500.0, tol);
+
+    // The load is set again each time step, not accumulated over time steps
+    InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    EXPECT_NEAR(coldPlates[0].loadFromITEquipment, 8000.0, tol);
+    EXPECT_NEAR(coldPlates[1].loadFromITEquipment, 2500.0, tol);
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
@@ -4216,6 +4347,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  1.0,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4247,6 +4393,8 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
 
     // Both per-Space instances reference ColdPlate1, so the design load sums back to the full object
     EXPECT_NEAR(InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "ColdPlate1"), 8000.0, tol);
+    // ... and so does the load passed to the cold plate at run time (2000 W + 6000 W)
+    EXPECT_NEAR(state->dataLiquidCooledITE->coldPlates[0].loadFromITEquipment, 8000.0, tol);
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_StaticLoadFractionSumAboveOne)
@@ -4286,6 +4434,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_StaticLoadFractionSu
         "  RDHx1,                   !- Cooling Coil 2 Name",
         "  0.7,                     !- Cooling Coil 2 Load Fraction",
         "  ;                        !- Cooling Coil 2 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4342,6 +4505,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ScheduledLoadFractio
         "  RDHx1,                   !- Cooling Coil 2 Name",
         "  ,                        !- Cooling Coil 2 Load Fraction",
         "  LoadFracSched;           !- Cooling Coil 2 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4418,6 +4596,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_LoadFractionSumWithi
         "  RDHx1,                   !- Cooling Coil 2 Name",
         "  ,                        !- Cooling Coil 2 Load Fraction",
         "  LoadFracSched;           !- Cooling Coil 2 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4480,6 +4673,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ComputeLoadScheduleA
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  1.0,                     !- Cooling Coil 1 Load Fraction",
         "  ;                        !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4530,6 +4738,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_LoadFractionSchedule
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  ,                       !- Cooling Coil 1 Load Fraction",
         "  LoadFracSched;          !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4594,6 +4817,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
         "  ColdPlate1,              !- Cooling Coil 1 Name",
         "  1.0,                    !- Cooling Coil 1 Load Fraction",
         "  ;                       !- Cooling Coil 1 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4649,6 +4887,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BlankCoilTypeWithNam
         "  RDHx1,                   !- Cooling Coil 2 Name",
         "  0.5,                     !- Cooling Coil 2 Load Fraction",
         "  ;                        !- Cooling Coil 2 Load Fraction Schedule Name",
+        "",
+        " Coil:Cooling:ITE:ColdPlate,",
+        "  ColdPlate1,              !- Name",
+        "  ,                        !- Availability Schedule Name",
+        "  ColdPlate1 Inlet,        !- Inlet Node",
+        "  ColdPlate1 Outlet,       !- Outlet Node",
+        "  0.025,                   !- Nominal Thermal Resistance {K/W}",
+        "  85,                      !- Maximum Case Temperature {C}",
+        "  80,                      !- Target Case Operating Temperature {C}",
+        "  ,                        !- Thermal Resistance Modifier Curve Name",
+        "  Standard,                !- Thermal Resistance Method",
+        "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
+        "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
+        "  0,                       !- Auxiliary Electric Power {W}",
+        "  ZONE ONE;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4715,12 +4968,74 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ExtensibleCoilList)
                                                  "  ,,,,\n"
                                                  "  Coil:Cooling:ITE:ColdPlate,Coil3,0.2,,\n"
                                                  "  Coil:Cooling:ITE:ColdPlate,Coil4,0.1,,\n"
-                                                 "  Coil:Cooling:ITE:ColdPlate,Coil5,0.2;")));
+                                                 "  Coil:Cooling:ITE:ColdPlate,Coil5,0.2;") +
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil1,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil1 Inlet,             !- Inlet Node\n"
+                            "  Coil1 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil3,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil3 Inlet,             !- Inlet Node\n"
+                            "  Coil3 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil4,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil4 Inlet,             !- Inlet Node\n"
+                            "  Coil4 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil5,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil5 Inlet,             !- Inlet Node\n"
+                            "  Coil5 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"));
     EXPECT_FALSE(has_err_output());
     setUpITELiquidCooledTest(*state);
 
     InternalHeatGains::GetInternalHeatGainsInput(*state);
     ASSERT_EQ(state->dataHeatBal->TotITELiquidCooledEquip, 1);
+    // The coil that is not yet simulated is reported with the rack and its position in the list, the others are not
+    EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = ITE RACK 1", false));
+    EXPECT_TRUE(compare_err_stream_substring(
+        "(coil 2) = COIL2, Coil:Cooling:ITE:UserDefined is not yet simulated; the liquid heat load passed to this coil is assumed", false));
+    EXPECT_FALSE(compare_err_stream_substring("(coil 1)", false, false));
+    EXPECT_FALSE(compare_err_stream_substring("(coil 3)", true, false));
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
     auto const &thisEquip = state->dataHeatBal->ZoneITELiquidCooled(1);
 
@@ -4749,7 +5064,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_SingleCoilDefaults)
     using namespace DataHeatBalance;
 
     // A lone coil with no load fraction takes the entire liquid load, and blank end-use fields use their defaults
-    ASSERT_TRUE(process_idf(iteLiquidCooledInput("", "", ",\n  Coil:Cooling:ITE:ColdPlate,Coil1;")));
+    ASSERT_TRUE(process_idf(iteLiquidCooledInput("", "", ",\n  Coil:Cooling:ITE:ColdPlate,Coil1;") +
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil1,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil1 Inlet,             !- Inlet Node\n"
+                            "  Coil1 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"));
     EXPECT_FALSE(has_err_output());
     setUpITELiquidCooledTest(*state);
 
@@ -4779,7 +5108,35 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MissingLoadFractionW
                                                  "",
                                                  ",\n"
                                                  "  Coil:Cooling:ITE:ColdPlate,Coil1,0.5,,\n"
-                                                 "  Coil:Cooling:ITE:ColdPlate,Coil2;")));
+                                                 "  Coil:Cooling:ITE:ColdPlate,Coil2;") +
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil1,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil1 Inlet,             !- Inlet Node\n"
+                            "  Coil1 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"
+                            " Coil:Cooling:ITE:ColdPlate,\n"
+                            "  Coil2,                   !- Name\n"
+                            "  ,                        !- Availability Schedule Name\n"
+                            "  Coil2 Inlet,             !- Inlet Node\n"
+                            "  Coil2 Outlet,            !- Outlet Node\n"
+                            "  0.025,                   !- Nominal Thermal Resistance {K/W}\n"
+                            "  85,                      !- Maximum Case Temperature {C}\n"
+                            "  80,                      !- Target Case Operating Temperature {C}\n"
+                            "  ,                        !- Thermal Resistance Modifier Curve Name\n"
+                            "  Standard,                !- Thermal Resistance Method\n"
+                            "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}\n"
+                            "  ,                        !- Maximum Liquid Flow Rate {m3/s}\n"
+                            "  0,                       !- Auxiliary Electric Power {W}\n"
+                            "  ZONE ONE;                !- Zone or Space Name\n"));
     setUpITELiquidCooledTest(*state);
 
     EXPECT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), EnergyPlus::FatalError);

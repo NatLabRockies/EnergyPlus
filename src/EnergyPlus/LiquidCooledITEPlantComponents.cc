@@ -46,10 +46,12 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cassert>
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // EnergyPlus Headers
 #include <EnergyPlus/Autosizing/Base.hh>
@@ -64,6 +66,7 @@
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
+#include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/NodeInputManager.hh>
 #include <EnergyPlus/OutputProcessor.hh>
@@ -74,12 +77,17 @@
 
 namespace EnergyPlus::LiquidCooledITEPlantComponents {
 
-PlantComponent *CoilCoolingITEColdPlateData::factory(EnergyPlusData &state, const std::string &objectName)
+void getColdPlateInput(EnergyPlusData &state)
 {
     if (state.dataLiquidCooledITE->getInputs) {
-        CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(state);
         state.dataLiquidCooledITE->getInputs = false;
+        CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(state);
     }
+}
+
+PlantComponent *CoilCoolingITEColdPlateData::factory(EnergyPlusData &state, const std::string &objectName)
+{
+    getColdPlateInput(state);
     for (auto &coldPlate : state.dataLiquidCooledITE->coldPlates) {
         if (coldPlate.name == Util::makeUPPER(objectName)) {
             return &coldPlate;
@@ -299,25 +307,35 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
     Real64 designFlowRate = 0.0;
     Real64 designLoad = 0.0;
     bool const loadBased = (this->nominalFlowSizingBasis == NominalFlowSizingBasis::MaximumITELoad);
-    Real64 scheduleMaxLoad = 0.0; // maximum of the IT equipment load schedule [W]
-    Real64 loadLimit = 0.0;       // heat the cold plate transfers at the maximum case temperature [W]
-    bool loadWasLimited = false;  // true if the design load was limited to loadLimit
+    Real64 maxITELoad = 0.0;     // maximum IT load of one cold plate: paired object design load plus load schedule maximum [W]
+    Real64 loadLimit = 0.0;      // heat the cold plate transfers at the maximum case temperature [W]
+    bool loadWasLimited = false; // true if the design load was limited to loadLimit
     if (loadBased) {
-        scheduleMaxLoad = this->itLoadSchedule->getMaxVal(state);
-        if (scheduleMaxLoad <= 0.0 && this->nominalFlowRateWasAutoSized) {
+        if (this->pairedITEquipmentNum > 0) {
+            // The design load of the paired object is for one rack; the load it passes at run time includes its Multiplier and is divided
+            // by nIte, so the same applies here (nIte is 1 for Follow IT Equipment Multipliers = None)
+            Real64 const iteMultiplier = state.dataHeatBal->ZoneITELiquidCooled(this->pairedITEquipmentNum).Multiplier;
+            maxITELoad += InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(state, this->name) * iteMultiplier / this->nIte;
+        }
+        if (this->itLoadSchedule != nullptr) {
+            maxITELoad += this->itLoadSchedule->getMaxVal(state);
+        }
+        if (maxITELoad <= 0.0 && this->nominalFlowRateWasAutoSized) {
             ShowSevereError(state, std::format("{}: Coil:Cooling:ITE:ColdPlate \"{}\"", routineName, this->name));
             ShowContinueError(state,
-                              std::format("Nominal Flow Rate Sizing Basis = MaximumITELoad requires an IT Equipment Load Schedule with a maximum "
-                                          "value greater than 0 W, but the maximum is {:.2f} W.",
-                                          scheduleMaxLoad));
+                              std::format("Nominal Flow Rate Sizing Basis = MaximumITELoad requires a maximum IT load greater than 0 W from the "
+                                          "paired ElectricEquipment:ITE:LiquidCooled object and the IT Equipment Load Schedule, but the maximum "
+                                          "is {:.2f} W.",
+                                          maxITELoad));
             ShowFatalError(state, std::format("{}: Preceding condition causes termination.", routineName));
-        } else if (scheduleMaxLoad <= 0.0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
+        } else if (maxITELoad <= 0.0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
             // The nominal flow rate is hard-sized, so the basis is only used for the comparison report, which is skipped
             ShowWarningError(state, std::format("{}: Coil:Cooling:ITE:ColdPlate \"{}\"", routineName, this->name));
             ShowContinueError(state,
-                              std::format("Nominal Flow Rate Sizing Basis = MaximumITELoad, but the maximum of the IT Equipment Load Schedule is "
-                                          "{:.2f} W. The design flow rate is not calculated for comparison with the specified nominal flow rate.",
-                                          scheduleMaxLoad));
+                              std::format("Nominal Flow Rate Sizing Basis = MaximumITELoad, but the maximum IT load from the paired "
+                                          "ElectricEquipment:ITE:LiquidCooled object and the IT Equipment Load Schedule is {:.2f} W. The design "
+                                          "flow rate is not calculated for comparison with the specified nominal flow rate.",
+                                          maxITELoad));
         }
     }
     if (plantSizingNum > 0) {
@@ -327,10 +345,10 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
             Real64 const rho = this->plantLoc.loop->glycol->getDensity(state, this->getReferenceTemperature(state), routineName);
             // ExitTemp is the loop supply (inlet to cold plate); ExitTemp+DeltaT is the return (outlet from cold plate)
             if (loadBased) {
-                // The schedule maximum, limited to the heat one cold plate can transfer at the maximum case temperature
+                // The maximum IT load, limited to the heat one cold plate can transfer at the maximum case temperature
                 loadLimit = (this->maximumCaseTemperature - plantSizing.ExitTemp) / this->getDesignResistance(state);
-                loadWasLimited = (this->sizingFactor * scheduleMaxLoad > loadLimit);
-                designLoad = std::min(this->sizingFactor * scheduleMaxLoad, loadLimit);
+                loadWasLimited = (this->sizingFactor * maxITELoad > loadLimit);
+                designLoad = std::min(this->sizingFactor * maxITELoad, loadLimit);
             } else {
                 designLoad = this->sizingFactor * this->getDesignLoad(state, plantSizing.ExitTemp, plantSizing.ExitTemp + plantSizing.DeltaT);
             }
@@ -437,8 +455,8 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
         BaseSizer::reportSizerOutput(state, objectType, this->name, "Number of Cold Plates Represented", this->plateCount());
     }
 
-    if (loadBased && scheduleMaxLoad > 0.0 && plantSizingNum > 0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
-        this->checkDesignLoadCapability(state, scheduleMaxLoad, loadLimit, loadWasLimited);
+    if (loadBased && maxITELoad > 0.0 && plantSizingNum > 0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
+        this->checkDesignLoadCapability(state, maxITELoad, loadLimit, loadWasLimited);
     }
 
     PlantUtilities::RegisterPlantCompDesignFlow(state, this->inletNode, this->plateCount() * this->nominalFlowRate);
@@ -446,11 +464,11 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
 }
 
 void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &state,
-                                                            Real64 const scheduleMaxLoad,
+                                                            Real64 const maxITELoad,
                                                             Real64 const loadLimit,
                                                             bool const loadWasLimited)
 {
-    // Warns if the cold plate cannot carry the maximum schedule load at its maximum flow without exceeding the maximum case temperature
+    // Warns if the cold plate cannot carry the maximum IT load at its maximum flow without exceeding the maximum case temperature
     static constexpr std::string_view routineName("checkDesignLoadCapability");
     static constexpr std::string_view objectType("Coil:Cooling:ITE:ColdPlate");
 
@@ -480,20 +498,20 @@ void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &stat
     Real64 const resistance = this->getAdjustedThermalResistance(state, maximumFlow / this->nominalFlowRate);
     this->checkThermalResistance(state, resistance, maximumFlow / this->nominalFlowRate);
 
-    Real64 requiredCaseTemperature = 0.0; // case temperature needed to transfer the schedule maximum load at the maximum flow [C]
+    Real64 requiredCaseTemperature = 0.0; // case temperature needed to transfer the maximum IT load at the maximum flow [C]
     if (this->thermalResistanceMethod == ThermalResistanceMethod::LMTD) {
         Real64 const effectiveness = 1.0 - std::exp(-1.0 / (capacityRate * resistance));
-        requiredCaseTemperature = inletTemperature + scheduleMaxLoad / (capacityRate * effectiveness);
+        requiredCaseTemperature = inletTemperature + maxITELoad / (capacityRate * effectiveness);
     } else {
-        requiredCaseTemperature = inletTemperature + scheduleMaxLoad * std::max(resistance, 1.0 / capacityRate);
+        requiredCaseTemperature = inletTemperature + maxITELoad * std::max(resistance, 1.0 / capacityRate);
     }
 
     if (requiredCaseTemperature > this->maximumCaseTemperature) {
         ShowWarningError(state, std::format("{}: {} \"{}\"", routineName, objectType, this->name));
         ShowContinueError(state,
-                          std::format("The cold plate cannot transfer the maximum IT Equipment Load Schedule value ({:.2f} W) at its maximum "
+                          std::format("The cold plate cannot transfer the maximum IT load ({:.2f} W) at its maximum "
                                       "liquid flow rate without the case temperature ({:.2f} C) exceeding the Maximum Case Temperature ({:.2f} C).",
-                                      scheduleMaxLoad,
+                                      maxITELoad,
                                       requiredCaseTemperature,
                                       this->maximumCaseTemperature));
         ShowContinueError(state,
@@ -677,6 +695,8 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
     }
     auto const &schemaProps = ip->getObjectSchemaProps(state, cCurrentModuleObject);
     state.dataLiquidCooledITE->coldPlates.reserve(instances.value().size());
+    std::vector<std::string> plateZoneNames; // zone of each cold plate (the zone of the space for a space name), for the multiplier messages
+    plateZoneNames.reserve(instances.value().size());
 
     for (auto instance = instances.value().begin(); instance != instances.value().end(); ++instance) {
         auto const &fields = instance.value();
@@ -775,15 +795,6 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
                                         thisColdPlate.name));
             errorsFound = true;
         }
-        if (thisColdPlate.nominalFlowSizingBasis == NominalFlowSizingBasis::MaximumITELoad && loadSchedName.empty()) {
-            ShowSevereError(state,
-                            std::format("{}: Nominal Flow Rate Sizing Basis = MaximumITELoad requires an IT Equipment Load Schedule Name for "
-                                        "object \"{}\".",
-                                        cCurrentModuleObject,
-                                        thisColdPlate.name));
-            errorsFound = true;
-        }
-
         // Get the node names and validate them
         std::string const inletNodeName = ip->getAlphaFieldValue(fields, schemaProps, "inlet_node");
         std::string const outletNodeName = ip->getAlphaFieldValue(fields, schemaProps, "outlet_node");
@@ -809,12 +820,19 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
 
         Node::TestCompSet(state, cCurrentModuleObject, thisColdPlate.name, inletNodeName, outletNodeName, "Liquid Coolant Nodes");
 
-        // Get zone references
-        std::string const zoneName = Util::makeUPPER(ip->getAlphaFieldValue(fields, schemaProps, "zone_name"));
-        int const zoneIndex = Util::FindItemInList(zoneName, state.dataHeatBal->Zone);
+        // Get the zone or space that receives the heat not removed by the coolant. A Zone name is looked up first, as for the internal gain
+        // objects: a Zone without Space objects has a Space of the same name.
+        std::string const zoneOrSpaceName = Util::makeUPPER(ip->getAlphaFieldValue(fields, schemaProps, "zone_or_space_name"));
+        int zoneIndex = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->Zone);
+        int spaceIndex = 0;
         if (zoneIndex == 0) {
-            ShowSevereError(state, std::format("{}: Zone \"{}\" not found for object \"{}\"", cCurrentModuleObject, zoneName, thisColdPlate.name));
-            errorsFound = true;
+            spaceIndex = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->space);
+            if (spaceIndex > 0) {
+                zoneIndex = state.dataHeatBal->space(spaceIndex).zoneNum;
+            } else {
+                ShowSevereItemNotFound(state, eoh, "Zone or Space Name", zoneOrSpaceName);
+                errorsFound = true;
+            }
         }
 
         state.dataLiquidCooledITE->coldPlates.push_back(thisColdPlate);
@@ -826,33 +844,75 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
             // The object stands for every copy of its zone: the heat removed by the coolant is the heat of all copies, and the zone heat
             // gain is per copy
             stored.plateZoneMultiplier = state.dataHeatBal->Zone(zoneIndex).Multiplier * state.dataHeatBal->Zone(zoneIndex).ListMultiplier;
-
-            // Number of plates the object represents.
-            // This block is the rule for a cold plate without a paired IT equipment object: nIte = 1 and nZone follows the zone of this
-            // object, and None is an error in a multiplied zone. It stays when the ElectricEquipment:ITE:LiquidCooled object is available.
-            // Until then no cold plate has a paired object. For a paired cold plate, the link made when this object is created overrides
-            // these values with nIte = Multiplier of the paired object and nZone = multipliers of the zone of the paired object, and applies
-            // the None check to that zone.
-            stored.nIte = 1.0;
-            if (stored.followMultipliers == FollowMultipliers::ITEMultiplierAndZoneMultiplier) {
-                stored.nZone = stored.plateZoneMultiplier;
+            if (spaceIndex > 0) {
+                SetupSpaceInternalGain(
+                    state, spaceIndex, 1.0, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
             } else {
-                // The object stands for one copy of the zone only, so the heat of the other copies of a multiplied zone would be lost
-                stored.nZone = 1.0;
-                if (stored.plateZoneMultiplier > 1.0) {
-                    ShowSevereError(
-                        state,
-                        std::format("{}: Follow IT Equipment Multipliers = None is not allowed for object \"{}\" because zone \"{}\" has a "
-                                    "zone multiplier of {:.0f}.",
-                                    cCurrentModuleObject,
-                                    stored.name,
-                                    zoneName,
-                                    stored.plateZoneMultiplier));
-                    ShowContinueError(state, "Use ITEMultiplierAndZoneMultiplier, or a zone without a zone multiplier.");
-                    errorsFound = true;
-                }
+                SetupZoneInternalGain(state, zoneIndex, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
             }
-            SetupZoneInternalGain(state, zoneIndex, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
+        }
+        // The zone multipliers apply to the zone of a space, so messages about them name the zone
+        plateZoneNames.push_back(zoneIndex > 0 ? state.dataHeatBal->Zone(zoneIndex).Name : zoneOrSpaceName);
+    }
+
+    // Pair each cold plate with the ElectricEquipment:ITE:LiquidCooled object that refers to it.
+    auto &coldPlates = state.dataLiquidCooledITE->coldPlates;
+    for (int itEqNum = 1; itEqNum <= state.dataHeatBal->TotITELiquidCooledEquip; ++itEqNum) {
+        for (auto &coil : state.dataHeatBal->ZoneITELiquidCooled(itEqNum).CoolingCoils) {
+            if (coil.CoilType != DataHeatBalance::ITECoolingCoilType::ColdPlate) {
+                continue;
+            }
+            int const plateNum = Util::FindItemInList(
+                Util::makeUPPER(coil.CoilName), coldPlates, &CoilCoolingITEColdPlateData::name, static_cast<int>(coldPlates.size()));
+            if (plateNum > 0) {
+                coil.coldPlateIndex = plateNum - 1;
+                coldPlates[plateNum - 1].pairedITEquipmentNum = itEqNum;
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < coldPlates.size(); ++i) {
+        auto &coldPlate = coldPlates[i];
+
+        // Number of plates the object represents, N = nIte * nZone. With a paired ElectricEquipment:ITE:LiquidCooled object, nIte is its
+        // Multiplier and nZone the multipliers of its zone. Without one, nIte = 1 and nZone follows the zone of this object.
+        Real64 iteMultiplier = 1.0;
+        Real64 zoneMultiplier = coldPlate.plateZoneMultiplier;
+        std::string_view multipliedZoneName = plateZoneNames[i];
+        if (coldPlate.pairedITEquipmentNum > 0) {
+            auto const &itEquip = state.dataHeatBal->ZoneITELiquidCooled(coldPlate.pairedITEquipmentNum);
+            auto const &itEquipZone = state.dataHeatBal->Zone(itEquip.ZonePtr);
+            iteMultiplier = itEquip.Multiplier;
+            zoneMultiplier = itEquipZone.Multiplier * itEquipZone.ListMultiplier;
+            multipliedZoneName = itEquipZone.Name;
+        }
+        if (coldPlate.followMultipliers == FollowMultipliers::ITEMultiplierAndZoneMultiplier) {
+            coldPlate.nIte = iteMultiplier;
+            coldPlate.nZone = zoneMultiplier;
+        } else {
+            coldPlate.nIte = 1.0;
+            coldPlate.nZone = 1.0;
+            if (zoneMultiplier > 1.0) {
+                ShowSevereError(state,
+                                std::format("{}: Follow IT Equipment Multipliers = None is not allowed for object \"{}\" because zone \"{}\" has a "
+                                            "zone multiplier of {:.0f}.",
+                                            cCurrentModuleObject,
+                                            coldPlate.name,
+                                            multipliedZoneName,
+                                            zoneMultiplier));
+                ShowContinueError(state, "Use ITEMultiplierAndZoneMultiplier, or a zone without a zone multiplier.");
+                errorsFound = true;
+            }
+        }
+
+        if (coldPlate.nominalFlowSizingBasis == NominalFlowSizingBasis::MaximumITELoad && coldPlate.itLoadSchedule == nullptr &&
+            coldPlate.pairedITEquipmentNum == 0) {
+            ShowSevereError(state,
+                            std::format("{}: Nominal Flow Rate Sizing Basis = MaximumITELoad requires an IT Equipment Load Schedule Name or a "
+                                        "paired ElectricEquipment:ITE:LiquidCooled object for object \"{}\".",
+                                        cCurrentModuleObject,
+                                        coldPlate.name));
+            errorsFound = true;
         }
     }
     if (errorsFound) {

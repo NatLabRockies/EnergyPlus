@@ -88,6 +88,7 @@
 #include <EnergyPlus/HybridModel.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/MicroCHPElectricGenerator.hh>
 #include <EnergyPlus/NodeInputManager.hh>
 #include <EnergyPlus/OutputProcessor.hh>
@@ -4332,6 +4333,24 @@ namespace InternalHeatGains {
                                 ErrorsFound = true;
                             }
                         }
+
+                        if (thisCoil.CoilType == ITECoolingCoilType::ColdPlate && state.dataInputProcessing->inputProcessor->getObjectItemNum(
+                                                                                      state, "Coil:Cooling:ITE:ColdPlate", thisCoil.CoilName) <= 0) {
+                            ShowSevereItemNotFound(
+                                state, eoh, std::format("{} (coil {})", IHGAlphaFieldNames(nameAlpha), coilIdx + 1), IHGAlphas(nameAlpha));
+                            ErrorsFound = true;
+                        }
+
+                        // Coil:Cooling:ITE:UserDefined is not yet simulated, so the coil name cannot be checked and the liquid load passed
+                        // to the coil is assumed to be fully removed
+                        if (thisCoil.CoilType == ITECoolingCoilType::UserDefined) {
+                            ShowWarningCustomField(state,
+                                                   eoh,
+                                                   std::format("{} (coil {})", IHGAlphaFieldNames(nameAlpha), coilIdx + 1),
+                                                   IHGAlphas(nameAlpha),
+                                                   "Coil:Cooling:ITE:UserDefined is not yet simulated; the liquid heat load passed to this coil is "
+                                                   "assumed to be fully removed by the liquid cooling loop.");
+                        }
                     }
 
                     bool const hasLoadFrac = !IHGNumericFieldBlanks(loadFracNum);
@@ -4449,15 +4468,9 @@ namespace InternalHeatGains {
                 } // for itEqLCInputNum.NumOfSpaces
             } // for itEqLCInputNum
 
-            // Coil:Cooling:ITE:ColdPlate and Coil:Cooling:ITE:UserDefined are not yet simulated, so the referenced
-            // coil names cannot be checked and the liquid load is assumed to be fully removed.
-            ShowWarningMessage(
-                state,
-                std::format("{}{} object(s) reference Cooling Coil objects that are not yet simulated.", RoutineName, itEqLiquidCooledModuleObject));
-            ShowContinueError(state,
-                              std::format("The coil names are not validated and the liquid heat load is assumed to be fully removed by the "
-                                          "liquid cooling loop. Occurs for {} object(s).",
-                                          numZoneITEqLiquidCooledStatements));
+            if (!ErrorsFound) {
+                LiquidCooledITEPlantComponents::getColdPlateInput(state);
+            }
         } // TotITELiquidCooledEquip > 0
 
         // ZoneBaseboard:OutdoorTemperatureControlled
@@ -10268,13 +10281,14 @@ namespace InternalHeatGains {
         // This subroutine calculates the power consumption, total heat generation, and the split of that
         // heat generation between the liquid cooling loop and the zone air for ElectricEquipment:ITE:LiquidCooled.
         //
-        // Note: This object is not yet wired up to call into Coil:Cooling:ITE:ColdPlate or
-        // Coil:Cooling:ITE:UserDefined, which are being developed in parallel, separate PRs. The total
-        // target liquid load is split across this rack's coils by each coil's Load Fraction below,
-        // but until that integration lands, each coil's share is simply assumed to be fully captured,
-        // with no physical capacity limit applied. Once wired up, each coil's achieved liquid load will
-        // instead be queried from the coil itself and capped at its own physical maximum, with any
-        // shortfall added to Air Heat Gain to Zone instead.
+        // The target liquid load is split across this rack's coils by each coil's Load Fraction. Each
+        // Coil:Cooling:ITE:ColdPlate receives its share as loadFromITEquipment and is simulated with the
+        // plant, after the internal gains of this time step. The heat the cold plate cannot remove is added
+        // by the cold plate itself to the zone heat balance of its Zone or Space Name, so the Air Heat Gain to Zone of
+        // this object is based on the loads passed to the coils, and the shortfall is not counted twice.
+        // Heat Transfer to Liquid Loop is the load passed to the coils; the heat removed by a cold plate is
+        // reported by the cold plate. Coil:Cooling:ITE:UserDefined is not yet simulated, and its share is
+        // assumed to be fully removed.
 
         using Curve::CurveValue;
 
@@ -10291,6 +10305,16 @@ namespace InternalHeatGains {
             spaceRpt.LiquidITEPowerRpt.fill(0.0);
             spaceRpt.LiquidITEEnergyRpt.fill(0.0);
             spaceRpt.LiquidITEHeatCaptureFraction = 0.0;
+        }
+
+        // Reset cold plate loads from IT equipment
+        auto &coldPlates = state.dataLiquidCooledITE->coldPlates;
+        for (auto const &thisEquip : state.dataHeatBal->ZoneITELiquidCooled) {
+            for (auto const &coil : thisEquip.CoolingCoils) {
+                if (coil.coldPlateIndex >= 0) {
+                    coldPlates[coil.coldPlateIndex].loadFromITEquipment = 0.0;
+                }
+            }
         }
 
         for (int Loop = 1; Loop <= state.dataHeatBal->TotITELiquidCooledEquip; ++Loop) {
@@ -10321,9 +10345,7 @@ namespace InternalHeatGains {
             Real64 const targetTotalLiquidHeat = totalHeatGen * targetLiquidHeatCaptureFraction;
 
             // Split the target liquid load across this rack's coils by Load Fraction (static or scheduled),
-            // then sum each coil's achieved load back up. The coils do not yet perform any physical capacity
-            // limiting (see function header note), so each coil's achieved load is assumed equal to its own
-            // apportioned target for now.
+            // pass each share to its cold plate, and sum the shares back up (see function header note).
             auto currentLoadFraction = [](DataHeatBalance::ITELiquidCoolingCoilSpec const &coil) {
                 return (coil.LoadFractionSched != nullptr) ? coil.LoadFractionSched->getCurrentVal() : coil.LoadFraction;
             };
@@ -10349,8 +10371,11 @@ namespace InternalHeatGains {
             for (auto const &coil : thisEquip.CoolingCoils) {
                 Real64 const loadFraction = currentLoadFraction(coil) / loadFractionDivisor;
                 Real64 const targetForThisCoil = targetTotalLiquidHeat * loadFraction;
-                Real64 const achievedForThisCoil = targetForThisCoil; // no physical cap available until the coil exists
-                liquidHeatGain += achievedForThisCoil;
+                if (coil.coldPlateIndex >= 0) {
+                    // Includes the Multiplier of this object and is for one copy of the zone, as the cold plate expects
+                    coldPlates[coil.coldPlateIndex].loadFromITEquipment += targetForThisCoil;
+                }
+                liquidHeatGain += targetForThisCoil;
             }
             Real64 const airHeatGain = totalHeatGen - liquidHeatGain;
             Real64 const achievedLiquidHeatCaptureFraction = (totalHeatGen > 0.0) ? std::clamp(liquidHeatGain / totalHeatGen, 0.0, 1.0) : 0.0;

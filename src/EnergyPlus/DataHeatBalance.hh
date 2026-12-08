@@ -1110,6 +1110,7 @@ namespace DataHeatBalance {
         std::string CoilName;                                      // Cooling Coil Name
         Real64 LoadFraction = 0.0;                                 // Cooling Coil Load Fraction (static)
         Sched::Schedule *LoadFractionSched = nullptr;              // Cooling Coil Load Fraction Schedule Name
+        int coldPlateIndex = -1; // Zero-based index of the paired Coil:Cooling:ITE:ColdPlate in dataLiquidCooledITE->coldPlates, -1 if none
     };
 
     struct ITEquipDataLiquidCooled // Liquid-Cooled IT Equipment

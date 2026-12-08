@@ -9527,7 +9527,7 @@ The heat load of the IT equipment is the sum of two optional contributions: the 
 
 The cold plate is characterized by a case-to-fluid thermal resistance, \(R\) which is defined by one of two methods selected in the field \emph{Thermal Resistance Method}.
 
-The heat removed by the coolant is the lesser of the IT load and the heat the cold plate can transfer when the case temperature is at the \emph{Maximum Case Temperature}. Any heat that is not removed by the coolant is added to the zone named in the field \emph{Zone Name} as a convective internal gain. This includes all of the load when the cold plate is not available or when there is no flow.
+The heat removed by the coolant is the lesser of the IT load and the heat the cold plate can transfer when the case temperature is at the \emph{Maximum Case Temperature}. Any heat that is not removed by the coolant is added to the zone or space named in the field \emph{Zone or Space Name} as a convective internal gain. This includes all of the load when the cold plate is not available or when there is no flow.
 
 The coolant flow can be operated in one of two modes. In \textbf{ConstantFlow} mode the cold plate requests the nominal flow rate whenever it is available and there is a load. In \textbf{VariableFlow} mode the flow rate is adjusted to the lowest flow that removes the entire load while the case is at the \emph{Target Case Operating Temperature}. If the load cannot be met at the target temperature, the flow is increased until the case temperature reaches the \emph{Maximum Case Temperature}, and if the load still cannot be met, the maximum flow rate is used and the remaining heat is added to the zone.
 
@@ -9581,9 +9581,9 @@ This numeric field contains the maximum volumetric flow rate of liquid coolant t
 
 This numeric field contains the auxiliary electric power, in W, that is consumed whenever the cold plate is available, regardless of the IT load. It represents electrical equipment associated with the cold plate. The value must be greater than or equal to 0. The default is 0 W.
 
-\paragraph{Field: Zone Name}\label{field-zone-name-coilcoolingitecoldplate}
+\paragraph{Field: Zone or Space Name}\label{field-zone-or-space-name-coilcoolingitecoldplate}
 
-This alpha field contains the name of the zone to which the heat that is not removed by the coolant is added. This heat is included in the zone heat balance as a convective internal gain. This field is required.
+This alpha field contains the name of the zone or space to which the heat that is not removed by the coolant is added. This heat is included in the heat balance as a convective internal gain. With a zone name, the heat is distributed to the spaces of the zone by floor area; with a space name, all of it is added to that space. The zone or space does not have to be the one of the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object, but it usually is. This field is required.
 
 \paragraph{Field: Flow Mode}\label{field-flow-mode-coilcoolingitecoldplate}
 
@@ -9607,7 +9607,7 @@ This choice field specifies the design load that is used to autosize the nominal
 
 With \textbf{ColdPlateCapacity}, the design load is the heat the cold plate transfers when the case is at the \emph{Target Case Operating Temperature}, the coolant enters at the Sizing:Plant design loop exit temperature, and the thermal resistance is the nominal thermal resistance. The load of the IT equipment is not used.
 
-With \textbf{MaximumITELoad}, the design load is the maximum value of the schedule in the field \emph{IT Equipment Load Schedule Name}, multiplied by the \emph{Sizing Factor}, and limited to the heat the cold plate transfers when the case is at the \emph{Maximum Case Temperature}. The \emph{IT Equipment Load Schedule Name} is required for this choice. Placeholder: until the \textbf{ElectricEquipment:ITE:LiquidCooled} object is available, the design load is taken from the schedule only. When it is available, the design load of the paired object will also be used, and the schedule will no longer be required for a cold plate that has a paired object. If the maximum value of the schedule is not greater than 0, an autosized nominal liquid flow rate is permitted; with a nominal flow rate specified by the user, a warning is issued and the design flow rate is not calculated for comparison.
+With \textbf{MaximumITELoad}, the design load is the maximum IT load of one cold plate, multiplied by the \emph{Sizing Factor}, and limited to the heat the cold plate transfers when the case is at the \emph{Maximum Case Temperature}. The maximum IT load is the sum of the design liquid heat load that the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object passes to one cold plate and the maximum value of the schedule in the field \emph{IT Equipment Load Schedule Name}. The design liquid heat load of the paired object is its \emph{Design Power Input} times the maxima of its liquid heat capture fraction and of the load fraction of this cold plate, for one rack (divided by the multiplier of the object when the cold plate represents one cold plate per rack, see the field \emph{Follow IT Equipment Multipliers}). A paired object or the \emph{IT Equipment Load Schedule Name} is required for this choice. If the maximum IT load is not greater than 0, an autosized nominal liquid flow rate is an error; with a nominal flow rate specified by the user, a warning is issued and the design flow rate is not calculated for comparison.
 
 The \emph{Nominal Thermal Resistance} is defined at the nominal liquid flow rate. When the nominal liquid flow rate is autosized from the load, the nominal thermal resistance applies to a flow rate that is not chosen by the user: a smaller load gives a smaller nominal flow rate with the same thermal resistance. The thermal resistance at flow rates different from the nominal flow rate is given by the \emph{Thermal Resistance Modifier Curve Name}.
 
@@ -9619,7 +9619,7 @@ The flow rates, the auxiliary electric power and the thermal resistance of the c
 
 With \textbf{ITEMultiplierAndZoneMultiplier}, N is the product of the multiplier of the \textbf{ElectricEquipment:ITE:LiquidCooled} object that refers to the cold plate (identical racks) and the zone multipliers of the zone of that \textbf{ElectricEquipment:ITE:LiquidCooled} object (identical zones: the zone multiplier times the zone list multiplier). With \textbf{None}, N is 1: the object is an aggregate of all of the racks and of all of the copies of the zone. Users cannot use \textbf{None} in a zone with a zone multiplier greater than 1, because the heat of the other copies of the zone would be lost.
 
-Placeholder: the \textbf{ElectricEquipment:ITE:LiquidCooled} object is not available yet. Until it is, the multiplier of that object and the multipliers of its zone are taken as 1, and \textbf{ITEMultiplierAndZoneMultiplier} follows the zone multipliers of the zone named in the field \emph{Zone Name} of the cold plate. This description will be updated when the object is available.
+Without a paired \textbf{ElectricEquipment:ITE:LiquidCooled} object, \textbf{ITEMultiplierAndZoneMultiplier} follows the zone multipliers of the zone named in the field \emph{Zone or Space Name} of the cold plate (of the zone of the space, for a space name).
 
 An example of this object in an IDF is shown below.
 
@@ -9637,7 +9637,7 @@ Coil:Cooling:ITE:ColdPlate,
   Autosize,                     !- Nominal Liquid Flow Rate {m3/s}
   Autosize,                     !- Maximum Liquid Flow Rate {m3/s}
   30,                           !- Auxiliary Electric Power {W}
-  Zone One,                     !- Zone Name
+  Zone One,                     !- Zone or Space Name
   VariableFlow,                 !- Flow Mode
   ColdPlateAuxiliary,           !- End-Use Subcategory
   ITELoad,                      !- IT Equipment Load Schedule Name
