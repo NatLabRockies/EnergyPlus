@@ -129,6 +129,7 @@ set(test_src
     ExhaustSystem.unit.cc
     ExtendedHI.unit.cc
     ExteriorEnergyUse.unit.cc
+    ExternalInterface.unit.cc
     FanCoilUnits.unit.cc
     Fans.unit.cc
     FaultsManager.unit.cc
