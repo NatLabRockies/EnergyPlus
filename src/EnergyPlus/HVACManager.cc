@@ -108,7 +108,6 @@
 #include <EnergyPlus/WaterManager.hh>
 #include <EnergyPlus/ZoneContaminantPredictorCorrector.hh>
 #include <EnergyPlus/ZoneEquipmentManager.hh>
-#include <EnergyPlus/ZonePlenum.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 namespace EnergyPlus::HVACManager {
@@ -3042,7 +3041,7 @@ void CheckAirLoopFlowBalance(EnergyPlusData &state)
                     // Simple duct leakage from ADUs whose zone has no return plenum is not part of SysRetFlow, so it shows up as imbalance
                     Real64 unrecoveredLeakFlow = 0.0;
                     for (auto const &airDistUnit : state.dataDefineEquipment->AirDistUnit) {
-                        if (airDistUnit.AirLoopNum == AirLoopNum && !ZonePlenum::zoneReturnFeedsPlenum(state, airDistUnit.ZoneEqNum)) {
+                        if (airDistUnit.AirLoopNum == AirLoopNum && airDistUnit.RetPlenumNum == 0) {
                             unrecoveredLeakFlow += airDistUnit.MassFlowRateUpStrLk + airDistUnit.MassFlowRateDnStrLk;
                         }
                     }

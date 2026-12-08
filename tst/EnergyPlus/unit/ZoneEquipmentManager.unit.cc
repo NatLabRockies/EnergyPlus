@@ -5123,39 +5123,77 @@ NodeList,
   Exhaust Fan 2 Inlet Node; !- Node 2 Name
 )IDF";
 
-// Declare an AirLoopHVAC:ReturnPlenum that has the return node of the given zone as an inlet
-static void addReturnPlenumForZone(EnergyPlus::EnergyPlusData &state, int const zoneNum)
+TEST_F(EnergyPlusFixture, DuctLeakageTwoAirLoopsServingOneZone)
 {
-    state.dataZonePlenum->GetInputFlag = false;
-    state.dataZonePlenum->NumZoneReturnPlenums = 1;
-    state.dataZonePlenum->ZoneRetPlenCond.allocate(1);
-    auto &plenum = state.dataZonePlenum->ZoneRetPlenCond(1);
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    state->dataGlobal->NumOfZones = 1;
+    state->dataZoneEquip->ZoneEquipConfig.allocate(1);
+    auto &zone = state->dataZoneEquip->ZoneEquipConfig(1);
+    zone.IsControlled = true;
+    zone.ZoneName = "Test Zone";
+    zone.NumInletNodes = 2;
+    zone.NumReturnNodes = 2;
+    zone.InletNode.allocate(2);
+    zone.InletNodeAirLoopNum.allocate(2);
+    zone.ReturnNode.allocate(2);
+    zone.ReturnNodeAirLoopNum.dimension(2, 0);
+    zone.ReturnNodeRetPathNum.dimension(2, 0);
+    zone.ReturnNodeRetPathCompNum.dimension(2, 0);
+    zone.ReturnNodeInletNum.dimension(2, 0);
+    zone.ReturnNodePlenumNum.dimension(2, 0);
+
+    state->dataHVACGlobal->NumPrimaryAirSys = 2;
+    state->dataAirLoop->AirToZoneNodeInfo.allocate(2);
+    state->dataDefineEquipment->AirDistUnit.allocate(2);
+    for (int loop = 1; loop <= 2; ++loop) {
+        zone.InletNode(loop) = loop;
+        zone.InletNodeAirLoopNum(loop) = loop;
+        auto &nodes = state->dataAirLoop->AirToZoneNodeInfo(loop);
+        nodes.NumReturnNodes = 1;
+        nodes.ZoneEquipReturnNodeNum.dimension(1, loop + 2);
+        nodes.ReturnAirPathNum.allocate(1);
+        auto &adu = state->dataDefineEquipment->AirDistUnit(loop);
+        adu.ZoneEqNum = 1;
+        adu.OutletNodeNum = zone.InletNode(loop);
+        adu.DownStreamLeak = true;
+        adu.MassFlowRateDnStrLk = 0.1 * loop;
+    }
+    state->dataDefineEquipment->AirDistUnit(2).Name = "Direct Return ADU";
+
+    // Return node 4 goes directly to loop 2. Node 5 feeds a plenum whose outlet (node 3) returns to loop 1.
+    zone.ReturnNode(1) = 4;
+    zone.ReturnNode(2) = 5;
+    state->dataZonePlenum->NumZoneReturnPlenums = 1;
+    state->dataZonePlenum->ZoneRetPlenCond.allocate(1);
+    auto &plenum = state->dataZonePlenum->ZoneRetPlenCond(1);
     plenum.NumInletNodes = 1;
-    plenum.InletNode.allocate(1);
-    plenum.InletNode(1) = state.dataZoneEquip->ZoneEquipConfig(zoneNum).ReturnNode(1);
-}
+    plenum.InletNode.dimension(1, 5);
+    plenum.InletMassFlowRate.dimension(1, 1.0);
+    plenum.InletMassFlowRateMaxAvail.dimension(1, 1.0);
+    plenum.InletMassFlowRateMinAvail.dimension(1, 0.0);
+    plenum.InletPressure.dimension(1, 101325.0);
+    state->dataZoneEquip->NumReturnAirPaths = 1;
+    state->dataZoneEquip->ReturnAirPath.allocate(1);
+    auto &path = state->dataZoneEquip->ReturnAirPath(1);
+    path.OutletNodeNum = 3;
+    path.NumOfComponents = 1;
+    path.ComponentTypeEnum.dimension(1, AirLoopHVACZone::ReturnPlenum);
+    path.ComponentIndex.dimension(1, 1);
 
-TEST_F(EnergyPlusFixture, ZonePlenum_zoneReturnFeedsPlenumTest)
-{
-    ASSERT_TRUE(process_idf(ductLeakZonesIdf));
-    state->init_state(*state);
-    bool ErrorsFound = false;
-    GetZoneData(*state, ErrorsFound);
-    AllocateHeatBalArrays(*state);
-    GetZoneEquipmentData(*state);
-
-    // No return plenums in the model
-    state->dataZonePlenum->GetInputFlag = false;
-    state->dataZonePlenum->NumZoneReturnPlenums = 0;
-    EXPECT_FALSE(ZonePlenum::zoneReturnFeedsPlenum(*state, 1));
-    EXPECT_FALSE(ZonePlenum::zoneReturnFeedsPlenum(*state, 2));
-    EXPECT_FALSE(ZonePlenum::zoneReturnFeedsPlenum(*state, 0));  // invalid index
-    EXPECT_FALSE(ZonePlenum::zoneReturnFeedsPlenum(*state, 99)); // invalid index
-
-    // A plenum for zone 1 only
-    addReturnPlenumForZone(*state, 1);
-    EXPECT_TRUE(ZonePlenum::zoneReturnFeedsPlenum(*state, 1));
-    EXPECT_FALSE(ZonePlenum::zoneReturnFeedsPlenum(*state, 2));
+    SimAirServingZones::ConnectReturnNodes(*state);
+    EXPECT_EQ(0, zone.ReturnNodePlenumNum(1));
+    EXPECT_EQ(1, zone.ReturnNodePlenumNum(2));
+    EXPECT_EQ(1, state->dataDefineEquipment->AirDistUnit(1).RetPlenumNum);
+    EXPECT_EQ(0, state->dataDefineEquipment->AirDistUnit(2).RetPlenumNum);
+    ASSERT_EQ(1, plenum.NumADUs);
+    EXPECT_EQ(1, plenum.ADUIndex(1));
+    EXPECT_TRUE(compare_err_stream(delimited_string({
+        "   ** Warning ** No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit=Direct Return ADU in Zone=Test Zone",
+        "   **   ~~~   ** The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+        "included in the system return flow.",
+    })));
+    ZonePlenum::CalcAirZoneReturnPlenum(*state, 1);
+    EXPECT_DOUBLE_EQ(1.1, plenum.OutletMassFlowRate);
 }
 
 TEST_F(EnergyPlusFixture, ZoneEquipmentManager_CalcZoneMassBalance_DuctLeakReturnFlowTest)
@@ -5214,58 +5252,43 @@ TEST_F(EnergyPlusFixture, ZoneEquipmentManager_CalcZoneMassBalance_DuctLeakRetur
     };
 
     // Case 1: no return plenum. The leaked air never reaches a return node so it must not be counted in the system return flow.
-    state->dataZonePlenum->GetInputFlag = false;
-    state->dataZonePlenum->NumZoneReturnPlenums = 0;
     resetAndCalcZoneMassBalance();
     EXPECT_NEAR(airLoopFlow.SupFlow, 2.2, 1.0e-9);
     EXPECT_NEAR(airLoopFlow.LeakFlow, 0.0, 1.0e-9);
     EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow, 1.0e-9);
 
     // Case 2: mixed. Only zone 1 returns through a plenum, so only the ADU in zone 1 contributes to LeakFlow.
-    addReturnPlenumForZone(*state, 1);
+    state->dataDefineEquipment->AirDistUnit(1).RetPlenumNum = 1;
     resetAndCalcZoneMassBalance();
     EXPECT_NEAR(airLoopFlow.LeakFlow, 0.15, 1.0e-9);
     EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow + 0.15, 1.0e-9);
 
     // Case 3: both zones have a plenum, the legacy behavior of counting all leakage in the system return flow is kept
-    state->dataZonePlenum->ZoneRetPlenCond.deallocate();
-    state->dataZonePlenum->NumZoneReturnPlenums = 2;
-    state->dataZonePlenum->ZoneRetPlenCond.allocate(2);
-    for (int zoneNum = 1; zoneNum <= 2; ++zoneNum) {
-        auto &plenum = state->dataZonePlenum->ZoneRetPlenCond(zoneNum);
-        plenum.NumInletNodes = 1;
-        plenum.InletNode.allocate(1);
-        plenum.InletNode(1) = state->dataZoneEquip->ZoneEquipConfig(zoneNum).ReturnNode(1);
-    }
+    state->dataDefineEquipment->AirDistUnit(2).RetPlenumNum = 2;
     resetAndCalcZoneMassBalance();
     EXPECT_NEAR(airLoopFlow.LeakFlow, 0.30, 1.0e-9);
     EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow + 0.30, 1.0e-9);
 }
 
-TEST_F(EnergyPlusFixture, ZoneAirLoopEquipment_DuctLeakNoReturnPlenumWarningTest)
+TEST_F(EnergyPlusFixture, DuctLeakNoReturnPlenumWarningTest)
 {
     ASSERT_TRUE(process_idf(ductLeakZonesIdf));
-    EXPECT_FALSE(has_err_output());
     state->init_state(*state);
     bool ErrorsFound = false;
     GetZoneData(*state, ErrorsFound);
     AllocateHeatBalArrays(*state);
     GetZoneEquipmentData(*state);
-
-    state->dataZonePlenum->GetInputFlag = false;
-    state->dataZonePlenum->NumZoneReturnPlenums = 0;
-    state->dataSize->TermUnitSizing.allocate(1);
-
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
     state->dataDefineEquipment->AirDistUnit.allocate(1);
     auto &adu = state->dataDefineEquipment->AirDistUnit(1);
     adu.Name = "Test ADU";
-    adu.TermUnitSizingNum = 1;
+    adu.ZoneEqNum = 1;
     adu.OutletNodeNum = state->dataZoneEquip->ZoneEquipConfig(1).InletNode(1);
 
     std::string const expectedWarning = delimited_string({
         "   ** Warning ** No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit=Test ADU in Zone=SPACE 1",
-        "   **   ~~~   ** The leaked air is not recovered by a return path. It is treated as lost from the air loop and is not included in the "
-        "system return flow.",
+        "   **   ~~~   ** The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+        "included in the system return flow.",
     });
 
     struct LeakCase
@@ -5275,14 +5298,10 @@ TEST_F(EnergyPlusFixture, ZoneAirLoopEquipment_DuctLeakNoReturnPlenumWarningTest
         bool expectWarning;
     };
     for (auto const &c : std::vector<LeakCase>{{true, false, true}, {false, true, true}, {true, true, true}, {false, false, false}}) {
-        // Re-arm the one-time initialization
-        adu.EachOnceFlag = true;
-        state->dataZoneAirLoopEquipmentManager->InitAirDistUnitsFlag = true;
-        state->dataZoneAirLoopEquipmentManager->numADUInitialized = 0;
         adu.UpStreamLeak = c.upstream;
         adu.DownStreamLeak = c.downstream;
 
-        ZoneAirLoopEquipmentManager::InitZoneAirLoopEquipment(*state, 1, 1);
+        SimAirServingZones::ConnectReturnNodes(*state);
         if (c.expectWarning) {
             EXPECT_TRUE(compare_err_stream(expectedWarning, true)) << "upstream=" << c.upstream << " downstream=" << c.downstream;
         } else {
@@ -5292,16 +5311,6 @@ TEST_F(EnergyPlusFixture, ZoneAirLoopEquipment_DuctLeakNoReturnPlenumWarningTest
         EXPECT_EQ(adu.UpStreamLeak, c.upstream);
         EXPECT_EQ(adu.DownStreamLeak, c.downstream);
     }
-
-    // With a return plenum on the zone's return node there is no warning
-    addReturnPlenumForZone(*state, 1);
-    adu.EachOnceFlag = true;
-    state->dataZoneAirLoopEquipmentManager->InitAirDistUnitsFlag = true;
-    state->dataZoneAirLoopEquipmentManager->numADUInitialized = 0;
-    adu.UpStreamLeak = true;
-    adu.DownStreamLeak = true;
-    ZoneAirLoopEquipmentManager::InitZoneAirLoopEquipment(*state, 1, 1);
-    EXPECT_FALSE(has_err_output());
 }
 
 TEST_F(EnergyPlusFixture, SpaceHVACSplitterTest)

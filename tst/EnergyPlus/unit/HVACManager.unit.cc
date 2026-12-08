@@ -70,7 +70,6 @@
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/ZoneEquipmentManager.hh>
-#include <EnergyPlus/ZonePlenum.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
@@ -661,20 +660,6 @@ TEST_F(EnergyPlusFixture, AirloopFlowBalanceTest_DuctLeakageHint)
     airLoopFlow.SysRetFlow = 1.5;
     airLoopFlow.OAFlow = 0.0;
 
-    // Zone 1 has a return node that does not feed a plenum, zone 2 has one that does
-    state->dataZoneEquip->ZoneEquipConfig.allocate(2);
-    for (int zoneNum = 1; zoneNum <= 2; ++zoneNum) {
-        state->dataZoneEquip->ZoneEquipConfig(zoneNum).NumReturnNodes = 1;
-        state->dataZoneEquip->ZoneEquipConfig(zoneNum).ReturnNode.allocate(1);
-        state->dataZoneEquip->ZoneEquipConfig(zoneNum).ReturnNode(1) = zoneNum;
-    }
-    state->dataZonePlenum->GetInputFlag = false;
-    state->dataZonePlenum->NumZoneReturnPlenums = 1;
-    state->dataZonePlenum->ZoneRetPlenCond.allocate(1);
-    state->dataZonePlenum->ZoneRetPlenCond(1).NumInletNodes = 1;
-    state->dataZonePlenum->ZoneRetPlenCond(1).InletNode.allocate(1);
-    state->dataZonePlenum->ZoneRetPlenCond(1).InletNode(1) = 2;
-
     state->dataDefineEquipment->AirDistUnit.allocate(2);
     for (int aduNum = 1; aduNum <= 2; ++aduNum) {
         auto &adu = state->dataDefineEquipment->AirDistUnit(aduNum);
@@ -683,6 +668,8 @@ TEST_F(EnergyPlusFixture, AirloopFlowBalanceTest_DuctLeakageHint)
         adu.MassFlowRateUpStrLk = 0.3;
         adu.MassFlowRateDnStrLk = 0.2;
     }
+
+    state->dataDefineEquipment->AirDistUnit(2).RetPlenumNum = 1;
 
     // Only the leakage from the ADU in zone 1 (0.5) is reported, the one in zone 2 is recovered by a plenum
     HVACManager::CheckAirLoopFlowBalance(*state);
