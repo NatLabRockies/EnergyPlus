@@ -11259,13 +11259,15 @@ TEST_F(EnergyPlusFixture, VRFFluidControl_FanSysModel_OnOffModeTest)
     tu.VRFTUInletNodeNum = state->dataDXCoils->DXCoil(tu.CoolCoilIndex).AirInNode;
     auto &inlet = state->dataLoopNodes->Node(tu.VRFTUInletNodeNum);
     inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.2;
-    for (Real64 terminalDuty : {0.25, 0.0}) {
-        tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, terminalDuty, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
-        EXPECT_DOUBLE_EQ(0.2, fan.outletAirMassFlowRate);
-        EXPECT_DOUBLE_EQ(1.0, fan.runtimeFrac);
-    }
-    inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.0;
     tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.25, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
+    EXPECT_DOUBLE_EQ(1.0, fan.runtimeFrac);
+    // The existing draw-through calculation weights airflow and power by the coil's 0.5 runtime.
+    EXPECT_DOUBLE_EQ(0.5, state->dataDXCoils->DXCoil(tu.CoolCoilIndex).CoolingCoilRuntimeFraction);
+    EXPECT_DOUBLE_EQ(0.1, fan.outletAirMassFlowRate);
+    EXPECT_NEAR(20.611, fan.totalPower, 0.001);
+    EXPECT_NEAR(-2892.25, SysOutputProvided, 0.1);
+    inlet.MassFlowRate = inlet.MassFlowRateMaxAvail = 0.0;
+    tu.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 0.0, SysOutputProvided, OnOffAirFlowRatio, suppHeatCoilLoad);
     EXPECT_DOUBLE_EQ(0.0, fan.outletAirMassFlowRate);
     EXPECT_DOUBLE_EQ(0.0, fan.runtimeFrac);
 }

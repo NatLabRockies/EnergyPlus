@@ -1477,8 +1477,6 @@ bool getHPWaterHeaterInput(EnergyPlusData &state)
             HPWH.coilType = HVAC::CoilType::Invalid;
             if (HPWH.bIsIHP) {
                 HPWH.DXCoilType = "COILSYSTEM:INTEGRATEDHEATPUMP:AIRSOURCE";
-                int VSCoilNum = state.dataIntegratedHP->IntegratedHeatPumps(HPWH.DXCoilNum).SCWHCoilIndex;
-                HPWH.dxCoilAvailSched = state.dataVariableSpeedCoils->VarSpeedCoil(VSCoilNum).availSched;
             } else {
                 HPWH.DXCoilType = state.dataVariableSpeedCoils->VarSpeedCoil(HPWH.DXCoilNum).VarSpeedCoilType;
                 HPWH.dxCoilAvailSched = state.dataVariableSpeedCoils->VarSpeedCoil(HPWH.DXCoilNum).availSched;
@@ -9498,6 +9496,16 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
     }
 }
 
+bool HeatPumpWaterHeaterData::waterHeatingCoilScheduledOff(EnergyPlusData const &state) const
+{
+    if (bIsIHP) {
+        int const coilIndex = state.dataIntegratedHP->IntegratedHeatPumps(DXCoilNum).waterHeatingCoilIndex();
+        // Space-only and idle modes have no water-heating coil schedule to enforce.
+        return coilIndex > 0 && state.dataVariableSpeedCoils->VarSpeedCoil(coilIndex).availSched->getCurrentVal() <= 0.0;
+    }
+    return dxCoilAvailSched->getCurrentVal() <= 0.0;
+}
+
 void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool const FirstHVACIteration)
 {
 
@@ -10339,8 +10347,8 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
         }
     }
 
-    bool const coilAvailable = HeatPump.dxCoilAvailSched->getCurrentVal() > 0.0;
-    if (!coilAvailable) {
+    bool const coilScheduledOff = HeatPump.waterHeatingCoilScheduledOff(state);
+    if (coilScheduledOff) {
         state.dataWaterThermalTanks->hpPartLoadRatio = 0.0;
         this->SourceMassFlowRate = 0.0;
     }
@@ -10373,7 +10381,7 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     // set water-side mass flow rate for final calculation
     state.dataLoopNodes->Node(HPWaterInletNode).MassFlowRate = MdotWater * state.dataWaterThermalTanks->hpPartLoadRatio;
 
-    if (coilAvailable) {
+    if (!coilScheduledOff) {
 
         if (MaxSpeedNum > 0) {
 

@@ -52,7 +52,9 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/IntegratedHeatPump.hh>
+#include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/VariableSpeedCoils.hh>
+#include <EnergyPlus/WaterThermalTanks.hh>
 
 using namespace EnergyPlus;
 
@@ -195,6 +197,29 @@ TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilIndex)
         ihp.CurMode = mode;
         EXPECT_EQ(4, ihp.waterHeatingCoilIndex());
     }
+}
+
+TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilAvailabilityFollowsMode)
+{
+    state->init_state(*state);
+    WaterThermalTanks::HeatPumpWaterHeaterData hpwh;
+    hpwh.bIsIHP = true;
+    hpwh.DXCoilNum = 1;
+    state->dataIntegratedHP->IntegratedHeatPumps.allocate(1);
+    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(1);
+    ihp.DWHCoilIndex = 1;
+    ihp.SCWHCoilIndex = 2;
+    auto &coils = state->dataVariableSpeedCoils->VarSpeedCoil;
+    coils.allocate(2);
+    coils(1).availSched = Sched::GetScheduleAlwaysOn(*state);
+    coils(2).availSched = Sched::GetScheduleAlwaysOff(*state);
+
+    ihp.CurMode = IHPOperationMode::DedicatedWaterHtg;
+    EXPECT_FALSE(hpwh.waterHeatingCoilScheduledOff(*state));
+    ihp.CurMode = IHPOperationMode::SCWHMatchWH;
+    EXPECT_TRUE(hpwh.waterHeatingCoilScheduledOff(*state));
+    ihp.CurMode = IHPOperationMode::SpaceClg;
+    EXPECT_FALSE(hpwh.waterHeatingCoilScheduledOff(*state));
 }
 
 TEST_F(EnergyPlusFixture, ASIHP_GetMaxSpeedNumIHP)
