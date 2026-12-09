@@ -50,6 +50,7 @@
 
 // C++ Headers
 #include <functional>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 
@@ -380,13 +381,7 @@ namespace DataRuntimeLanguage {
             return *this;
         }
 
-        ErlErrorString &operator=(ErlErrorString &&other) noexcept
-        {
-            if (!empty() || !other.empty()) {
-                swap(other);
-            }
-            return *this;
-        }
+        ErlErrorString &operator=(ErlErrorString &&) noexcept = default;
     };
 
     struct ErlValueType
@@ -426,6 +421,10 @@ namespace DataRuntimeLanguage {
         {
         }
     };
+
+    // The interpreter moves Erl values frequently. Keep both move operations nonthrowing.
+    static_assert(std::is_nothrow_move_constructible_v<ErlValueType>);
+    static_assert(std::is_nothrow_move_assignable_v<ErlValueType>);
 
     struct ErlVariableType
     {
