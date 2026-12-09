@@ -152,7 +152,7 @@ namespace RuntimeLanguageProcessor {
 
     int NewExpression(EnergyPlusData &state);
 
-    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound);
+    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound, int StackNum = 0, int InstructionNum = 0);
 
     void GetRuntimeLanguageUserInput(EnergyPlusData &state);
 
