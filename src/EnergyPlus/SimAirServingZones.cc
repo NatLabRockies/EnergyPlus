@@ -2303,7 +2303,6 @@ void ConnectReturnNodes(EnergyPlusData &state)
         return;
     }
 
-    bool returnPathFound = false;
     // Loop over all controlled zones
     for (int ctrlZoneNum = 1; ctrlZoneNum <= state.dataGlobal->NumOfZones; ++ctrlZoneNum) {
         auto &thisZoneEquip = state.dataZoneEquip->ZoneEquipConfig(ctrlZoneNum);
@@ -2312,12 +2311,12 @@ void ConnectReturnNodes(EnergyPlusData &state)
         }
         // Loop over each return node for this zone
         for (int zoneOutNum = 1; zoneOutNum <= thisZoneEquip.NumReturnNodes; ++zoneOutNum) {
-            returnPathFound = false;
-            int airLoopNum = 0;
+            bool returnPathFound = false;
             int thisReturnNode = thisZoneEquip.ReturnNode(zoneOutNum);
             // Loop over all return paths
             for (int retPathNum = 1; retPathNum <= state.dataZoneEquip->NumReturnAirPaths; ++retPathNum) {
                 auto const &thisRetPath = state.dataZoneEquip->ReturnAirPath(retPathNum);
+                int airLoopNum = 0;
                 // Find which airloop this return path is on
                 for (int sysNum = 1; sysNum <= NumPrimaryAirSys; ++sysNum) {
                     if (AirToZoneNodeInfo(sysNum).NumReturnNodes > 0) {
@@ -2346,6 +2345,7 @@ void ConnectReturnNodes(EnergyPlusData &state)
                         auto const &thisPlenum = state.dataZonePlenum->ZoneRetPlenCond(thisRetPath.ComponentIndex(compNum));
                         for (int inNode = 1; inNode <= thisPlenum.NumInletNodes; ++inNode) {
                             if (thisReturnNode == thisPlenum.InletNode(inNode)) {
+                                thisZoneEquip.ReturnNodePlenumNum(zoneOutNum) = thisRetPath.ComponentIndex(compNum);
                                 thisZoneEquip.ReturnNodeAirLoopNum(zoneOutNum) = airLoopNum; // set the return node airloop num
                                 thisZoneEquip.ReturnNodeRetPathNum(zoneOutNum) = retPathNum;
                                 thisZoneEquip.ReturnNodeRetPathCompNum(zoneOutNum) = compNum;
@@ -2363,6 +2363,7 @@ void ConnectReturnNodes(EnergyPlusData &state)
                 }
             }
 
+            int const airLoopNum = thisZoneEquip.ReturnNodeAirLoopNum(zoneOutNum);
             if (airLoopNum > 0) {
                 // Find matching inlet node connected to the same air loop
                 for (int inletNum = 1; inletNum <= thisZoneEquip.NumInletNodes; ++inletNum) {
@@ -2400,6 +2401,36 @@ void ConnectReturnNodes(EnergyPlusData &state)
                     }
                 }
             }
+        }
+    }
+
+    // Terminal initialization may not have set the ADU's AirLoopNum yet. Its zone inlet already identifies the supply loop.
+    for (int aduNum = 1; aduNum <= state.dataDefineEquipment->AirDistUnit.isize(); ++aduNum) {
+        auto &adu = state.dataDefineEquipment->AirDistUnit(aduNum);
+        if (adu.ZoneEqNum == 0) {
+            continue;
+        }
+        auto &zone = state.dataZoneEquip->ZoneEquipConfig(adu.ZoneEqNum);
+        int const inletNum = Util::FindIntInList(zone.InletNode, adu.OutletNodeNum) + 1;
+        int const supplyLoop = inletNum > 0 ? zone.InletNodeAirLoopNum(inletNum) : 0;
+        for (int retNum = 1; supplyLoop > 0 && retNum <= zone.NumReturnNodes; ++retNum) {
+            int const plenumNum = zone.ReturnNodePlenumNum(retNum);
+            if (plenumNum > 0 && zone.ReturnNodeAirLoopNum(retNum) == supplyLoop) {
+                adu.RetPlenumNum = plenumNum;
+                auto &plenum = state.dataZonePlenum->ZoneRetPlenCond(plenumNum);
+                plenum.ADUIndex.push_back(aduNum);
+                ++plenum.NumADUs;
+                break;
+            }
+        }
+        if ((adu.UpStreamLeak || adu.DownStreamLeak) && adu.RetPlenumNum == 0) {
+            ShowWarningError(state,
+                             std::format("No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit={} in Zone={}",
+                                         adu.Name,
+                                         zone.ZoneName));
+            ShowContinueError(state,
+                              "The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+                              "included in the system return flow.");
         }
     }
 }
