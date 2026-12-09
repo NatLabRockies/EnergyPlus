@@ -370,10 +370,20 @@ namespace DataRuntimeLanguage {
             }
         }
 
+        ErlErrorString(ErlErrorString &&) noexcept = default;
+
         ErlErrorString &operator=(ErlErrorString const &other)
         {
             if (!empty() || !other.empty()) {
                 assign(other);
+            }
+            return *this;
+        }
+
+        ErlErrorString &operator=(ErlErrorString &&other) noexcept
+        {
+            if (!empty() || !other.empty()) {
+                swap(other);
             }
             return *this;
         }
