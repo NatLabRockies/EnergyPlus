@@ -72,46 +72,16 @@ namespace CommandLineInterface {
 
     int ProcessArgs(EnergyPlusData &state, const std::vector<std::string> &args)
     {
-        using size_type = std::string::size_type;
-
-        // Expand long-name options using "=" sign in to two arguments
-        // and expand multiple short options into separate arguments
-        std::vector<std::string> arguments;
-
-        std::string const dash("-");
-
-        for (const auto &inputArg : args) {
-
-            size_type const doubleDashPosition = inputArg.find("--");
-            size_type const equalsPosition = inputArg.find("=");
-
-            if (doubleDashPosition == 0 && equalsPosition != std::string::npos) { // --option=value
-                arguments.push_back(inputArg.substr(0, equalsPosition));
-                arguments.push_back(inputArg.substr(equalsPosition + 1, inputArg.size() - 1));
-            } else if (doubleDashPosition == 0 && inputArg.size() == 2) {
-                // Filter it out, it's a bash-like separator (end of the command options, before positionals arguments are accepted)
-            } else if ((inputArg.size() > 2) && (inputArg[0] == '-') && (inputArg[1] != '-')) { // -abc style
-                for (size_type c = 1; c < inputArg.size(); ++c) {
-                    arguments.push_back(dash + inputArg[c]);
-                }
-            } else { // ?
-                arguments.push_back(inputArg);
-            }
-        }
-
-        // erase the first element, which is the name of the program
-        const std::string programName = std::move(arguments.front());
-        arguments.erase(arguments.begin());
-
-        size_type const argCount = arguments.size();
-        bool const legacyMode = (argCount == 0);
+        // CLI11 consumes the argument vector from the back.
+        std::vector<std::string> arguments(args.rbegin(), args.rend() - 1);
+        bool const legacyMode = arguments.empty();
 
         // Set path of EnergyPlus program path (if we aren't overriding it)
         if (!state.dataGlobal->installRootOverride) {
             state.dataStrGlobals->exeDirectoryPath = FileSystem::getParentDirectoryPath(FileSystem::getAbsolutePath(FileSystem::getProgramPath()));
         }
 
-        CLI::App app{"energyplus", programName};
+        CLI::App app{"energyplus", args.front()};
         // opt.add("", false, 0, 0, "Display version information", "-v", "--version");
         app.set_version_flag("-v,--version", EnergyPlus::DataStringGlobals::VerString);
 
@@ -213,26 +183,7 @@ Built on Platform: {}
             ->required(false)
             ->check(CLI::ExistingFile);
 
-        // Catching it myself, so I can print the arguments vector before it's mutated
-        bool debugCLI = std::any_of(args.begin(), args.end(), [](const auto &arg) { return arg == "--debug-cli"; });
-        if (debugCLI) {
-            {
-                EnergyPlus::print("ProcessArgs: received args\n");
-                int na = 0;
-                for (const auto &a : args) {
-                    EnergyPlus::print("* {}: '{}'\n", na++, a);
-                }
-            }
-            {
-                EnergyPlus::print("\nAfter massaging/expanding of args\n");
-                int na = 0;
-                for (const auto &a : arguments) {
-                    EnergyPlus::print("* {}: '{}'\n", na++, a);
-                }
-            }
-            EnergyPlus::print("\n");
-        }
-        // bool debugCLI = false;
+        bool debugCLI = false;
         app.add_flag("--debug-cli", debugCLI, "Print the result of the CLI assignments to the console and exit")->group(""); // Empty group to hide it
 
 #if LINK_WITH_PYTHON
@@ -321,6 +272,28 @@ main([)python";
             exit(0);
         });
 
+        auto *readVarsSubCommand = auxiliaryToolsSubcommand->add_subcommand("readvars", "Python ReadVarsESO postprocessor");
+        readVarsSubCommand->set_help_flag();
+        std::vector<std::string> readVarsArgs;
+        readVarsSubCommand->preparse_callback([&arguments, &readVarsArgs](std::size_t) {
+            // ReadVars owns every token after the subcommand, including its own "--".
+            readVarsArgs.assign(arguments.rbegin(), arguments.rend());
+            arguments.clear();
+        });
+        readVarsSubCommand->footer(
+            "You can pass extra arguments after the readvars keyword; they will be forwarded to the ReadVarsESO postprocessor.");
+
+        readVarsSubCommand->callback([&state, &readVarsArgs] {
+            int status = static_cast<int>(ReturnCodes::Failure);
+            try {
+                EnergyPlus::Python::PythonEngine engine(state);
+                status = engine.callFunctionWithStringList("readvars.process", "run", readVarsArgs);
+            } catch (std::runtime_error const &error) {
+                EnergyPlus::print(stderr, "ERROR: {}\n", error.what());
+            }
+            exit(status);
+        });
+
         auto *gheDesignerSubCommand = auxiliaryToolsSubcommand->add_subcommand("ghedesigner", "GHEDesigner Operation");
         gheDesignerSubCommand->add_option("args", python_fwd_args, "Extra Arguments forwarded to GHEDesigner")->option_text("ARG ...");
         gheDesignerSubCommand->positionals_at_end(true);
@@ -350,10 +323,6 @@ run_manager_from_cli()
         const bool eplusRunningViaAPI = state.dataGlobal->eplusRunningViaAPI;
 
         try {
-            // app.parse(argc, argv);
-            // CLI11 when passing argc, argv creates a vector<string> but **in reverse** order:
-            // https://github.com/CLIUtils/CLI11/blob/291c58789c031208f08f4f261a858b5b7083e8e2/include/CLI/impl/App_inl.hpp#L476-L488
-            std::reverse(arguments.begin(), arguments.end());
             app.parse(arguments);
         } catch (const CLI::Success &e) {
             int const return_code = app.exit(e);
@@ -371,6 +340,10 @@ run_manager_from_cli()
         }
 
         if (debugCLI) {
+            EnergyPlus::print("ProcessArgs: received args\n");
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                EnergyPlus::print("* {}: '{}'\n", i, args[i]);
+            }
             EnergyPlus::print(stderr,
                               R"debug(
 state.dataGlobal->AnnualSimulation = {},
@@ -932,15 +905,13 @@ state.dataStrGlobals->inputFilePath='{:g}',
     int runReadVarsESO(EnergyPlusData &state)
     {
         fs::path readVarsPath = (state.dataStrGlobals->exeDirectoryPath / "ReadVarsESO").replace_extension(FileSystem::exeExtension);
-
         if (!FileSystem::fileExists(readVarsPath)) {
             readVarsPath = (state.dataStrGlobals->exeDirectoryPath / "PostProcess" / "ReadVarsESO").replace_extension(FileSystem::exeExtension);
             if (!FileSystem::fileExists(readVarsPath)) {
-                // should report the error differently if the user is calling into E+ through EXE or DLL
                 if (state.dataGlobal->eplusRunningViaAPI) {
                     DisplayString(
                         state,
-                        "ERROR: Could not find ReadVarsESO executable.  When calling through C API, make sure to call setEnergyPlusRootDirectory");
+                        "ERROR: Could not find ReadVarsESO executable. When calling through C API, make sure to call setEnergyPlusRootDirectory.");
                 } else {
                     DisplayString(state, std::format("ERROR: Could not find ReadVarsESO executable: {}.", FileSystem::getAbsolutePath(readVarsPath)));
                 }
@@ -952,7 +923,8 @@ state.dataStrGlobals->inputFilePath='{:g}',
         fs::path const MVIfile = (state.dataStrGlobals->inputDirPath / state.dataStrGlobals->inputFilePathNameOnly).replace_extension(".mvi");
 
         const bool rviFileExists = FileSystem::fileExists(RVIfile);
-        if (!rviFileExists) {
+        const bool runRvi = rviFileExists || FileSystem::fileExists(state.files.eso.filePath);
+        if (runRvi && !rviFileExists) {
             std::ofstream ofs{RVIfile};
             if (!ofs.good()) {
                 ShowFatalError(state, std::format("EnergyPlus: Could not open file \"{}\" for output (write).", RVIfile));
@@ -963,34 +935,52 @@ state.dataStrGlobals->inputFilePath='{:g}',
         }
 
         const bool mviFileExists = FileSystem::fileExists(MVIfile);
-        if (!mviFileExists) {
+        const bool runMvi = mviFileExists || FileSystem::fileExists(state.files.mtr.filePath);
+        if (runMvi && !mviFileExists) {
             std::ofstream ofs{MVIfile};
             if (!ofs.good()) {
-                ShowFatalError(state, std::format("EnergyPlus: Could not open file \"{}\" for output (write).", RVIfile));
+                ShowFatalError(state, std::format("EnergyPlus: Could not open file \"{}\" for output (write).", MVIfile));
             } else {
                 ofs << FileSystem::toString(state.files.mtr.filePath) << '\n';
                 ofs << FileSystem::toString(state.files.mtr_csv.filePath) << '\n';
             }
         }
 
-        // We quote the paths in case we have spaces
-        // "/Path/to/ReadVarEso" "/Path/to/folder with spaces/file.rvi" unlimited
-        std::string const readVarsRviCommand = "\"" + FileSystem::toString(readVarsPath) + "\" \"" + FileSystem::toString(RVIfile) + "\" unlimited";
-        std::string const readVarsMviCommand = "\"" + FileSystem::toString(readVarsPath) + "\" \"" + FileSystem::toString(MVIfile) + "\" unlimited";
+        auto runReadVars = [&state, &readVarsPath](fs::path const &controlFile) {
+            // We quote the paths in case they contain spaces. systemCall handles the platform-specific shell invocation.
+            std::string const command = "\"" + FileSystem::toString(readVarsPath) + "\" \"" + FileSystem::toString(controlFile) + "\" unlimited";
+            int const status = FileSystem::systemCall(command);
+            if (status != static_cast<int>(ReturnCodes::Success)) {
+                DisplayString(state, std::format("ERROR: ReadVarsESO failed for '{}' with exit code {}.", FileSystem::toString(controlFile), status));
+            }
+            return status;
+        };
 
-        // systemCall will be responsible to handle to above command on Windows versus Unix
-        FileSystem::systemCall(readVarsRviCommand);
-        FileSystem::systemCall(readVarsMviCommand);
+        int rviStatus = static_cast<int>(ReturnCodes::Success);
+        if (runRvi) {
+            rviStatus = runReadVars(RVIfile);
+        }
 
-        if (!rviFileExists) {
+        int mviStatus = static_cast<int>(ReturnCodes::Success);
+        if (runMvi) {
+            mviStatus = runReadVars(MVIfile);
+        }
+
+        if (runRvi && !rviFileExists) {
             FileSystem::removeFile(RVIfile);
         }
 
-        if (!mviFileExists) {
+        if (runMvi && !mviFileExists) {
             FileSystem::removeFile(MVIfile);
         }
 
-        FileSystem::moveFile("readvars.audit", state.dataStrGlobals->outputRvauditFilePath);
+        if ((runRvi || runMvi) && FileSystem::fileExists("readvars.audit")) {
+            FileSystem::moveFile("readvars.audit", state.dataStrGlobals->outputRvauditFilePath);
+        }
+
+        if (rviStatus != static_cast<int>(ReturnCodes::Success) || mviStatus != static_cast<int>(ReturnCodes::Success)) {
+            return static_cast<int>(ReturnCodes::Failure);
+        }
         return static_cast<int>(ReturnCodes::Success);
     }
 

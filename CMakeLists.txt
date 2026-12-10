@@ -139,6 +139,11 @@ endif()
 #######################################################################
 
 option(LINK_WITH_PYTHON "Link with Python Library for Python Plugin Builds" OFF)
+option(PYTHON_CLI "Build the Auxiliary CLI to Call Python Utilities" OFF)
+
+if(PYTHON_CLI AND NOT LINK_WITH_PYTHON)
+  message(FATAL_ERROR "PYTHON_CLI requires LINK_WITH_PYTHON=ON")
+endif()
 
 # Turning ENABLE_GTEST_DEBUG_MODE ON will cause assertions and exceptions to halt the test case and unwind.
 # Turn this option OFF for automated testing.
@@ -175,7 +180,6 @@ endif()
 # If LINK_WITH_PYTHON, also request the Development (libs) at the same time, to ensure consistent version between interpreter and Development
 # and ask for at least 3.8 (for the PyConfig stuff).
 if(LINK_WITH_PYTHON)
-  option(PYTHON_CLI "Build the Auxiliary CLI to Call Python Utilities" OFF)
   # find_package(Python) has the problem that on github actions in particular it'll pick up the most recent python (eg 3.9) from the tool cache
   # even if you have used the setup-python action and set it to 3.8, so we make the exact version required
   set(Python_REQUIRED_VERSION "" CACHE STRING "The specific Python version you want to link to (Optional)")
@@ -195,6 +199,10 @@ if(BUILD_TESTING)
   option(ENABLE_REGRESSION_TESTING "Enable Regression Tests" OFF)
   option(ENABLE_REVERSE_DD_TESTING "Enable Reverse Design Day Tests" OFF)
   option(BUILD_WCE_TESTING "Build testing targets for Windows Calculation Engine" OFF)
+  if(ENABLE_REVERSE_DD_TESTING AND NOT BUILD_FORTRAN)
+    message(AUTHOR_WARNING "Reverse design day testing requires BUILD_FORTRAN in order to call ReadVarsESO, turning it off.")
+    set(ENABLE_REVERSE_DD_TESTING OFF)
+  endif()
   if(ENABLE_REGRESSION_TESTING)
     if(CMAKE_CL_64)
       set(ARCH_FLAG "-64bit")
@@ -247,7 +255,7 @@ if(ENABLE_REGRESSION_TESTING)
       # No Problem
       set(DO_REGRESSION_TESTING ON)
     else()
-      message(AUTHOR_WARNING "For regression testing, you must enable BUILD_FORTRAN in order to call ReadVarEso, turning it off.")
+      message(AUTHOR_WARNING "For regression testing, you must enable BUILD_FORTRAN in order to call ReadVarsESO, turning it off.")
       set(DO_REGRESSION_TESTING OFF)
     endif()
   endif()

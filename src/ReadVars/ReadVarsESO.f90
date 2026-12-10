@@ -1368,7 +1368,7 @@
     write(auditunit,*) 'Requested ESO file='//trim(inputfilename)
     write(auditunit,*) 'does not exist.  ReadVarsESO program terminated.'
     write(auditunit,*) 'ReadVarsESO program terminated.'
-    stop
+    stop 1
 
 904 write(*,*) 'Requested Report Variable input file='//trim(varfilename)
     write(*,*) 'does not exist.  Check eplusout.err file for possible explanations.'

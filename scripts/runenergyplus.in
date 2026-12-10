@@ -121,8 +121,6 @@ PRG_N=energyplus
 PRG_X=ExpandObjects
 # Name of EPMacro executable
 PRG_M=EPMacro
-# Name of ReadVarsESO executable
-PRG_R=ReadVarsESO
 # Name of hvac-diagram executable
 PRG_H=HVAC-Diagram
 # Name of Basement executable
@@ -582,7 +580,7 @@ fi
 if [ -f "${INP_P}/${ARG1}.rvi" ]; then
   #  link to the rvi
   ln -s "${INP_P}/${ARG1}.rvi" eplusout.inp
-else
+elif [ -f eplusout.eso ]; then
   echo eplusout.eso >eplusout.inp
   echo eplusout.csv >>eplusout.inp
 fi
@@ -590,7 +588,7 @@ fi
 if [ -f "${INP_P}/${ARG1}.mvi" ]; then
   #  link to the mvi
   ln -s "${INP_P}/${ARG1}.mvi" eplusmtr.inp
-else
+elif [ -f eplusout.mtr ]; then
   echo eplusout.mtr >eplusmtr.inp
   echo eplusmtr.csv >>eplusmtr.inp
 fi
@@ -600,12 +598,15 @@ fi
 #if %maxcol%==nolimit SET rvset=unlimited
 
 if $auto_eplus_dir; then
-  "$ENERGYPLUS_DIR/bin/$PRG_R" eplusout.inp unlimited
-  "$ENERGYPLUS_DIR/bin/$PRG_R" eplusmtr.inp unlimited
+  readvars="$ENERGYPLUS_DIR/bin/ReadVarsESO"
 else
-  "$ENERGYPLUS_DIR/PostProcess/$PRG_R" eplusout.inp unlimited
-  "$ENERGYPLUS_DIR/PostProcess/$PRG_R" eplusmtr.inp unlimited
+  readvars="$ENERGYPLUS_DIR/PostProcess/ReadVarsESO"
 fi
+for control in eplusout.inp eplusmtr.inp; do
+  if [ -f "$control" ]; then
+    "$readvars" "$control" unlimited || RETVAL=1
+  fi
+done
 
 if [ -f eplusout.bnd ]; then
   if $auto_eplus_dir; then
