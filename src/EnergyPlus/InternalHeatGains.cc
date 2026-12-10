@@ -240,6 +240,81 @@ namespace InternalHeatGains {
         }
     }
 
+    // Evaluate one rack's input schedules once, before the rack is apportioned to spaces.
+    static void setITECoilDesignLoadFractions(EnergyPlusData &state, std::vector<DataHeatBalance::ITELiquidCoolingCoilSpec> &coils)
+    {
+        std::vector<Real64> fractions;
+        std::vector<Sched::ScheduleDetailed const *> schedules;
+        bool usesStandardTime = false;
+        bool usesDaylightSaving = false;
+        for (auto const &coil : coils) {
+            auto *schedule = coil.LoadFractionSched;
+            fractions.push_back(schedule ? schedule->getMaxVal(state) : coil.LoadFraction);
+            auto const *detailed = dynamic_cast<Sched::ScheduleDetailed const *>(schedule);
+            schedules.push_back(detailed);
+            if (detailed) {
+                usesDaylightSaving |= detailed->UseDaylightSaving;
+                usesStandardTime |= !detailed->UseDaylightSaving;
+            }
+        }
+
+        Real64 const sumOfMaxima = std::accumulate(fractions.begin(), fractions.end(), 0.0);
+        if (sumOfMaxima <= 1.0 || (!usesStandardTime && !usesDaylightSaving)) {
+            for (std::size_t i = 0; i < coils.size(); ++i) {
+                coils[i].designLoadFraction = fractions[i] / std::max(1.0, sumOfMaxima);
+            }
+            return;
+        }
+
+        // Reuse the result when successive dates or day types reference the same set of day schedules.
+        struct DayProfile
+        {
+            Sched::DaySchedule const *today = nullptr;
+            Sched::DaySchedule const *previous = nullptr; // used for standard-time files during the first hour of daylight time
+            bool operator==(DayProfile const &) const = default;
+        };
+        std::vector<DayProfile> profiles(coils.size()), lastProfiles;
+        int const stepsPerHour = state.dataGlobal->TimeStepsInHour;
+        int const stepsPerDay = Constant::iHoursInDay * stepsPerHour;
+        for (bool daylightSaving : {false, true}) {
+            if (daylightSaving && !(usesStandardTime && usesDaylightSaving)) {
+                break; // Shifting all schedules together gives the same peak shares.
+            }
+            for (int day = 1; day <= 366; ++day) {
+                for (int dayType = (int)Sched::DayType::Sunday; dayType < (int)Sched::DayType::Num; ++dayType) {
+                    for (std::size_t i = 0; i < coils.size(); ++i) {
+                        if (auto const *schedule = schedules[i]) {
+                            profiles[i].today = schedule->weekScheds[day]->dayScheds[dayType];
+                            if (daylightSaving && !schedule->UseDaylightSaving) {
+                                // Schedule:File uses the same profile for all day types at a given date.
+                                profiles[i].previous = schedule->weekScheds[day == 1 ? 366 : day - 1]->dayScheds[dayType];
+                            }
+                        }
+                    }
+                    if (profiles == lastProfiles) {
+                        continue;
+                    }
+                    lastProfiles = profiles;
+                    for (int step = 0; step < stepsPerDay; ++step) {
+                        for (std::size_t i = 0; i < coils.size(); ++i) {
+                            auto const &[today, previous] = profiles[i];
+                            if (previous) {
+                                int const standardStep = step - stepsPerHour;
+                                fractions[i] = standardStep < 0 ? previous->tsVals[stepsPerDay + standardStep] : today->tsVals[standardStep];
+                            } else if (today) {
+                                fractions[i] = today->tsVals[step];
+                            }
+                        }
+                        Real64 const divisor = std::max(1.0, std::accumulate(fractions.begin(), fractions.end(), 0.0));
+                        for (std::size_t i = 0; i < coils.size(); ++i) {
+                            coils[i].designLoadFraction = std::max(coils[i].designLoadFraction, fractions[i] / divisor);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     void GetInternalHeatGainsInput(EnergyPlusData &state)
     {
 
@@ -4422,6 +4497,10 @@ namespace InternalHeatGains {
                     ShowSevereCustom(
                         state, eoh, std::format("The sum of the Cooling Coil Load Fractions ({:.4f}) must not exceed 1.0.", staticLoadFracSum));
                     ErrorsFound = true;
+                }
+
+                if (!ErrorsFound) {
+                    setITECoilDesignLoadFractions(state, coolingCoils);
                 }
 
                 std::string const endUseSubcategoryCPU = IHGAlphas(7);
@@ -9574,6 +9653,11 @@ namespace InternalHeatGains {
         if (state.dataHeatBal->TotITELiquidCooledEquip > 0) {
             CalcZoneITEqLiquidCooled(state);
         }
+        if (state.dataGlobal->ZoneSizingCalc) {
+            for (auto &plate : state.dataLiquidCooledITE->coldPlates) {
+                plate.calcZoneSizingGain(state);
+            }
+        }
 
         CalcWaterThermalTankZoneGains(state);
         PipeHeatTransfer::PipeHTData::CalcZonePipesHeatGain(state);
@@ -10469,19 +10553,14 @@ namespace InternalHeatGains {
         // the same coil, so their floor-area-apportioned shares are summed back to the object's full design load.
         //
         // This is a purely analytical calculation from design/nameplate input values, not a value sampled from
-        // the simulation. The maxima of the Liquid Heat Capture Fraction and Load Fraction schedules are used
-        // independently, so the result is conservative if those schedules do not peak at the same time. If the
-        // rack's design Load Fractions sum to more than 1.0, they are normalized as in CalcZoneITEqLiquidCooled.
+        // the simulation. The maximum capture fraction and the peak normalized share of this plate are
+        // independent sizing inputs.
 
         if (state.dataInternalHeatGains->GetInternalHeatGainsInputFlag) {
             ShowFatalError(state, "GetITEColdPlateDesignLoadPerPlate: Function called prior to Getting Internal Heat Gains Input.");
         }
 
         std::string const coilNameUC = Util::makeUPPER(coilName);
-
-        auto designLoadFraction = [&state](DataHeatBalance::ITELiquidCoolingCoilSpec const &coil) {
-            return (coil.LoadFractionSched != nullptr) ? coil.LoadFractionSched->getMaxVal(state) : coil.LoadFraction;
-        };
 
         Real64 designLoad = 0.0;
         for (int Loop = 1; Loop <= state.dataHeatBal->TotITELiquidCooledEquip; ++Loop) {
@@ -10491,24 +10570,13 @@ namespace InternalHeatGains {
                     continue;
                 }
 
-                // Match CalcZoneITEqLiquidCooled, which normalizes Load Fractions that sum to more than 1.0
-                Real64 loadFractionSum = 0.0;
-                for (auto const &otherCoil : thisEquip.CoolingCoils) {
-                    loadFractionSum += designLoadFraction(otherCoil);
-                }
-
                 Real64 liquidHeatCaptureFraction = thisEquip.LiquidHeatCaptureFractionDesign;
                 if (thisEquip.liquidHeatCaptureFracSched != nullptr) {
                     liquidHeatCaptureFraction *= thisEquip.liquidHeatCaptureFracSched->getMaxVal(state);
                 }
                 liquidHeatCaptureFraction = std::clamp(liquidHeatCaptureFraction, 0.0, 1.0);
 
-                Real64 loadFraction = designLoadFraction(coil);
-                if (loadFractionSum > 1.0) {
-                    loadFraction /= loadFractionSum;
-                }
-
-                designLoad += thisEquip.DesignTotalPower * liquidHeatCaptureFraction * loadFraction;
+                designLoad += thisEquip.DesignTotalPower * liquidHeatCaptureFraction * coil.designLoadFraction;
             }
         }
 

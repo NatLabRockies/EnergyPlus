@@ -9541,6 +9541,8 @@ This alpha field contains the unique name of the cold plate. Any reference to th
 
 This alpha field contains the name of the schedule (ref: Schedules) that denotes whether the cold plate is available during a given time period. A schedule value greater than 0 indicates that the cold plate is available. At a schedule value of zero or less, the plate requests zero flow, uses zero auxiliary electric power, and releases its full IT load to the specified zone or space in the current HVAC timestep. Coolant flowing through the branch passes through the unavailable plate at its inlet temperature. If this field is blank, the cold plate is always available.
 
+During zone sizing, an unavailable cold plate releases its assigned rack load and any supplemental scheduled load to its specified zone or space. Zone sizing assumes that an available plate can remove its load.
+
 \paragraph{Field: Inlet Node}\label{field-inlet-node-coilcoolingitecoldplate}
 
 This alpha field contains the name of the node through which the liquid coolant enters the cold plate from the plant loop.
@@ -9605,9 +9607,13 @@ This numeric field is a multiplier applied to the design load that is used to au
 
 This choice field specifies the design load that is used to autosize the nominal liquid flow rate. The choices are \textbf{ColdPlateCapacity} and \textbf{MaximumITELoad}. The default is \textbf{ColdPlateCapacity}.
 
-With \textbf{ColdPlateCapacity}, the design load is the heat the cold plate transfers when the case is at the \emph{Target Case Operating Temperature}, the coolant enters at the Sizing:Plant design loop exit temperature, and the thermal resistance is the nominal thermal resistance. The load of the IT equipment is not used.
+With \textbf{ColdPlateCapacity}, the design load is the heat the cold plate transfers when the case is at the \emph{Target Case Operating Temperature}, the coolant enters at the Sizing:Plant design loop exit temperature, and the thermal resistance is the nominal thermal resistance. The design coolant outlet temperature is the loop exit temperature plus the loop design temperature difference. Autosizing requires the target case temperature to be at least the design coolant outlet temperature for \textbf{Standard} and strictly above it for \textbf{LMTD}. If the design temperatures fail this check and the nominal flow is specified, EnergyPlus keeps the specified flow and issues a warning that the design comparison was skipped. The load of the IT equipment is not used.
 
-With \textbf{MaximumITELoad}, the design load is the maximum IT load of one cold plate, multiplied by the \emph{Sizing Factor}, and limited to the heat the cold plate transfers when the case is at the \emph{Maximum Case Temperature}. The maximum IT load is the sum of the design liquid heat load that the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object passes to one cold plate and the maximum value of the schedule in the field \emph{IT Equipment Load Schedule Name}. The design liquid heat load of the paired object is its \emph{Design Power Input} times the maxima of its liquid heat capture fraction and of the load fraction of this cold plate, for one rack (divided by the multiplier of the object when the cold plate represents one cold plate per rack, see the field \emph{Follow IT Equipment Multipliers}). A paired object or the \emph{IT Equipment Load Schedule Name} is required for this choice. If the maximum IT load is not greater than 0, an autosized nominal liquid flow rate is an error; with a nominal flow rate specified by the user, a warning is issued and the design flow rate is not calculated for comparison.
+With \textbf{MaximumITELoad}, the design load is the maximum IT load of one cold plate multiplied by the \emph{Sizing Factor}, up to the thermal-resistance upper bound at nominal flow. A separate sizing check compares the full IT load with the capacity attainable at the design coolant inlet temperature and the flow the plate can request. The maximum IT load is the sum of the design liquid heat load that the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object passes to one cold plate and the maximum value of the schedule in the field \emph{IT Equipment Load Schedule Name}. For one rack, the design liquid load assigned to a plate is the \emph{Design Power Input} times the maximum liquid heat capture fraction times the plate's peak normalized load fraction. The \emph{Follow IT Equipment Multipliers} field determines how many racks each plate serves.
+
+To find a plate's peak share, EnergyPlus evaluates the coil load fractions together at each schedule timestep. When their sum exceeds one, it divides each fraction by the sum. It takes the maximum resulting share for each plate over the schedule year and all day types, including design days. If the fraction schedules use different daylight saving settings, sizing considers both standard-time and daylight-time alignments.
+
+A paired object or the \emph{IT Equipment Load Schedule Name} is required for this choice. If the maximum IT load is not greater than 0, an autosized nominal liquid flow rate is an error; with a nominal flow rate specified by the user, a warning is issued and the design flow rate is not calculated for comparison.
 
 The \emph{Nominal Thermal Resistance} is defined at the nominal liquid flow rate. When the nominal liquid flow rate is autosized from the load, the nominal thermal resistance applies to a flow rate that is not chosen by the user: a smaller load gives a smaller nominal flow rate with the same thermal resistance. The thermal resistance at flow rates different from the nominal flow rate is given by the \emph{Thermal Resistance Modifier Curve Name}.
 
@@ -9625,25 +9631,25 @@ An example of this object in an IDF is shown below.
 
 \begin{lstlisting}
 Coil:Cooling:ITE:ColdPlate,
-  ColdPlate,                    !- Name
-  ColdPlateAvailability,        !- Availability Schedule Name
-  ColdPlateInletNode,           !- Inlet Node
-  ColdPlateOutletNode,          !- Outlet Node
-  0.025,                        !- Nominal Thermal Resistance {K/W}
-  85,                           !- Maximum Case Temperature {C}
-  80,                           !- Target Case Operating Temperature {C}
-  ColdPlateThermalResistanceModifier, !- Thermal Resistance Modifier Curve Name
-  LMTD,                         !- Thermal Resistance Method
-  Autosize,                     !- Nominal Liquid Flow Rate {m3/s}
-  Autosize,                     !- Maximum Liquid Flow Rate {m3/s}
-  30,                           !- Auxiliary Electric Power {W}
-  Zone One,                     !- Zone or Space Name
-  VariableFlow,                 !- Flow Mode
-  ColdPlateAuxiliary,           !- End-Use Subcategory
-  ITELoad,                      !- IT Equipment Load Schedule Name
-  1,                            !- Sizing Factor
-  ColdPlateCapacity,            !- Nominal Flow Rate Sizing Basis
-  ITEMultiplierAndZoneMultiplier; !- Follow IT Equipment Multipliers
+  ColdPlate,                           !- Name
+  ColdPlateAvailability,               !- Availability Schedule Name
+  ColdPlateInletNode,                  !- Inlet Node
+  ColdPlateOutletNode,                 !- Outlet Node
+  0.025,                               !- Nominal Thermal Resistance {K/W}
+  85,                                  !- Maximum Case Temperature {C}
+  80,                                  !- Target Case Operating Temperature {C}
+  ColdPlateThermalResistanceModifier,  !- Thermal Resistance Modifier Curve Name
+  LMTD,                                !- Thermal Resistance Method
+  Autosize,                            !- Nominal Liquid Flow Rate {m3/s}
+  Autosize,                            !- Maximum Liquid Flow Rate {m3/s}
+  30,                                  !- Auxiliary Electric Power {W}
+  Zone One,                            !- Zone or Space Name
+  VariableFlow,                        !- Flow Mode
+  ColdPlateAuxiliary,                  !- End-Use Subcategory
+  ITELoad,                             !- IT Equipment Load Schedule Name
+  1,                                   !- Sizing Factor
+  ColdPlateCapacity,                   !- Nominal Flow Rate Sizing Basis
+  ITEMultiplierAndZoneMultiplier;      !- Follow IT Equipment Multipliers
 \end{lstlisting}
 
 \subsubsection{Outputs}\label{outputs-coilcoolingitecoldplate}

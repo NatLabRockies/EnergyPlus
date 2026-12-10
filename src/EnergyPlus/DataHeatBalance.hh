@@ -1110,6 +1110,7 @@ namespace DataHeatBalance {
         std::string CoilName;                                      // Cooling Coil Name
         Real64 LoadFraction = 0.0;                                 // Cooling Coil Load Fraction (static)
         Sched::Schedule *LoadFractionSched = nullptr;              // Cooling Coil Load Fraction Schedule Name
+        Real64 designLoadFraction = 0.0;                           // Peak share of the rack's liquid load after normalizing coincident fractions
         Real64 assignedLoad = 0.0;                                 // Heat assigned by this rack instance to this cold plate [W]
         int coldPlateIndex = -1; // Zero-based index of the paired Coil:Cooling:ITE:ColdPlate in dataLiquidCooledITE->coldPlates, -1 if none
     };

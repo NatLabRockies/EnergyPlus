@@ -64160,9 +64160,10 @@ Coil:Cooling:ITE:ColdPlate,
        \note liquid flow rate, which equals the nominal flow rate, and the flow rate registered with the plant
        \note loop follow the same design load.
        \note ColdPlateCapacity: the heat the cold plate transfers at the Target Case Operating Temperature, the
-       \note Sizing:Plant design loop exit temperature and the nominal thermal resistance.
-       \note MaximumITELoad: the maximum IT load of one cold plate, limited to the heat the cold plate transfers at the
-       \note Maximum Case Temperature. The maximum IT load is the design liquid heat load of the paired
+       \note Sizing:Plant design loop exit temperature and the nominal thermal resistance. The target case temperature must be
+       \note at least the design coolant outlet temperature for Standard sizing and greater than it for LMTD sizing.
+       \note MaximumITELoad: the sizing factor scales the maximum IT load of one cold plate, up to the thermal-resistance
+       \note upper bound at nominal flow. The maximum IT load is the design liquid heat load of the paired
        \note ElectricEquipment:ITE:LiquidCooled object for one cold plate plus the maximum value of the IT Equipment Load
        \note Schedule Name. Requires a paired ElectricEquipment:ITE:LiquidCooled object or the IT Equipment Load Schedule Name.
        \type choice

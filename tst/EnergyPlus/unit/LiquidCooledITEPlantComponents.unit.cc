@@ -65,6 +65,7 @@
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
+#include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/FluidProperties.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
@@ -362,6 +363,97 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_TRUE(compare_eio_stream_substring("User-Specified Nominal Liquid Flow Rate [m3/s]", true));
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardDesignReturnAtMaximumCaseTemperature)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Schedule:Compact,
+          Peak450,               !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          0,                     !- Field 4
+          Until: 16:00,          !- Field 5
+          450,                   !- Field 6
+          Until: 24:00,          !- Field 7
+          0;                     !- Field 8
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard, 1.0, NominalFlowSizingBasis::MaximumITELoad, "PEAK450");
+    auto &plantSizing = state->dataSize->PlantSizData(1);
+    plantSizing.ExitTemp = 30.1;
+    plantSizing.DeltaT = 14.3;
+    coldPlate.maximumCaseTemperature = 44.4;
+    coldPlate.targetCaseOperatingTemperature = 44.4;
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+    (void)has_err_output(true);
+
+    // The design outlet and required case temperature both reach the limit, within roundoff.
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_FALSE(has_err_output(true));
+
+    plantSizing.DeltaT = 14.4;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_TRUE(compare_err_stream_substring("must be at least the Sizing:Plant loop design return temperature (44.50 C)", false));
+    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (450.00 W)", true));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardCapacitySizingDesignOutlet)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+    auto &plantSizing = state->dataSize->PlantSizData(1);
+    plantSizing.ExitTemp = 30.1;
+    plantSizing.DeltaT = 14.3;
+    coldPlate.targetCaseOperatingTemperature = 44.4;
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+    (void)has_err_output(true);
+    (void)has_eio_output(true);
+
+    // At the target case temperature the Standard plate can reach the design outlet, including roundoff.
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_FALSE(has_err_output(true));
+    EXPECT_TRUE(compare_eio_stream_substring("Design Size Design Load [W], 572", true));
+
+    // A warmer design outlet is infeasible even though it is below the maximum case temperature.
+    plantSizing.ExitTemp = 30.0;
+    plantSizing.DeltaT = 15.0;
+    coldPlate.targetCaseOperatingTemperature = 40.0;
+    constexpr Real64 specifiedFlow = 0.0001; // m3/s
+    coldPlate.nominalFlowRateWasAutoSized = false;
+    coldPlate.nominalFlowRate = specifiedFlow;
+    state->dataPlnt->PlantFinalSizesOkayToReport = false;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_FALSE(has_err_output(true));
+
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_DOUBLE_EQ(specifiedFlow, coldPlate.nominalFlowRate);
+    EXPECT_DOUBLE_EQ(specifiedFlow, coldPlate.maximumFlowRate);
+    EXPECT_TRUE(compare_err_stream_substring("The design flow comparison is skipped.", true));
+    EXPECT_EQ(std::string::npos, state->files.eio.get_output().find("Design Size Nominal Liquid Flow Rate"));
+    EXPECT_EQ(std::string::npos, state->files.eio.get_output().find("Design Size Design Load"));
+    EXPECT_TRUE(compare_eio_stream_substring("User-Specified Nominal Liquid Flow Rate [m3/s]", true));
+
+    ASSERT_THROW(resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, ""), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Target Case Operating Temperature (40.00 C) must be at least the design coolant outlet temperature "
+                                             "(45.00 C) for Standard sizing.",
+                                             true));
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ImposedFlowWithoutRequest)
 {
     // A cold plate that requests no flow can still have coolant flowing through it, e.g. when it is in series with another component
@@ -482,6 +574,41 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
     // (c) A schedule that is 0 everywhere is a fatal error when the nominal flow rate is autosized
     ASSERT_THROW(resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "ZERO", sizingFactor), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("requires a maximum IT load greater than 0 W", true));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDDesignOutletAtTarget)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::LMTD);
+    coldPlate.targetCaseOperatingTemperature = designInletTemp + loopDeltaT;
+    constexpr Real64 specifiedFlow = 0.0001; // m3/s
+    coldPlate.nominalFlowRate = specifiedFlow;
+    coldPlate.nominalFlowRateWasAutoSized = false;
+    (void)has_err_output(true);
+    (void)has_eio_output(true);
+
+    state->dataPlnt->PlantFinalSizesOkayToReport = false;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_FALSE(has_err_output(true));
+
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_DOUBLE_EQ(specifiedFlow, coldPlate.nominalFlowRate);
+    EXPECT_DOUBLE_EQ(specifiedFlow, coldPlate.maximumFlowRate);
+    EXPECT_TRUE(compare_err_stream_substring("The design flow comparison is skipped.", true));
+    EXPECT_EQ(std::string::npos, state->files.eio.get_output().find("Design Size Nominal Liquid Flow Rate"));
+    EXPECT_EQ(std::string::npos, state->files.eio.get_output().find("Design Size Design Load"));
+    EXPECT_TRUE(compare_eio_stream_substring("User-Specified Nominal Liquid Flow Rate [m3/s]", true));
+
+    ASSERT_THROW(resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, ""), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("the design coolant outlet temperature (40.00 C) for LMTD sizing", true));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
@@ -1392,6 +1519,132 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
     EXPECT_NEAR(700.0, designLoadFromFlow(*state, plateB), 1.0e-6);
     EXPECT_DOUBLE_EQ(plateB.nominalFlowRate, plateB.maximumFlowRate);
     EXPECT_TRUE(compare_eio_stream_substring("PLATEB, Design Size Maximum Liquid Flow Rate [m3/s]", false));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingUnavailablePlateGains)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Zone,
+          ZONE TWO,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        Schedule:Constant,
+          PlateB Load,           !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          5,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          0.75,                        !- Cooling Coil 1 Load Fraction
+          ,                            !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          PlateB,                      !- Cooling Coil 2 Name
+          0.25,                        !- Cooling Coil 2 Load Fraction
+          ;                            !- Cooling Coil 2 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateA Inlet,          !- Inlet Node
+          PlateA Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateB,                          !- Name
+          ,                                !- Availability Schedule Name
+          PlateB Inlet,                    !- Inlet Node
+          PlateB Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          ZONE TWO,                        !- Zone or Space Name
+          ConstantFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          PlateB Load,                     !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          MaximumITELoad,                  !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+    )IDF"));
+    getPairedITEquipmentInput(*state);
+    state->dataZoneTempPredictorCorrector->spaceHeatBalance.allocate(2);
+    createFacilityElectricPowerServiceObject(*state);
+    state->dataGlobal->ZoneSizingCalc = true;
+    auto &plates = state->dataLiquidCooledITE->coldPlates;
+    ASSERT_EQ(2u, plates.size());
+    for (auto &plate : plates) {
+        plate.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);
+    }
+
+    InternalHeatGains::InitInternalHeatGains(*state);
+    // Each copy of the rack zone receives 1500 W directly and 4500 W at Plate A.
+    EXPECT_DOUBLE_EQ(6000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 1));
+    // Plate B releases 300 W from the rack and 400 W from its schedule for each of ten plates in Zone Two.
+    EXPECT_DOUBLE_EQ(7000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
+
+    plates[1].availabilitySchedule = Sched::GetScheduleAlwaysOn(*state);
+    InternalHeatGains::InitInternalHeatGains(*state);
+    EXPECT_DOUBLE_EQ(6000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 1));
+    EXPECT_DOUBLE_EQ(0.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)

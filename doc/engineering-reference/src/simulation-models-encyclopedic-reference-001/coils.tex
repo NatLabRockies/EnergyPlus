@@ -7907,7 +7907,7 @@ For the LMTD method the design load is:
 \dot{Q}_{d} = \frac{LMTD_{d}}{R_{d}}, \qquad LMTD_{d} = \frac{\PB{T_{target} - T_{out,d}} - \PB{T_{target} - T_{in,d}}}{\ln\PB{\dfrac{T_{target} - T_{out,d}}{T_{target} - T_{in,d}}}}
 \end{equation}
 
-The target case operating temperature must be greater than the design outlet temperature for the LMTD method, and the design load must be greater than zero. The design load is multiplied by the user-specified sizing factor, \(F_{s}\):
+The design coolant outlet temperature can equal the target case operating temperature for the Standard method and must be strictly below it for the LMTD method. Autosizing requires this condition and a positive design load. The design load is multiplied by the user-specified sizing factor, \(F_{s}\):
 
 \begin{equation}
 \dot{Q}_{d,sized} = F_{s} \, \dot{Q}_{d}
@@ -7919,31 +7919,29 @@ The nominal liquid volume flow rate is the flow rate that carries the design loa
 \dot{V}_{nom} = \frac{\dot{Q}_{d,sized}}{\rho \, c_p \, \Delta T_{d}}
 \end{equation}
 
-where the density, \(\rho\), and the specific heat are evaluated at the design inlet temperature. When the target case operating temperature is greater than the design outlet temperature, the cold plate removes the design load at this flow rate with the case at the target temperature. When the maximum liquid flow rate is autosized, it is equal to the nominal flow rate. When it is specified by the user, it must be greater than or equal to the nominal flow rate. If the nominal flow rate is specified by the user and a Sizing:Plant object exists, the value above is calculated and reported for comparison.
+where the density, \(\rho\), and the specific heat are evaluated at the design inlet temperature. When the maximum liquid flow rate is autosized, it is equal to the nominal flow rate. When it is specified by the user, it must be greater than or equal to the nominal flow rate. If the nominal flow rate is specified by the user and a Sizing:Plant object exists, the value above is calculated and reported for comparison. If the design outlet temperature is infeasible for the selected method, EnergyPlus issues a warning, skips the comparison, and uses the specified nominal flow rate.
 
-The design load above is used when the nominal flow rate sizing basis is \textbf{ColdPlateCapacity}. When the basis is \textbf{MaximumITELoad}, the design load is the maximum value of the IT equipment load schedule, \(\dot{Q}_{sched}\), multiplied by the sizing factor and limited to the heat the cold plate transfers when the case is at the maximum case temperature, \(T_{case,max}\):
-
-\begin{equation}
-\dot{Q}_{limit} = \frac{T_{case,max} - T_{in,d}}{R_{d}}, \qquad \dot{Q}_{d,sized} = \min\PB{F_{s} \, \dot{Q}_{sched}, \; \dot{Q}_{limit}}
-\end{equation}
-
-The limit is the heat transferred through the thermal resistance alone, and does not depend on the nominal flow rate that is being sized: at the nominal flow rate the thermal resistance is \(R_{d}\) by definition. For the Standard method, when \(T_{case,max} - T_{in,d} \geq \Delta T_{d}\), a larger nominal flow rate than the one that carries \(\dot{Q}_{limit}\) would not allow the cold plate to transfer more heat. Otherwise, and for the LMTD method, \(\dot{Q}_{limit}\) is an upper bound: at the nominal flow rate the cold plate transfers somewhat less than \(\dot{Q}_{limit}\) (for LMTD, because of the effectiveness), and the warning below is issued if the cold plate cannot transfer the load. A flow rate above the nominal flow rate, which is possible in \textbf{VariableFlow} mode when the maximum liquid flow rate is larger than the nominal flow rate, changes the thermal resistance according to the thermal resistance modifier curve, and therefore the heat that can be transferred. The curve is normally decreasing, so that a higher flow rate lowers the thermal resistance and allows more heat to be transferred, but the model does not assume this: it uses the curve value at the flow rate ratio, whatever the shape of the curve. The autosized maximum liquid flow rate is equal to the nominal flow rate, so this does not apply to it. The nominal flow rate is then calculated from \(\dot{Q}_{d,sized}\) as above.
-
-The nominal thermal resistance is defined at the nominal flow rate. Since the cold plate is at the nominal flow rate at the design load, the heat it can transfer at the nominal flow rate is set by \(R_{d}\) and not by the flow rate, unless the coolant term, \(\dot{m} c_p\), is the smaller one. When the nominal flow rate is autosized from a load, the nominal thermal resistance applies to a flow rate that is not chosen by the user.
-
-For the \textbf{MaximumITELoad} basis, the case temperature needed to transfer \(\dot{Q}_{sched}\) at the maximum flow rate, \(\dot{V}_{max}\), is calculated with \(R_{max} = R_{nom} \, f\PB{\dot{V}_{max} / \dot{V}_{nom}}\) and \(\dot{m}_{max} = \rho \dot{V}_{max}\). For the Standard method:
+The preceding design load applies to \textbf{ColdPlateCapacity}. For \textbf{MaximumITELoad}, let \(\dot{Q}_{rack,d}\) be the paired rack's design liquid heat assigned to one plate, including the rack's maximum capture fraction, the plate's peak normalized share, and the number of racks served per plate. The maximum IT load per plate includes this contribution and the peak supplemental load from the plate's own schedule. An omitted source contributes zero.
 
 \begin{equation}
-T_{case} = T_{in,d} + \dot{Q}_{sched} \, \max\PB{R_{max}, \; \frac{1}{\dot{m}_{max} c_p}}
+\dot{Q}_{IT,max} = \dot{Q}_{rack,d} + \max_t \dot{Q}_{sched}(t)
 \end{equation}
 
-and for the LMTD method:
+The sizing factor applies to this combined load. The design load used to calculate nominal flow is limited by the thermal resistance at nominal flow, \(R_d\).
 
 \begin{equation}
-T_{case} = T_{in,d} + \frac{\dot{Q}_{sched}}{\dot{m}_{max} c_p \, \varepsilon}, \qquad \varepsilon = 1 - \exp\PB{-\frac{1}{\dot{m}_{max} c_p R_{max}}}
+\dot{Q}_{limit} = \frac{\max\PB{0, T_{case,max} - T_{in,d}}}{R_d}, \qquad
+\dot{Q}_{d,sized} = \min\PB{F_s \, \dot{Q}_{IT,max}, \; \dot{Q}_{limit}}
 \end{equation}
 
-A warning is issued if \(T_{case}\) is greater than \(T_{case,max}\), and also if \(T_{case,max}\) is not greater than the loop design return temperature \(T_{in,d} + \Delta T_{d}\). The heat that is not removed by the coolant is added to the zone during the simulation.
+The sizing check then evaluates how much heat the coolant can carry at the design inlet temperature. It uses the nominal flow for \textbf{ConstantFlow} and the maximum flow for \textbf{VariableFlow}. At that flow, the model evaluates the resistance modifier and the effectiveness \(\varepsilon\) for the selected thermal resistance method, as in the operating calculation above. The attainable capacity and the case temperature required to carry the full IT load are
+
+\begin{equation}
+\dot{Q}_{cap} = \varepsilon \, \dot{m} c_p \, \max\PB{0, T_{case,max} - T_{in,d}}, \qquad
+T_{case} = T_{in,d} + \frac{\dot{Q}_{IT,max}}{\varepsilon \, \dot{m} c_p}
+\end{equation}
+
+If the required case temperature exceeds \(T_{case,max}\), the warning reports the attainable capacity at the checked flow, the calculated design load, and the thermal-resistance upper bound used for nominal flow sizing. A separate warning checks the loop design return temperature \(T_{in,d} + \Delta T_d\). For the Standard method the return temperature can equal the maximum case temperature. For the LMTD method it must remain below the maximum case temperature.
 
 The nominal and maximum mass flow rates used in the operating calculations are the volume flow rates multiplied by the density. The density is evaluated at the design inlet temperature of the Sizing:Plant object.
 

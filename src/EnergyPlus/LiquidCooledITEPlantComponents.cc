@@ -279,29 +279,36 @@ static bool canReachDesignOutlet(ThermalResistanceMethod method, Real64 caseTemp
 
 Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state, Real64 inletFluidTemperature, Real64 outletFluidTemperature)
 {
+    bool const lmtd = this->thermalResistanceMethod == ThermalResistanceMethod::LMTD;
+    if (!lmtd && this->thermalResistanceMethod != ThermalResistanceMethod::Standard) {
+        ShowFatalError(state, std::format("CoilCoolingITEColdPlateData: Unknown thermal resistance method for object \"{}\"", this->name));
+    }
     Real64 const adjustedThermalResistance = this->getDesignResistance(state);
-
-    if (this->thermalResistanceMethod == ThermalResistanceMethod::Standard) {
-        return (this->targetCaseOperatingTemperature - inletFluidTemperature) / adjustedThermalResistance;
-    }
-
-    if (this->thermalResistanceMethod == ThermalResistanceMethod::LMTD) {
-        if (this->targetCaseOperatingTemperature <= outletFluidTemperature) {
-            ShowFatalError(state,
-                           std::format("Coil:Cooling:ITE:ColdPlate \"{}\": Target Case Operating Temperature ({:.2f} C) must be greater than "
-                                       "the plant loop design outlet temperature ({:.2f} C) when using the LMTD method.",
-                                       this->name,
-                                       this->targetCaseOperatingTemperature,
-                                       outletFluidTemperature));
+    if (!canReachDesignOutlet(this->thermalResistanceMethod, this->targetCaseOperatingTemperature, outletFluidTemperature)) {
+        auto const message = std::format("Coil:Cooling:ITE:ColdPlate \"{}\": Target Case Operating Temperature ({:.2f} C) must be {} "
+                                         "the design coolant outlet temperature ({:.2f} C) for {} sizing.",
+                                         this->name,
+                                         this->targetCaseOperatingTemperature,
+                                         lmtd ? "greater than" : "at least",
+                                         outletFluidTemperature,
+                                         lmtd ? "LMTD" : "Standard");
+        if (this->nominalFlowRateWasAutoSized) {
+            ShowFatalError(state, message);
         }
-        Real64 const caseToOutlet = this->targetCaseOperatingTemperature - outletFluidTemperature;
-        Real64 const caseToInlet = this->targetCaseOperatingTemperature - inletFluidTemperature;
-        Real64 logMeanTemperatureDifference = (caseToOutlet - caseToInlet) / std::log(caseToOutlet / caseToInlet);
-        return logMeanTemperatureDifference / adjustedThermalResistance;
+        if (state.dataPlnt->PlantFinalSizesOkayToReport) {
+            ShowWarningError(state, message);
+            ShowContinueError(state, "Using the specified nominal liquid flow rate. The design flow comparison is skipped.");
+        }
+        return 0.0;
     }
 
-    ShowFatalError(state, std::format("CoilCoolingITEColdPlateData: Unknown thermal resistance method for object \"{}\"", this->name));
-    return 0.0;
+    Real64 const caseToInlet = this->targetCaseOperatingTemperature - inletFluidTemperature;
+    if (!lmtd) {
+        return caseToInlet / adjustedThermalResistance;
+    }
+    Real64 const caseToOutlet = this->targetCaseOperatingTemperature - outletFluidTemperature;
+    Real64 const logMeanTemperatureDifference = (caseToOutlet - caseToInlet) / std::log(caseToOutlet / caseToInlet);
+    return logMeanTemperatureDifference / adjustedThermalResistance;
 }
 
 void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
@@ -570,6 +577,15 @@ Real64 CoilCoolingITEColdPlateData::calcLoadPerPlate(EnergyPlusData &state)
     Real64 const load = rackLoadPerPlate + loadFromSchedule;
     this->rackShareOfPlateLoad = load > 0.0 ? rackLoadPerPlate / load : 0.0;
     return load;
+}
+
+void CoilCoolingITEColdPlateData::calcZoneSizingGain(EnergyPlusData &state)
+{
+    // Zone sizing skips the plant. Only a scheduled outage imposes a known shortfall at the plate.
+    this->zoneHeatGainRate = 0.0;
+    if (this->availabilitySchedule->getCurrentVal() <= 0.0) {
+        this->zoneHeatGainRate = (this->plateCount() / this->plateZoneMultiplier) * this->calcLoadPerPlate(state);
+    }
 }
 
 void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)

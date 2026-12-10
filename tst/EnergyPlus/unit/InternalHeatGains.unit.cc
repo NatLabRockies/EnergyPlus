@@ -3918,6 +3918,129 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_GetITEColdPlateDesignLoadPerPlate)
     EXPECT_NEAR(InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "NotARealColdPlate"), 0.0, tol);
 }
 
+TEST_F(EnergyPlusFixture, InternalHeatGains_ITEColdPlatePeakScheduledShares)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Rack Zone;             !- Name
+
+        Schedule:Constant,
+          On,                    !- Name
+          ,                      !- Schedule Type Limits Name
+          1;                     !- Hourly Value
+
+        Schedule:Compact,
+          A Fraction,            !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/30,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 24:00,          !- Field 3
+          0,                     !- Field 4
+          Through: 12/31,        !- Field 5
+          For: SummerDesignDay,  !- Field 6
+          Until: 00:15,          !- Field 7
+          1,                     !- Field 8
+          Until: 24:00,          !- Field 9
+          0,                     !- Field 10
+          For: AllOtherDays,     !- Field 11
+          Until: 24:00,          !- Field 12
+          0;                     !- Field 13
+
+        Schedule:Compact,
+          BC Fraction,           !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 00:15,          !- Field 3
+          0,                     !- Field 4
+          Until: 24:00,          !- Field 5
+          1;                     !- Field 6
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          Rack Zone,                   !- Zone or Space Name
+          On,                          !- Availability Schedule Name
+          On,                          !- Compute Load Schedule Name
+          1000,                        !- Design Power Input
+          1,                           !- Multiplier
+          0,                           !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          Plate A,                     !- Cooling Coil 1 Name
+          ,                            !- Cooling Coil 1 Load Fraction
+          A Fraction,                  !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          Plate B,                     !- Cooling Coil 2 Name
+          ,                            !- Cooling Coil 2 Load Fraction
+          BC Fraction,                 !- Cooling Coil 2 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 3 Object Type
+          Plate C,                     !- Cooling Coil 3 Name
+          ,                            !- Cooling Coil 3 Load Fraction
+          BC Fraction;                 !- Cooling Coil 3 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate A,               !- Name
+          ,                      !- Availability Schedule Name
+          A In,                  !- Inlet Node
+          A Out,                 !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          ,                      !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Rack Zone;             !- Zone or Space Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate B,               !- Name
+          ,                      !- Availability Schedule Name
+          B In,                  !- Inlet Node
+          B Out,                 !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          ,                      !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Rack Zone;             !- Zone or Space Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate C,               !- Name
+          ,                      !- Availability Schedule Name
+          C In,                  !- Inlet Node
+          C Out,                 !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          ,                      !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Rack Zone;             !- Zone or Space Name
+    )IDF"));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    InternalHeatGains::ManageInternalHeatGains(*state, true);
+
+    // A alone receives the rack's liquid load for one timestep. B and C always share their peak.
+    EXPECT_DOUBLE_EQ(800.0, InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "Plate A"));
+    EXPECT_DOUBLE_EQ(400.0, InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "Plate B"));
+    EXPECT_DOUBLE_EQ(400.0, InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "Plate C"));
+}
+
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_AvailabilityOff)
 {
     using namespace DataHeatBalance;
