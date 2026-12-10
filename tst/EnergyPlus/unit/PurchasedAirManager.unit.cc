@@ -150,7 +150,7 @@ TEST_F(EnergyPlusFixture, SizePurchasedAirTest_Test1)
     state->dataSize->CurSysNum = 0;
 
     state->dataSize->FinalZoneSizing.allocate(1);
-    state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).MinOA = 0.0;
+    state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).MinOA = 0.5; // The zone requires outdoor air, but this unit only recirculates.
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).OutTempAtHeatPeak = 5.0;
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).DesHeatVolFlow = 1.0;
     state->dataSize->FinalZoneSizing(state->dataSize->CurZoneEqNum).DesHeatCoilInTemp = 30.0;
@@ -243,6 +243,7 @@ TEST_F(EnergyPlusFixture, SizePurchasedAirTest_Test2)
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).MaxCoolTotCap = AutoSize;
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).cObjectName = "ZONEHVAC:IDEALLOADSAIRSYSTEM";
     state->dataPurchasedAirMgr->PurchAir(PurchAirNum).Name = "Ideal Loads 1";
+    state->dataPurchasedAirMgr->PurchAir(PurchAirNum).OutdoorAir = true;
 
     SizePurchasedAir(*state, PurchAirNum);
     EXPECT_DOUBLE_EQ(1.0, state->dataPurchasedAirMgr->PurchAir(PurchAirNum).MaxHeatVolFlowRate);
@@ -965,6 +966,328 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_NoCapacityTest)
     EXPECT_EQ(SysOutputProvided, 0.0);
     // #8365 Supply air mass flow rate should be zero during heating mode when capacity is limited to zero
     EXPECT_EQ(state->dataPurchasedAirMgr->PurchAir(1).SupplyAirMassFlowRate, 0.0);
+}
+
+TEST_F(ZoneIdealLoadsTest, IdealLoads_AutosizedCapacityLimitsDuringSizing)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone,",
+        "  Test Zone;                      !- Name",
+
+        "ZoneHVAC:EquipmentConnections,",
+        "  Test Zone,                      !- Zone Name",
+        "  Equipment,                      !- Zone Conditioning Equipment List Name",
+        "  Supply Node,                    !- Zone Air Inlet Node or NodeList Name",
+        "  Exhaust Node,                   !- Zone Air Exhaust Node or NodeList Name",
+        "  Zone Node,                      !- Zone Air Node Name",
+        "  Return Node;                    !- Zone Return Air Node or NodeList Name",
+
+        "ZoneHVAC:EquipmentList,",
+        "  Equipment,                      !- Name",
+        "  SequentialLoad,                 !- Load Distribution Scheme",
+        "  ZoneHVAC:IdealLoadsAirSystem,   !- Zone Equipment 1 Object Type",
+        "  Ideal Loads,                    !- Zone Equipment 1 Name",
+        "  1,                              !- Zone Equipment 1 Cooling Sequence",
+        "  1;                              !- Zone Equipment 1 Heating or No-Load Sequence",
+
+        "DesignSpecification:OutdoorAir,",
+        "  Ventilation,                    !- Name",
+        "  Flow/Zone,                      !- Outdoor Air Method",
+        "  ,                               !- Outdoor Air Flow per Person {m3/s-person}",
+        "  ,                               !- Outdoor Air Flow per Zone Floor Area {m3/s-m2}",
+        "  0.1;                            !- Outdoor Air Flow per Zone {m3/s}",
+
+        "OutdoorAir:Node,",
+        "  Outdoor Node;                   !- Name",
+
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads,                    !- Name",
+        "  ,                               !- Availability Schedule Name",
+        "  Supply Node,                    !- Zone Supply Air Node Name",
+        "  Exhaust Node,                   !- Zone Exhaust Air Node Name",
+        "  ,                               !- System Inlet Air Node Name",
+        "  50,                             !- Maximum Heating Supply Air Temperature {C}",
+        "  13,                             !- Minimum Cooling Supply Air Temperature {C}",
+        "  ,                               !- Maximum Heating Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  ,                               !- Minimum Cooling Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  LimitCapacity,                  !- Heating Limit",
+        "  ,                               !- Maximum Heating Air Flow Rate {m3/s}",
+        "  Autosize,                       !- Maximum Sensible Heating Capacity {W}",
+        "  LimitCapacity,                  !- Cooling Limit",
+        "  ,                               !- Maximum Cooling Air Flow Rate {m3/s}",
+        "  Autosize,                       !- Maximum Total Cooling Capacity {W}",
+        "  ,                               !- Heating Availability Schedule Name",
+        "  ,                               !- Cooling Availability Schedule Name",
+        "  None,                           !- Dehumidification Control Type",
+        "  ,                               !- Cooling Sensible Heat Ratio {dimensionless}",
+        "  None,                           !- Humidification Control Type",
+        "  Ventilation,                    !- Design Specification Outdoor Air Object Name",
+        "  Outdoor Node;                   !- Outdoor Air Inlet Node Name",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetOARequirements(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+    state->dataGlobal->SysSizingCalc = true; // Defer equipment sizing during the zone equipment setup pass.
+    InitPurchasedAir(*state, 1, 1);
+
+    auto &unit = state->dataPurchasedAirMgr->PurchAir(1);
+    ASSERT_EQ(AutoSize, unit.MaxHeatSensCap);
+    ASSERT_EQ(AutoSize, unit.MaxCoolTotCap);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    auto &zoneNode = state->dataLoopNodes->Node(state->dataZoneEquip->ZoneEquipConfig(1).ZoneNode);
+    zoneNode.Temp = 20.0;
+    zoneNode.HumRat = 0.002;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).airHumRat = zoneNode.HumRat;
+    auto &outdoorNode = state->dataLoopNodes->Node(unit.OutdoorAirNodeNum);
+    outdoorNode.Temp = -5.0;
+    outdoorNode.HumRat = zoneNode.HumRat;
+    outdoorNode.Enthalpy = Psychrometrics::PsyHFnTdbW(outdoorNode.Temp, outdoorNode.HumRat);
+    auto &heatDemand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputReqToHeatSP;
+    heatDemand = 1000.0;
+
+    Real64 sensibleOutput, moistureOutput;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_NEAR(heatDemand, sensibleOutput, 1.e-6);
+    EXPECT_GT(unit.SupplyTemp, unit.MixedAirTemp);
+    EXPECT_LE(unit.SupplyTemp, unit.MaxHeatSuppAirTemp);
+
+    unit.MaxHeatSensCap = 0.0;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(unit.MixedAirTemp, unit.SupplyTemp);
+
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::SingleCool;
+    auto &coolDemand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputReqToCoolSP;
+    coolDemand = -500.0;
+    outdoorNode.Temp = 35.0;
+    outdoorNode.Enthalpy = Psychrometrics::PsyHFnTdbW(outdoorNode.Temp, outdoorNode.HumRat);
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_NEAR(coolDemand, sensibleOutput, 1.e-6);
+    EXPECT_LT(unit.SupplyTemp, unit.MixedAirTemp);
+
+    unit.MaxCoolTotCap = 0.0;
+    CalcPurchAirLoads(*state, 1, sensibleOutput, moistureOutput, 1);
+    EXPECT_DOUBLE_EQ(0.1, unit.OutdoorAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(unit.MixedAirTemp, unit.SupplyTemp);
+}
+
+TEST_F(ZoneIdealLoadsTest, IdealLoads_CapacitiesFromZoneHVACSizing)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone,",
+        "  Test Zone;                      !- Name",
+
+        "ZoneHVAC:EquipmentConnections,",
+        "  Test Zone,                      !- Zone Name",
+        "  Equipment,                      !- Zone Conditioning Equipment List Name",
+        "  Supply Node,                    !- Zone Air Inlet Node or NodeList Name",
+        "  ,                               !- Zone Air Exhaust Node or NodeList Name",
+        "  Zone Node,                      !- Zone Air Node Name",
+        "  Return Node;                    !- Zone Return Air Node or NodeList Name",
+
+        "ZoneHVAC:EquipmentList,",
+        "  Equipment,                      !- Name",
+        "  SequentialLoad,                 !- Load Distribution Scheme",
+        "  ZoneHVAC:IdealLoadsAirSystem,   !- Zone Equipment 1 Object Type",
+        "  Ideal Loads,                    !- Zone Equipment 1 Name",
+        "  1,                              !- Zone Equipment 1 Cooling Sequence",
+        "  1;                              !- Zone Equipment 1 Heating or No-Load Sequence",
+
+        "DesignSpecification:ZoneHVAC:Sizing,",
+        "  Capacity Sizing,                     !- Name",
+        "  None,                                !- Cooling Supply Air Flow Rate Method",
+        "  ,                                    !- Cooling Supply Air Flow Rate {m3/s}",
+        "  ,                                    !- Cooling Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                                    !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate",
+        "  ,                                    !- Cooling Supply Air Flow Rate Per Unit Cooling Capacity {m3/s-W}",
+        "  None,                                !- No Load Supply Air Flow Rate Method",
+        "  ,                                    !- No Load Supply Air Flow Rate {m3/s}",
+        "  ,                                    !- No Load Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                                    !- No Load Fraction of Cooling Supply Air Flow Rate",
+        "  ,                                    !- No Load Fraction of Heating Supply Air Flow Rate",
+        "  None,                                !- Heating Supply Air Flow Rate Method",
+        "  ,                                    !- Heating Supply Air Flow Rate {m3/s}",
+        "  ,                                    !- Heating Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                                    !- Heating Fraction of Heating Supply Air Flow Rate",
+        "  ,                                    !- Heating Supply Air Flow Rate Per Unit Heating Capacity {m3/s-W}",
+        "  FractionOfAutosizedCoolingCapacity,  !- Cooling Design Capacity Method",
+        "  ,                                    !- Cooling Design Capacity {W}",
+        "  ,                                    !- Cooling Design Capacity Per Floor Area {W/m2}",
+        "  0.25,                                !- Fraction of Autosized Cooling Design Capacity",
+        "  HeatingDesignCapacity,               !- Heating Design Capacity Method",
+        "  100;                                 !- Heating Design Capacity {W}",
+
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads,                    !- Name",
+        "  ,                               !- Availability Schedule Name",
+        "  Supply Node,                    !- Zone Supply Air Node Name",
+        "  ,                               !- Zone Exhaust Air Node Name",
+        "  ,                               !- System Inlet Air Node Name",
+        "  50,                             !- Maximum Heating Supply Air Temperature {C}",
+        "  13,                             !- Minimum Cooling Supply Air Temperature {C}",
+        "  ,                               !- Maximum Heating Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  ,                               !- Minimum Cooling Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  LimitCapacity,                  !- Heating Limit",
+        "  ,                               !- Maximum Heating Air Flow Rate {m3/s}",
+        "  Autosize,                       !- Maximum Sensible Heating Capacity {W}",
+        "  LimitCapacity,                  !- Cooling Limit",
+        "  ,                               !- Maximum Cooling Air Flow Rate {m3/s}",
+        "  Autosize,                       !- Maximum Total Cooling Capacity {W}",
+        "  ,                               !- Heating Availability Schedule Name",
+        "  ,                               !- Cooling Availability Schedule Name",
+        "  None,                           !- Dehumidification Control Type",
+        "  ,                               !- Cooling Sensible Heat Ratio {dimensionless}",
+        "  None,                           !- Humidification Control Type",
+        "  ,                               !- Design Specification Outdoor Air Object Name",
+        "  ,                               !- Outdoor Air Inlet Node Name",
+        "  ,                               !- Demand Controlled Ventilation Type",
+        "  ,                               !- Outdoor Air Economizer Type",
+        "  ,                               !- Heat Recovery Type",
+        "  ,                               !- Sensible Heat Recovery Effectiveness {dimensionless}",
+        "  ,                               !- Latent Heat Recovery Effectiveness {dimensionless}",
+        "  Capacity Sizing;                !- Design Specification ZoneHVAC Sizing Object Name",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetZoneHVACSizing(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+
+    auto &unit = state->dataPurchasedAirMgr->PurchAir(1);
+    ASSERT_EQ(AutoSize, unit.MaxHeatSensCap);
+    ASSERT_EQ(AutoSize, unit.MaxCoolTotCap);
+    auto &zoneSizing = state->dataSize->FinalZoneSizing(1);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    zoneSizing.DesCoolMassFlow = 1.0;
+    zoneSizing.DesCoolCoilInTemp = 30.0;
+    zoneSizing.CoolDesTemp = 20.0;
+    zoneSizing.DesCoolCoilInHumRat = 0.008;
+    zoneSizing.CoolDesHumRat = 0.008;
+    Real64 const designCoolingLoad =
+        zoneSizing.DesCoolMassFlow * (Psychrometrics::PsyHFnTdbW(zoneSizing.DesCoolCoilInTemp, zoneSizing.DesCoolCoilInHumRat) -
+                                      Psychrometrics::PsyHFnTdbW(zoneSizing.CoolDesTemp, zoneSizing.CoolDesHumRat));
+
+    InitPurchasedAir(*state, 1, 1);
+    EXPECT_DOUBLE_EQ(100.0, unit.MaxHeatSensCap);
+    EXPECT_NEAR(0.25 * designCoolingLoad, unit.MaxCoolTotCap, 1.e-6);
+}
+
+TEST_F(ZoneIdealLoadsTest, IdealLoads_ZoneHVACSizingIncludesOutdoorAirInHeatingCapacity)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone,",
+        "  Test Zone;                      !- Name",
+
+        "ZoneHVAC:EquipmentConnections,",
+        "  Test Zone,                      !- Zone Name",
+        "  Equipment,                      !- Zone Conditioning Equipment List Name",
+        "  Supply Node,                    !- Zone Air Inlet Node or NodeList Name",
+        "  ,                               !- Zone Air Exhaust Node or NodeList Name",
+        "  Zone Node,                      !- Zone Air Node Name",
+        "  Return Node;                    !- Zone Return Air Node or NodeList Name",
+
+        "ZoneHVAC:EquipmentList,",
+        "  Equipment,                      !- Name",
+        "  SequentialLoad,                 !- Load Distribution Scheme",
+        "  ZoneHVAC:IdealLoadsAirSystem,   !- Zone Equipment 1 Object Type",
+        "  Ideal Loads,                    !- Zone Equipment 1 Name",
+        "  1,                              !- Zone Equipment 1 Cooling Sequence",
+        "  1;                              !- Zone Equipment 1 Heating or No-Load Sequence",
+
+        "DesignSpecification:OutdoorAir,",
+        "  Ventilation,                    !- Name",
+        "  Flow/Zone,                      !- Outdoor Air Method",
+        "  ,                               !- Outdoor Air Flow per Person {m3/s-person}",
+        "  ,                               !- Outdoor Air Flow per Zone Floor Area {m3/s-m2}",
+        "  0.25;                           !- Outdoor Air Flow per Zone {m3/s}",
+
+        "OutdoorAir:Node,",
+        "  Outdoor Node;                   !- Name",
+
+        "DesignSpecification:ZoneHVAC:Sizing,",
+        "  Capacity Sizing,                !- Name",
+        "  None,                           !- Cooling Supply Air Flow Rate Method",
+        "  ,                               !- Cooling Supply Air Flow Rate {m3/s}",
+        "  ,                               !- Cooling Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                               !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate",
+        "  ,                               !- Cooling Supply Air Flow Rate Per Unit Cooling Capacity {m3/s-W}",
+        "  None,                           !- No Load Supply Air Flow Rate Method",
+        "  ,                               !- No Load Supply Air Flow Rate {m3/s}",
+        "  ,                               !- No Load Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                               !- No Load Fraction of Cooling Supply Air Flow Rate",
+        "  ,                               !- No Load Fraction of Heating Supply Air Flow Rate",
+        "  None,                           !- Heating Supply Air Flow Rate Method",
+        "  ,                               !- Heating Supply Air Flow Rate {m3/s}",
+        "  ,                               !- Heating Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+        "  ,                               !- Heating Fraction of Heating Supply Air Flow Rate",
+        "  ,                               !- Heating Supply Air Flow Rate Per Unit Heating Capacity {m3/s-W}",
+        "  None,                           !- Cooling Design Capacity Method",
+        "  ,                               !- Cooling Design Capacity {W}",
+        "  ,                               !- Cooling Design Capacity Per Floor Area {W/m2}",
+        "  ,                               !- Fraction of Autosized Cooling Design Capacity",
+        "  HeatingDesignCapacity,          !- Heating Design Capacity Method",
+        "  Autosize;                       !- Heating Design Capacity {W}",
+
+        "ZoneHVAC:IdealLoadsAirSystem,",
+        "  Ideal Loads,                    !- Name",
+        "  ,                               !- Availability Schedule Name",
+        "  Supply Node,                    !- Zone Supply Air Node Name",
+        "  ,                               !- Zone Exhaust Air Node Name",
+        "  ,                               !- System Inlet Air Node Name",
+        "  50,                             !- Maximum Heating Supply Air Temperature {C}",
+        "  13,                             !- Minimum Cooling Supply Air Temperature {C}",
+        "  ,                               !- Maximum Heating Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  ,                               !- Minimum Cooling Supply Air Humidity Ratio {kgWater/kgDryAir}",
+        "  LimitCapacity,                  !- Heating Limit",
+        "  ,                               !- Maximum Heating Air Flow Rate {m3/s}",
+        "  Autosize,                       !- Maximum Sensible Heating Capacity {W}",
+        "  NoLimit,                        !- Cooling Limit",
+        "  ,                               !- Maximum Cooling Air Flow Rate {m3/s}",
+        "  ,                               !- Maximum Total Cooling Capacity {W}",
+        "  ,                               !- Heating Availability Schedule Name",
+        "  ,                               !- Cooling Availability Schedule Name",
+        "  None,                           !- Dehumidification Control Type",
+        "  ,                               !- Cooling Sensible Heat Ratio {dimensionless}",
+        "  None,                           !- Humidification Control Type",
+        "  Ventilation,                    !- Design Specification Outdoor Air Object Name",
+        "  Outdoor Node,                   !- Outdoor Air Inlet Node Name",
+        "  ,                               !- Demand Controlled Ventilation Type",
+        "  ,                               !- Outdoor Air Economizer Type",
+        "  ,                               !- Heat Recovery Type",
+        "  ,                               !- Sensible Heat Recovery Effectiveness {dimensionless}",
+        "  ,                               !- Latent Heat Recovery Effectiveness {dimensionless}",
+        "  Capacity Sizing;                !- Design Specification ZoneHVAC Sizing Object Name",
+    })));
+    state->init_state(*state);
+    GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    SizingManager::GetOARequirements(*state);
+    SizingManager::GetZoneHVACSizing(*state);
+    GetZoneEquipment(*state);
+    GetPurchasedAir(*state);
+
+    auto &zoneSizing = state->dataSize->FinalZoneSizing(1);
+    state->dataEnvrn->StdRhoAir = 1.2;
+    zoneSizing.DesHeatVolFlow = 1.0;
+    zoneSizing.DesHeatMassFlow = zoneSizing.DesHeatVolFlow * state->dataEnvrn->StdRhoAir;
+    zoneSizing.MinOA = 0.25;
+    zoneSizing.OutTempAtHeatPeak = -4.0;
+    zoneSizing.ZoneTempAtHeatPeak = 20.0;
+    zoneSizing.HeatDesTemp = 40.0;
+    zoneSizing.HeatDesHumRat = 0.008;
+
+    InitPurchasedAir(*state, 1, 1);
+
+    Real64 const mixedAirTemp = 0.25 * zoneSizing.OutTempAtHeatPeak + 0.75 * zoneSizing.ZoneTempAtHeatPeak;
+    Real64 const heatingLoad =
+        zoneSizing.DesHeatMassFlow * Psychrometrics::PsyCpAirFnW(zoneSizing.HeatDesHumRat) * (zoneSizing.HeatDesTemp - mixedAirTemp);
+    EXPECT_NEAR(heatingLoad, state->dataPurchasedAirMgr->PurchAir(1).MaxHeatSensCap, 1.e-6);
 }
 
 TEST_F(ZoneIdealLoadsTest, IdealLoads_EMSOverrideTest_Revised)
