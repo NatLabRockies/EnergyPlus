@@ -8457,6 +8457,8 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_CalcUnitaryHeatingSystem)
     thisSys.m_HeatingCoilName = state->dataWaterCoils->WaterCoil(1).Name;
     thisSys.HeatCoilFluidInletNode = state->dataWaterCoils->WaterCoil(1).WaterInletNodeNum;
     thisSys.HeatCoilFluidOutletNodeNum = state->dataWaterCoils->WaterCoil(1).WaterOutletNodeNum;
+    thisSys.HeatCoilPlantLoc = state->dataWaterCoils->WaterCoil(1).WaterPlantLoc;
+    PlantUtilities::InitComponentNodes(*state, 0.0, HotWaterMassFlowRate, thisSys.HeatCoilFluidInletNode, thisSys.HeatCoilFluidOutletNodeNum);
     state->dataGlobal->DoingSizing = true;
     state->dataWaterCoils->WaterCoil(1).TotWaterHeatingCoilRate = 0.0;
 
@@ -16123,8 +16125,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SizingWithFans)
     ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure
     0.50,                        !- Fan Total Efficiency
     ,                        !- Electric Power Function of Flow Fraction Curve Name
+    ,                        !- Night Ventilation Mode Fan Total Efficiency
     ,                        !- Night Ventilation Mode Pressure Rise {Pa}
-    ,                        !- Night Ventilation Mode Flow Fraction
+    ,                        !- Night Ventilation Mode Motor Efficiency
+    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction
     ,                        !- Motor Loss Zone Name
     ,                        !- Motor Loss Radiative Fraction
     General,                 !- End-Use Subcategory

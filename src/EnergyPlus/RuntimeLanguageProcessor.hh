@@ -48,6 +48,9 @@
 #ifndef RuntimeLanguageProcessor_hh_INCLUDED
 #define RuntimeLanguageProcessor_hh_INCLUDED
 
+// C++ Headers
+#include <deque>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 #include <ObjexxFCL/Optional.hh>
@@ -56,6 +59,7 @@
 #include <EnergyPlus/Data/BaseData.hh>
 #include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataRuntimeLanguage.hh>
+#include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/EnergyPlus.hh>
 
 namespace EnergyPlus {
@@ -115,7 +119,9 @@ namespace RuntimeLanguageProcessor {
         }
     };
 
-    void InitializeRuntimeLanguage(EnergyPlusData &state);
+    void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom);
+
+    bool isSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom);
 
     void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state);
 
@@ -156,8 +162,6 @@ namespace RuntimeLanguageProcessor {
     void ReportRuntimeLanguage(EnergyPlusData &state);
 
     ErlValueType SetErlValueNumber(Real64 Number, ObjexxFCL::Optional<ErlValueType const> OrigValue = _);
-
-    ErlValueType StringValue(std::string const &String);
 
     std::string ValueToString(ErlValueType const &Value);
 
@@ -223,6 +227,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     bool WriteTraceMyOneTimeFlag = false;
     Array1D<RuntimeLanguageProcessor::TokenType> Token;
     Array1D<RuntimeLanguageProcessor::TokenType> PEToken;
+    std::deque<Array1D<DataRuntimeLanguage::ErlValueType>> OperandPool; // EvaluateExpression operand buffers, one per recursion depth
+    int OperandPoolDepth = 0;
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
     {
@@ -235,6 +241,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     void clear_state() override
     {
         this->AlreadyDidOnce = false;
+        this->OperandPool.clear();
+        this->OperandPoolDepth = 0;
         this->GetInput = true;
         this->InitializeOnce = true;
         this->MyEnvrnFlag = true;

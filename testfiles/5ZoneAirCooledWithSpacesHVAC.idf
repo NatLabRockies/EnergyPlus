@@ -3890,6 +3890,14 @@
 
   Output:Variable,*,Space Air Temperature,hourly;
 
+  Output:Variable,Zone 3,Zone Air Heat Balance Internal Convective Heat Gain Rate,hourly;
+
+  Output:Variable,Space 3 Open Office 1,Space Air Heat Balance Internal Convective Heat Gain Rate,hourly;
+
+  Output:Variable,Space 3 Open Office 2,Space Air Heat Balance Internal Convective Heat Gain Rate,hourly;
+
+  Output:Variable,Space 3 Storage,Space Air Heat Balance Internal Convective Heat Gain Rate,hourly;
+
   Output:Variable,Space 5 Office,Space Wetbulb Globe Temperature,hourly;
 
   Output:Variable,*,Zone Wetbulb Globe Temperature,hourly;

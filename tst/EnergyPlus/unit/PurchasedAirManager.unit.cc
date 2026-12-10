@@ -845,7 +845,7 @@ TEST_F(ZoneIdealLoadsTest, IdealLoads_EMSOverrideTest)
     state->dataGlobal->TimeStepZone = 0.25;
 
     EMSManager::CheckIfAnyEMS(*state); // get EMS input
-    EMSManager::GetEMSInput(*state);
+    EMSManager::GetEMSInput(*state, EMSManager::EMSCallFrom::BeginNewEnvironment);
     state->dataEMSMgr->FinishProcessingUserInput = true;
 
     if (state->dataPurchasedAirMgr->GetPurchAirInputFlag) {

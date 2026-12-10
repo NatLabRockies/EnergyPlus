@@ -83,6 +83,7 @@
 #include <EnergyPlus/UnitHeater.hh>
 #include <EnergyPlus/ZoneAirLoopEquipmentManager.hh>
 #include <EnergyPlus/ZoneEquipmentManager.hh>
+#include <EnergyPlus/ZonePlenum.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
@@ -93,6 +94,68 @@ using namespace EnergyPlus::DataZoneEquipment;
 using namespace EnergyPlus::HeatBalanceAirManager;
 using namespace EnergyPlus::HeatBalanceManager;
 using namespace EnergyPlus::HVACManager;
+
+// Verify zone equipment night-vent status follows its component availability-manager results.
+TEST_F(EnergyPlusFixture, ZoneEquipmentManager_NightVentStatusUsesComponentResults)
+{
+    state->init_state(*state);
+    state->dataHVACGlobal->NightVentOn = true;
+    state->dataAvail->ZoneComp.allocate(NumValidSysAvailZoneComponents);
+    auto &zoneComponents = state->dataAvail->ZoneComp((int)ZoneEquipType::UnitHeater);
+    zoneComponents.ZoneCompAvailMgrs.allocate(2);
+    for (auto &component : zoneComponents.ZoneCompAvailMgrs) {
+        component.NumAvailManagers = 1;
+        component.availStatus = Avail::Status::CycleOn;
+        component.availManagers.allocate(1);
+        component.availManagers(1).type = Avail::ManagerType::NightVent;
+        component.availManagers(1).Num = 1;
+    }
+    auto &firstComponent = zoneComponents.ZoneCompAvailMgrs(1);
+    auto &secondComponent = zoneComponents.ZoneCompAvailMgrs(2);
+    firstComponent.availManagers(1).availStatus = Avail::Status::CycleOn;
+    secondComponent.availManagers(1).availStatus = Avail::Status::NoAction;
+
+    EXPECT_TRUE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 1, true));
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 2, true));
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 0, true));
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 1, false));
+
+    firstComponent.availStatus = Avail::Status::ForceOff;
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 1, true));
+    firstComponent.availStatus = Avail::Status::CycleOn;
+    firstComponent.availManagers(1).availStatus = Avail::Status::NoAction;
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::UnitHeater, 1, true));
+    EXPECT_TRUE(state->dataHVACGlobal->NightVentOn);
+}
+
+// Verify air-distribution units inherit night-vent status from their serving air loop.
+TEST_F(EnergyPlusFixture, ZoneEquipmentManager_NightVentStatusUsesTerminalAirLoop)
+{
+    state->dataDefineEquipment->AirDistUnit.allocate(1);
+    auto &airDistributionUnit = state->dataDefineEquipment->AirDistUnit(1);
+    airDistributionUnit.AirLoopNum = 1;
+    airDistributionUnit.OutletNodeNum = 10;
+    state->dataAirLoop->AirLoopControlInfo.allocate(2);
+    state->dataAirLoop->AirLoopControlInfo(1).NightVent = false;
+    state->dataAirLoop->AirLoopControlInfo(2).NightVent = true;
+
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::AirDistributionUnit, 1, false));
+    airDistributionUnit.AirLoopNum = 2;
+    EXPECT_TRUE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::AirDistributionUnit, 1, false));
+
+    airDistributionUnit.AirLoopNum = 0;
+    state->dataSize->CurZoneEqNum = 1;
+    state->dataZoneEquip->ZoneEquipConfig.allocate(1);
+    auto &zoneConfig = state->dataZoneEquip->ZoneEquipConfig(1);
+    zoneConfig.NumInletNodes = 1;
+    zoneConfig.InletNode.allocate(1);
+    zoneConfig.InletNode(1) = airDistributionUnit.OutletNodeNum;
+    zoneConfig.InletNodeAirLoopNum.allocate(1);
+    zoneConfig.InletNodeAirLoopNum(1) = 2;
+    EXPECT_TRUE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::AirDistributionUnit, 1, false));
+    zoneConfig.InletNodeAirLoopNum(1) = 1;
+    EXPECT_FALSE(getZoneEquipmentNightVentStatus(*state, ZoneEquipType::AirDistributionUnit, 1, false));
+}
 
 TEST_F(EnergyPlusFixture, ZoneEquipmentManager_CalcZoneMassBalanceTest)
 {
@@ -4994,6 +5057,262 @@ TEST_F(EnergyPlusFixture, ZoneAirLoopEquipmentGetInputTest)
     EXPECT_TRUE(airDistUnit_VAV.IsConstLeakageRate);
 }
 
+// Two zones that each have one return node and an exhaust fan (so the zone equipment list is valid), used by the duct leakage tests
+static std::string const ductLeakZonesIdf = R"IDF(
+Zone,
+  Space 1;                 !- Name
+Zone,
+  Space 2;                 !- Name
+ZoneHVAC:EquipmentConnections,
+ Space 1,                  !- Zone Name
+ Space 1 Equipment,        !- Zone Conditioning Equipment List Name
+ Space 1 In Node,          !- Zone Air Inlet Node or NodeList Name
+ Space 1 Exh Nodes,        !- Zone Air Exhaust Node or NodeList Name
+ Space 1 Node,             !- Zone Air Node Name
+ Space 1 Ret Node;         !- Zone Return Air Node Name
+ZoneHVAC:EquipmentConnections,
+ Space 2,                  !- Zone Name
+ Space 2 Equipment,        !- Zone Conditioning Equipment List Name
+ Space 2 In Node,          !- Zone Air Inlet Node or NodeList Name
+ Space 2 Exh Nodes,        !- Zone Air Exhaust Node or NodeList Name
+ Space 2 Node,             !- Zone Air Node Name
+ Space 2 Ret Node;         !- Zone Return Air Node Name
+ZoneHVAC:EquipmentList,
+ Space 1 Equipment,        !- Name
+ SequentialLoad,           !- Load Distribution Scheme
+ Fan:ZoneExhaust,          !- Zone Equipment 1 Object Type
+ Exhaust Fan 1,            !- Zone Equipment 1 Name
+ 1,                        !- Zone Equipment 1 Cooling Sequence
+ 1,                        !- Zone Equipment 1 Heating or No - Load Sequence
+ ,                         !- Zone Equipment 1 Sequential Cooling Fraction
+ ;                         !- Zone Equipment 1 Sequential Heating or No-Load Fraction
+ZoneHVAC:EquipmentList,
+ Space 2 Equipment,        !- Name
+ SequentialLoad,           !- Load Distribution Scheme
+ Fan:ZoneExhaust,          !- Zone Equipment 1 Object Type
+ Exhaust Fan 2,            !- Zone Equipment 1 Name
+ 1,                        !- Zone Equipment 1 Cooling Sequence
+ 1,                        !- Zone Equipment 1 Heating or No - Load Sequence
+ ,                         !- Zone Equipment 1 Sequential Cooling Fraction
+ ;                         !- Zone Equipment 1 Sequential Heating or No-Load Fraction
+Fan:ZoneExhaust,
+Exhaust Fan 1,             !- Name
+,                          !- Availability Schedule Name
+0.338,                     !- Fan Total Efficiency
+125.0000,                  !- Pressure Rise{Pa}
+0.3000,                    !- Maximum Flow Rate{m3/s}
+Exhaust Fan 1 Inlet Node,  !- Air Inlet Node Name
+Exhaust Fan 1 Outlet Node, !- Air Outlet Node Name
+Zone Exhaust Fans;         !- End - Use Subcategory
+Fan:ZoneExhaust,
+Exhaust Fan 2,             !- Name
+,                          !- Availability Schedule Name
+0.338,                     !- Fan Total Efficiency
+125.0000,                  !- Pressure Rise{Pa}
+0.3000,                    !- Maximum Flow Rate{m3/s}
+Exhaust Fan 2 Inlet Node,  !- Air Inlet Node Name
+Exhaust Fan 2 Outlet Node, !- Air Outlet Node Name
+Zone Exhaust Fans;         !- End - Use Subcategory
+NodeList,
+  Space 1 Exh Nodes,       !- Name
+  Space 1 ZoneHVAC Exh Node, !- Node 1 Name
+  Exhaust Fan 1 Inlet Node; !- Node 2 Name
+NodeList,
+  Space 2 Exh Nodes,       !- Name
+  Space 2 ZoneHVAC Exh Node, !- Node 1 Name
+  Exhaust Fan 2 Inlet Node; !- Node 2 Name
+)IDF";
+
+TEST_F(EnergyPlusFixture, DuctLeakageTwoAirLoopsServingOneZone)
+{
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    state->dataGlobal->NumOfZones = 1;
+    state->dataZoneEquip->ZoneEquipConfig.allocate(1);
+    auto &zone = state->dataZoneEquip->ZoneEquipConfig(1);
+    zone.IsControlled = true;
+    zone.ZoneName = "Test Zone";
+    zone.NumInletNodes = 2;
+    zone.NumReturnNodes = 2;
+    zone.InletNode.allocate(2);
+    zone.InletNodeAirLoopNum.allocate(2);
+    zone.ReturnNode.allocate(2);
+    zone.ReturnNodeAirLoopNum.dimension(2, 0);
+    zone.ReturnNodeRetPathNum.dimension(2, 0);
+    zone.ReturnNodeRetPathCompNum.dimension(2, 0);
+    zone.ReturnNodeInletNum.dimension(2, 0);
+    zone.ReturnNodePlenumNum.dimension(2, 0);
+
+    state->dataHVACGlobal->NumPrimaryAirSys = 2;
+    state->dataAirLoop->AirToZoneNodeInfo.allocate(2);
+    state->dataDefineEquipment->AirDistUnit.allocate(2);
+    for (int loop = 1; loop <= 2; ++loop) {
+        zone.InletNode(loop) = loop;
+        zone.InletNodeAirLoopNum(loop) = loop;
+        auto &nodes = state->dataAirLoop->AirToZoneNodeInfo(loop);
+        nodes.NumReturnNodes = 1;
+        nodes.ZoneEquipReturnNodeNum.dimension(1, loop + 2);
+        nodes.ReturnAirPathNum.allocate(1);
+        auto &adu = state->dataDefineEquipment->AirDistUnit(loop);
+        adu.ZoneEqNum = 1;
+        adu.OutletNodeNum = zone.InletNode(loop);
+        adu.DownStreamLeak = true;
+        adu.MassFlowRateDnStrLk = 0.1 * loop;
+    }
+    state->dataDefineEquipment->AirDistUnit(2).Name = "Direct Return ADU";
+
+    // Return node 4 goes directly to loop 2. Node 5 feeds a plenum whose outlet (node 3) returns to loop 1.
+    zone.ReturnNode(1) = 4;
+    zone.ReturnNode(2) = 5;
+    state->dataZonePlenum->NumZoneReturnPlenums = 1;
+    state->dataZonePlenum->ZoneRetPlenCond.allocate(1);
+    auto &plenum = state->dataZonePlenum->ZoneRetPlenCond(1);
+    plenum.NumInletNodes = 1;
+    plenum.InletNode.dimension(1, 5);
+    plenum.InletMassFlowRate.dimension(1, 1.0);
+    plenum.InletMassFlowRateMaxAvail.dimension(1, 1.0);
+    plenum.InletMassFlowRateMinAvail.dimension(1, 0.0);
+    plenum.InletPressure.dimension(1, 101325.0);
+    state->dataZoneEquip->NumReturnAirPaths = 1;
+    state->dataZoneEquip->ReturnAirPath.allocate(1);
+    auto &path = state->dataZoneEquip->ReturnAirPath(1);
+    path.OutletNodeNum = 3;
+    path.NumOfComponents = 1;
+    path.ComponentTypeEnum.dimension(1, AirLoopHVACZone::ReturnPlenum);
+    path.ComponentIndex.dimension(1, 1);
+
+    SimAirServingZones::ConnectReturnNodes(*state);
+    EXPECT_EQ(0, zone.ReturnNodePlenumNum(1));
+    EXPECT_EQ(1, zone.ReturnNodePlenumNum(2));
+    EXPECT_EQ(1, state->dataDefineEquipment->AirDistUnit(1).RetPlenumNum);
+    EXPECT_EQ(0, state->dataDefineEquipment->AirDistUnit(2).RetPlenumNum);
+    ASSERT_EQ(1, plenum.NumADUs);
+    EXPECT_EQ(1, plenum.ADUIndex(1));
+    EXPECT_TRUE(compare_err_stream(delimited_string({
+        "   ** Warning ** No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit=Direct Return ADU in Zone=Test Zone",
+        "   **   ~~~   ** The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+        "included in the system return flow.",
+    })));
+    ZonePlenum::CalcAirZoneReturnPlenum(*state, 1);
+    EXPECT_DOUBLE_EQ(1.1, plenum.OutletMassFlowRate);
+}
+
+TEST_F(EnergyPlusFixture, ZoneEquipmentManager_CalcZoneMassBalance_DuctLeakReturnFlowTest)
+{
+    ASSERT_TRUE(process_idf(ductLeakZonesIdf));
+    EXPECT_FALSE(has_err_output());
+    state->init_state(*state);
+    bool ErrorsFound = false;
+    GetZoneData(*state, ErrorsFound);
+    AllocateHeatBalArrays(*state);
+    GetZoneEquipmentData(*state);
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    GetSimpleAirModelInputs(*state, ErrorsFound);
+
+    state->dataHVACGlobal->NumPrimaryAirSys = 1;
+    state->dataAirSystemsData->PrimaryAirSystems.allocate(1);
+    state->dataAirSystemsData->PrimaryAirSystems(1).OASysExists = false;
+    state->dataAirLoop->AirLoopFlow.allocate(1);
+    state->dataAirLoop->AirLoopFlow(1).DesReturnFrac = 1.0;
+    state->dataGlobal->DoingSizing = false;
+    state->dataGlobal->isPulseZoneSizing = false;
+    state->dataEnvrn->StdRhoAir = 1.2;
+    state->dataEnvrn->OutBaroPress = 100000.0;
+
+    // Both zones are served by air loop 1
+    for (int zoneNum = 1; zoneNum <= 2; ++zoneNum) {
+        auto &zoneEquipConfig = state->dataZoneEquip->ZoneEquipConfig(zoneNum);
+        zoneEquipConfig.ReturnNodeAirLoopNum(1) = 1;
+        zoneEquipConfig.ReturnNodeInletNum(1) = 1;
+        state->dataLoopNodes->Node(zoneEquipConfig.InletNode(1)).MassFlowRate = 1.0;
+        state->dataLoopNodes->Node(zoneEquipConfig.ExhaustNode(1)).MassFlowRate = 0.0;
+        state->dataLoopNodes->Node(zoneEquipConfig.ZoneNode).Temp = 20.0;
+        state->dataLoopNodes->Node(zoneEquipConfig.ZoneNode).HumRat = 0.004;
+    }
+
+    // One ADU per zone. Each leaks 0.1 kg/s upstream and 0.05 kg/s downstream
+    state->dataDefineEquipment->AirDistUnit.allocate(2);
+    for (int aduNum = 1; aduNum <= 2; ++aduNum) {
+        auto &adu = state->dataDefineEquipment->AirDistUnit(aduNum);
+        adu.AirLoopNum = 1;
+        adu.ZoneEqNum = aduNum;
+        adu.UpStreamLeak = true;
+        adu.DownStreamLeak = true;
+        adu.MassFlowRateSup = 1.1;
+        adu.MassFlowRateUpStrLk = 0.1;
+        adu.MassFlowRateDnStrLk = 0.05;
+    }
+
+    auto &airLoopFlow = state->dataAirLoop->AirLoopFlow(1);
+    // The air loop flow totals are accumulated by CalcZoneMassBalance and reset by InitZoneEquipment before each HVAC pass
+    auto resetAndCalcZoneMassBalance = [&]() {
+        airLoopFlow.SupFlow = 0.0;
+        airLoopFlow.RecircFlow = 0.0;
+        airLoopFlow.LeakFlow = 0.0;
+        CalcZoneMassBalance(*state, false);
+    };
+
+    // Case 1: no return plenum. The leaked air never reaches a return node so it must not be counted in the system return flow.
+    resetAndCalcZoneMassBalance();
+    EXPECT_NEAR(airLoopFlow.SupFlow, 2.2, 1.0e-9);
+    EXPECT_NEAR(airLoopFlow.LeakFlow, 0.0, 1.0e-9);
+    EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow, 1.0e-9);
+
+    // Case 2: mixed. Only zone 1 returns through a plenum, so only the ADU in zone 1 contributes to LeakFlow.
+    state->dataDefineEquipment->AirDistUnit(1).RetPlenumNum = 1;
+    resetAndCalcZoneMassBalance();
+    EXPECT_NEAR(airLoopFlow.LeakFlow, 0.15, 1.0e-9);
+    EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow + 0.15, 1.0e-9);
+
+    // Case 3: both zones have a plenum, the legacy behavior of counting all leakage in the system return flow is kept
+    state->dataDefineEquipment->AirDistUnit(2).RetPlenumNum = 2;
+    resetAndCalcZoneMassBalance();
+    EXPECT_NEAR(airLoopFlow.LeakFlow, 0.30, 1.0e-9);
+    EXPECT_NEAR(airLoopFlow.SysRetFlow, airLoopFlow.ZoneRetFlow - airLoopFlow.RecircFlow + 0.30, 1.0e-9);
+}
+
+TEST_F(EnergyPlusFixture, DuctLeakNoReturnPlenumWarningTest)
+{
+    ASSERT_TRUE(process_idf(ductLeakZonesIdf));
+    state->init_state(*state);
+    bool ErrorsFound = false;
+    GetZoneData(*state, ErrorsFound);
+    AllocateHeatBalArrays(*state);
+    GetZoneEquipmentData(*state);
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    state->dataDefineEquipment->AirDistUnit.allocate(1);
+    auto &adu = state->dataDefineEquipment->AirDistUnit(1);
+    adu.Name = "Test ADU";
+    adu.ZoneEqNum = 1;
+    adu.OutletNodeNum = state->dataZoneEquip->ZoneEquipConfig(1).InletNode(1);
+
+    std::string const expectedWarning = delimited_string({
+        "   ** Warning ** No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit=Test ADU in Zone=SPACE 1",
+        "   **   ~~~   ** The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+        "included in the system return flow.",
+    });
+
+    struct LeakCase
+    {
+        bool upstream;
+        bool downstream;
+        bool expectWarning;
+    };
+    for (auto const &c : std::vector<LeakCase>{{true, false, true}, {false, true, true}, {true, true, true}, {false, false, false}}) {
+        adu.UpStreamLeak = c.upstream;
+        adu.DownStreamLeak = c.downstream;
+
+        SimAirServingZones::ConnectReturnNodes(*state);
+        if (c.expectWarning) {
+            EXPECT_TRUE(compare_err_stream(expectedWarning, true)) << "upstream=" << c.upstream << " downstream=" << c.downstream;
+        } else {
+            EXPECT_FALSE(has_err_output()) << "upstream=" << c.upstream << " downstream=" << c.downstream;
+        }
+        // Leakage stays active, the warning does not disable it
+        EXPECT_EQ(adu.UpStreamLeak, c.upstream);
+        EXPECT_EQ(adu.DownStreamLeak, c.downstream);
+    }
+}
+
 TEST_F(EnergyPlusFixture, SpaceHVACSplitterTest)
 {
     state->init_state(*state);
@@ -5908,8 +6227,10 @@ std::vector<std::string> zoneFanNightVentInputs(std::string_view fanType)
             idfObjects.emplace_back("  ,                         !- Electric Power Per Unit Flow Rate Per Unit Pressure");
             idfObjects.emplace_back("  0.6,                      !- Fan Total Efficiency");
             idfObjects.emplace_back("  Zone Fan SystemModel Power Curve, !- Electric Power Function of Flow Fraction Curve Name");
+            idfObjects.emplace_back("  ,                         !- Night Ventilation Mode Fan Total Efficiency");
             idfObjects.emplace_back("  100.0,                    !- Night Ventilation Mode Pressure Rise {Pa}");
-            idfObjects.emplace_back("  ,                         !- Night Ventilation Mode Flow Fraction");
+            idfObjects.emplace_back("  ,                         !- Night Ventilation Mode Motor Efficiency");
+            idfObjects.emplace_back("  ,                         !- Night Ventilation Mode Motor In Air Stream Fraction");
             idfObjects.emplace_back("  ,                         !- Motor Loss Zone Name");
             idfObjects.emplace_back("  0.0,                      !- Motor Loss Radiative Fraction");
             idfObjects.emplace_back("  General,                  !- End-Use Subcategory");

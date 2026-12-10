@@ -432,7 +432,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
         retPlenum.InletHumRat.allocate(retPlenum.NumInletNodes);
         retPlenum.InletEnthalpy.allocate(retPlenum.NumInletNodes);
         retPlenum.InletPressure.allocate(retPlenum.NumInletNodes);
-        retPlenum.ZoneEqNum.allocate(retPlenum.NumInletNodes);
 
         retPlenum.InletNode = 0;
         retPlenum.InletMassFlowRate = 0.0;
@@ -664,75 +663,6 @@ void InitAirZoneReturnPlenum(EnergyPlusData &state, int const ZonePlenumNum)
     int InletNode;
     int ZoneNodeNum;
     int NodeNum;
-
-    // Do the one time initializations
-    if (state.dataZonePlenum->InitAirZoneReturnPlenumOneTimeFlag) {
-
-        // For each zone with a return air plenum put the ZoneRetPlenCond number for the return air plenum
-        // in the ZoneEquipConfig array for the zone. This allows direct access of the zone's return air
-        // plenum conditions, such as plenum temperature and air flow. Also establish and save connections
-        // to the Air Distribution Units. This is needed for the simple duct leakage calculation.
-
-        for (int ZonePlenumLoop = 1; ZonePlenumLoop <= state.dataZonePlenum->NumZoneReturnPlenums; ++ZonePlenumLoop) {
-            int NumADUsToPlen = 0;
-            if (state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).NumInletNodes > 0) {
-                for (int InletNodeLoop = 1; InletNodeLoop <= state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).NumInletNodes; ++InletNodeLoop) {
-                    InletNode = state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).InletNode(InletNodeLoop);
-                    // Loop through ZoneEquipConfig's and look for return air node value = InletNode
-                    for (int ZoneEquipConfigLoop = 1; ZoneEquipConfigLoop <= state.dataGlobal->NumOfZones; ++ZoneEquipConfigLoop) {
-                        if (!state.dataZoneEquip->ZoneEquipConfig(ZoneEquipConfigLoop).IsControlled) {
-                            continue;
-                        }
-                        for (int retNode = 1; retNode <= state.dataZoneEquip->ZoneEquipConfig(ZoneEquipConfigLoop).NumReturnNodes; ++retNode) {
-                            if (state.dataZoneEquip->ZoneEquipConfig(ZoneEquipConfigLoop).ReturnNode(retNode) == InletNode) {
-                                state.dataZoneEquip->ZoneEquipConfig(ZoneEquipConfigLoop).ReturnNodePlenumNum = ZonePlenumLoop;
-                                state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).ZoneEqNum(InletNodeLoop) = ZoneEquipConfigLoop;
-                            }
-                        }
-                    }
-                    // count the ADUs that can leak to this plenum
-                    for (int ADUNum = 1; ADUNum <= (int)state.dataDefineEquipment->AirDistUnit.size(); ++ADUNum) {
-                        if (state.dataDefineEquipment->AirDistUnit(ADUNum).ZoneEqNum ==
-                            state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).ZoneEqNum(InletNodeLoop)) {
-                            state.dataDefineEquipment->AirDistUnit(ADUNum).RetPlenumNum = ZonePlenumLoop;
-                            ++NumADUsToPlen;
-                        }
-                    }
-                }
-            }
-            state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).ADUIndex.allocate(NumADUsToPlen);
-            state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).NumADUs = NumADUsToPlen;
-            // fill the list of air distribution units that can leak to this plenum
-            if (NumADUsToPlen > 0) {
-                int ADUsToPlenIndex = 0;
-                for (int ADUNum = 1; ADUNum <= (int)state.dataDefineEquipment->AirDistUnit.size(); ++ADUNum) {
-                    if (state.dataDefineEquipment->AirDistUnit(ADUNum).RetPlenumNum == ZonePlenumLoop) {
-                        ++ADUsToPlenIndex;
-                        state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumLoop).ADUIndex(ADUsToPlenIndex) = ADUNum;
-                    }
-                }
-            }
-        }
-
-        // Check that all ADUs with leakage found a return plenum
-        for (int ADUNum = 1; ADUNum <= (int)state.dataDefineEquipment->AirDistUnit.size(); ++ADUNum) {
-            auto &thisADU(state.dataDefineEquipment->AirDistUnit(ADUNum));
-            // TODO: the first half of this IF condition was a duplicated OR, if issues around this code, might want to check the history of this line
-            if (thisADU.DownStreamLeak && (thisADU.RetPlenumNum == 0)) {
-                ShowWarningError(state,
-                                 std::format("No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit={} in Zone={}",
-                                             thisADU.Name,
-                                             state.dataZoneEquip->ZoneEquipConfig(thisADU.ZoneEqNum).ZoneName));
-                ShowContinueError(state, "Leakage will be ignored for this ADU.");
-                thisADU.UpStreamLeak = false;
-                thisADU.DownStreamLeak = false;
-                thisADU.UpStreamLeakFrac = 0.0;
-                thisADU.DownStreamLeakFrac = 0.0;
-            }
-        }
-
-        state.dataZonePlenum->InitAirZoneReturnPlenumOneTimeFlag = false;
-    }
 
     // Do the Begin Environment initializations
     if (state.dataZonePlenum->InitAirZoneReturnPlenumEnvrnFlag && state.dataGlobal->BeginEnvrnFlag) {
