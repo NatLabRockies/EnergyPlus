@@ -2986,13 +2986,20 @@ namespace Sched {
 
     int GetExternalInterfaceDayScheduleNum(EnergyPlusData &state, std::string const &name)
     {
-        auto *sched = GetSchedule(state, name);
-        if (sched == nullptr || sched->type != SchedType::External) {
+        auto const &scheduleMap = state.dataSched->scheduleMap;
+        auto found = scheduleMap.find(name);
+        // variables.cfg can also refer to an external schedule by its generated day name.
+        constexpr std::string_view dayNameSuffix = "_XI_DY_";
+        if (found == scheduleMap.end() && name.ends_with(dayNameSuffix)) {
+            found = scheduleMap.find(name.substr(0, name.size() - dayNameSuffix.size()));
+        }
+        if (found == scheduleMap.end() || state.dataSched->schedules[found->second]->type != SchedType::External) {
             return SchedNum_Invalid;
         }
 
+        // GetSchedule marks the accepted schedule as used.
+        auto *externalSched = static_cast<ScheduleDetailed *>(GetSchedule(state, found->first));
         // Every date and day type of an external schedule shares one writable day schedule.
-        auto *externalSched = static_cast<ScheduleDetailed *>(sched);
         return externalSched->weekScheds[1]->dayScheds[(int)DayType::Sunday]->Num;
     }
 
@@ -3121,8 +3128,8 @@ namespace Sched {
     } // ScheduleDetailed::getDayVals()
 
     void ExternalInterfaceSetSchedule(EnergyPlusData &state,
-                                      int schedNum,
-                                      Real64 value // The new value for the schedule
+                                      int daySchedNum, // Day schedule index, not a schedule index
+                                      Real64 value     // The new value for the schedule
     )
     {
         // FUNCTION INFORMATION:
@@ -3130,15 +3137,16 @@ namespace Sched {
         //       DATE WRITTEN   February 2010
 
         // PURPOSE OF THIS SUBROUTINE:
-        // This subroutine sets all values of the schedule referenced by 'ScheduleIndex'
-        // to the value specified by 'Value'. The subroutine is used by the ExternalInterface to
+        // This subroutine sets all values of the day schedule referenced by 'daySchedNum'
+        // to the value specified by 'value'. The subroutine is used by the ExternalInterface to
         // write real-time data into a schedule so that EnergyPlus modules can use
         // real-time data by referencing a schedule. This allows overwriting setpoint
         // for supervisory controls or internal gains obtained from real-time occupancy
-        // measurements.
+        // measurements. Use GetExternalInterfaceDayScheduleNum to find 'daySchedNum'.
         auto const &s_glob = state.dataGlobal;
         auto const &s_sched = state.dataSched;
-        auto *daySched = s_sched->daySchedules[schedNum];
+        assert(daySchedNum > SchedNum_AlwaysOff && daySchedNum < (int)s_sched->daySchedules.size());
+        auto *daySched = s_sched->daySchedules[daySchedNum];
 
         for (int hr = 0; hr < Constant::iHoursInDay; ++hr) {
             for (int ts = 0; ts < s_glob->TimeStepsInHour; ++ts) {

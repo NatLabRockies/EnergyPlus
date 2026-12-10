@@ -425,8 +425,8 @@ namespace Sched {
     Schedule *GetScheduleAlwaysOff(EnergyPlusData const &state);
 
     void ExternalInterfaceSetSchedule(EnergyPlusData &state,
-                                      int schedNum,
-                                      Real64 val // The new value for the schedule
+                                      int daySchedNum, // Day schedule index, not a schedule index
+                                      Real64 val       // The new value for the schedule
     );
 
     void ProcessIntervalFields(EnergyPlusData &state,

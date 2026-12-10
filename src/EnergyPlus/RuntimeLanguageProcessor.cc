@@ -883,7 +883,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                     // #10279 - We don't do `thisErlVar.Value = ReturnValue;` because we don't want to copy TrendVariable stuff
                     thisErlVar.Value.Type = ReturnValue.Type;
                     thisErlVar.Value.Number = ReturnValue.Number;
-                    // thisErlVar.Value.String = ReturnValue.String;
                     thisErlVar.Value.Error = ReturnValue.Error;
                     thisErlVar.Value.initialized = ReturnValue.initialized;
                     if (thisErlVar.IsActuator) {
@@ -898,7 +897,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Run) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 ReturnValue = EvaluateStack(state, thisInstruction.Argument1);
             } else if ((SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::If) ||
@@ -924,14 +922,12 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
                 // For debug purposes only...
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = ""; // IntegerToString(InstructionNum)
 
                 continue;
                 // PE if this ever went out of bounds, would the DO loop save it?  or need check here?
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::EndIf) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::While) {
@@ -1826,9 +1822,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
     Real64 UnitCircleTest;  // local temporary for Box-Muller algo
     Real64 TestValue;       // local temporary
 
-    // Object Data
-    Array1D<ErlValueType> Operand;
-
     constexpr std::string_view EMSBuiltInFunction = "EMS Built-In Function";
 
     ReturnValue.Type = Value::Number;
@@ -1836,21 +1829,42 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
 
     if (ExpressionNum > 0) {
         auto const &thisErlExpression = state.dataRuntimeLang->ErlExpression(ExpressionNum);
-        // is there a way to keep these and not allocate and deallocate all the time?
-        Operand.allocate(thisErlExpression.NumOperands);
+        // Reuse an operand buffer per recursion depth rather than allocating a new array on every call.
+        // std::deque keeps references to existing buffers valid when a deeper level is added.
+        auto &langProc = *state.dataRuntimeLangProcessor;
+        if (langProc.OperandPoolDepth >= static_cast<int>(langProc.OperandPool.size())) {
+            langProc.OperandPool.emplace_back();
+        }
+        auto &Operand = langProc.OperandPool[langProc.OperandPoolDepth];
+        struct OperandPoolDepthGuard
+        {
+            int &depth;
+            explicit OperandPoolDepthGuard(int &d) : depth(d)
+            {
+                ++depth;
+            }
+            ~OperandPoolDepthGuard()
+            {
+                --depth;
+            }
+        } const depthGuard(langProc.OperandPoolDepth);
+        if (static_cast<int>(Operand.size()) < thisErlExpression.NumOperands) {
+            Operand.allocate(thisErlExpression.NumOperands);
+        }
         // Reduce operands down to literals
         bool hasSeriousOperandError = false;
         for (int OperandNum = 1; OperandNum <= thisErlExpression.NumOperands; ++OperandNum) {
             auto &thisOperand = Operand(OperandNum);
-            thisOperand = thisErlExpression.Operand(OperandNum);
+            auto const &operandDef = thisErlExpression.Operand(OperandNum);
             bool operandErrorIsSerious = false;
-            if (thisOperand.Type == Value::Expression) {
-                thisOperand = EvaluateExpression(state, thisOperand.Expression, operandErrorIsSerious, StackNum, InstructionNum);
-            } else if (thisOperand.Type == Value::Variable) {
-                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(thisOperand.Variable);
+            if (operandDef.Type == Value::Expression) {
+                thisOperand = EvaluateExpression(state, operandDef.Expression, operandErrorIsSerious, StackNum, InstructionNum);
+            } else if (operandDef.Type == Value::Variable) {
+                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(operandDef.Variable);
                 if (thisErlVar.Value.initialized || thisErlVar.Value.Type == Value::Error) {
                     thisOperand = thisErlVar.Value;
                 } else { // value has never been set
+                    thisOperand = operandDef;
 
                     thisOperand.Type = Value::Error;
                     thisOperand.Error =
@@ -1864,6 +1878,8 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
                     operandErrorIsSerious = !state.dataGlobal->DoingSizing && !state.dataGlobal->KickOffSimulation &&
                                             !state.dataEMSMgr->FinishProcessingUserInput && thisErlExpression.Operator != ErlFunc::CurveValue;
                 }
+            } else {
+                thisOperand = operandDef;
             }
 
             // Keep the first serious error, or the first non-serious error if all operands can continue.
@@ -1878,14 +1894,15 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
             seriousErrorFound |= hasSeriousOperandError;
             auto const op = thisErlExpression.Operator;
             if (op == ErlFunc::FatalHaltEp) {
-                ReturnValue.Error = std::format("@FatalHaltEp could not evaluate its error code. {}", ReturnValue.Error);
+                ReturnValue.Error = std::format("@FatalHaltEp could not evaluate its error code. {}", std::string_view(ReturnValue.Error));
                 if (StackNum > 0) {
                     WriteTrace(state, StackNum, InstructionNum, ReturnValue, true);
                 } else {
                     ShowFatalError(state, ReturnValue.Error);
                 }
             } else if ((op == ErlFunc::WarnEp || op == ErlFunc::SevereWarnEp) && !hasSeriousOperandError) {
-                auto const message = std::format("{} could not evaluate its error code. {}", ErlFuncNamesUC[(int)op], ReturnValue.Error);
+                auto const message =
+                    std::format("{} could not evaluate its error code. {}", ErlFuncNamesUC[(int)op], std::string_view(ReturnValue.Error));
                 if (op == ErlFunc::WarnEp) {
                     ShowWarningError(state, message);
                 } else {
@@ -2809,7 +2826,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
             } break;
             } // switch (FunctionCode)
         }
-        Operand.deallocate();
     }
 
     return ReturnValue;
@@ -3855,51 +3871,6 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
     return newValue;
 }
 
-ErlValueType StringValue(std::string const &String)
-{
-    // FUNCTION INFORMATION:
-    //       AUTHOR         P. Ellis
-    //       DATE WRITTEN   unknown
-    //       MODIFIED       na
-    //       RE-ENGINEERED  na
-
-    // PURPOSE OF THIS FUNCTION:
-    // convert string to Erl Value structure
-
-    // METHODOLOGY EMPLOYED:
-    // <description>
-
-    // REFERENCES:
-    // na
-
-    // USE STATEMENTS:
-    // na
-
-    // Return value
-    ErlValueType Value;
-
-    // Locals
-    // FUNCTION ARGUMENT DEFINITIONS:
-    // na
-
-    // FUNCTION PARAMETER DEFINITIONS:
-    // na
-
-    // INTERFACE BLOCK SPECIFICATIONS:
-    // na
-
-    // DERIVED TYPE DEFINITIONS:
-    // na
-
-    // FUNCTION LOCAL VARIABLE DECLARATIONS:
-    // na
-
-    Value.Type = Value::String;
-    Value.String = String;
-
-    return Value;
-}
-
 std::string ValueToString(ErlValueType const &Value)
 {
     // FUNCTION INFORMATION:
@@ -3938,14 +3909,6 @@ std::string ValueToString(ErlValueType const &Value)
         } else {
             String = std::format("{:.6E}", Value.Number); // scientific notation representation for small numbers
         }
-        break;
-
-    case Value::String:
-        String = Value.String;
-        break;
-
-    case Value::Array:
-        // TBD
         break;
 
     case Value::Error:
