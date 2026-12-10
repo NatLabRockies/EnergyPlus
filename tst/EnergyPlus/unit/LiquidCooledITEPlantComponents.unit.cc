@@ -88,14 +88,6 @@ namespace {
     // The coolant is a 25% propylene glycol mixture. The fluid is the only input object used; the plant and the cold plate are set up in code.
     constexpr char const *pg25Idf = "FluidProperties:GlycolConcentration,\n  PG25, PropyleneGlycol, , 0.25;\n";
 
-    // A load schedule with a low value until 08:00, the peak value until 16:00 and a high value after that, so that neither the first
-    // nor the last value of the schedule is its maximum (the compact schedule keeps the names upper case)
-    std::string loadSchedule(std::string const &name, Real64 const low, Real64 const peak, Real64 const high)
-    {
-        return std::format(
-            "Schedule:Compact,{},,Through: 12/31,For: AllDays,Until: 08:00,{},Until: 16:00,{},Until: 24:00,{};\n", name, low, peak, high);
-    }
-
     // A plant loop with the cold plate alone on the demand side, and a cold plate with both flow rates autosized
     void setupColdPlate(EnergyPlusData &state,
                         CoilCoolingITEColdPlateData &coldPlate,
@@ -184,8 +176,49 @@ namespace {
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
 {
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + loadSchedule("Peak1500", 500.0, 1500.0, 800.0) + loadSchedule("Peak3000", 1000.0, 3000.0, 2000.0) +
-                            loadSchedule("Zero", 0.0, 0.0, 0.0)));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Schedule:Compact,
+          Peak1500,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          500,                   !- Field 4
+          Until: 16:00,          !- Field 5
+          1500,                  !- Field 6
+          Until: 24:00,          !- Field 7
+          800;                   !- Field 8
+
+        Schedule:Compact,
+          Peak3000,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          1000,                  !- Field 4
+          Until: 16:00,          !- Field 5
+          3000,                  !- Field 6
+          Until: 24:00,          !- Field 7
+          2000;                  !- Field 8
+
+        Schedule:Compact,
+          Zero,                  !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          0,                     !- Field 4
+          Until: 16:00,          !- Field 5
+          0,                     !- Field 6
+          Until: 24:00,          !- Field 7
+          0;                     !- Field 8
+    )IDF"));
     CoilCoolingITEColdPlateData coldPlate;
     setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
 
@@ -222,6 +255,18 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-6);
     EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
     EXPECT_NEAR(targetCaseTemp, coldPlate.outletTemp, 1.0e-3);
+
+    // At and just below each capacity limit, request the lowest flow that holds the first attainable case temperature.
+    for (Real64 const load : {1999.0, 2000.0, 2199.0, 2200.0}) {
+        Real64 const caseTemp = (load <= designLoad) ? targetCaseTemp : maxCaseTemp;
+        SCOPED_TRACE(load);
+        coldPlate.loadFromITEquipment = load;
+        coldPlate.doPhysics(*state);
+        EXPECT_NEAR(caseTemp, coldPlate.caseTemperature, 1.0e-3);
+        EXPECT_NEAR(load / (cp * (caseTemp - designInletTemp)), state->dataLoopNodes->Node(coldPlate.inletNode).MassFlowRateRequest, 1.0e-8);
+        EXPECT_NEAR(load, coldPlate.heatRemovedByFluid, 1.0e-3);
+        EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-3);
+    }
 
     // Maximum flow: the load cannot be met, so the maximum flow is used and the remainder goes to the zone
     capMaximumFlow(*state, coldPlate, 0.1);
@@ -290,7 +335,9 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     state->dataPlnt->PlantFinalSizesOkayToReport = true;
     coldPlate.sizeColdPlate(*state);
     EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (3000.00 W)", false));
-    EXPECT_TRUE(compare_err_stream_substring("limited to 2200.00 W. The design load used for autosizing was limited", true));
+    EXPECT_TRUE(compare_err_stream_substring("the plate can transfer 2200.00 W at the Maximum Case Temperature", false));
+    EXPECT_TRUE(
+        compare_err_stream_substring("Calculated design load = 2200.00 W. Thermal-resistance upper bound for nominal flow sizing = 2200.00 W", true));
     EXPECT_TRUE(compare_eio_stream_substring("Design Size Design Load [W], 2200", true));
     EXPECT_NEAR(loadLimit / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // flows are still set
 
@@ -321,7 +368,13 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ImposedFlowWithoutRequest)
 {
     // A cold plate that requests no flow can still have coolant flowing through it, e.g. when it is in series with another component
     // on the same branch. The reported mass flow rate is the flow that passes through it, and the coolant picks up no heat.
-    ASSERT_TRUE(process_idf(std::string(pg25Idf)));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
     CoilCoolingITEColdPlateData coldPlate;
     setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
     coldPlate.flowMode = DataPlant::FlowMode::Variable;
@@ -361,8 +414,49 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ImposedFlowWithoutRequest)
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
 {
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + loadSchedule("Peak4000", 1000.0, 4000.0, 2000.0) +
-                            loadSchedule("Peak10000", 1000.0, 10000.0, 2000.0) + loadSchedule("Zero", 0.0, 0.0, 0.0)));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Schedule:Compact,
+          Peak4000,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          1000,                  !- Field 4
+          Until: 16:00,          !- Field 5
+          4000,                  !- Field 6
+          Until: 24:00,          !- Field 7
+          2000;                  !- Field 8
+
+        Schedule:Compact,
+          Peak10000,             !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          1000,                  !- Field 4
+          Until: 16:00,          !- Field 5
+          10000,                 !- Field 6
+          Until: 24:00,          !- Field 7
+          2000;                  !- Field 8
+
+        Schedule:Compact,
+          Zero,                  !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          0,                     !- Field 4
+          Until: 16:00,          !- Field 5
+          0,                     !- Field 6
+          Until: 24:00,          !- Field 7
+          0;                     !- Field 8
+    )IDF"));
     constexpr Real64 sizingFactor = 0.25; // e.g. four identical cold plates sharing the load
 
     CoilCoolingITEColdPlateData coldPlate;
@@ -395,8 +489,32 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
 {
     // The linear modifier curve is 1.0 at a flow ratio of 1, 0.6 at 3 and negative above 6
-    ASSERT_TRUE(
-        process_idf(std::string(pg25Idf) + loadSchedule("Peak2100", 500.0, 2100.0, 1000.0) + "Curve:Linear,NegativeAboveSix,1.2,-0.2,0.0,10.0;\n"));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Schedule:Compact,
+          Peak2100,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          500,                   !- Field 4
+          Until: 16:00,          !- Field 5
+          2100,                  !- Field 6
+          Until: 24:00,          !- Field 7
+          1000;                  !- Field 8
+
+        Curve:Linear,
+          NegativeAboveSix,      !- Name
+          1.2,                   !- Coefficient1 Constant
+          -0.2,                  !- Coefficient2 x
+          0.0,                   !- Minimum Value of x
+          10.0;                  !- Maximum Value of x
+    )IDF"));
     CoilCoolingITEColdPlateData coldPlate;
     setupColdPlate(*state, coldPlate, ThermalResistanceMethod::LMTD);
 
@@ -464,9 +582,11 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
     EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
     EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W)", false));
-    EXPECT_TRUE(compare_err_stream_substring("The design load used for autosizing was not limited", true));
+    EXPECT_TRUE(compare_err_stream_substring("the plate can transfer 2003.17 W at the Maximum Case Temperature", false));
+    EXPECT_TRUE(
+        compare_err_stream_substring("Calculated design load = 2100.00 W. Thermal-resistance upper bound for nominal flow sizing = 2200.00 W", true));
 
-    // (b) A hard-sized maximum flow rate of 3 times the nominal flow rate lowers the case temperature needed to 84.2 C: no warning
+    // (b) Only variable flow can use a higher maximum to carry 2100 W below the case temperature limit.
     coldPlate.maximumFlowRateWasAutoSized = false;
     coldPlate.maximumFlowRate = 3.0 * coldPlate.nominalFlowRate;
     coldPlate.sizeColdPlate(*state);
@@ -474,24 +594,31 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     EXPECT_NEAR(3.0 * coldPlate.nominalFlowRate * rho, coldPlate.maximumMassFlowRate, 1.0e-8);
     EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // the flows are still set
 
-    // (c) A loop design return temperature at or above the maximum case temperature is warned about
-    state->dataSize->PlantSizData(1).DeltaT = maxCaseTemp - designInletTemp + 5.0;
-    resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
-    EXPECT_TRUE(compare_err_stream_substring("is not greater than the Sizing:Plant loop design return temperature", true));
+    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.sizeColdPlate(*state);
+    EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W) at its nominal liquid flow rate", true));
 
-    // (d) A modifier curve that is positive at the nominal flow but negative at the maximum flow: the thermal resistance is 0 or negative
-    // there, a fatal error in the sizing check and in operation (the design resistance at a flow ratio of 1 is valid)
+    // (c) LMTD requires the maximum case temperature to exceed the design return temperature.
+    for (Real64 const returnTemperature : {maxCaseTemp, maxCaseTemp + 5.0}) {
+        state->dataSize->PlantSizData(1).DeltaT = returnTemperature - designInletTemp;
+        resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
+        EXPECT_TRUE(compare_err_stream_substring("must be greater than the Sizing:Plant loop design return temperature", true));
+    }
+
+    // (d) The modifier is positive at nominal flow and negative at seven times nominal flow.
     state->dataSize->PlantSizData(1).DeltaT = loopDeltaT;
     coldPlate.thermalResistanceModifierCurveIndex = Curve::GetCurveIndex(*state, "NEGATIVEABOVESIX");
     ASSERT_GT(coldPlate.thermalResistanceModifierCurveIndex, 0);
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
     coldPlate.maximumFlowRateWasAutoSized = false;
     coldPlate.maximumFlowRate = 7.0 * coldPlate.nominalFlowRate;
+    ASSERT_NO_THROW(coldPlate.sizeColdPlate(*state));
+
+    coldPlate.flowMode = DataPlant::FlowMode::Variable;
     ASSERT_THROW(coldPlate.sizeColdPlate(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("is 0 or negative", true));
     // Operation: the load is above what one plate removes below the negative range, so the flow search reaches it
     coldPlate.setMassFlowRates(*state);
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
     coldPlate.loadFromITEquipment = 2100.0;
     ASSERT_THROW(coldPlate.doPhysics(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("is 0 or negative", true));
@@ -613,7 +740,13 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_InputChecks)
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
 {
     // One cold plate object standing for N = nIte * nZone identical plates: 5 racks (IT equipment multiplier) in 2 copies of the zone
-    ASSERT_TRUE(process_idf(pg25Idf));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
     CoilCoolingITEColdPlateData coldPlate;
     setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
     coldPlate.auxPower = 30.0;

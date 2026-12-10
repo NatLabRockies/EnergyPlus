@@ -154,7 +154,7 @@ namespace LiquidCooledITEPlantComponents {
         }
         void oneTimeInit_new(EnergyPlusData &state) override;
         void sizeColdPlate(EnergyPlusData &state);
-        void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 loadLimit, bool loadWasLimited);
+        void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 designLoad, Real64 sizingLoadLimit);
         void setMassFlowRates(EnergyPlusData &state);
         void doPhysics(EnergyPlusData &state);
         void report(EnergyPlusData &state);

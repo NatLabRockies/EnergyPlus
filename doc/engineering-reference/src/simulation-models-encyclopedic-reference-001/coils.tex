@@ -7835,7 +7835,7 @@ R = R_{nom} \; f\PB{\frac{\dot{m}}{\dot{m}_{nom}}}
 
 \paragraph{Coolant Flow Rate}\label{coolant-flow-rate-coilcoolingitecoldplate}
 
-The coolant flow rate depends on the flow mode. When the cold plate is not available, or the IT equipment load is zero, the flow rate is zero for both flow modes.
+The coolant flow rate depends on the flow mode. An unavailable or unloaded plate requests zero flow in either mode. If another component imposes flow through the same branch, the coolant passes through the idle plate at its inlet temperature.
 
 In the \textbf{ConstantFlow} mode the cold plate requests the nominal flow rate:
 
@@ -7855,7 +7855,7 @@ The flow rate is requested from the plant loop. The flow rate that the plant loo
 
 \paragraph{Heat Removed and Zone Heat Gain}\label{heat-removed-and-zone-heat-gain-coilcoolingitecoldplate}
 
-With the flow rate known, the heat removed by the coolant is the smaller of the load and the maximum capacity of the cold plate. The remainder is added to the zone.
+For an available plate, the heat removed by the coolant is the smaller of the load and the maximum capacity at the flow delivered by the plant. The remainder is added to the zone.
 
 \begin{equation}
 \dot{Q}_{c} = \min\PB{\dot{Q}_{load}, \; \dot{Q}_{cap}\PB{\dot{m}, T_{case,max}}}
@@ -7865,7 +7865,7 @@ With the flow rate known, the heat removed by the coolant is the smaller of the 
 \dot{Q}_{zone} = \dot{Q}_{load} - \dot{Q}_{c}
 \end{equation}
 
-Thus, in every time step the load of one cold plate equals the sum of the heat removed by the coolant and the heat that is not removed. When the object stands for several cold plates, the heat added to the zone is given in the Multipliers section below. The heat added to the zone is a convective internal gain. The gain is applied to the zone heat balance with a lag of one system time step.
+Thus, in every time step the load of one cold plate equals the sum of the heat removed by the coolant and the heat that is not removed. When the object stands for several cold plates, the heat added to the zone is given in the Multipliers section below. At each HVAC iteration the plate supplies its current convective gain to the air heat balance of its receiving zone or space.
 
 \paragraph{Outlet Temperature and Case Temperature}\label{outlet-temperature-and-case-temperature-coilcoolingitecoldplate}
 

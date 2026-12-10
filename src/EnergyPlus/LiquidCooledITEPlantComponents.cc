@@ -48,6 +48,7 @@
 // C++ Headers
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>
@@ -58,6 +59,7 @@
 #include <EnergyPlus/BranchNodeConnections.hh>
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataBranchAirLoopPlant.hh>
 #include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
@@ -230,8 +232,7 @@ Real64 CoilCoolingITEColdPlateData::getAdjustedThermalResistance(EnergyPlusData 
 
 void CoilCoolingITEColdPlateData::checkThermalResistance(EnergyPlusData &state, Real64 const resistance, Real64 const flowRatio) const
 {
-    // The thermal resistance is checked where it is applied, not in getAdjustedThermalResistance, because the curve is also evaluated at flow
-    // ratios where the resistance is not used (no flow). A curve that is positive at a flow ratio of 1.0 can be zero or negative at others.
+    // A modifier that is positive at nominal flow can give a nonpositive resistance at other flow rates.
     if (resistance <= 0.0) {
         ShowFatalError(state,
                        std::format("Thermal resistance for the Coil:Cooling:ITE:ColdPlate \"{}\" is 0 or negative ({:.5f} K/W) for a flow ratio of "
@@ -259,6 +260,15 @@ Real64 CoilCoolingITEColdPlateData::getDesignResistance(EnergyPlusData &state) c
                                    this->name));
     }
     return designResistance;
+}
+
+static bool canReachDesignOutlet(ThermalResistanceMethod method, Real64 caseTemperature, Real64 outletTemperature)
+{
+    // The Standard method permits equality at the outlet. LMTD needs a positive temperature difference.
+    if (method == ThermalResistanceMethod::LMTD) {
+        return outletTemperature < caseTemperature;
+    }
+    return outletTemperature - caseTemperature <= DataPlant::DeltaTempTol;
 }
 
 Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state, Real64 inletFluidTemperature, Real64 outletFluidTemperature)
@@ -299,9 +309,8 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
     Real64 designFlowRate = 0.0;
     Real64 designLoad = 0.0;
     bool const loadBased = (this->nominalFlowSizingBasis == NominalFlowSizingBasis::MaximumITELoad);
-    Real64 maxITELoad = 0.0;     // maximum IT load of one cold plate: paired object design load plus load schedule maximum [W]
-    Real64 loadLimit = 0.0;      // heat the cold plate transfers at the maximum case temperature [W]
-    bool loadWasLimited = false; // true if the design load was limited to loadLimit
+    Real64 maxITELoad = 0.0;      // maximum IT load of one cold plate: paired object design load plus load schedule maximum [W]
+    Real64 sizingLoadLimit = 0.0; // upper bound from thermal resistance at nominal flow [W]
     if (loadBased) {
         if (this->pairedITEquipmentNum > 0) {
             // The design load of the paired object is for one rack; the load it passes at run time includes its Multiplier and is divided
@@ -337,10 +346,8 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
             Real64 const rho = this->plantLoc.loop->glycol->getDensity(state, this->getReferenceTemperature(state), routineName);
             // ExitTemp is the loop supply (inlet to cold plate); ExitTemp+DeltaT is the return (outlet from cold plate)
             if (loadBased) {
-                // The maximum IT load, limited to the heat one cold plate can transfer at the maximum case temperature
-                loadLimit = (this->maximumCaseTemperature - plantSizing.ExitTemp) / this->getDesignResistance(state);
-                loadWasLimited = (this->sizingFactor * maxITELoad > loadLimit);
-                designLoad = std::min(this->sizingFactor * maxITELoad, loadLimit);
+                sizingLoadLimit = std::max(0.0, this->maximumCaseTemperature - plantSizing.ExitTemp) / this->getDesignResistance(state);
+                designLoad = std::min(this->sizingFactor * maxITELoad, sizingLoadLimit);
             } else {
                 designLoad = this->sizingFactor * this->getDesignLoad(state, plantSizing.ExitTemp, plantSizing.ExitTemp + plantSizing.DeltaT);
             }
@@ -448,19 +455,28 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
     }
 
     if (loadBased && maxITELoad > 0.0 && plantSizingNum > 0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
-        this->checkDesignLoadCapability(state, maxITELoad, loadLimit, loadWasLimited);
+        this->checkDesignLoadCapability(state, maxITELoad, designLoad, sizingLoadLimit);
     }
 
     PlantUtilities::RegisterPlantCompDesignFlow(state, this->inletNode, this->plateCount() * this->nominalFlowRate);
     this->setMassFlowRates(state);
 }
 
+// Heat transfer per kelvin of case-to-inlet temperature difference at a positive coolant flow [W/K].
+static Real64 heatTransferConductance(ThermalResistanceMethod method, Real64 capacityRate, Real64 resistance)
+{
+    if (method == ThermalResistanceMethod::LMTD) {
+        return -capacityRate * std::expm1(-1.0 / (capacityRate * resistance));
+    }
+    return std::min(capacityRate, 1.0 / resistance);
+}
+
 void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &state,
                                                             Real64 const maxITELoad,
-                                                            Real64 const loadLimit,
-                                                            bool const loadWasLimited)
+                                                            Real64 const designLoad,
+                                                            Real64 const sizingLoadLimit)
 {
-    // Warns if the cold plate cannot carry the maximum IT load at its maximum flow without exceeding the maximum case temperature
+    // Check the maximum IT load at the flow the plate can request in this operating mode.
     static constexpr std::string_view routineName("checkDesignLoadCapability");
     static constexpr std::string_view objectType("Coil:Cooling:ITE:ColdPlate");
 
@@ -469,48 +485,51 @@ void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &stat
         return;
     }
     Real64 const inletTemperature = plantSizing.ExitTemp;
+    Real64 const designReturnTemperature = inletTemperature + plantSizing.DeltaT;
+    bool const lmtd = this->thermalResistanceMethod == ThermalResistanceMethod::LMTD;
 
-    if (this->maximumCaseTemperature <= inletTemperature + plantSizing.DeltaT) {
+    if (!canReachDesignOutlet(this->thermalResistanceMethod, this->maximumCaseTemperature, designReturnTemperature)) {
         ShowWarningError(state, std::format("{}: {} \"{}\"", routineName, objectType, this->name));
         ShowContinueError(state,
-                          std::format("Maximum Case Temperature ({:.2f} C) is not greater than the Sizing:Plant loop design return temperature "
-                                      "({:.2f} C).",
+                          std::format("Maximum Case Temperature ({:.2f} C) must be {} the Sizing:Plant loop design return temperature ({:.2f} C).",
                                       this->maximumCaseTemperature,
-                                      inletTemperature + plantSizing.DeltaT));
+                                      lmtd ? "greater than" : "at least",
+                                      designReturnTemperature));
         ShowContinueError(state,
                           "The coolant cannot reach the loop design temperature difference without the case exceeding its maximum temperature.");
     }
 
     // The flow rates are greater than 0 here: the inputs have a minimum greater than 0 and an autosized nominal flow rate is checked in sizeColdPlate
-    Real64 const maximumFlow = (this->maximumFlowRate > 0.0) ? this->maximumFlowRate : this->nominalFlowRate;
-    assert(this->nominalFlowRate > 0.0 && maximumFlow > 0.0);
+    bool const constantFlow = this->flowMode == DataPlant::FlowMode::Constant;
+    Real64 const flow = (constantFlow || this->maximumFlowRate <= 0.0) ? this->nominalFlowRate : this->maximumFlowRate;
+    assert(this->nominalFlowRate > 0.0 && flow > 0.0);
     Real64 const cp = this->plantLoc.loop->glycol->getSpecificHeat(state, inletTemperature, routineName);
     Real64 const rho = this->plantLoc.loop->glycol->getDensity(state, this->getReferenceTemperature(state), routineName);
-    Real64 const capacityRate = rho * maximumFlow * cp; // m_dot * cp at the maximum flow [W/K]
-    Real64 const resistance = this->getAdjustedThermalResistance(state, maximumFlow / this->nominalFlowRate);
-    this->checkThermalResistance(state, resistance, maximumFlow / this->nominalFlowRate);
+    Real64 const capacityRate = rho * flow * cp; // [W/K]
+    Real64 const flowRatio = flow / this->nominalFlowRate;
+    Real64 const resistance = this->getAdjustedThermalResistance(state, flowRatio);
+    this->checkThermalResistance(state, resistance, flowRatio);
 
-    Real64 requiredCaseTemperature = 0.0; // case temperature needed to transfer the maximum IT load at the maximum flow [C]
-    if (this->thermalResistanceMethod == ThermalResistanceMethod::LMTD) {
-        Real64 const effectiveness = 1.0 - std::exp(-1.0 / (capacityRate * resistance));
-        requiredCaseTemperature = inletTemperature + maxITELoad / (capacityRate * effectiveness);
-    } else {
-        requiredCaseTemperature = inletTemperature + maxITELoad * std::max(resistance, 1.0 / capacityRate);
-    }
-
-    if (requiredCaseTemperature > this->maximumCaseTemperature) {
+    Real64 const conductance = heatTransferConductance(this->thermalResistanceMethod, capacityRate, resistance);
+    Real64 const requiredCaseTemperature = inletTemperature + maxITELoad / conductance;
+    if (requiredCaseTemperature - this->maximumCaseTemperature > DataPlant::DeltaTempTol) {
         ShowWarningError(state, std::format("{}: {} \"{}\"", routineName, objectType, this->name));
         ShowContinueError(state,
-                          std::format("The cold plate cannot transfer the maximum IT load ({:.2f} W) at its maximum "
-                                      "liquid flow rate without the case temperature ({:.2f} C) exceeding the Maximum Case Temperature ({:.2f} C).",
+                          std::format("The cold plate cannot transfer the maximum IT load ({:.2f} W) at its {} liquid flow rate "
+                                      "without the case temperature ({:.2f} C) exceeding the Maximum Case Temperature ({:.2f} C).",
                                       maxITELoad,
+                                      constantFlow ? "nominal" : "maximum",
                                       requiredCaseTemperature,
                                       this->maximumCaseTemperature));
+        Real64 const attainableLoad = conductance * std::max(0.0, this->maximumCaseTemperature - inletTemperature);
         ShowContinueError(state,
-                          std::format("The heat the cold plate transfers at the Maximum Case Temperature is limited to {:.2f} W. The design "
-                                      "load used for autosizing {} limited to this value.",
-                                      loadLimit,
-                                      loadWasLimited ? "was" : "was not"));
+                          std::format("At this flow and the design inlet temperature, the plate can transfer {:.2f} W at the Maximum Case "
+                                      "Temperature.",
+                                      attainableLoad));
+        ShowContinueError(state,
+                          std::format("Calculated design load = {:.2f} W. Thermal-resistance upper bound for nominal flow sizing = {:.2f} W.",
+                                      designLoad,
+                                      sizingLoadLimit));
         ShowContinueError(state, "During operation the heat that is not removed by the coolant is added to the zone.");
     }
 }
@@ -579,30 +598,18 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
     Real64 const nominalFlow = this->nominalMassFlowRate;
     Real64 const maximumFlow = this->maximumMassFlowRate;
 
-    // Heat removal capacity at a given flow, thermal resistance and case temperature. The coolant cannot leave warmer than the case,
-    // so the Standard method is limited by mdot * cp * (T_case - T_in); the LMTD effectiveness already enforces this limit.
-    auto heatTransferCapacity = [this, cp, coolantInletTemp](Real64 const massFlow, Real64 const resistance, Real64 const caseTemp) {
-        if (massFlow <= 0.0) {
-            return 0.0;
-        }
-        Real64 const capacity = (this->thermalResistanceMethod == ThermalResistanceMethod::LMTD)
-                                    ? massFlow * cp * (1.0 - std::exp(-1.0 / (massFlow * cp * resistance))) * (caseTemp - coolantInletTemp)
-                                    : std::min(1.0 / resistance, massFlow * cp) * (caseTemp - coolantInletTemp);
-        // Coolant warmer than the case cannot remove heat; it must not add heat to the chip either
-        return std::max(0.0, capacity);
-    };
-
     // Determine the mass flow rate based on the flow mode and the load to be removed
     if (this->flowMode == DataPlant::FlowMode::Constant) {
         coolantFlow = nominalFlow;
     } else { // Variable flow mode
-        // returns the load achievable at a given mass flow rate and target temperature
-        auto loadCalculated = [this, &state, &heatTransferCapacity, nominalFlow](Real64 const massFlow, Real64 const targetTemp) {
-            Real64 coldPlateThermalResistance = this->getAdjustedThermalResistance(state, massFlow / nominalFlow);
-            if (massFlow > 0.0) { // the resistance is not used at zero flow
-                this->checkThermalResistance(state, coldPlateThermalResistance, massFlow / nominalFlow);
+        auto loadCalculated = [&](Real64 const massFlow, Real64 const targetTemp) {
+            if (massFlow <= 0.0) {
+                return 0.0;
             }
-            return heatTransferCapacity(massFlow, coldPlateThermalResistance, targetTemp);
+            Real64 const flowRatio = massFlow / nominalFlow;
+            Real64 const resistance = this->getAdjustedThermalResistance(state, flowRatio);
+            this->checkThermalResistance(state, resistance, flowRatio);
+            return heatTransferConductance(this->thermalResistanceMethod, massFlow * cp, resistance) * std::max(0.0, targetTemp - coolantInletTemp);
         };
 
         // Finds the flow that removes the load at the given case temperature; false if the load cannot be met at maximum flow.
@@ -612,9 +619,32 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
             if (residual(maximumFlow) < 0.0) {
                 return false;
             }
-            int SolFla;
-            General::SolveRoot(state, 1.0e-3, 500, SolFla, coolantFlow, residual, 0.0, maximumFlow);
-            return SolFla >= 0;
+            constexpr Real64 loadTolerance = 1.0e-3; // W
+            constexpr int maxIterations = 64;
+            int solverStatus;
+            General::SolveRoot(state, loadTolerance, maxIterations, solverStatus, coolantFlow, residual, 0.0, maximumFlow);
+            constexpr Real64 flowTolerance = DataBranchAirLoopPlant::MassFlowTolerance;
+            Real64 highFlow = maximumFlow;
+            if (solverStatus >= 0) {
+                // Several flows can give the same capacity. Accept the solution if reducing flow would miss the load.
+                highFlow = std::max(0.0, coolantFlow - flowTolerance);
+                if (residual(highFlow) < 0.0) {
+                    return true;
+                }
+            }
+
+            // Find the lowest sufficient flow on a capacity plateau or when the configured solver stalls.
+            Real64 lowFlow = 0.0;
+            for (int i = 0; i < maxIterations && highFlow - lowFlow > flowTolerance; ++i) {
+                Real64 const trialFlow = 0.5 * (lowFlow + highFlow);
+                if (residual(trialFlow) < 0.0) {
+                    lowFlow = trialFlow;
+                } else {
+                    highFlow = trialFlow;
+                }
+            }
+            coolantFlow = highFlow;
+            return true;
         };
 
         // First meet the target operating temperature, then allow the case to rise to the maximum temperature;
@@ -638,28 +668,20 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
         return;
     }
 
-    // Flow is known check cold plate maximum heat transfer rate
-    Real64 coldPlateThermalResistance = this->getAdjustedThermalResistance(state, coolantFlow / nominalFlow);
-    this->checkThermalResistance(state, coldPlateThermalResistance, coolantFlow / nominalFlow);
-    this->effectiveThermalResistance = coldPlateThermalResistance;
-    Real64 const maxHeatTransferRate = heatTransferCapacity(coolantFlow, coldPlateThermalResistance, this->maximumCaseTemperature);
+    Real64 const flowRatio = coolantFlow / nominalFlow;
+    this->effectiveThermalResistance = this->getAdjustedThermalResistance(state, flowRatio);
+    this->checkThermalResistance(state, this->effectiveThermalResistance, flowRatio);
+    Real64 const capacityRate = coolantFlow * cp;
+    Real64 const conductance = heatTransferConductance(this->thermalResistanceMethod, capacityRate, this->effectiveThermalResistance);
+    Real64 const maxHeatTransferRate = conductance * std::max(0.0, this->maximumCaseTemperature - coolantInletTemp);
 
     // Determine how much of the load is met by the fluid and how much spills to the zone
     Real64 const heatRemovedPerPlate = std::min(load, maxHeatTransferRate);
     this->heatRemovedByFluid = plates * heatRemovedPerPlate;
     this->zoneHeatGainRate = zoneGainPerPlate * (load - heatRemovedPerPlate);
 
-    // Chip case temperature
-    if (this->thermalResistanceMethod == ThermalResistanceMethod::LMTD && coolantFlow > 0.0) {
-        Real64 const effectiveness = 1.0 - std::exp(-1.0 / (coolantFlow * cp * coldPlateThermalResistance));
-        this->caseTemperature = coolantInletTemp + heatRemovedPerPlate / (coolantFlow * cp * effectiveness);
-    } else {
-        // When limited by the coolant energy balance, the coolant leaves at the case temperature
-        this->caseTemperature = coolantInletTemp + heatRemovedPerPlate * std::max(coldPlateThermalResistance, 1.0 / (coolantFlow * cp));
-    }
-
-    // Store outlet temperature — node update happens in report() via SafeCopyPlantNode
-    this->outletTemp = (coolantFlow > 0.0) ? coolantInletTemp + heatRemovedPerPlate / (coolantFlow * cp) : coolantInletTemp;
+    this->caseTemperature = coolantInletTemp + heatRemovedPerPlate / conductance;
+    this->outletTemp = coolantInletTemp + heatRemovedPerPlate / capacityRate;
 }
 
 void CoilCoolingITEColdPlateData::report(EnergyPlusData &state)

@@ -64131,7 +64131,7 @@ Coil:Cooling:ITE:ColdPlate,
        \object-list ZoneNames
        \object-list SpaceNames
   A8 , \field Flow Mode
-       \note ConstantFlow: cold plate operates at the nominal liquid flow rate at all times.
+       \note ConstantFlow: the cold plate requests nominal flow when available and serving a load.
        \note VariableFlow: flow rate is adjusted to maintain the target case operating temperature.
        \type choice
        \key ConstantFlow
