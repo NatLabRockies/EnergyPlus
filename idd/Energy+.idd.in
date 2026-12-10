@@ -24743,7 +24743,7 @@ ElectricEquipment:ITE:LiquidCooled,
   A10, \field Cooling Coil 1 Name
        \type object-list
        \object-list CoilCoolingITENames
-       \note The specific name of the first cooling component handling physical heat transfer.
+       \note Enter both the coil object type and name for each nonblank coil entry.
        \note A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled
        \note object; referencing the same coil from more than one rack is an input error.
   N5 , \field Cooling Coil 1 Load Fraction
@@ -64048,6 +64048,7 @@ Coil:Cooling:ITE:ColdPlate,
        \type alpha
        \reference-class-name validBranchEquipmentTypes
        \reference validBranchEquipmentNames
+       \reference CoilCoolingITENames
   A2 , \field Availability Schedule Name
        \note Availability schedule name for this cold plate. Schedule value > 0 means the cold plate is available.
        \note If this field is blank, the cold plate is always available.
@@ -64107,12 +64108,13 @@ Coil:Cooling:ITE:ColdPlate,
        \autosizable
   N5 , \field Maximum Liquid Flow Rate
        \note Maximum volumetric liquid coolant flow rate through the cold plate.
-       \note If not specified, the nominal flow rate is used as the upper limit.
+       \note When autosized, the nominal flow rate is used as the upper limit.
        \type real
        \units m3/s
        \ip-units gal/min
        \minimum> 0.0
        \autosizable
+       \default autosize
   N6 , \field Auxiliary Electric Power
        \note Auxiliary electric power consumed when the cold plate is available, regardless of IT load.
        \type real

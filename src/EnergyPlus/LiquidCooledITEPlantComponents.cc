@@ -770,6 +770,14 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
                                                 thermalResistanceModifierCurveName,
                                                 thisColdPlate.name));
                     errorsFound = true;
+                } else {
+                    errorsFound |= Curve::CheckCurveDims(state,
+                                                         thisColdPlate.thermalResistanceModifierCurveIndex,
+                                                         {1},
+                                                         routineName,
+                                                         cCurrentModuleObject,
+                                                         thisColdPlate.name,
+                                                         "Thermal Resistance Modifier Curve Name");
                 }
             }
         }

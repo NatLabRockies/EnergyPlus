@@ -106,7 +106,7 @@ namespace LiquidCooledITEPlantComponents {
         Real64 nominalFlowRate = 0.0;                // nominal volumetric coolant flow rate [m3/s]
         bool nominalFlowRateWasAutoSized = false;    // true if nominal_liquid_flow_rate was input as Autosize
         Real64 maximumFlowRate = 0.0;                // maximum volumetric coolant flow rate [m3/s]
-        bool maximumFlowRateWasAutoSized = false;    // true if maximum_liquid_flow_rate was input as Autosize
+        bool maximumFlowRateWasAutoSized = false;    // true if maximum_liquid_flow_rate was blank or Autosize
         Real64 auxPower = 0.0;                       // rated auxiliary electric power [W]
         Real64 sizingFactor = 1.0;                   // multiplier on the design load used for autosizing [-]
         NominalFlowSizingBasis nominalFlowSizingBasis = NominalFlowSizingBasis::ColdPlateCapacity; // basis of the autosizing design load

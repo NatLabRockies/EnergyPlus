@@ -4276,6 +4276,9 @@ namespace InternalHeatGains {
                     if (powerModifierCurve == 0) {
                         ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5));
                         ErrorsFound = true;
+                    } else {
+                        ErrorsFound |= Curve::CheckCurveDims(
+                            state, powerModifierCurve, {2}, eoh.routineName, eoh.objectType, eoh.objectName, IHGAlphaFieldNames(5));
                     }
                 }
 
@@ -4305,7 +4308,9 @@ namespace InternalHeatGains {
                     int const loadFracSchedAlpha = typeAlpha + 2;
                     int const loadFracNum = firstCoilNumIdx + coilIdx;
 
-                    if (IHGAlphaFieldBlanks(typeAlpha) && IHGAlphaFieldBlanks(nameAlpha)) {
+                    bool const hasLoadFrac = !IHGNumericFieldBlanks(loadFracNum);
+                    bool const hasLoadFracSched = !IHGAlphaFieldBlanks(loadFracSchedAlpha);
+                    if (IHGAlphaFieldBlanks(typeAlpha) && IHGAlphaFieldBlanks(nameAlpha) && !hasLoadFrac && !hasLoadFracSched) {
                         continue; // a blank entry in the coil list is ignored
                     }
                     auto &thisCoil = coolingCoils.emplace_back();
@@ -4353,8 +4358,6 @@ namespace InternalHeatGains {
                         }
                     }
 
-                    bool const hasLoadFrac = !IHGNumericFieldBlanks(loadFracNum);
-                    bool const hasLoadFracSched = !IHGAlphaFieldBlanks(loadFracSchedAlpha);
                     if (!hasLoadFrac && !hasLoadFracSched) {
                         coilEntriesWithoutLoadFrac.push_back(coilIdx);
                     }

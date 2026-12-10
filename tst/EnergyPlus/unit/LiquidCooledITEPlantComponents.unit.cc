@@ -500,17 +500,98 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_InputChecks)
 {
     // Three cold plates: MaximumITELoad without a load schedule, ColdPlateCapacity with a negative load schedule, and MaximumITELoad with a
     // negative load schedule
-    auto const plate = [](std::string const &name, std::string const &loadScheduleName, std::string const &basis) {
-        return std::format(
-            "Coil:Cooling:ITE:ColdPlate,{},,{} Inlet,{} Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,Zone One,VariableFlow,General,{},1,{};\n",
-            name,
-            name,
-            name,
-            loadScheduleName,
-            basis);
-    };
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + loadSchedule("Negative", -100.0, 1500.0, 800.0) + plate("Plate1", "", "MaximumITELoad") +
-                            plate("Plate2", "Negative", "ColdPlateCapacity") + plate("Plate3", "Negative", "MaximumITELoad")));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Schedule:Compact,
+          Negative,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 08:00,          !- Field 3
+          -100,                  !- Field 4
+          Until: 16:00,          !- Field 5
+          1500,                  !- Field 6
+          Until: 24:00,          !- Field 7
+          800;                   !- Field 8
+
+        Curve:Biquadratic,
+          Two Inputs,            !- Name
+          1,                     !- Coefficient1 Constant
+          0,                     !- Coefficient2 x
+          0,                     !- Coefficient3 x**2
+          0,                     !- Coefficient4 y
+          0,                     !- Coefficient5 y**2
+          0,                     !- Coefficient6 x*y
+          0,                     !- Minimum Value of x
+          2,                     !- Maximum Value of x
+          0,                     !- Minimum Value of y
+          2;                     !- Maximum Value of y
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate1,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate1 Inlet,          !- Inlet Node
+          Plate1 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          Two Inputs,            !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate2,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate2 Inlet,          !- Inlet Node
+          Plate2 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          Negative,              !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate3,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate3 Inlet,          !- Inlet Node
+          Plate3 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          Negative,              !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+    )IDF"));
     state->init_state(*state);
     state->dataGlobal->NumOfZones = 1;
     state->dataHeatBal->Zone.allocate(1);
@@ -522,6 +603,9 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_InputChecks)
                                              false));
     EXPECT_TRUE(compare_err_stream_substring("has a negative value for object \"PLATE2\"", false));
     EXPECT_TRUE(compare_err_stream_substring("has a negative value for object \"PLATE3\"", false));
+    EXPECT_TRUE(compare_err_stream_substring("Invalid curve for Thermal Resistance Modifier Curve Name.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Input curve=\"TWO INPUTS\" has dimension 2.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Curve type must have dimension 1.", false));
     EXPECT_TRUE(compare_err_stream_substring("Errors found in processing input for Coil:Cooling:ITE:ColdPlate", true));
 }
 
@@ -837,7 +921,108 @@ namespace {
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
 {
-    ASSERT_TRUE(process_idf(pairedITEquipmentIdf()));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Zone,
+          ZONE TWO,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        Schedule:Constant,
+          PlateB Load,           !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          5,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          0.75,                        !- Cooling Coil 1 Load Fraction
+          ,                            !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          PlateB,                      !- Cooling Coil 2 Name
+          0.25,                        !- Cooling Coil 2 Load Fraction
+          ;                            !- Cooling Coil 2 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateA Inlet,          !- Inlet Node
+          PlateA Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          ,                      !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateB,                          !- Name
+          ,                                !- Availability Schedule Name
+          PlateB Inlet,                    !- Inlet Node
+          PlateB Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          ZONE TWO,                        !- Zone or Space Name
+          ConstantFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          PlateB Load,                     !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          MaximumITELoad,                  !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+    )IDF"));
     getPairedITEquipmentInput(*state);
     EXPECT_FALSE(compare_err_stream_substring("not yet simulated", false, false));
 
@@ -868,12 +1053,17 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
 
     // MaximumITELoad sizing uses the design load of the rack for one cold plate: 1500 W x 0.8 x 0.75 = 900 W for PLATEA (no schedule),
     // and 1500 W x 0.8 x 0.25 = 300 W plus the 400 W schedule for PLATEB
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
     connectToPlantLoop(*state, plateA);
     plateA.sizeColdPlate(*state);
     EXPECT_NEAR(900.0, designLoadFromFlow(*state, plateA), 1.0e-6);
+    EXPECT_DOUBLE_EQ(plateA.nominalFlowRate, plateA.maximumFlowRate);
+    EXPECT_TRUE(compare_eio_stream_substring("PLATEA, Design Size Maximum Liquid Flow Rate [m3/s]", false));
     connectToPlantLoop(*state, plateB);
     plateB.sizeColdPlate(*state);
     EXPECT_NEAR(700.0, designLoadFromFlow(*state, plateB), 1.0e-6);
+    EXPECT_DOUBLE_EQ(plateB.nominalFlowRate, plateB.maximumFlowRate);
+    EXPECT_TRUE(compare_eio_stream_substring("PLATEB, Design Size Maximum Liquid Flow Rate [m3/s]", false));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPlate)

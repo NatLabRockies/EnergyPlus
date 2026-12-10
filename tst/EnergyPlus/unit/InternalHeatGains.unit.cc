@@ -4113,9 +4113,9 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_PowerModifierCurve)
         " Curve:Biquadratic,",
         "  PowerModCurve,           !- Name",
         "  0.5,                     !- Coefficient1 Constant",
-        "  0.0,                     !- Coefficient2 x",
+        "  0.25,                    !- Coefficient2 x",
         "  0.0,                     !- Coefficient3 x**2",
-        "  0.0,                     !- Coefficient4 y",
+        "  0.01,                    !- Coefficient4 y",
         "  0.0,                     !- Coefficient5 y**2",
         "  0.0,                     !- Coefficient6 x*y",
         "  0.0,                     !- Minimum Value of x",
@@ -4154,16 +4154,79 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_PowerModifierCurve)
     HeatBalanceManager::GetZoneData(*state, ErrorsFound);
     ASSERT_FALSE(ErrorsFound);
     state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
-    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).MAT = 24.0;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).MAT = 15.0;
 
     InternalHeatGains::GetInternalHeatGainsInput(*state);
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
     auto const &thisEquip = state->dataHeatBal->ZoneITELiquidCooled(1);
 
-    // Curve is a flat 0.5 regardless of (loading, temperature), so
-    // Total Power = 10000 * 1.0 * 1.0 (computeLoadFrac) * 0.5 (curve) = 5000 W
+    // At full compute load the power modifier is 0.50 + 0.25 + 0.01 * zone air temperature.
     constexpr Real64 tol = 0.001;
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::TotalElectric], 5000.0, tol);
+    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::TotalElectric], 9000.0, tol);
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).MAT = 25.0;
+    InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::TotalElectric], 10000.0, tol);
+}
+
+TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_RejectsOneInputPowerModifierCurve)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room;                    !- Name
+
+        Schedule:Constant,
+          Compute Load,                   !- Name
+          ,                               !- Schedule Type Limits Name
+          1.0;                            !- Hourly Value
+
+        Curve:Linear,
+          Load Only,                      !- Name
+          0.5,                            !- Coefficient1 Constant
+          0.5,                            !- Coefficient2 x
+          0.0,                            !- Minimum Value of x
+          1.0;                            !- Maximum Value of x
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Server Rack,                    !- Name
+          Server Room,                    !- Zone or Space Name
+          ,                               !- Availability Schedule Name
+          Compute Load,                   !- Compute Load Schedule Name
+          1000,                           !- Design Power Input
+          1,                              !- Multiplier
+          0,                              !- Design Fan Power Input Fraction
+          Load Only,                      !- IT Equipment Power Modifier Curve Name
+          0.8,                            !- Liquid Heat Capture Fraction
+          ,                               !- Liquid Heat Capture Fraction Schedule Name
+          ,                               !- CPU End-Use Subcategory
+          ,                               !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,     !- Cooling Coil 1 Object Type
+          Server Plate,                   !- Cooling Coil 1 Name
+          1.0;                            !- Cooling Coil 1 Load Fraction
+
+        Coil:Cooling:ITE:ColdPlate,
+          Server Plate,                   !- Name
+          ,                               !- Availability Schedule Name
+          Plate Inlet,                    !- Inlet Node
+          Plate Outlet,                   !- Outlet Node
+          0.025,                          !- Nominal Thermal Resistance
+          85,                             !- Maximum Case Temperature
+          80,                             !- Target Case Operating Temperature
+          ,                               !- Thermal Resistance Modifier Curve Name
+          Standard,                       !- Thermal Resistance Method
+          0.001,                          !- Nominal Liquid Flow Rate
+          0.001,                          !- Maximum Liquid Flow Rate
+          0,                              !- Auxiliary Electric Power
+          Server Room;                    !- Zone or Space Name
+    )IDF"));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+
+    ASSERT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Invalid curve for IT Equipment Power Modifier Curve Name.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Input curve=\"LOAD ONLY\" has dimension 1.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Curve type must have dimension 2."));
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ZoneRollupMultipleInstances)
@@ -4850,7 +4913,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
     EXPECT_TRUE(match_err_stream("Zone floor area is zero when allocating ElectricEquipment:ITE:LiquidCooled loads to Spaces."));
 }
 
-TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BlankCoilTypeWithName)
+TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_IncompleteCoilEntries)
 {
     std::string const idf_objects = delimited_string({
         " Zone,",
@@ -4886,7 +4949,15 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BlankCoilTypeWithNam
         "  ,                        !- Cooling Coil 2 Object Type",
         "  RDHx1,                   !- Cooling Coil 2 Name",
         "  0.5,                     !- Cooling Coil 2 Load Fraction",
-        "  ;                        !- Cooling Coil 2 Load Fraction Schedule Name",
+        "  ,                        !- Cooling Coil 2 Load Fraction Schedule Name",
+        "  ,                        !- Cooling Coil 3 Object Type",
+        "  ,                        !- Cooling Coil 3 Name",
+        "  0.0,                     !- Cooling Coil 3 Load Fraction",
+        "  ,                        !- Cooling Coil 3 Load Fraction Schedule Name",
+        "  ,                        !- Cooling Coil 4 Object Type",
+        "  ,                        !- Cooling Coil 4 Name",
+        "  ,                        !- Cooling Coil 4 Load Fraction",
+        "  AlwaysOn;                !- Cooling Coil 4 Load Fraction Schedule Name",
         "",
         " Coil:Cooling:ITE:ColdPlate,",
         "  ColdPlate1,              !- Name",
@@ -4916,6 +4987,10 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BlankCoilTypeWithNam
 
     ASSERT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), std::runtime_error);
     EXPECT_TRUE(match_err_stream("Cooling Coil Object Type (coil 2) cannot be empty."));
+    EXPECT_TRUE(match_err_stream("Cooling Coil Object Type (coil 3) cannot be empty."));
+    EXPECT_TRUE(match_err_stream("Cooling Coil Name (coil 3) cannot be empty."));
+    EXPECT_TRUE(match_err_stream("Cooling Coil Object Type (coil 4) cannot be empty."));
+    EXPECT_TRUE(match_err_stream("Cooling Coil Name (coil 4) cannot be empty."));
 }
 
 namespace {
