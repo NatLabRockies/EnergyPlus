@@ -21585,6 +21585,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment
@@ -21640,6 +21642,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment
@@ -21694,6 +21698,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment

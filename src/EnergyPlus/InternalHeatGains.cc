@@ -4550,7 +4550,7 @@ namespace InternalHeatGains {
                         SetupSpaceInternalGain(state,
                                                thisZoneITELC.spaceIndex,
                                                1.0,
-                                               thisZoneITELC.Name,
+                                               thisITEqLCInput.Name,
                                                DataHeatBalance::IntGainType::ElectricEquipmentITELiquidCooled,
                                                &thisZoneITELC.directConvectiveGainRate);
                     }

@@ -63,6 +63,7 @@
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
+#include <EnergyPlus/DataRoomAirModel.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataZoneEquipment.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
@@ -73,6 +74,7 @@
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/OutputReportTabular.hh>
+#include <EnergyPlus/RoomAirModelManager.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/ZoneEquipmentManager.hh>
@@ -4556,6 +4558,50 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
         "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
         "  0,                       !- Auxiliary Electric Power {W}",
         "  ZONE ONE;                !- Zone or Space Name",
+
+        "RoomAirSettings:AirflowNetwork,",
+        "  Server Room Air,          !- Name",
+        "  ZONE ONE,                 !- Zone Name",
+        "  Rack Node,                !- Control Point Node Name",
+        "  Rack Node,                !- Node 1 Name",
+        "  Plate Node 1,             !- Node 2 Name",
+        "  Plate Node 2;             !- Node 3 Name",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Rack Node,                !- Name",
+        "  ZONE ONE,                 !- Zone Name",
+        "  0.5,                      !- Fraction of Zone Air Volume",
+        "  ,                         !- Adjacent Surface List Name",
+        "  Rack Node Gains;          !- Internal Gains Name",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Plate Node 1,             !- Name",
+        "  ZONE ONE,                 !- Zone Name",
+        "  0.25,                     !- Fraction of Zone Air Volume",
+        "  ,                         !- Adjacent Surface List Name",
+        "  Plate Node Gains;         !- Internal Gains Name",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Plate Node 2,             !- Name",
+        "  ZONE ONE,                 !- Zone Name",
+        "  0.25,                     !- Fraction of Zone Air Volume",
+        "  ,                         !- Adjacent Surface List Name",
+        "  Plate Node Gains;         !- Internal Gains Name",
+
+        "RoomAir:Node:AirflowNetwork:InternalGains,",
+        "  Rack Node Gains,          !- Name",
+        "  ElectricEquipment:ITE:LiquidCooled,  !- Internal Gain Object 1 Type",
+        "  ITE Rack 1,               !- Internal Gain Object 1 Name",
+        "  1.0,                      !- Fraction of Gains to Node 1",
+        "  Coil:Cooling:ITE:ColdPlate,  !- Internal Gain Object 2 Type",
+        "  ColdPlate1,               !- Internal Gain Object 2 Name",
+        "  0.4;                      !- Fraction of Gains to Node 2",
+
+        "RoomAir:Node:AirflowNetwork:InternalGains,",
+        "  Plate Node Gains,         !- Name",
+        "  Coil:Cooling:ITE:ColdPlate,  !- Internal Gain Object 1 Type",
+        "  ColdPlate1,               !- Internal Gain Object 1 Name",
+        "  0.3;                      !- Fraction of Gains to Node 1",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4605,6 +4651,21 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
     EXPECT_NEAR(InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "ColdPlate1"), 8000.0, tol);
     // ... and so does the load passed to the cold plate at run time (2000 W + 6000 W)
     EXPECT_NEAR(state->dataLiquidCooledITE->coldPlates[0].loadFromITEquipment, 8000.0, tol);
+
+    state->dataRoomAir->AirModel.allocate(1);
+    state->dataRoomAir->AirModel(1).AirModel = RoomAir::RoomAirModel::AirflowNetwork;
+    RoomAir::GetRoomAirflowNetworkData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    InternalHeatGains::UpdateInternalGainValues(*state);
+    auto nodeGain = [&](int nodeNum) {
+        auto const &node = state->dataRoomAir->AFNZoneInfo(1).Node(nodeNum);
+        return InternalHeatGains::SumInternalConvectionGainsByIndices(
+            *state, node.NumIntGains, node.intGainsDeviceSpaces, node.IntGainsDeviceIndices, node.IntGainsFractions);
+    };
+    EXPECT_NEAR(2000.0 + 0.4 * 4000.0, nodeGain(1), tol);
+    EXPECT_NEAR(0.3 * 4000.0, nodeGain(2), tol);
+    EXPECT_NEAR(0.3 * 4000.0, nodeGain(3), tol);
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_StaticLoadFractionSumAboveOne)

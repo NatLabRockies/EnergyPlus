@@ -1207,6 +1207,8 @@ RoomAir:Node:AirflowNetwork:AdjacentSurfaceList,
 
 This object is used to define a list of internal gains in the same zone and associated fraction assigned to this particular node.
 
+In a zone using the AirflowNetwork room air model, assign each ElectricEquipment:ITE:LiquidCooled rack and each Coil:Cooling:ITE:ColdPlate to one or more nodes in the zone where it releases heat. For each object, the fractions assigned across those nodes must sum to 1.0. Use the object name even when its heat is distributed across several spaces.
+
 \subsubsection{Inputs}\label{inputs-14-012}
 
 \paragraph{Field: Name}\label{field-name-10-014}
