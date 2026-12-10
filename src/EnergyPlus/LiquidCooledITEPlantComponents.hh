@@ -129,7 +129,6 @@ namespace LiquidCooledITEPlantComponents {
         Real64 nominalMassFlowRate = 0.0; // nominal coolant mass flow rate per plate [kg/s]
         Real64 maximumMassFlowRate = 0.0; // maximum coolant mass flow rate per plate [kg/s]
 
-        bool myPlantScanFlag = true;             // false once ScanPlantLoopsForObject has run
         bool myEnvrnFlag = true;                 // reset to true each BeginEnvrnFlag cycle
         Real64 loadFromITEquipment = 0.0;        // IT load set by the paired ElectricEquipment:ITE:LiquidCooled object [W]
         Real64 heatRemovedByFluid = 0.0;         // heat actually transferred to the coolant, all plates [W]
@@ -160,7 +159,7 @@ namespace LiquidCooledITEPlantComponents {
         void doPhysics(EnergyPlusData &state);
         void report(EnergyPlusData &state);
         static void processInputForCoilCoolingITEColdPlate(EnergyPlusData &state);
-        static PlantComponent *factory(EnergyPlusData &state, const std::string &objectName);
+        static PlantComponent *factory(EnergyPlusData &state, const std::string &objectName, const PlantLocation &location);
         Real64 getDesignResistance(EnergyPlusData &state) const;
         Real64 getDesignLoad(EnergyPlusData &state, Real64 inletFluidTemperature, Real64 outletFluidTemperature);
         Real64 getAdjustedThermalResistance(EnergyPlusData &state, Real64 flowRatio) const;

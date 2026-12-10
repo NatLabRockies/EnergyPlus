@@ -75,6 +75,7 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataIPShortCuts.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
@@ -1213,7 +1214,17 @@ void GetPlantInput(EnergyPlusData &state)
                         break;
                     }
                     case PlantEquipmentType::CoilCoolingITEColdPlate: {
-                        this_comp.compPtr = LiquidCooledITEPlantComponents::CoilCoolingITEColdPlateData::factory(state, CompNames(CompNum));
+                        if (LoopSideNum == LoopSideLocation::Supply) {
+                            ShowSevereError(state,
+                                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" is on supply-side Branch=\"{}\" of loop=\"{}\". "
+                                                        "Place the cold plate on a demand-side branch.",
+                                                        CompNames(CompNum),
+                                                        branch.Name,
+                                                        plantLoop.Name));
+                            ErrorsFound = true;
+                        }
+                        this_comp.compPtr =
+                            LiquidCooledITEPlantComponents::CoilCoolingITEColdPlateData::factory(state, CompNames(CompNum), this_comp.location);
                         this_comp.CurOpSchemeType = OpScheme::Demand;
                         break;
                     }
@@ -1698,6 +1709,35 @@ void GetPlantInput(EnergyPlusData &state)
                 int const PumpCompNum = plantLoop.LoopSide(LoopSideCounter).Pumps(PumpCounter).CompNum;
                 plantLoop.LoopSide(LoopSideCounter).Branch(PumpBranchNum).Comp(PumpCompNum).IndexInLoopSidePumps = PumpCounter;
             }
+        }
+    }
+
+    for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+        if (plate.plantLoc.loop != nullptr) {
+            continue;
+        }
+        if (plate.pairedITEquipmentNum > 0) {
+            auto const &rack = state.dataHeatBal->ZoneITELiquidCooled(plate.pairedITEquipmentNum);
+            ShowSevereError(state,
+                            std::format("ElectricEquipment:ITE:LiquidCooled=\"{}\" references Coil:Cooling:ITE:ColdPlate=\"{}\", "
+                                        "which is missing from all plant and condenser loop branches.",
+                                        rack.Name,
+                                        plate.name));
+            ErrorsFound = true;
+        } else if (plate.itLoadSchedule != nullptr) {
+            ShowSevereError(state,
+                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" has IT Equipment Load Schedule Name=\"{}\" "
+                                        "but is missing from all plant and condenser loop branches.",
+                                        plate.name,
+                                        plate.itLoadSchedule->Name));
+            ErrorsFound = true;
+        } else if (plate.auxPower > 0.0) {
+            ShowSevereError(state,
+                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" has Auxiliary Electric Power={:g} W "
+                                        "but is missing from all plant and condenser loop branches.",
+                                        plate.name,
+                                        plate.auxPower));
+            ErrorsFound = true;
         }
     }
 

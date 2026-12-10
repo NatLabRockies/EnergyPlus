@@ -69,7 +69,9 @@
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
+#include <EnergyPlus/Plant/PlantManager.hh>
 #include <EnergyPlus/ScheduleManager.hh>
+#include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 namespace EnergyPlus {
@@ -136,7 +138,6 @@ namespace {
         coldPlate.plantLoc.side = &demandSide;
         coldPlate.plantLoc.branch = &demandSide.Branch(1);
         coldPlate.plantLoc.comp = &demandSide.Branch(1).Comp(1);
-        coldPlate.myPlantScanFlag = false;
         coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOn(state);
         coldPlate.inletNode = 1;
         coldPlate.outletNode = 2;
@@ -843,27 +844,6 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_FollowMultipliersInput)
 }
 
 namespace {
-    // A rack of 5 identical 1500 W racks (Multiplier) in ZONE ONE, a zone with a zone multiplier of 2, that sends 80% of its heat to two
-    // cold plates: PLATEA (75%) and PLATEB (25%). PLATEB is in ZONE TWO, which has no zone multiplier, and also has its own 400 W load.
-    std::string pairedITEquipmentIdf(std::string const &plateBFollow = "ITEMultiplierAndZoneMultiplier", std::string const &plateAName = "PlateA")
-    {
-        return std::string(pg25Idf) +
-               " Zone,ZONE ONE,0,0,0,0,1,2,autocalculate,autocalculate;\n"
-               " Zone,ZONE TWO,0,0,0,0,1,1,autocalculate,autocalculate;\n"
-               " Schedule:Constant,AlwaysOn,,1.0;\n"
-               " Schedule:Constant,PlateB Load,,400.0;\n"
-               " ElectricEquipment:ITE:LiquidCooled,Rack,ZONE ONE,AlwaysOn,AlwaysOn,1500,5,0.0,,0.8,,,,\n"
-               "  Coil:Cooling:ITE:ColdPlate," +
-               plateAName +
-               ",0.75,,\n"
-               "  Coil:Cooling:ITE:ColdPlate,PlateB,0.25,;\n"
-               " Coil:Cooling:ITE:ColdPlate,PlateA,,PlateA Inlet,PlateA Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,ZONE ONE,"
-               "ConstantFlow,General,,1,MaximumITELoad;\n"
-               " Coil:Cooling:ITE:ColdPlate,PlateB,,PlateB Inlet,PlateB Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,ZONE TWO,"
-               "ConstantFlow,General,PlateB Load,1,MaximumITELoad," +
-               plateBFollow + ";\n";
-    }
-
     void getPairedITEquipmentInput(EnergyPlusData &state)
     {
         bool errorsFound = false;
@@ -906,7 +886,6 @@ namespace {
         coldPlate.plantLoc.side = &demandSide;
         coldPlate.plantLoc.branch = &demandSide.Branch(1);
         coldPlate.plantLoc.comp = &demandSide.Branch(1).Comp(1);
-        coldPlate.myPlantScanFlag = false;
     }
 
     // Design load of one cold plate that gives its autosized nominal flow rate
@@ -1070,7 +1049,108 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPl
 {
     // A cold plate named by the rack that does not exist is an input error of the rack. The cold plates are then not processed, so the
     // unpaired PLATEA (MaximumITELoad without a load schedule) does not add an error that would hide the cause.
-    ASSERT_TRUE(process_idf(pairedITEquipmentIdf("ITEMultiplierAndZoneMultiplier", "Missing Plate")));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Zone,
+          ZONE TWO,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        Schedule:Constant,
+          PlateB Load,           !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          5,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          Missing Plate,               !- Cooling Coil 1 Name
+          0.75,                        !- Cooling Coil 1 Load Fraction
+          ,                            !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          PlateB,                      !- Cooling Coil 2 Name
+          0.25,                        !- Cooling Coil 2 Load Fraction
+          ;                            !- Cooling Coil 2 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateA Inlet,          !- Inlet Node
+          PlateA Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateB,                          !- Name
+          ,                                !- Availability Schedule Name
+          PlateB Inlet,                    !- Inlet Node
+          PlateB Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          ZONE TWO,                        !- Zone or Space Name
+          ConstantFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          PlateB Load,                     !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          MaximumITELoad,                  !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+    )IDF"));
     ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = RACK", false));
     EXPECT_TRUE(compare_err_stream_substring("(coil 1) = MISSING PLATE, item not found.", false));
@@ -1079,13 +1159,250 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPl
     EXPECT_TRUE(state->dataLiquidCooledITE->coldPlates.empty());
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackPlateOnUnusedBranch)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room;                 !- Name
+
+        Schedule:Constant,
+          AlwaysOn,                    !- Name
+          ,                            !- Schedule Type Limits Name
+          1.0;                         !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          Server Room,                 !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1000,                        !- Design Power Input
+          1,                           !- Multiplier
+          0,                           !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          1.0;                         !- Cooling Coil 1 Load Fraction
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                      !- Name
+          ,                            !- Availability Schedule Name
+          Plate Inlet,                 !- Inlet Node
+          Plate Outlet,                !- Outlet Node
+          0.025,                       !- Nominal Thermal Resistance
+          85,                          !- Maximum Case Temperature
+          80,                          !- Target Case Operating Temperature
+          ,                            !- Thermal Resistance Modifier Curve Name
+          Standard,                    !- Thermal Resistance Method
+          0.001,                       !- Nominal Liquid Flow Rate
+          0.001,                       !- Maximum Liquid Flow Rate
+          0,                           !- Auxiliary Electric Power
+          Server Room;                 !- Zone or Space Name
+
+        Branch,
+          Unused Branch,               !- Name
+          ,                            !- Pressure Drop Curve Name
+          Coil:Cooling:ITE:ColdPlate,  !- Component 1 Object Type
+          PlateA,                      !- Component 1 Name
+          Plate Inlet,                 !- Component 1 Inlet Node Name
+          Plate Outlet;                !- Component 1 Outlet Node Name
+    )IDF"));
+    getPairedITEquipmentInput(*state);
+    ASSERT_THROW(PlantManager::GetPlantInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled=\"RACK\" references Coil:Cooling:ITE:ColdPlate=\"PLATEA\", "
+                                             "which is missing from all plant and condenser loop branches."));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RejectsSupplySideBranch)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room;                 !- Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          Server Plate,                !- Name
+          ,                            !- Availability Schedule Name
+          Plate Inlet,                 !- Inlet Node
+          Plate Outlet,                !- Outlet Node
+          0.025,                       !- Nominal Thermal Resistance
+          85,                          !- Maximum Case Temperature
+          ,                            !- Target Case Operating Temperature
+          ,                            !- Thermal Resistance Modifier Curve Name
+          Standard,                    !- Thermal Resistance Method
+          0.001,                       !- Nominal Liquid Flow Rate
+          0.001,                       !- Maximum Liquid Flow Rate
+          0,                           !- Auxiliary Electric Power
+          Server Room;                 !- Zone or Space Name
+
+        Pump:ConstantSpeed,
+          Loop Pump,                   !- Name
+          Pump Inlet,                  !- Inlet Node Name
+          Pump Outlet,                 !- Outlet Node Name
+          0.001;                       !- Design Flow Rate
+
+        Branch,
+          Pump Branch,                 !- Name
+          ,                            !- Pressure Drop Curve Name
+          Pump:ConstantSpeed,          !- Component 1 Object Type
+          Loop Pump,                   !- Component 1 Name
+          Pump Inlet,                  !- Component 1 Inlet Node Name
+          Pump Outlet;                 !- Component 1 Outlet Node Name
+
+        BranchList,
+          Pump Branches,               !- Name
+          Pump Branch;                 !- Branch 1 Name
+
+        Branch,
+          Plate Branch,                !- Name
+          ,                            !- Pressure Drop Curve Name
+          Coil:Cooling:ITE:ColdPlate,  !- Component 1 Object Type
+          Server Plate,                !- Component 1 Name
+          Plate Inlet,                 !- Component 1 Inlet Node Name
+          Plate Outlet;                !- Component 1 Outlet Node Name
+
+        BranchList,
+          Plate Branches,              !- Name
+          Plate Branch;                !- Branch 1 Name
+    )IDF"));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    InternalHeatGains::GetInternalHeatGainsInput(*state);
+
+    state->dataPlnt->TotNumLoops = 1;
+    state->dataPlnt->PlantLoop.allocate(1);
+    auto &loop = state->dataPlnt->PlantLoop(1);
+    loop.Name = "SERVER LOOP";
+    loop.TypeOfLoop = DataPlant::LoopType::Plant;
+    loop.LoopSide(DataPlant::LoopSideLocation::Demand).BranchList = "PUMP BRANCHES";
+    loop.LoopSide(DataPlant::LoopSideLocation::Supply).BranchList = "PLATE BRANCHES";
+    EXPECT_THROW(PlantManager::GetPlantInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring(
+        "Coil:Cooling:ITE:ColdPlate=\"SERVER PLATE\" is on supply-side Branch=\"PLATE BRANCH\" of loop=\"SERVER LOOP\"."));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandalonePlatesOnUnusedBranch)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room;                 !- Name
+
+        Schedule:Constant,
+          Server Load,                 !- Name
+          ,                            !- Schedule Type Limits Name
+          1000;                        !- Hourly Value
+
+        Coil:Cooling:ITE:ColdPlate,
+          Server Plate,                !- Name
+          ,                            !- Availability Schedule Name
+          Plate Inlet,                 !- Inlet Node
+          Plate Outlet,                !- Outlet Node
+          0.025,                       !- Nominal Thermal Resistance
+          85,                          !- Maximum Case Temperature
+          80,                          !- Target Case Operating Temperature
+          ,                            !- Thermal Resistance Modifier Curve Name
+          Standard,                    !- Thermal Resistance Method
+          0.001,                       !- Nominal Liquid Flow Rate
+          0.001,                       !- Maximum Liquid Flow Rate
+          0,                           !- Auxiliary Electric Power
+          Server Room,                 !- Zone or Space Name
+          ConstantFlow,                !- Flow Mode
+          ,                            !- End-Use Subcategory
+          Server Load;                 !- IT Equipment Load Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          Auxiliary Plate,             !- Name
+          ,                            !- Availability Schedule Name
+          Plate Outlet,                !- Inlet Node
+          Auxiliary Plate Outlet,      !- Outlet Node
+          0.025,                       !- Nominal Thermal Resistance
+          85,                          !- Maximum Case Temperature
+          80,                          !- Target Case Operating Temperature
+          ,                            !- Thermal Resistance Modifier Curve Name
+          Standard,                    !- Thermal Resistance Method
+          0.001,                       !- Nominal Liquid Flow Rate
+          0.001,                       !- Maximum Liquid Flow Rate
+          30,                          !- Auxiliary Electric Power
+          Server Room;                 !- Zone or Space Name
+
+        Branch,
+          Unused Branch,               !- Name
+          ,                            !- Pressure Drop Curve Name
+          Coil:Cooling:ITE:ColdPlate,  !- Component 1 Object Type
+          Server Plate,                !- Component 1 Name
+          Plate Inlet,                 !- Component 1 Inlet Node Name
+          Plate Outlet,                !- Component 1 Outlet Node Name
+          Coil:Cooling:ITE:ColdPlate,  !- Component 2 Object Type
+          Auxiliary Plate,             !- Component 2 Name
+          Plate Outlet,                !- Component 2 Inlet Node Name
+          Auxiliary Plate Outlet;      !- Component 2 Outlet Node Name
+
+        BranchList,
+          Unused Branches,             !- Name
+          Unused Branch;               !- Branch 1 Name
+    )IDF"));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    InternalHeatGains::GetInternalHeatGainsInput(*state);
+
+    ASSERT_THROW(PlantManager::GetPlantInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Coil:Cooling:ITE:ColdPlate=\"SERVER PLATE\" has IT Equipment Load Schedule Name=\"SERVER LOAD\" "
+                                             "but is missing from all plant and condenser loop branches.",
+                                             false));
+    EXPECT_TRUE(compare_err_stream_substring("Coil:Cooling:ITE:ColdPlate=\"AUXILIARY PLATE\" has Auxiliary Electric Power=30 W "
+                                             "but is missing from all plant and condenser loop branches."));
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentNoColdPlateObjects)
 {
     // The same error when the input has no Coil:Cooling:ITE:ColdPlate object at all
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + " Zone,ZONE ONE,0,0,0,0,1,1,autocalculate,autocalculate;\n"
-                                                   " Schedule:Constant,AlwaysOn,,1.0;\n"
-                                                   " ElectricEquipment:ITE:LiquidCooled,Rack,ZONE ONE,AlwaysOn,AlwaysOn,1500,1,0.0,,0.8,,,,\n"
-                                                   "  Coil:Cooling:ITE:ColdPlate,PlateA,1.0,;\n"));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          1,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          1.0,                         !- Cooling Coil 1 Load Fraction
+          ;                            !- Cooling Coil 1 Load Fraction Schedule Name
+    )IDF"));
     ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("(coil 1) = PLATEA, item not found.", false));
     EXPECT_TRUE(compare_err_stream_substring("Errors found in Getting Internal Gains Input", false));
@@ -1094,7 +1411,108 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentNoColdPlateOb
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentNoneInMultipliedZone)
 {
     // None is checked against the zone of the rack, which has a zone multiplier of 2, even though the zone of PLATEB has none
-    ASSERT_TRUE(process_idf(pairedITEquipmentIdf("None")));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Zone,
+          ZONE TWO,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        Schedule:Constant,
+          PlateB Load,           !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          5,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          0.75,                        !- Cooling Coil 1 Load Fraction
+          ,                            !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          PlateB,                      !- Cooling Coil 2 Name
+          0.25,                        !- Cooling Coil 2 Load Fraction
+          ;                            !- Cooling Coil 2 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateA Inlet,          !- Inlet Node
+          PlateA Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateB,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateB Inlet,          !- Inlet Node
+          PlateB Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE TWO,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          PlateB Load,           !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad,        !- Nominal Flow Rate Sizing Basis
+          None;                  !- Follow IT Equipment Multipliers
+    )IDF"));
     ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring(
         "Follow IT Equipment Multipliers = None is not allowed for object \"PLATEB\" because zone \"ZONE ONE\" has a zone multiplier of 2.", false));

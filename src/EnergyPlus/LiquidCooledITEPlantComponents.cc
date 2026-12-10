@@ -85,11 +85,12 @@ void getColdPlateInput(EnergyPlusData &state)
     }
 }
 
-PlantComponent *CoilCoolingITEColdPlateData::factory(EnergyPlusData &state, const std::string &objectName)
+PlantComponent *CoilCoolingITEColdPlateData::factory(EnergyPlusData &state, const std::string &objectName, const PlantLocation &location)
 {
     getColdPlateInput(state);
     for (auto &coldPlate : state.dataLiquidCooledITE->coldPlates) {
         if (coldPlate.name == Util::makeUPPER(objectName)) {
+            coldPlate.plantLoc = location;
             return &coldPlate;
         }
     }
@@ -212,15 +213,6 @@ void CoilCoolingITEColdPlateData::simulate(EnergyPlusData &state,
 
 void CoilCoolingITEColdPlateData::onInitLoopEquip(EnergyPlusData &state, [[maybe_unused]] const PlantLocation &calledFromLocation)
 {
-    if (this->myPlantScanFlag) {
-        bool errFlag = false;
-        PlantUtilities::ScanPlantLoopsForObject(state, this->name, DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate, this->plantLoc, errFlag);
-        if (errFlag) {
-            ShowFatalError(state, std::format("Coil:Cooling:ITE:ColdPlate: plant loop scan failed for object \"{}\"", this->name));
-        }
-        this->myPlantScanFlag = false;
-    }
-
     this->sizeColdPlate(state);
 }
 

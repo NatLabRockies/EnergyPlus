@@ -9579,7 +9579,7 @@ This numeric field contains the maximum volumetric flow rate of liquid coolant t
 
 \paragraph{Field: Auxiliary Electric Power}\label{field-auxiliary-electric-power-coilcoolingitecoldplate}
 
-This numeric field contains the auxiliary electric power, in W, that is consumed whenever the cold plate is available, regardless of the IT load. It represents electrical equipment associated with the cold plate. The value must be greater than or equal to 0. The default is 0 W.
+This numeric field contains the auxiliary electric power, in W, that is consumed whenever the cold plate is available, regardless of the IT load. It represents electrical equipment associated with the cold plate. The value must be greater than or equal to 0. The default is 0 W. A cold plate with positive auxiliary power must be on a demand-side branch of a plant or condenser loop.
 
 \paragraph{Field: Zone or Space Name}\label{field-zone-or-space-name-coilcoolingitecoldplate}
 
@@ -9595,7 +9595,7 @@ This alpha field allows the auxiliary electric energy to be assigned to a user-d
 
 \paragraph{Field: IT Equipment Load Schedule Name}\label{field-it-equipment-load-schedule-name-coilcoolingitecoldplate}
 
-This optional alpha field contains the name of a schedule (ref: Schedules) with the IT equipment heat load, in W. The load is added to any load provided by a paired \textbf{ElectricEquipment:ITE:LiquidCooled} object. When there is no paired object, this schedule is the only source of load. The schedule is the load of one cold plate: with N cold plates represented by the object (see the field \emph{Follow IT Equipment Multipliers}), the load of the paired object is divided by its multiplier and this schedule is added per cold plate. The schedule values must not be negative. If this field is blank, no load is taken from a schedule.
+This optional alpha field contains the name of a schedule (ref: Schedules) with the IT equipment heat load, in W. The load is added to any load provided by a paired \textbf{ElectricEquipment:ITE:LiquidCooled} object. When there is no paired object, this schedule is the only source of load. A cold plate with a load schedule must be on a demand-side branch of a plant or condenser loop. The schedule is the load of one cold plate: with N cold plates represented by the object (see the field \emph{Follow IT Equipment Multipliers}), the load of the paired object is divided by its multiplier and this schedule is added per cold plate. The schedule values must not be negative. If this field is blank, no load is taken from a schedule.
 
 \paragraph{Field: Sizing Factor}\label{field-sizing-factor-coilcoolingitecoldplate}
 

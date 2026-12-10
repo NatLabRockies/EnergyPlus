@@ -610,7 +610,7 @@
     autosize,                !- Nominal Liquid Flow Rate {m3/s}
     autosize,                !- Maximum Liquid Flow Rate {m3/s}
     30,                      !- Auxiliary Electric Power {W}
-    Zone One,                !- Zone Name
+    Zone One,                !- Zone or Space Name
     VariableFlow,            !- Flow Mode
     ColdPlateAuxiliary,      !- End-Use Subcategory
     ITELoad,                 !- IT Equipment Load Schedule Name
@@ -619,7 +619,7 @@
 
   Coil:Cooling:ITE:ColdPlate,
     ColdPlate2,              !- Name
-    ColdPlate2Availability,   !- Availability Schedule Name
+    ColdPlate2Availability,  !- Availability Schedule Name
     Cold Plate Outlet Node,  !- Inlet Node
     Cold Plate 2 Outlet Node,  !- Outlet Node
     0.025,                   !- Nominal Thermal Resistance {K/W}
@@ -630,7 +630,7 @@
     autosize,                !- Nominal Liquid Flow Rate {m3/s}
     autosize,                !- Maximum Liquid Flow Rate {m3/s}
     30,                      !- Auxiliary Electric Power {W}
-    Zone One,                !- Zone Name
+    Zone One,                !- Zone or Space Name
     ConstantFlow,            !- Flow Mode
     ColdPlateAuxiliary,      !- End-Use Subcategory
     ITELoad,                 !- IT Equipment Load Schedule Name

@@ -4470,11 +4470,10 @@ namespace InternalHeatGains {
                     }
                 } // for itEqLCInputNum.NumOfSpaces
             } // for itEqLCInputNum
-
-            if (!ErrorsFound) {
-                LiquidCooledITEPlantComponents::getColdPlateInput(state);
-            }
         } // TotITELiquidCooledEquip > 0
+        if (!ErrorsFound) {
+            LiquidCooledITEPlantComponents::getColdPlateInput(state);
+        }
 
         // ZoneBaseboard:OutdoorTemperatureControlled
         EPVector<InternalHeatGains::GlobalInternalGainMiscObject> zoneBBHeatObjects;

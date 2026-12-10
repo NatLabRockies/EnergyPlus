@@ -4620,7 +4620,7 @@ The type of the first cooling component handling physical heat transfer for this
 
 \paragraph{Field: Cooling Coil 1 Name}\label{field-cooling-coil-1-name-iteliquidcooled}
 
-The name of the first cooling component. A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled object; referencing the same coil from more than one rack is an input error. This field is required whenever the Object Type field above is specified.
+The name of the first cooling component. Each cold plate referenced by the rack must appear on a demand-side branch of a plant or condenser loop. A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled object; referencing the same coil from more than one rack is an input error. Each nonblank coil entry requires both an object type and a name.
 
 \paragraph{Field: Cooling Coil 1 Load Fraction}\label{field-cooling-coil-1-load-fraction-iteliquidcooled}
 
