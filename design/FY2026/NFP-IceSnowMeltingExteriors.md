@@ -27,60 +27,60 @@ The existing implementation does not represent snowpack sensible heating, insula
 
 Add per-panel snow/ice mass state to the existing surface heat exchanger. On the first timestep, initialize mass from current snow depth. On later timesteps, accumulate positive changes in snow depth as fresh snow and accumulate liquid precipitation as ice when rain occurs below freezing. Do not remove mass directly when weather-file snow depth decreases. This is a practical approximation for EPW inputs, not a snow-transport model: a weather-file snow-depth change is treated as new accumulation and is not corrected for site exposure, slope, compaction, or wind.
 
-Let \(m''\) denote snow and ice mass per unit surface area in kg/m2, \(d_s\) denote weather-file snow depth in m, \(f_s\) denote the Snow and Ice Retention Fraction, \(\rho_s=100\) kg/m3 denote the fresh-snow density, \(\rho_w=1000\) kg/m3 denote liquid-water density, \(p_l\) denote liquid precipitation depth in m, \(L_f=335,000\) J/kg denote the latent heat of fusion, \(\Delta t\) denote the zone timestep in seconds, and \(q_{net,0}\) denote net heat flux toward the exposed surface at 0 C in W/m2.
+Let `m″` denote snow and ice mass per unit surface area in kg/m², `dₛ` denote weather-file snow depth in m, `fₛ` denote the Snow and Ice Retention Fraction, `ρₛ = 100 kg/m³` denote the fresh-snow density, `ρw = 1000 kg/m³` denote liquid-water density, `pₗ` denote liquid precipitation depth in m, `Lf = 335,000 J/kg` denote the latent heat of fusion, `Δt` denote the zone timestep in seconds, and `qnet,₀` denote net heat flux toward the exposed surface at 0 °C in W/m².
 
 For an initial timestep or a newly initialized panel:
 
-\[
-m''_n = f_s \left(\rho_s d_s + \rho_w p_l I(T_{dry}<0,\; rain)\right)
-\]
+```
+m″ₙ = fₛ · [ρₛ · dₛ + ρw · pₗ · I(Tdry < 0 °C, rain)]
+```
 
 After initialization, positive snow-depth changes add snow and freezing precipitation adds ice:
 
-\[
-\Delta m''_s = f_s \rho_s \max(0,d_s-d_{s,prev})
-\]
+```
+Δm″ₛ = fₛ · ρₛ · max(0, dₛ - dₛ,prev)
+```
 
-\[
-\Delta m''_i = f_s \rho_w p_l I(T_{dry}<0,\; rain)
-\]
+```
+Δm″ᵢ = fₛ · ρw · pₗ · I(Tdry < 0 °C, rain)
+```
 
-\[
-m'' = m'' + \Delta m''_s + \Delta m''_i
-\]
+```
+m″ = m″ + Δm″ₛ + Δm″ᵢ
+```
 
 The exterior heat balance used by the existing top-surface routine is:
 
-\[
-q_{net,0}=q_{source}+h_cT_{wet/dry}+h_rT_{sky}+ \alpha_{solar}I_{solar}
-\]
+```
+qnet,₀ = qsource + hc · Twet/dry + hr · Tsky + αsolar · Isolar
+```
 
-where \(q_{source}\) is the top-surface source term from the construction/source-transfer function, \(h_c\) is the exterior convection coefficient, \(h_r\) is the long-wave radiation coefficient, \(T_{sky}\) is sky temperature, \(\alpha_{solar}\) is top-surface solar absorptance, and \(I_{solar}\) is incident short-wave radiation.
+where `qsource` is the top-surface source term from the construction/source-transfer function, `hc` is the exterior convection coefficient, `hr` is the long-wave radiation coefficient, `Tsky` is sky temperature, `αsolar` is top-surface solar absorptance, and `Isolar` is incident short-wave radiation.
 
 The melt heat flux is capped by the available mass:
 
-\[
-q_m=\begin{cases}
-0,&m''\leq0\;\text{or}\;\Delta t\leq0\;\text{or}\;q_{net,0}\leq0\\
-\min(q_{net,0},m''L_f/\Delta t),&\text{otherwise}
-\end{cases}
-\]
+```
+qm = {
+  0                                      if m″ ≤ 0, Δt ≤ 0, or qnet,₀ ≤ 0
+  min(qnet,₀, m″ · Lf / Δt)              otherwise
+}
+```
 
-\[
-\Delta m''_{melt}= \min(m'',q_m\Delta t/L_f)
-\]
+```
+Δm″melt = min(m″, qm · Δt / Lf)
+```
 
-\[
-m''_{next}=m''-\Delta m''_{melt}
-\]
+```
+m″next = m″ - Δm″melt
+```
 
 The melt heat is removed from the top-surface balance, and the surface temperature is calculated by:
 
-\[
-T_{surf,0}=(q_{net,0}-q_m)/(h_c+h_r)
-\]
+```
+Tsurf,₀ = (qnet,₀ - qm) / (hc + hr)
+```
 
-In the implementation, this equation is applied iteratively with the existing construction/source coefficients. When \(m''>0\) and \(q_m>0\), the balance is not allowed to exceed the freezing/melting state represented by the capped result.
+In the implementation, this equation is applied iteratively with the existing construction/source coefficients. When `m″ > 0` and `qm > 0`, the balance is not allowed to exceed the freezing/melting state represented by the capped result.
 
 Integration pseudocode:
 
