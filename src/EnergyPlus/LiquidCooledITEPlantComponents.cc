@@ -115,7 +115,10 @@ void CoilCoolingITEColdPlateData::setupOutputVariables(EnergyPlusData &state)
                         this->heatRemovedByFluidEnergy,
                         OutputProcessor::TimeStepType::System,
                         OutputProcessor::StoreType::Sum,
-                        this->name);
+                        this->name,
+                        Constant::eResource::PlantLoopCoolingDemand,
+                        OutputProcessor::Group::Plant,
+                        OutputProcessor::EndUseCat::CoolingCoils);
     SetupOutputVariable(state,
                         "Coil Cooling ITE Cold Plate Zone Heat Gain Rate",
                         Constant::Units::W,

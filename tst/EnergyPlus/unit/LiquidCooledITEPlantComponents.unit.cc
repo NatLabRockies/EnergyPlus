@@ -70,6 +70,7 @@
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/Plant/PlantManager.hh>
 #include <EnergyPlus/ScheduleManager.hh>
@@ -1759,6 +1760,11 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
     state->dataGlobal->TimeStepZoneSec = 900.0;
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
 
+    plateA.oneTimeInit_new(*state);
+    plateB.oneTimeInit_new(*state);
+    int const coolingDemandMeter = GetMeterIndex(*state, "PLANTLOOPCOOLINGDEMAND:FACILITY");
+    ASSERT_GE(coolingDemandMeter, 0);
+
     // Plate A has imposed flow while unavailable. Plate B sees 300 W of rack load and 400 W of supplemental load per plate.
     connectToPlantLoop(*state, plateA);
     plateA.sizeColdPlate(*state);
@@ -1784,6 +1790,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
     state->dataHVACGlobal->TimeStepSysSec = 300.0;
     plateB.simulate(*state, plateB.plantLoc, true, plantLoad, true);
     EXPECT_DOUBLE_EQ(3500.0, plateB.heatRemovedByFluid); // ten plates including the zone multiplier
+    EXPECT_DOUBLE_EQ(3500.0 * 300.0, GetInstantMeterValue(*state, coolingDemandMeter, OutputProcessor::TimeStepType::System));
     EXPECT_DOUBLE_EQ(3500.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
     InternalHeatGains::UpdateITELiquidCoolingReports(*state);
 
@@ -1793,6 +1800,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
     plateB.simulate(*state, plateB.plantLoc, true, plantLoad, true);
     plateB.simulate(*state, plateB.plantLoc, false, plantLoad, true); // repeated HVAC iteration at the same flow
     EXPECT_DOUBLE_EQ(0.0, plateB.heatRemovedByFluid);
+    EXPECT_DOUBLE_EQ(0.0, GetInstantMeterValue(*state, coolingDemandMeter, OutputProcessor::TimeStepType::System));
     EXPECT_DOUBLE_EQ(7000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
     InternalHeatGains::UpdateITELiquidCoolingReports(*state);
     EXPECT_DOUBLE_EQ(225000.0, rack.EnergyRpt[(int)LiquidITERptVars::LiquidHeatGain]);
@@ -1813,6 +1821,20 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
     EXPECT_DOUBLE_EQ(2500.0, plateZone.LiquidITEPowerRpt[air]);
     EXPECT_DOUBLE_EQ(2500.0 * 900.0, plateZone.LiquidITEEnergyRpt[air]);
 
+    // The overall reports include direct rack heat and the full plate shortfall, including supplemental heat.
+    for (auto const *report : {&rackSpace, &rackZone}) {
+        EXPECT_DOUBLE_EQ(6000.0, report->TotConvectiveGainRate);
+        EXPECT_DOUBLE_EQ(6000.0 * 900.0, report->TotConvectiveGain);
+        EXPECT_DOUBLE_EQ(6000.0, report->TotTotalHeatGainRate);
+        EXPECT_DOUBLE_EQ(6000.0 * 900.0, report->TotTotalHeatGain);
+    }
+    constexpr Real64 plateEnergy = 3500.0 * 300.0 + 7000.0 * 600.0;
+    for (auto const *report : {&plateSpace, &plateZone}) {
+        EXPECT_DOUBLE_EQ(plateEnergy / 900.0, report->TotConvectiveGainRate);
+        EXPECT_DOUBLE_EQ(plateEnergy, report->TotConvectiveGain);
+        EXPECT_DOUBLE_EQ(plateEnergy / 900.0, report->TotTotalHeatGainRate);
+        EXPECT_DOUBLE_EQ(plateEnergy, report->TotTotalHeatGain);
+    }
     EXPECT_DOUBLE_EQ(2.0 * rack.EnergyRpt[air], 2.0 * rackZone.LiquidITEEnergyRpt[air] + plateZone.LiquidITEEnergyRpt[air]);
     EXPECT_EQ(rackZone.LiquidITEPowerRpt, rackSpace.LiquidITEPowerRpt);
     EXPECT_EQ(rackZone.LiquidITEEnergyRpt, rackSpace.LiquidITEEnergyRpt);
@@ -1833,6 +1855,8 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
     EXPECT_DOUBLE_EQ(0.0, rack.LiquidHeatCaptureFraction);
     EXPECT_DOUBLE_EQ(0.0, plateZone.LiquidITEEnergyRpt[air]);
     EXPECT_DOUBLE_EQ(0.0, plateSpace.LiquidITEPowerRpt[air]);
+    EXPECT_DOUBLE_EQ(0.0, plateZone.TotConvectiveGain);
+    EXPECT_DOUBLE_EQ(0.0, plateSpace.TotTotalHeatGainRate);
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPlate)

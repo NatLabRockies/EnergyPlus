@@ -24704,7 +24704,8 @@ ElectricEquipment:ITE:LiquidCooled,
        \minimum 0.0
        \maximum 1.0
        \default 0.0
-       \note Retained for auxiliary server fans contributing to air load.
+       \note Fraction of total rack electric power attributed to the server fans. The remainder is attributed to the CPU.
+       \note The Liquid Heat Capture Fraction applies to the combined heat from the fans and CPU.
   A5 , \field IT Equipment Power Modifier Curve Name
        \type object-list
        \object-list BivariateFunctions

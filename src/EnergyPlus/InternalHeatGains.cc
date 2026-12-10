@@ -4795,13 +4795,17 @@ namespace InternalHeatGains {
             };
 
             Real64 const LightTot = sumDesignLevel(state.dataHeatBal->Lights);
-            Real64 const ElecTot =
-                std::accumulate(state.dataHeatBal->ZoneITEq.begin(),
-                                state.dataHeatBal->ZoneITEq.end(),
-                                sumDesignLevel(state.dataHeatBal->ZoneElectric),
-                                [Loop](Real64 total, auto const &itEq) {
-                                    return (itEq.ZonePtr == Loop) ? total + itEq.DesignTotalPower : total; // Should this not be itTot?
-                                });
+            Real64 ElecTot = sumDesignLevel(state.dataHeatBal->ZoneElectric);
+            for (auto const &ite : state.dataHeatBal->ZoneITEq) {
+                if (ite.ZonePtr == Loop) {
+                    ElecTot += ite.DesignTotalPower;
+                }
+            }
+            for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
+                if (rack.ZonePtr == Loop) {
+                    ElecTot += rack.DesignTotalPower * rack.Multiplier;
+                }
+            }
             Real64 const GasTot = sumDesignLevel(state.dataHeatBal->ZoneGas);
             Real64 const OthTot = sumDesignLevel(state.dataHeatBal->ZoneOtherEq);
             Real64 const HWETot = sumDesignLevel(state.dataHeatBal->ZoneHWEq);
@@ -10530,6 +10534,10 @@ namespace InternalHeatGains {
                 Real64 const energy = plate.zoneHeatGainRate * device.spaceGainFrac * state.dataHVACGlobal->TimeStepSysSec;
                 Real64 const avgRate = energy / state.dataGlobal->TimeStepZoneSec;
                 auto addPlateGain = [&](ZoneReportVars &report) {
+                    report.TotConvectiveGain += energy;
+                    report.TotConvectiveGainRate += avgRate;
+                    report.TotTotalHeatGain += energy;
+                    report.TotTotalHeatGainRate += avgRate;
                     report.LiquidITEEnergyRpt[air] += energy * plate.rackShareOfPlateLoad;
                     report.LiquidITEPowerRpt[air] += avgRate * plate.rackShareOfPlateLoad;
                 };
@@ -10604,6 +10612,7 @@ namespace InternalHeatGains {
         // OutputDataStructure.doc (EnergyPlus documentation)
 
         // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
+        // Cold plate gains are added by UpdateITELiquidCoolingReports after the plant runs.
         static constexpr std::array<DataHeatBalance::IntGainType, 9> TradIntGainTypes = {
             DataHeatBalance::IntGainType::People,
             DataHeatBalance::IntGainType::Lights,

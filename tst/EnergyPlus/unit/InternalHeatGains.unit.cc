@@ -4576,6 +4576,8 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
     state->dataInternalHeatGains->GetInternalHeatGainsInputFlag = false;
     ASSERT_EQ(state->dataHeatBal->TotITELiquidCooledEquip, 2);
 
+    EXPECT_DOUBLE_EQ(10000.0, state->dataHeatBal->Zone(1).InternalHeatGains);
+
     // The design power is apportioned to the two Spaces by floor area (5/20 and 15/20), not copied to each
     constexpr Real64 tol = 0.001;
     EXPECT_NEAR(state->dataHeatBal->ZoneITELiquidCooled(1).DesignTotalPower, 2500.0, tol);
