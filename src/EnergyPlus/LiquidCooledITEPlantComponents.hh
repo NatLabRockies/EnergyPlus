@@ -128,7 +128,8 @@ namespace LiquidCooledITEPlantComponents {
         Real64 nIte = 1.0;  // copies of the paired IT equipment object represented (its Multiplier, or 1)
         Real64 nZone = 1.0; // copies of the zone represented (zone multiplier times zone list multiplier) of the zone of the paired IT equipment
                             // object, or of the zone of this object when there is no paired object; 1 for Follow IT Equipment Multipliers = None
-        Real64 plateZoneMultiplier = 1.0; // zone multiplier times zone list multiplier of the Zone Name zone, which receives the zone heat gain
+        Real64 plateZoneMultiplier =
+            1.0; // zone multiplier times zone list multiplier of the zone of the Zone or Space Name, which receives the zone heat gain
 
         int pairedITEquipmentNum = 0;
 
@@ -162,6 +163,7 @@ namespace LiquidCooledITEPlantComponents {
         }
         void oneTimeInit_new(EnergyPlusData &state) override;
         void sizeColdPlate(EnergyPlusData &state);
+        Real64 getDesignConductance(EnergyPlusData &state, Real64 inletTemperature) const;
         void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 designLoad, Real64 sizingLoadLimit);
         void setMassFlowRates(EnergyPlusData &state);
         Real64 calcLoadPerPlate(EnergyPlusData &state);

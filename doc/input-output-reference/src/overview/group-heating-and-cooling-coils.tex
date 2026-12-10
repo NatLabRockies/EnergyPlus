@@ -9541,7 +9541,7 @@ This alpha field contains the unique name of the cold plate. Any reference to th
 
 This alpha field contains the name of the schedule (ref: Schedules) that denotes whether the cold plate is available during a given time period. A schedule value greater than 0 indicates that the cold plate is available. At a schedule value of zero or less, the plate requests zero flow, uses zero auxiliary electric power, and releases its full IT load to the specified zone or space in the current HVAC timestep. Coolant flowing through the branch passes through the unavailable plate at its inlet temperature. If this field is blank, the cold plate is always available.
 
-During zone sizing, an unavailable cold plate releases its assigned rack load and any supplemental scheduled load to its specified zone or space. Zone sizing assumes that an available plate can remove its load.
+During zone sizing, an unavailable cold plate releases its assigned rack load and any supplemental scheduled load to its specified zone or space. An available plate releases the part of its load above its capacity at the Sizing:Plant design inlet temperature and the Maximum Case Temperature. If the nominal flow rate is autosized, that capacity is limited by the thermal resistance alone. If there is no Sizing:Plant object, zone sizing assumes that an available plate can remove its load.
 
 \paragraph{Field: Inlet Node}\label{field-inlet-node-coilcoolingitecoldplate}
 

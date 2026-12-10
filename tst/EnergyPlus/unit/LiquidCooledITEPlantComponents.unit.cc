@@ -1648,6 +1648,79 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingUnavailablePlateGain
     EXPECT_DOUBLE_EQ(0.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingCapacity)
+{
+    // During zone sizing, an available plate releases the part of its load above its capacity at the Sizing:Plant design inlet temperature
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+    constexpr Real64 load = 3000.0;
+    Real64 const temperatureDifference = maxCaseTemp - designInletTemp;
+    Real64 const resistanceLimit = temperatureDifference / nominalResistance; // 2200 W
+    auto *glycol = coldPlate.plantLoc.loop->glycol;
+    Real64 const cp = glycol->getSpecificHeat(*state, designInletTemp, "ZoneSizingCapacity");
+    Real64 const rho = glycol->getDensity(*state, coldPlate.getReferenceTemperature(*state), "ZoneSizingCapacity");
+
+    // Autosized flow rates: the thermal resistance limits the heat removed
+    coldPlate.loadFromITEquipment = load;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - resistanceLimit, coldPlate.zoneHeatGainRate, 1.0e-9);
+    EXPECT_NEAR(resistanceLimit / load, coldPlate.loadFractionRemoved, 1.0e-12);
+
+    // A load below the capacity is removed
+    coldPlate.loadFromITEquipment = 1000.0;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_DOUBLE_EQ(0.0, coldPlate.zoneHeatGainRate);
+    EXPECT_DOUBLE_EQ(1.0, coldPlate.loadFractionRemoved);
+
+    // Hard-sized nominal flow rate with ConstantFlow: the capacity rate of the coolant (below 1/R) limits the heat removed
+    constexpr Real64 capacityRate = 20.0; // W/K
+    coldPlate.loadFromITEquipment = load;
+    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.nominalFlowRateWasAutoSized = false;
+    coldPlate.nominalFlowRate = capacityRate / (rho * cp);
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - capacityRate * temperatureDifference, coldPlate.zoneHeatGainRate, 1.0e-6);
+
+    // VariableFlow uses the hard-sized maximum flow rate
+    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.maximumFlowRateWasAutoSized = false;
+    coldPlate.maximumFlowRate = 1.5 * coldPlate.nominalFlowRate;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - 1.5 * capacityRate * temperatureDifference, coldPlate.zoneHeatGainRate, 1.0e-6);
+
+    // LMTD uses the effectiveness at the hard-sized flow rate
+    coldPlate.thermalResistanceMethod = ThermalResistanceMethod::LMTD;
+    Real64 const maximumCapacityRate = 1.5 * capacityRate;
+    Real64 const lmtdCapacity = maximumCapacityRate * (1.0 - std::exp(-1.0 / (maximumCapacityRate * nominalResistance))) * temperatureDifference;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - lmtdCapacity, coldPlate.zoneHeatGainRate, 1.0e-6);
+
+    // With an autosized nominal flow rate, LMTD uses the thermal resistance as an upper bound
+    coldPlate.nominalFlowRateWasAutoSized = true;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - resistanceLimit, coldPlate.zoneHeatGainRate, 1.0e-9);
+
+    // An unavailable plate releases its whole load
+    coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_DOUBLE_EQ(load, coldPlate.zoneHeatGainRate);
+    EXPECT_DOUBLE_EQ(0.0, coldPlate.loadFractionRemoved);
+
+    // Without a Sizing:Plant object, an available plate is assumed to remove its whole load
+    coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOn(*state);
+    coldPlate.plantLoc.loop->PlantSizNum = 0;
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_DOUBLE_EQ(0.0, coldPlate.zoneHeatGainRate);
+    EXPECT_DOUBLE_EQ(1.0, coldPlate.loadFractionRemoved);
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
 {
     using DataHeatBalance::LiquidITERptVars;
@@ -1970,6 +2043,74 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPl
     EXPECT_TRUE(compare_err_stream_substring("(coil 1) = MISSING PLATE, item not found.", false));
     EXPECT_TRUE(compare_err_stream_substring("Errors found in Getting Internal Gains Input", false));
     EXPECT_FALSE(compare_err_stream_substring("PLATEA", false, false));
+    EXPECT_TRUE(state->dataLiquidCooledITE->coldPlates.empty());
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentColdPlateUsedByTwoRacks)
+{
+    // A cold plate serves one rack: a second rack that references it is an input error of the second rack
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room;                 !- Name
+
+        Schedule:Constant,
+          AlwaysOn,                    !- Name
+          ,                            !- Schedule Type Limits Name
+          1.0;                         !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack One,                    !- Name
+          Server Room,                 !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1000,                        !- Design Power Input
+          1,                           !- Multiplier
+          0,                           !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          1.0;                         !- Cooling Coil 1 Load Fraction
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack Two,                    !- Name
+          Server Room,                 !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1000,                        !- Design Power Input
+          1,                           !- Multiplier
+          0,                           !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          1.0;                         !- Cooling Coil 1 Load Fraction
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                      !- Name
+          ,                            !- Availability Schedule Name
+          Plate Inlet,                 !- Inlet Node
+          Plate Outlet,                !- Outlet Node
+          0.025,                       !- Nominal Thermal Resistance
+          85,                          !- Maximum Case Temperature
+          80,                          !- Target Case Operating Temperature
+          ,                            !- Thermal Resistance Modifier Curve Name
+          Standard,                    !- Thermal Resistance Method
+          0.001,                       !- Nominal Liquid Flow Rate
+          0.001,                       !- Maximum Liquid Flow Rate
+          0,                           !- Auxiliary Electric Power
+          Server Room;                 !- Zone or Space Name
+    )IDF"));
+    ASSERT_THROW(getPairedITEquipmentInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = RACK TWO", false));
+    EXPECT_TRUE(compare_err_stream_substring("= PLATEA, field previously assigned to RACK ONE.", false));
+    EXPECT_FALSE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = RACK ONE", false, false));
     EXPECT_TRUE(state->dataLiquidCooledITE->coldPlates.empty());
 }
 

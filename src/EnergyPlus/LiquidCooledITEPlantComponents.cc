@@ -47,7 +47,6 @@
 
 // C++ Headers
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <format>
 #include <string>
@@ -487,6 +486,23 @@ static Real64 heatTransferConductance(ThermalResistanceMethod method, Real64 cap
     return std::min(capacityRate, 1.0 / resistance);
 }
 
+Real64 CoilCoolingITEColdPlateData::getDesignConductance(EnergyPlusData &state, Real64 const inletTemperature) const
+{
+    static constexpr std::string_view routineName("getDesignConductance");
+    bool const constantFlow = this->flowMode == DataPlant::FlowMode::Constant;
+    // An autosized maximum flow rate that is not sized yet is the nominal flow rate
+    Real64 const flow = (constantFlow || this->maximumFlowRate <= 0.0) ? this->nominalFlowRate : this->maximumFlowRate;
+    if (this->nominalFlowRate <= 0.0 || flow <= 0.0) {
+        return 0.0;
+    }
+    Real64 const cp = this->plantLoc.loop->glycol->getSpecificHeat(state, inletTemperature, routineName);
+    Real64 const rho = this->plantLoc.loop->glycol->getDensity(state, this->getReferenceTemperature(state), routineName);
+    Real64 const flowRatio = flow / this->nominalFlowRate;
+    Real64 const resistance = this->getAdjustedThermalResistance(state, flowRatio);
+    this->checkThermalResistance(state, resistance, flowRatio);
+    return heatTransferConductance(this->thermalResistanceMethod, rho * flow * cp, resistance);
+}
+
 void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &state,
                                                             Real64 const maxITELoad,
                                                             Real64 const designLoad,
@@ -517,16 +533,7 @@ void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &stat
 
     // The flow rates are greater than 0 here: the inputs have a minimum greater than 0 and an autosized nominal flow rate is checked in sizeColdPlate
     bool const constantFlow = this->flowMode == DataPlant::FlowMode::Constant;
-    Real64 const flow = (constantFlow || this->maximumFlowRate <= 0.0) ? this->nominalFlowRate : this->maximumFlowRate;
-    assert(this->nominalFlowRate > 0.0 && flow > 0.0);
-    Real64 const cp = this->plantLoc.loop->glycol->getSpecificHeat(state, inletTemperature, routineName);
-    Real64 const rho = this->plantLoc.loop->glycol->getDensity(state, this->getReferenceTemperature(state), routineName);
-    Real64 const capacityRate = rho * flow * cp; // [W/K]
-    Real64 const flowRatio = flow / this->nominalFlowRate;
-    Real64 const resistance = this->getAdjustedThermalResistance(state, flowRatio);
-    this->checkThermalResistance(state, resistance, flowRatio);
-
-    Real64 const conductance = heatTransferConductance(this->thermalResistanceMethod, capacityRate, resistance);
+    Real64 const conductance = this->getDesignConductance(state, inletTemperature);
     Real64 const requiredCaseTemperature = inletTemperature + maxITELoad / conductance;
     if (requiredCaseTemperature - this->maximumCaseTemperature > DataPlant::DeltaTempTol) {
         ShowWarningError(state, std::format("{}: {} \"{}\"", routineName, objectType, this->name));
@@ -584,11 +591,21 @@ Real64 CoilCoolingITEColdPlateData::calcLoadPerPlate(EnergyPlusData &state)
 
 void CoilCoolingITEColdPlateData::calcZoneSizingGain(EnergyPlusData &state)
 {
-    // Zone sizing skips the plant. Only a scheduled outage imposes a known shortfall at the plate.
-    this->zoneHeatGainRate = 0.0;
-    if (this->availabilitySchedule->getCurrentVal() <= 0.0) {
-        this->zoneHeatGainRate = (this->plateCount() / this->plateZoneMultiplier) * this->calcLoadPerPlate(state);
+    Real64 const load = this->calcLoadPerPlate(state);
+    Real64 heatRemovedPerPlate = 0.0;
+    if (this->availabilitySchedule->getCurrentVal() > 0.0) {
+        // Without its plant loop (read after the first internal gains) or a Sizing:Plant object, the plate is assumed to remove its load
+        heatRemovedPerPlate = load;
+        if (this->plantLoc.loop != nullptr && this->plantLoc.loop->PlantSizNum > 0) {
+            Real64 const inletTemperature = state.dataSize->PlantSizData(this->plantLoc.loop->PlantSizNum).ExitTemp;
+            // An autosized flow rate is not sized before the plant: the thermal resistance then bounds the heat transfer at any flow
+            Real64 const conductance =
+                this->nominalFlowRateWasAutoSized ? 1.0 / this->getDesignResistance(state) : this->getDesignConductance(state, inletTemperature);
+            heatRemovedPerPlate = std::min(load, conductance * std::max(0.0, this->maximumCaseTemperature - inletTemperature));
+        }
     }
+    this->loadFractionRemoved = (load > 0.0) ? heatRemovedPerPlate / load : 0.0;
+    this->zoneHeatGainRate = (this->plateCount() / this->plateZoneMultiplier) * (load - heatRemovedPerPlate);
 }
 
 void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
