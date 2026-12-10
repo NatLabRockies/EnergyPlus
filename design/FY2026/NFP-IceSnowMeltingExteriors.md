@@ -27,17 +27,126 @@ The existing implementation does not represent snowpack sensible heating, insula
 
 Add per-panel snow/ice mass state to the existing surface heat exchanger. On the first timestep, initialize mass from current snow depth. On later timesteps, accumulate positive changes in snow depth as fresh snow and accumulate liquid precipitation as ice when rain occurs below freezing. Do not remove mass directly when weather-file snow depth decreases. This is a practical approximation for EPW inputs, not a snow-transport model: a weather-file snow-depth change is treated as new accumulation and is not corrected for site exposure, slope, compaction, or wind.
 
+Let \(m''\) denote snow and ice mass per unit surface area in kg/m2, \(d_s\) denote weather-file snow depth in m, \(f_s\) denote the Snow and Ice Retention Fraction, \(\rho_s=100\) kg/m3 denote the fresh-snow density, \(\rho_w=1000\) kg/m3 denote liquid-water density, \(p_l\) denote liquid precipitation depth in m, \(L_f=335,000\) J/kg denote the latent heat of fusion, \(\Delta t\) denote the zone timestep in seconds, and \(q_{net,0}\) denote net heat flux toward the exposed surface at 0 C in W/m2.
+
+For an initial timestep or a newly initialized panel:
+
+\[
+m''_n = f_s \left(\rho_s d_s + \rho_w p_l I(T_{dry}<0,\; rain)\right)
+\]
+
+After initialization, positive snow-depth changes add snow and freezing precipitation adds ice:
+
+\[
+\Delta m''_s = f_s \rho_s \max(0,d_s-d_{s,prev})
+\]
+
+\[
+\Delta m''_i = f_s \rho_w p_l I(T_{dry}<0,\; rain)
+\]
+
+\[
+m'' = m'' + \Delta m''_s + \Delta m''_i
+\]
+
+The exterior heat balance used by the existing top-surface routine is:
+
+\[
+q_{net,0}=q_{source}+h_cT_{wet/dry}+h_rT_{sky}+ \alpha_{solar}I_{solar}
+\]
+
+where \(q_{source}\) is the top-surface source term from the construction/source-transfer function, \(h_c\) is the exterior convection coefficient, \(h_r\) is the long-wave radiation coefficient, \(T_{sky}\) is sky temperature, \(\alpha_{solar}\) is top-surface solar absorptance, and \(I_{solar}\) is incident short-wave radiation.
+
+The melt heat flux is capped by the available mass:
+
+\[
+q_m=\begin{cases}
+0,&m''\leq0\;\text{or}\;\Delta t\leq0\;\text{or}\;q_{net,0}\leq0\\
+\min(q_{net,0},m''L_f/\Delta t),&\text{otherwise}
+\end{cases}
+\]
+
+\[
+\Delta m''_{melt}= \min(m'',q_m\Delta t/L_f)
+\]
+
+\[
+m''_{next}=m''-\Delta m''_{melt}
+\]
+
+The melt heat is removed from the top-surface balance, and the surface temperature is calculated by:
+
+\[
+T_{surf,0}=(q_{net,0}-q_m)/(h_c+h_r)
+\]
+
+In the implementation, this equation is applied iteratively with the existing construction/source coefficients. When \(m''>0\) and \(q_m>0\), the balance is not allowed to exceed the freezing/melting state represented by the capped result.
+
+Integration pseudocode:
+
+```text
+at the first HVAC iteration of each zone timestep:
+    previousSnowIceMassPerArea = snowIceMassPerArea
+    accumulatedMassPerArea = calculateAccumulation(
+        currentWeatherSnowDepth,
+        previousWeatherSnowDepth,
+        currentLiquidPrecipitationDepth,
+        rainFlag,
+        dryBulbTemperature,
+        retentionFraction)
+    snowIceMassPerArea += accumulatedMassPerArea
+    previousWeatherSnowDepth = currentWeatherSnowDepth
+
+for current/past surface heat-balance iterations:
+    netFluxAtFreezing = existingTopSourceFlux
+                        + convectionTerm
+                        + radiationTerm
+                        + absorbedIncidentSolar
+    meltFlux = min(netFluxAtFreezing,
+                   snowIceMassPerArea * latentHeat / timestepSeconds)
+    surfaceTemperature = (netFluxAtFreezing - meltFlux)
+                         / (convectionCoefficient + radiationCoefficient)
+
+after the surface/plant iteration converges:
+    meltedMassPerArea = min(snowIceMassPerArea,
+                            meltFlux * timestepSeconds / latentHeat)
+    snowIceMassPerArea -= meltedMassPerArea
+    snowIceMass = snowIceMassPerArea * surfaceArea
+    snowIceMeltRate = snowIceMassPerArea * surfaceArea / timestepSeconds
+    snowIceMeltEnergy = meltedMassPerArea * surfaceArea * latentHeat
+```
+
+The relevant C++ entry points are `SurfaceGroundHeatExchangerData::UpdateSnowIceAccumulation`, `CalcTopSurfTemp`, `UpdateSnowIceMelt`, `estimateSnowIceAccumulation`, and `calculateSnowIceMeltFlux`. Accumulation is invoked once at the start of the first-zone-timestep pass; melt is calculated during existing top-surface heat-balance iterations and then applied to state/output variables after convergence. The source heat flux remains coupled to the existing plant/ConstructionProperty:InternalHeatSource solver.
+
 At each timestep, calculate the exterior surface energy balance with the existing hydronic heat transfer, outdoor convection and long-wave exchange, and absorbed short-wave solar radiation. When there is snow or ice and net energy is available, hold the exposed surface at 0 C and apply the remaining energy to fusion, limited by the available mass and timestep duration. Reduce the stored mass by the melt amount, and report the remaining mass, melt rate, melt heat-transfer rate, and melt energy.
 
 An optional `Shading:Site:Detailed` reference supplies exterior surface geometry. Use EnergyPlus's incident short-wave solar calculation for that geometry, including its orientation and shading. When no geometry is specified, preserve the existing unshaded horizontal solar calculation. The referenced geometry should have an area consistent with the panel length and width. The optional Snow and Ice Retention Fraction, defaulting to 1.0, scales weather-derived snow and freezing-rain accumulation to represent natural shedding on pitched surfaces.
 
 The primary alternative considered is a new, dedicated snow-melting component. Extending `GroundHeatExchanger:Surface` is preferred because it already models embedded hydronic tubing, interacts with the plant loop, and supports ground-coupled or exposed lower surfaces. Reusing the weather file avoids requiring duplicate user schedules or new weather objects. The tradeoff is that the simplified mass estimate and surface balance do not reproduce the detailed transient pavement/snow models in the literature.
 
+To preserve future roof and photovoltaic use, snow/ice accumulation and melt state should be separated from plant-specific component data behind small surface-level helpers. A future roof or photovoltaic surface can supply the same inputs—weather snow depth, liquid precipitation depth, dry-bulb temperature, rain state, retention fraction, incident solar, and timestep—and can then apply the returned melt flux to that surface's heat balance. It should not need to reuse the hydronic tube, construction source, or plant-loop portions of `GroundHeatExchanger:Surface`. This proposal intentionally keeps the first implementation coupled to the existing panel object while defining data and equations that are reusable across surface types.
+
+## Precipitation and Snow Data Sources
+
+The initial implementation reads the EPW environment variables for snow depth and liquid precipitation already maintained by `WeatherManager`:
+
+- **Snow depth** comes from EPW field 21. Missing or nonpositive values are handled as zero for this model.
+- **Liquid precipitation depth** comes from EPW field 20. It is stored as m and also used to set rain indicators and Environment output variables.
+- **Rain state** comes from the EPW present-weather indicators or the existing rain threshold logic. In this implementation, freezing rain/precipitation is defined as a positive liquid precipitation depth together with outdoor dry-bulb temperature below 0 C.
+
+EPW files are the required runtime input for this model. They may originate from TMY, TMY2, TMY3, IWEC, custom observations, or other conversion sources. TMY2 data itself is a public, downloadable NREL/DOE weather dataset; TMY2 weather records can include present-weather rainfall observations that can be carried into EPW conversion, while TMY3 coverage and treatment of precipitation fields are less consistent by location and source. This proposal does not assume that every EPW has reliable hourly liquid precipitation. It will document missing-data behavior and should warn or fall back predictably when precipitation depth is absent.
+
+In the existing EnergyPlus weather manager, rain can trigger a default liquid precipitation depth of 2.0 mm/hour if the rain flag is true but EPW liquid precipitation depth is zero. This default is suitable as an existing rain-indicator fallback, but it should not be represented as a measured freezing-rain value. Before this proposal is accepted, the team should decide whether freezing-rain accumulation should use the parsed liquid precipitation depth, the 2 mm/hour rain fallback, or require a verified positive precipitation field. A conservative implementation should expose and document that distinction rather than silently claiming measured freezing rain.
+
+If a weather file lacks reliable liquid precipitation or snow-depth data, the model can still update snow depth only. Freezing-rain accumulation should be disabled unless a positive liquid precipitation depth is available and the rain/freezing condition is confirmed. Site:Precipitation schedules are not the proposed source of freezing-rain depth in this first implementation; they are design/weather-shifting mechanisms and would require a separate, explicit integration decision.
+
 ## Testing/Validation/Data Sources
 
 Unit tests should verify snow-depth accumulation, freezing-rain accumulation, no accumulation from decreasing snow depth, the 0 C melt behavior, melt limitation by available mass, and use of incident solar radiation from detailed shading geometry. A plant-loop simulation should verify that melt energy is coupled to the existing hydronic heat transfer and that reported melt quantities have the correct area and timestep scaling. The prototype implementation in the associated pull request has focused unit tests for those calculation paths. It has not been validated against measured pavement data or the published experimental model, and a plant-loop integration test remains a validation item for review.
 
 Validation should begin with hand-checkable mass and energy balances: snow mass from depth change and assumed density, freezing-rain mass from liquid precipitation, and melt mass from energy divided by latent heat of fusion. Exercise both the optional-geometry and no-geometry cases. Before acceptance, the development team should decide whether a comparison against published or measured pavement data is required and define the corresponding validation case and acceptance criteria.
+
+Validation data sets must identify whether liquid precipitation is observed, synthesized from present-weather codes, or missing. At minimum, unit tests should cover positive and missing snow depth, positive and missing liquid precipitation, rain below 0 C, rain at or above 0 C, and the 2 mm/hour fallback's effect on freezing-rain accumulation. A plant-loop test should use a weather file with known snow and precipitation fields and report the assumptions used.
 
 ## Input Output Reference Documentation
 
@@ -80,4 +189,6 @@ No new top-level object is proposed, and no input transition is required because
 - Ramsey, J. W., et al. 1999. *Updated Design Guidelines for Snow Melting Systems*. ASHRAE Research Project 926-RP, as cited in the archived BLDG-SIM discussion and Liu et al. (2007).
 - Rees, S. J., et al. 2001. *Development of a Two-Dimensional Transient Model of Snow-Melting System, and Use of the Model for Analysis of Design Alternatives*. ASHRAE Research Project 1090-RP, as cited in the archived BLDG-SIM discussion.
 - Liu, X. 2007. “[BLDG-SIM] How to model Snowmelt System in eQUEST?” Archived practitioner discussion, October 26. [https://onebuilding.org/archive/bldg-sim-onebuilding.org/2007-October/034952.html](https://onebuilding.org/archive/bldg-sim-onebuilding.org/2007-October/034952.html).
+- National Renewable Energy Laboratory. *TMY2 User's Manual*, public typical-meteorological-year weather data documentation. TMY2 source datasets and hourly weather observations are publicly downloadable through U.S. government/NREL archives.
+- National Centers for Environmental Information. *Integrated Surface Database*. Public source observations include snow depth and precipitation elements. [https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database](https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database).
 - EnergyPlus Input Output Reference, `GroundHeatExchanger:Surface` and `Shading:Site:Detailed`.
