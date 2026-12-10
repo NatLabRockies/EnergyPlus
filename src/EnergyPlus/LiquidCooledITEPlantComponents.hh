@@ -94,6 +94,12 @@ namespace LiquidCooledITEPlantComponents {
         // --- Identity / location ---
         std::string name;
         PlantLocation plantLoc;
+        struct SpaceGainDevice
+        {
+            int spaceNum;
+            int deviceIndex;
+        };
+        std::vector<SpaceGainDevice> spaceGainDevices;
 
         // --- Input parameters ---
         Sched::Schedule *availabilitySchedule = nullptr;
@@ -131,6 +137,8 @@ namespace LiquidCooledITEPlantComponents {
 
         bool myEnvrnFlag = true;                 // reset to true each BeginEnvrnFlag cycle
         Real64 loadFromITEquipment = 0.0;        // IT load set by the paired ElectricEquipment:ITE:LiquidCooled object [W]
+        Real64 rackShareOfPlateLoad = 0.0;       // Rack fraction of the combined rack and scheduled load at the last plant calculation
+        Real64 loadFractionRemoved = 0.0;        // Fraction of the combined rack and scheduled load removed by the coolant
         Real64 heatRemovedByFluid = 0.0;         // heat actually transferred to the coolant, all plates [W]
         Real64 heatRemovedByFluidEnergy = 0.0;   // [J]
         Real64 zoneHeatGainRate = 0.0;           // unmet load returned to zone heat balance, per copy of the zone [W]
@@ -156,6 +164,7 @@ namespace LiquidCooledITEPlantComponents {
         void sizeColdPlate(EnergyPlusData &state);
         void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 designLoad, Real64 sizingLoadLimit);
         void setMassFlowRates(EnergyPlusData &state);
+        Real64 calcLoadPerPlate(EnergyPlusData &state);
         void doPhysics(EnergyPlusData &state);
         void report(EnergyPlusData &state);
         static void processInputForCoilCoolingITEColdPlate(EnergyPlusData &state);

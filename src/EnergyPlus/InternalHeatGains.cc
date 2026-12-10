@@ -4346,15 +4346,13 @@ namespace InternalHeatGains {
                             ErrorsFound = true;
                         }
 
-                        // Coil:Cooling:ITE:UserDefined is not yet simulated, so the coil name cannot be checked and the liquid load passed
-                        // to the coil is assumed to be fully removed
                         if (thisCoil.CoilType == ITECoolingCoilType::UserDefined) {
                             ShowWarningCustomField(state,
                                                    eoh,
                                                    std::format("{} (coil {})", IHGAlphaFieldNames(nameAlpha), coilIdx + 1),
                                                    IHGAlphas(nameAlpha),
-                                                   "Coil:Cooling:ITE:UserDefined is not yet simulated; the liquid heat load passed to this coil is "
-                                                   "assumed to be fully removed by the liquid cooling loop.");
+                                                   "Coil:Cooling:ITE:UserDefined is not yet simulated. Its share of the rack load is released "
+                                                   "to the air at the rack.");
                         }
                     }
 
@@ -4429,7 +4427,15 @@ namespace InternalHeatGains {
                 std::string const endUseSubcategoryCPU = IHGAlphas(7);
                 std::string const endUseSubcategoryFan = IHGAlphas(8);
 
-                auto &thisITEqLCInput = iTEqLiquidCooledObjects(itEqLCInputNum);
+                auto const &thisITEqLCInput = iTEqLiquidCooledObjects(itEqLCInputNum);
+                Real64 const designPower = IHGNumbers(1);
+                auto spaceHasFloorArea = [&state](int spaceNum) { return state.dataHeatBal->space(spaceNum).FloorArea > 0.0; };
+                if (thisITEqLCInput.numOfSpaces > 1 && designPower > 0.0 && std::ranges::none_of(thisITEqLCInput.spaceNums, spaceHasFloorArea)) {
+                    ShowSevereCustom(
+                        state, eoh, std::format("Cannot distribute Design Power Input by floor area among the spaces in Zone=\"{}\".", IHGAlphas(2)));
+                    ShowContinueError(state, "Provide floor surfaces or enter positive space floor areas, or assign the rack directly to a space.");
+                    ErrorsFound = true;
+                }
                 for (int Item1 = 1; Item1 <= thisITEqLCInput.numOfSpaces; ++Item1) {
                     ++itEqLCNum;
                     auto &thisZoneITELC = state.dataHeatBal->ZoneITELiquidCooled(itEqLCNum);
@@ -4440,17 +4446,18 @@ namespace InternalHeatGains {
                     thisZoneITELC.ZonePtr = zoneNum;
                     thisZoneITELC.availSched = availSchedPtr;
                     thisZoneITELC.computeLoadSched = computeLoadSchedPtr;
-                    // A Zone with multiple Spaces gets one instance per Space; the design power is apportioned by floor area
-                    thisZoneITELC.DesignTotalPower = setDesignLevel(state,
-                                                                    ErrorsFound,
-                                                                    itEqLiquidCooledModuleObject,
-                                                                    thisITEqLCInput,
-                                                                    DesignLevelMethod::EquipmentLevel,
-                                                                    zoneNum,
-                                                                    spaceNum,
-                                                                    IHGNumbers(1),
-                                                                    IHGNumericFieldBlanks(1),
-                                                                    IHGNumericFieldNames(1));
+                    if (designPower > 0.0) {
+                        thisZoneITELC.DesignTotalPower = setDesignLevel(state,
+                                                                        ErrorsFound,
+                                                                        itEqLiquidCooledModuleObject,
+                                                                        thisITEqLCInput,
+                                                                        DesignLevelMethod::EquipmentLevel,
+                                                                        zoneNum,
+                                                                        spaceNum,
+                                                                        designPower,
+                                                                        IHGNumericFieldBlanks(1),
+                                                                        IHGNumericFieldNames(1));
+                    }
                     thisZoneITELC.Multiplier = IHGNumericFieldBlanks(2) ? 1.0 : IHGNumbers(2);
                     thisZoneITELC.DesignFanPowerInputFraction = IHGNumericFieldBlanks(3) ? 0.0 : IHGNumbers(3);
                     thisZoneITELC.PowerModifierCurve = powerModifierCurve;
@@ -4466,7 +4473,7 @@ namespace InternalHeatGains {
                                                1.0,
                                                thisZoneITELC.Name,
                                                DataHeatBalance::IntGainType::ElectricEquipmentITELiquidCooled,
-                                               &thisZoneITELC.PowerRpt[(int)LiquidITERptVars::AirHeatGain]);
+                                               &thisZoneITELC.directConvectiveGainRate);
                     }
                 } // for itEqLCInputNum.NumOfSpaces
             } // for itEqLCInputNum
@@ -8802,59 +8809,62 @@ namespace InternalHeatGains {
         }
 
         // Zone and space total report variables
-        auto setupLiquidITETotalOutputs = [&state, &LiquidITEOutputVariableBaseNames](std::string_view prefix,
-                                                                                      std::array<Real64, (int)LiquidITERptVars::Num> &powerRpt,
-                                                                                      std::array<Real64, (int)LiquidITERptVars::Num> &energyRpt,
-                                                                                      Real64 &heatCaptureFraction,
-                                                                                      std::string const &key) {
+        Array1D_bool plateGainZones(state.dataGlobal->NumOfZones, false);
+        Array1D_bool plateGainSpaces(state.dataGlobal->numSpaces, false);
+        for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+            if (plate.pairedITEquipmentNum > 0) {
+                for (auto const &gainDevice : plate.spaceGainDevices) {
+                    int const spaceNum = gainDevice.spaceNum;
+                    plateGainSpaces(spaceNum) = true;
+                    plateGainZones(state.dataHeatBal->space(spaceNum).zoneNum) = true;
+                }
+            }
+        }
+
+        auto setupLiquidITETotalOutputs = [&](std::string_view prefix, ZoneReportVars &rpt, std::string const &key, bool hasRack) {
             for (int i = 0; i < (int)LiquidITERptVars::Num; ++i) {
+                if (!hasRack && i != (int)LiquidITERptVars::AirHeatGain) {
+                    continue;
+                }
                 SetupOutputVariable(state,
                                     std::format("{} {} Rate", prefix, LiquidITEOutputVariableBaseNames[i]),
                                     Constant::Units::W,
-                                    powerRpt[i],
+                                    rpt.LiquidITEPowerRpt[i],
                                     OutputProcessor::TimeStepType::Zone,
                                     OutputProcessor::StoreType::Average,
                                     key);
                 SetupOutputVariable(state,
                                     std::format("{} {} Energy", prefix, LiquidITEOutputVariableBaseNames[i]),
                                     Constant::Units::J,
-                                    energyRpt[i],
+                                    rpt.LiquidITEEnergyRpt[i],
                                     OutputProcessor::TimeStepType::Zone,
                                     OutputProcessor::StoreType::Sum,
                                     key);
             }
-            SetupOutputVariable(state,
-                                std::format("{} ITE Liquid Cooled Heat Capture Fraction", prefix),
-                                Constant::Units::None,
-                                heatCaptureFraction,
-                                OutputProcessor::TimeStepType::Zone,
-                                OutputProcessor::StoreType::Average,
-                                key);
+            if (hasRack) {
+                SetupOutputVariable(state,
+                                    std::format("{} ITE Liquid Cooled Heat Capture Fraction", prefix),
+                                    Constant::Units::None,
+                                    rpt.LiquidITEHeatCaptureFraction,
+                                    OutputProcessor::TimeStepType::Zone,
+                                    OutputProcessor::StoreType::Average,
+                                    key);
+            }
         };
 
         for (int zoneNum = 1; zoneNum <= state.dataGlobal->NumOfZones; ++zoneNum) {
-            if (addZoneOutputs(zoneNum)) {
-                auto &thisZoneRpt = state.dataHeatBal->ZoneRpt(zoneNum);
-                setupLiquidITETotalOutputs("Zone",
-                                           thisZoneRpt.LiquidITEPowerRpt,
-                                           thisZoneRpt.LiquidITEEnergyRpt,
-                                           thisZoneRpt.LiquidITEHeatCaptureFraction,
-                                           state.dataHeatBal->Zone(zoneNum).Name);
+            if (addZoneOutputs(zoneNum) || plateGainZones(zoneNum)) {
+                setupLiquidITETotalOutputs(
+                    "Zone", state.dataHeatBal->ZoneRpt(zoneNum), state.dataHeatBal->Zone(zoneNum).Name, addZoneOutputs(zoneNum));
             }
-            // Reset zone output flag
             addZoneOutputs(zoneNum) = false;
         }
 
         for (int spaceNum = 1; spaceNum <= state.dataGlobal->numSpaces; ++spaceNum) {
-            if (addSpaceOutputs(spaceNum)) {
-                auto &thisSpaceRpt = state.dataHeatBal->spaceRpt(spaceNum);
-                setupLiquidITETotalOutputs("Space",
-                                           thisSpaceRpt.LiquidITEPowerRpt,
-                                           thisSpaceRpt.LiquidITEEnergyRpt,
-                                           thisSpaceRpt.LiquidITEHeatCaptureFraction,
-                                           state.dataHeatBal->space(spaceNum).Name);
+            if (addSpaceOutputs(spaceNum) || plateGainSpaces(spaceNum)) {
+                setupLiquidITETotalOutputs(
+                    "Space", state.dataHeatBal->spaceRpt(spaceNum), state.dataHeatBal->space(spaceNum).Name, addSpaceOutputs(spaceNum));
             }
-            // Reset space output flag
             addSpaceOutputs(spaceNum) = false;
         }
 
@@ -10283,18 +10293,12 @@ namespace InternalHeatGains {
         // This subroutine calculates the power consumption, total heat generation, and the split of that
         // heat generation between the liquid cooling loop and the zone air for ElectricEquipment:ITE:LiquidCooled.
         //
-        // The target liquid load is split across this rack's coils by each coil's Load Fraction. Each
-        // Coil:Cooling:ITE:ColdPlate receives its share as loadFromITEquipment and is simulated with the
-        // plant, after the internal gains of this time step. The heat the cold plate cannot remove is added
-        // by the cold plate itself to the zone heat balance of its Zone or Space Name, so the Air Heat Gain to Zone of
-        // this object is based on the loads passed to the coils, and the shortfall is not counted twice.
-        // Heat Transfer to Liquid Loop is the load passed to the coils; the heat removed by a cold plate is
-        // reported by the cold plate. Coil:Cooling:ITE:UserDefined is not yet simulated, and its share is
-        // assumed to be fully removed.
+        // The rack releases unallocated heat directly to its space. Each cold plate receives its assigned load
+        // before the plant runs and releases its own shortfall at its specified location.
 
         using Curve::CurveValue;
 
-        // Only zones and spaces that contain liquid-cooled ITE carry these report values, so reset just those
+        constexpr int air = (int)LiquidITERptVars::AirHeatGain;
         for (auto &thisEquip : state.dataHeatBal->ZoneITELiquidCooled) {
             thisEquip.PowerRpt.fill(0.0);
             thisEquip.EnergyRpt.fill(0.0);
@@ -10309,12 +10313,18 @@ namespace InternalHeatGains {
             spaceRpt.LiquidITEHeatCaptureFraction = 0.0;
         }
 
-        // Reset cold plate loads from IT equipment
         auto &coldPlates = state.dataLiquidCooledITE->coldPlates;
-        for (auto const &thisEquip : state.dataHeatBal->ZoneITELiquidCooled) {
-            for (auto const &coil : thisEquip.CoolingCoils) {
-                if (coil.coldPlateIndex >= 0) {
-                    coldPlates[coil.coldPlateIndex].loadFromITEquipment = 0.0;
+        for (auto &plate : coldPlates) {
+            if (plate.pairedITEquipmentNum > 0) {
+                plate.loadFromITEquipment = 0.0;
+                plate.loadFractionRemoved = 0.0;
+                plate.rackShareOfPlateLoad = 0.0;
+                for (auto const &gainDevice : plate.spaceGainDevices) {
+                    int const spaceNum = gainDevice.spaceNum;
+                    auto &space = state.dataHeatBal->spaceRpt(spaceNum);
+                    auto &zone = state.dataHeatBal->ZoneRpt(state.dataHeatBal->space(spaceNum).zoneNum);
+                    space.LiquidITEPowerRpt[air] = space.LiquidITEEnergyRpt[air] = 0.0;
+                    zone.LiquidITEPowerRpt[air] = zone.LiquidITEEnergyRpt[air] = 0.0;
                 }
             }
         }
@@ -10346,8 +10356,6 @@ namespace InternalHeatGains {
             targetLiquidHeatCaptureFraction = std::clamp(targetLiquidHeatCaptureFraction, 0.0, 1.0);
             Real64 const targetTotalLiquidHeat = totalHeatGen * targetLiquidHeatCaptureFraction;
 
-            // Split the target liquid load across this rack's coils by Load Fraction (static or scheduled),
-            // pass each share to its cold plate, and sum the shares back up (see function header note).
             auto currentLoadFraction = [](DataHeatBalance::ITELiquidCoolingCoilSpec const &coil) {
                 return (coil.LoadFractionSched != nullptr) ? coil.LoadFractionSched->getCurrentVal() : coil.LoadFraction;
             };
@@ -10369,49 +10377,83 @@ namespace InternalHeatGains {
             }
             Real64 const loadFractionDivisor = std::max(loadFractionSum, 1.0);
 
-            Real64 liquidHeatGain = 0.0;
-            for (auto const &coil : thisEquip.CoolingCoils) {
-                Real64 const loadFraction = currentLoadFraction(coil) / loadFractionDivisor;
-                Real64 const targetForThisCoil = targetTotalLiquidHeat * loadFraction;
+            Real64 assignedLoad = 0.0;
+            for (auto &coil : thisEquip.CoolingCoils) {
                 if (coil.coldPlateIndex >= 0) {
-                    // Includes the Multiplier of this object and is for one copy of the zone, as the cold plate expects
-                    coldPlates[coil.coldPlateIndex].loadFromITEquipment += targetForThisCoil;
+                    coil.assignedLoad = targetTotalLiquidHeat * (currentLoadFraction(coil) / loadFractionDivisor);
+                    coldPlates[coil.coldPlateIndex].loadFromITEquipment += coil.assignedLoad;
+                    assignedLoad += coil.assignedLoad;
                 }
-                liquidHeatGain += targetForThisCoil;
             }
-            Real64 const airHeatGain = totalHeatGen - liquidHeatGain;
-            Real64 const achievedLiquidHeatCaptureFraction = (totalHeatGen > 0.0) ? std::clamp(liquidHeatGain / totalHeatGen, 0.0, 1.0) : 0.0;
+            thisEquip.directConvectiveGainRate = std::max(0.0, totalHeatGen - assignedLoad);
 
             thisEquip.PowerRpt[(int)LiquidITERptVars::CPU] = cpuPower;
             thisEquip.PowerRpt[(int)LiquidITERptVars::Fan] = fanPower;
             thisEquip.PowerRpt[(int)LiquidITERptVars::TotalElectric] = totalPower;
             thisEquip.PowerRpt[(int)LiquidITERptVars::TotalHeatGen] = totalHeatGen;
-            thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain] = liquidHeatGain;
-            thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain] = airHeatGain;
-            thisEquip.LiquidHeatCaptureFraction = achievedLiquidHeatCaptureFraction;
+            // Plant heat removal is credited after each accepted HVAC timestep.
+            thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain] = totalHeatGen;
 
             for (int i = 0; i < (int)LiquidITERptVars::Num; ++i) {
                 thisEquip.EnergyRpt[i] = thisEquip.PowerRpt[i] * state.dataGlobal->TimeStepZoneSec;
-                state.dataHeatBal->ZoneRpt(NZ).LiquidITEPowerRpt[i] += thisEquip.PowerRpt[i];
-                state.dataHeatBal->ZoneRpt(NZ).LiquidITEEnergyRpt[i] += thisEquip.EnergyRpt[i];
-                state.dataHeatBal->spaceRpt(spaceNum).LiquidITEPowerRpt[i] += thisEquip.PowerRpt[i];
-                state.dataHeatBal->spaceRpt(spaceNum).LiquidITEEnergyRpt[i] += thisEquip.EnergyRpt[i];
+                // Only direct air heat is released at the rack. Plant-simulated shortfalls are added at the plates.
+                Real64 const localPower = i == air ? thisEquip.directConvectiveGainRate : thisEquip.PowerRpt[i];
+                Real64 const localEnergy = localPower * state.dataGlobal->TimeStepZoneSec;
+                state.dataHeatBal->ZoneRpt(NZ).LiquidITEPowerRpt[i] += localPower;
+                state.dataHeatBal->ZoneRpt(NZ).LiquidITEEnergyRpt[i] += localEnergy;
+                state.dataHeatBal->spaceRpt(spaceNum).LiquidITEPowerRpt[i] += localPower;
+                state.dataHeatBal->spaceRpt(spaceNum).LiquidITEEnergyRpt[i] += localEnergy;
             }
         }
+    } // End CalcZoneITEqLiquidCooled
 
-        // Zone and space achieved Liquid Heat Capture Fraction, from the summed liquid and total heat
-        auto achievedFraction = [](std::array<Real64, (int)LiquidITERptVars::Num> const &powerRpt) {
-            Real64 const totalHeatGen = powerRpt[(int)LiquidITERptVars::TotalHeatGen];
-            return (totalHeatGen > 0.0) ? std::clamp(powerRpt[(int)LiquidITERptVars::LiquidHeatGain] / totalHeatGen, 0.0, 1.0) : 0.0;
-        };
-        for (auto const &thisEquip : state.dataHeatBal->ZoneITELiquidCooled) {
-            auto &zoneRpt = state.dataHeatBal->ZoneRpt(thisEquip.ZonePtr);
-            zoneRpt.LiquidITEHeatCaptureFraction = achievedFraction(zoneRpt.LiquidITEPowerRpt);
-            auto &spaceRpt = state.dataHeatBal->spaceRpt(thisEquip.spaceIndex);
-            spaceRpt.LiquidITEHeatCaptureFraction = achievedFraction(spaceRpt.LiquidITEPowerRpt);
+    void UpdateITELiquidCoolingReports(EnergyPlusData &state)
+    {
+        constexpr int liquid = (int)LiquidITERptVars::LiquidHeatGain;
+        constexpr int air = (int)LiquidITERptVars::AirHeatGain;
+        constexpr int total = (int)LiquidITERptVars::TotalHeatGen;
+
+        for (auto &rack : state.dataHeatBal->ZoneITELiquidCooled) {
+            Real64 removed = 0.0;
+            for (auto const &coil : rack.CoolingCoils) {
+                if (coil.coldPlateIndex >= 0) {
+                    // A plate may also cool a scheduled load or other space instances of this rack.
+                    removed += coil.assignedLoad * state.dataLiquidCooledITE->coldPlates[coil.coldPlateIndex].loadFractionRemoved;
+                }
+            }
+            Real64 const removedEnergy = removed * state.dataHVACGlobal->TimeStepSysSec;
+            auto creditCooling = [&](auto &power, auto &energy, Real64 &captureFraction) {
+                energy[liquid] = std::min(energy[total], energy[liquid] + removedEnergy);
+                power[liquid] = energy[liquid] / state.dataGlobal->TimeStepZoneSec;
+                captureFraction = power[total] > 0.0 ? power[liquid] / power[total] : 0.0;
+            };
+            creditCooling(rack.PowerRpt, rack.EnergyRpt, rack.LiquidHeatCaptureFraction);
+            rack.PowerRpt[air] = rack.PowerRpt[total] - rack.PowerRpt[liquid];
+            rack.EnergyRpt[air] = rack.EnergyRpt[total] - rack.EnergyRpt[liquid];
+            auto &zone = state.dataHeatBal->ZoneRpt(rack.ZonePtr);
+            creditCooling(zone.LiquidITEPowerRpt, zone.LiquidITEEnergyRpt, zone.LiquidITEHeatCaptureFraction);
+            auto &space = state.dataHeatBal->spaceRpt(rack.spaceIndex);
+            creditCooling(space.LiquidITEPowerRpt, space.LiquidITEEnergyRpt, space.LiquidITEHeatCaptureFraction);
         }
 
-    } // End CalcZoneITEqLiquidCooled
+        // Add each accepted system timestep's plate heat to the receiving space and zone.
+        for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+            if (plate.zoneHeatGainRate <= 0.0) {
+                continue;
+            }
+            for (auto const &[spaceNum, deviceIndex] : plate.spaceGainDevices) {
+                auto const &device = state.dataHeatBal->spaceIntGainDevices(spaceNum).device(deviceIndex);
+                Real64 const energy = plate.zoneHeatGainRate * device.spaceGainFrac * state.dataHVACGlobal->TimeStepSysSec;
+                Real64 const avgRate = energy / state.dataGlobal->TimeStepZoneSec;
+                auto addPlateGain = [&](ZoneReportVars &report) {
+                    report.LiquidITEEnergyRpt[air] += energy * plate.rackShareOfPlateLoad;
+                    report.LiquidITEPowerRpt[air] += avgRate * plate.rackShareOfPlateLoad;
+                };
+                addPlateGain(state.dataHeatBal->spaceRpt(spaceNum));
+                addPlateGain(state.dataHeatBal->ZoneRpt(state.dataHeatBal->space(spaceNum).zoneNum));
+            }
+        }
+    }
 
     Real64 GetITEColdPlateDesignLoadPerPlate(EnergyPlusData &state, std::string const &coilName)
     {

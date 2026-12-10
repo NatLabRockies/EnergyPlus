@@ -9539,7 +9539,7 @@ This alpha field contains the unique name of the cold plate. Any reference to th
 
 \paragraph{Field: Availability Schedule Name}\label{field-availability-schedule-name-coilcoolingitecoldplate}
 
-This alpha field contains the name of the schedule (ref: Schedules) that denotes whether the cold plate is available during a given time period. A schedule value greater than 0 indicates that the cold plate is available. A value less than or equal to 0 indicates that it is not available, in which case there is no coolant flow, no auxiliary electric power is used, and all of the IT load is added to the zone. If this field is blank, the cold plate is always available.
+This alpha field contains the name of the schedule (ref: Schedules) that denotes whether the cold plate is available during a given time period. A schedule value greater than 0 indicates that the cold plate is available. At a schedule value of zero or less, the plate requests zero flow, uses zero auxiliary electric power, and releases its full IT load to the specified zone or space in the current HVAC timestep. Coolant flowing through the branch passes through the unavailable plate at its inlet temperature. If this field is blank, the cold plate is always available.
 
 \paragraph{Field: Inlet Node}\label{field-inlet-node-coilcoolingitecoldplate}
 
@@ -9583,7 +9583,7 @@ This numeric field contains the auxiliary electric power, in W, that is consumed
 
 \paragraph{Field: Zone or Space Name}\label{field-zone-or-space-name-coilcoolingitecoldplate}
 
-This alpha field contains the name of the zone or space to which the heat that is not removed by the coolant is added. This heat is included in the heat balance as a convective internal gain. With a zone name, the heat is distributed to the spaces of the zone by floor area; with a space name, all of it is added to that space. The zone or space does not have to be the one of the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object, but it usually is. This field is required.
+This alpha field contains the name of the zone or space to which the heat that is not removed by the coolant is added. This heat is included in the heat balance as a convective internal gain. For a zone with multiple spaces, EnergyPlus distributes the heat in proportion to the space floor areas. At least one space in that zone must have a positive calculated or entered floor area. A single space receives the full gain when it is named directly or is the only space in the zone. The zone or space does not have to be the one of the paired \textbf{ElectricEquipment:ITE:LiquidCooled} object, but it usually is. This field is required.
 
 \paragraph{Field: Flow Mode}\label{field-flow-mode-coilcoolingitecoldplate}
 

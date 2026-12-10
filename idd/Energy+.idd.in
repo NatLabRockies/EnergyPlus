@@ -24667,7 +24667,8 @@ ElectricEquipment:ITE:LiquidCooled,
   A2 , \field Zone or Space Name
        \note ZoneList and SpaceList names are not allowed.
        \note If a Zone with more than one Space is named, the Design Power Input is apportioned to each
-       \note Space by floor area.
+       \note Space by floor area. To apportion a positive Design Power Input, at least one Space in the Zone must
+       \note have a positive calculated or entered floor area.
        \required-field
        \type object-list
        \object-list ZoneNames
@@ -64125,8 +64126,9 @@ Coil:Cooling:ITE:ColdPlate,
   A7 , \field Zone or Space Name
        \required-field
        \note Zone or Space where heat not captured by the cold plate will be added to the heat balance.
-       \note With a Zone name, the heat is distributed to the Spaces of the Zone by floor area. With a Space name,
-       \note all of it is added to that Space.
+       \note With a multi-space Zone name, heat is distributed by floor area. At least one Space in the Zone
+       \note must have a positive calculated or entered floor area.
+       \note With a single-space Zone or a Space name, that Space receives all the heat.
        \type object-list
        \object-list ZoneNames
        \object-list SpaceNames

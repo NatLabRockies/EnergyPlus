@@ -5,9 +5,11 @@
 !                          It assigns 80% of its heat to liquid cooling: 600 W to Rack Plate A and 200 W to Rack Plate B.
 !                          The plates are in series on a coolant loop served by district cooling at 30 C. Each also has
 !                          a 1000 W supplemental load, on A from 10:00 to 14:00 and on B from 14:00 to 18:00.
-!                          From 08:00 to 10:00 the rack is the only heat source. Compare its reported transfer to liquid
-!                          with the sum of the two plate heat transfer rates. Compare each plate's peak input (1600 W
-!                          and 1200 W) with its Design Size Design Load in eplusout.eio.
+!                          From 08:00 to 10:00 the rack is the only heat source. Both plates cool the rack in the hour
+!                          ending at 09:00. In the hour ending at 10:00, Plate A is unavailable and releases its 600 W
+!                          to the zone. Only Plate B transfers heat to the coolant (200 W, or 20% of the rack load).
+!                          Compare the rack's reported liquid heat transfer and capture fraction across these two hours.
+!                          Compare each plate's peak input (1600 W and 1200 W) with its Design Size Design Load in eplusout.eio.
 !
 ! Simulation Location/Run: Denver Centennial Golden CO USA WMO=724666, 1 week January run period
 !
@@ -282,7 +284,8 @@
 
   Schedule:Constant,AlwaysOn,On/Off,1.0;
 
-  ScheduleTypeLimits,Any Number;
+  ScheduleTypeLimits,
+    Any Number;              !- Name
 
   Schedule:Compact,
     ColdPlateAvailability,   !- Name
@@ -295,6 +298,22 @@
     1.0,                     !- Field 6
     Until: 24:00,            !- Field 7
     0.0;                     !- Field 8
+
+  Schedule:Compact,
+    Rack Plate A Availability,  !- Name
+    On/Off,                  !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 08:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 09:00,            !- Field 5
+    1,                       !- Field 6
+    Until: 10:00,            !- Field 7
+    0,                       !- Field 8
+    Until: 20:00,            !- Field 9
+    1,                       !- Field 10
+    Until: 24:00,            !- Field 11
+    0;                       !- Field 12
 
   Schedule:Compact,
     Rack Compute Load,       !- Name
@@ -362,7 +381,7 @@
   ! To test sizing from the rack alone, clear the IT Equipment Load Schedule Name on Rack Plate A.
   Coil:Cooling:ITE:ColdPlate,
     Rack Plate A,            !- Name
-    ColdPlateAvailability,   !- Availability Schedule Name
+    Rack Plate A Availability,  !- Availability Schedule Name
     Rack Plates Inlet Node,  !- Inlet Node
     Rack Plates Intermediate Node,  !- Outlet Node
     0.025,                   !- Nominal Thermal Resistance {K/W}
@@ -373,7 +392,7 @@
     autosize,                !- Nominal Liquid Flow Rate {m3/s}
     autosize,                !- Maximum Liquid Flow Rate {m3/s}
     0,                       !- Auxiliary Electric Power {W}
-    Zone One,                !- Zone Name
+    Zone One,                !- Zone or Space Name
     ConstantFlow,            !- Flow Mode
     ,                        !- End-Use Subcategory
     Rack Plate A Supplemental Load,  !- IT Equipment Load Schedule Name
@@ -395,7 +414,7 @@
     autosize,                !- Nominal Liquid Flow Rate {m3/s}
     autosize,                !- Maximum Liquid Flow Rate {m3/s}
     0,                       !- Auxiliary Electric Power {W}
-    Zone One,                !- Zone Name
+    Zone One,                !- Zone or Space Name
     ConstantFlow,            !- Flow Mode
     ,                        !- End-Use Subcategory
     Rack Plate B Supplemental Load,  !- IT Equipment Load Schedule Name
@@ -544,15 +563,35 @@
 
   Output:Variable,*,Space ITE Liquid Cooled Total Electricity Rate,hourly;
 
-  Output:Variable,*,Coil Cooling ITE Cold Plate Heat Transfer Rate,hourly;
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate Heat Transfer Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
 
-  Output:Variable,*,Coil Cooling ITE Cold Plate Zone Heat Gain Rate,hourly;
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate Zone Heat Gain Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
 
-  Output:Variable,*,Coil Cooling ITE Cold Plate Mass Flow Rate,hourly;
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate Mass Flow Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
 
-  Output:Variable,*,Coil Cooling ITE Cold Plate Inlet Temperature,hourly;
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate Inlet Temperature,  !- Variable Name
+    hourly;                  !- Reporting Frequency
 
-  Output:Variable,*,Coil Cooling ITE Cold Plate Outlet Temperature,hourly;
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate Outlet Temperature,  !- Variable Name
+    hourly;                  !- Reporting Frequency
+
+  Output:Variable,
+    Rack Plate A Availability,  !- Key Value
+    Schedule Value,          !- Variable Name
+    hourly;                  !- Reporting Frequency
 
   Output:Variable,
     Rack Plate A Supplemental Load,  !- Key Value

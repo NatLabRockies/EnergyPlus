@@ -7881,7 +7881,7 @@ The chip case temperature follows from the heat removed and the effectiveness, e
 T_{case} = T_{in} + \frac{\dot{Q}_{c}}{\varepsilon \, \dot{m} \, c_p}
 \end{equation}
 
-When the load is greater than zero but there is no coolant flow, either because the cold plate is not available or because the flow rate is zero, no heat is removed by the coolant and all of the load is added to the zone. The case temperature cannot be calculated in that case, and it cannot be calculated either when the load is zero. The model then reports the last calculated case temperature, and at the start of each environment it reports the target case operating temperature. This is a reporting convention, not a prediction. The model has no transient model of the chip, so it does not represent the thermal mass of the chip or the time that is needed to reach a temperature; the chip is assumed to stay at its last temperature while the heat is added to the zone. The reported value therefore depends on the previous time steps, and the heat transfer path to the zone is not modeled.
+When the plate is unavailable or the plant delivers zero flow, the full IT load goes to the receiving zone or space. In either case, and whenever the load is zero, the model reports the last calculated case temperature. The initial value for each environment is the target case operating temperature. The model omits chip thermal storage.
 
 \paragraph{Auxiliary Electric Power}\label{auxiliary-electric-power-coilcoolingitecoldplate}
 

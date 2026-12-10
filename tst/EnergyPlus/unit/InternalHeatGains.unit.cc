@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 #include <exception>
+#include <tuple>
 
 // Google Test Headers
 #include <gtest/gtest.h>
@@ -59,18 +60,16 @@
 #include <EnergyPlus/DataErrorTracking.hh>
 #include <EnergyPlus/DataGlobalConstants.hh>
 #include <EnergyPlus/DataGlobals.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataZoneEquipment.hh>
-#include <EnergyPlus/DisplacementVentMgr.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
-#include <EnergyPlus/ExteriorEnergyUse.hh>
 #include <EnergyPlus/GeneralRoutines.hh>
 #include <EnergyPlus/HVACManager.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
-#include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/OutputReportTabular.hh>
@@ -3769,7 +3768,11 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_BasicCalc)
     InternalHeatGains::GetInternalHeatGainsInput(*state);
     ASSERT_EQ(state->dataHeatBal->TotITELiquidCooledEquip, 1);
 
+    state->dataGlobal->TimeStepZoneSec = 3600.0;
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    state->dataLiquidCooledITE->coldPlates[0].loadFractionRemoved = 1.0;
+    state->dataHVACGlobal->TimeStepSysSec = 3600.0;
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
     auto const &thisEquip = state->dataHeatBal->ZoneITELiquidCooled(1);
 
     // Total Power = Design Power * Multiplier * computeLoadFrac (no curve) = 10000 * 2.0 * 0.5 = 10000 W
@@ -4067,10 +4070,9 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_CaptureFractionSched
 
     constexpr Real64 tol = 0.001;
     // Design fraction (0.8) * schedule (1.5) = 1.2, clamped down to 1.0
-    EXPECT_NEAR(thisEquip.LiquidHeatCaptureFraction, 1.0, tol);
     EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::TotalHeatGen], 10000.0, tol);
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 10000.0, tol);
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain], 0.0, tol);
+    EXPECT_NEAR(thisEquip.CoolingCoils[0].assignedLoad, 10000.0, tol);
+    EXPECT_NEAR(thisEquip.directConvectiveGainRate, 0.0, tol);
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_PowerModifierCurve)
@@ -4337,7 +4339,13 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ZoneRollupMultipleIn
     EXPECT_EQ(state->dataHeatBal->ZoneITELiquidCooled(1).CoolingCoils[0].coldPlateIndex, 0);
     EXPECT_EQ(state->dataHeatBal->ZoneITELiquidCooled(2).CoolingCoils[0].coldPlateIndex, 1);
 
+    state->dataGlobal->TimeStepZoneSec = 900.0;
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    for (auto &plate : state->dataLiquidCooledITE->coldPlates) {
+        plate.loadFractionRemoved = 1.0;
+    }
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
 
     // Rack 1: 10000 W total, 8000 W liquid, 2000 W air
     // Rack 2: 5000 W total, 2500 W liquid, 2500 W air
@@ -4450,9 +4458,23 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZone)
     EXPECT_NEAR(state->dataHeatBal->ZoneITELiquidCooled(1).DesignTotalPower, 2500.0, tol);
     EXPECT_NEAR(state->dataHeatBal->ZoneITELiquidCooled(2).DesignTotalPower, 7500.0, tol);
 
+    state->dataGlobal->TimeStepZoneSec = 900.0;
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    auto &plate = state->dataLiquidCooledITE->coldPlates[0];
+    plate.loadFractionRemoved = 0.5;
+    plate.rackShareOfPlateLoad = 1.0;
+    plate.zoneHeatGainRate = 4000.0;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
+    // A shared plate removing half its load cools each space in proportion to its contribution.
+    EXPECT_NEAR(state->dataHeatBal->spaceRpt(1).LiquidITEPowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 1000.0, tol);
+    EXPECT_NEAR(state->dataHeatBal->spaceRpt(2).LiquidITEPowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 3000.0, tol);
     EXPECT_NEAR(state->dataHeatBal->ZoneRpt(1).LiquidITEPowerRpt[(int)LiquidITERptVars::TotalElectric], 10000.0, tol);
-    EXPECT_NEAR(state->dataHeatBal->ZoneRpt(1).LiquidITEPowerRpt[(int)LiquidITERptVars::AirHeatGain], 2000.0, tol);
+    EXPECT_NEAR(state->dataHeatBal->ZoneRpt(1).LiquidITEPowerRpt[(int)LiquidITERptVars::AirHeatGain], 6000.0, tol);
+
+    // A zone-located plate distributes its 4000 W shortfall to the spaces by floor area.
+    EXPECT_NEAR(state->dataHeatBal->spaceRpt(1).LiquidITEPowerRpt[(int)LiquidITERptVars::AirHeatGain], 500.0 + 1000.0, tol);
+    EXPECT_NEAR(state->dataHeatBal->spaceRpt(2).LiquidITEPowerRpt[(int)LiquidITERptVars::AirHeatGain], 1500.0 + 3000.0, tol);
 
     // Both per-Space instances reference ColdPlate1, so the design load sums back to the full object
     EXPECT_NEAR(InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "ColdPlate1"), 8000.0, tol);
@@ -4603,10 +4625,10 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ScheduledLoadFractio
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
     auto const &thisEquip = state->dataHeatBal->ZoneITELiquidCooled(1);
 
-    // 0.75 + 0.75 = 1.5 is normalized to 1.0, so the liquid gain is capped at Q_Total * LHCF and the air gain stays positive
+    // The normalized cold plate share is 0.5. The unsimulated coil's share stays at the rack.
     constexpr Real64 tol = 0.001;
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 8000.0, tol);
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain], 2000.0, tol);
+    EXPECT_NEAR(thisEquip.CoolingCoils[0].assignedLoad, 4000.0, tol);
+    EXPECT_NEAR(thisEquip.directConvectiveGainRate, 6000.0, tol);
 
     // A recurring warning records the over-unity sum
     ASSERT_GT(thisEquip.LoadFractionSumWarnIndex, 0);
@@ -4696,9 +4718,8 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_LoadFractionSumWithi
 
     // A small over-unity sum is normalized even when it is within the warning tolerance.
     constexpr Real64 tol = 0.001;
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 10000.0, tol);
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain], 0.0, tol);
-    EXPECT_NEAR(thisEquip.LiquidHeatCaptureFraction, 1.0, tol);
+    EXPECT_NEAR(thisEquip.CoolingCoils[0].assignedLoad, 5000.0, tol);
+    EXPECT_NEAR(thisEquip.directConvectiveGainRate, 5000.0, tol);
     EXPECT_EQ(thisEquip.LoadFractionSumWarnIndex, 0);
 }
 
@@ -4832,8 +4853,13 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_LoadFractionSchedule
     EXPECT_TRUE(match_err_stream("schedule contains values that are"));
 }
 
-TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFloorArea)
+class ITELiquidCooledZoneFloorAreaTest : public EnergyPlusFixture, public ::testing::WithParamInterface<std::tuple<int, int>>
 {
+};
+
+TEST_P(ITELiquidCooledZoneFloorAreaTest, PositiveDesignPowerRequiresSpaceFloorArea)
+{
+    auto const [zoneArea, designPower] = GetParam();
     std::string const idf_objects = delimited_string({
         " Zone,",
         "  ZONE ONE,                !- Name",
@@ -4845,7 +4871,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
         "  1,                       !- Multiplier",
         "  autocalculate,           !- Ceiling Height {m}",
         "  autocalculate,           !- Volume {m3}",
-        "  0.0;                     !- Floor Area {m2}",
+        "  " + std::to_string(zoneArea) + ";                     !- Floor Area {m2}",
 
         "Space,",
         "Space 1A,                  !- Name",
@@ -4868,7 +4894,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
         "  ZONE ONE,                !- Zone or Space Name",
         "  AlwaysOn,                !- Availability Schedule Name",
         "  AlwaysOn,                !- Compute Load Schedule Name",
-        "  10000,                   !- Design Power Input {W}",
+        "  " + std::to_string(designPower) + ",                !- Design Power Input {W}",
         "  1.0,                     !- Multiplier",
         "  0.0,                     !- Design Fan Power Input Fraction",
         "  ,                        !- IT Equipment Power Modifier Curve Name",
@@ -4894,7 +4920,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
         "  0.0001,                  !- Nominal Liquid Flow Rate {m3/s}",
         "  ,                        !- Maximum Liquid Flow Rate {m3/s}",
         "  0,                       !- Auxiliary Electric Power {W}",
-        "  ZONE ONE;                !- Zone or Space Name",
+        "  Space 1A;                !- Zone or Space Name",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -4908,10 +4934,24 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_MultiSpaceZoneZeroFl
     SurfaceGeometry::SetupZoneGeometry(*state, ErrorsFound);
     ASSERT_FALSE(ErrorsFound);
 
-    ASSERT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), std::runtime_error);
-    // Reported by the shared setDesignLevel apportioning used by the other internal gain objects
-    EXPECT_TRUE(match_err_stream("Zone floor area is zero when allocating ElectricEquipment:ITE:LiquidCooled loads to Spaces."));
+    ASSERT_DOUBLE_EQ(zoneArea, state->dataHeatBal->Zone(1).FloorArea);
+    ASSERT_DOUBLE_EQ(0.0, state->dataHeatBal->space(1).FloorArea);
+    ASSERT_DOUBLE_EQ(0.0, state->dataHeatBal->space(2).FloorArea);
+    if (designPower > 0) {
+        ASSERT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), std::runtime_error);
+        EXPECT_TRUE(compare_err_stream_substring("Cannot distribute Design Power Input by floor area among the spaces in Zone=\"ZONE ONE\"."));
+    } else {
+        ASSERT_NO_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state));
+        ASSERT_EQ(2, state->dataHeatBal->TotITELiquidCooledEquip);
+        for (auto const &rack : state->dataHeatBal->ZoneITELiquidCooled) {
+            EXPECT_DOUBLE_EQ(0.0, rack.DesignTotalPower);
+        }
+    }
 }
+
+INSTANTIATE_TEST_SUITE_P(InternalHeatGains,
+                         ITELiquidCooledZoneFloorAreaTest,
+                         ::testing::Combine(::testing::Values(0, 100), ::testing::Values(0, 10000)));
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_IncompleteCoilEntries)
 {
@@ -5107,8 +5147,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ExtensibleCoilList)
     ASSERT_EQ(state->dataHeatBal->TotITELiquidCooledEquip, 1);
     // The coil that is not yet simulated is reported with the rack and its position in the list, the others are not
     EXPECT_TRUE(compare_err_stream_substring("ElectricEquipment:ITE:LiquidCooled = ITE RACK 1", false));
-    EXPECT_TRUE(compare_err_stream_substring(
-        "(coil 2) = COIL2, Coil:Cooling:ITE:UserDefined is not yet simulated; the liquid heat load passed to this coil is assumed", false));
+    EXPECT_TRUE(compare_err_stream_substring("(coil 2) = COIL2, Coil:Cooling:ITE:UserDefined is not yet simulated.", false));
     EXPECT_FALSE(compare_err_stream_substring("(coil 1)", false, false));
     EXPECT_FALSE(compare_err_stream_substring("(coil 3)", true, false));
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
@@ -5127,8 +5166,8 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_ExtensibleCoilList)
 
     // Fractions sum to 0.4 + 0.1 + 0.2 + 0.1 + 0.2 = 1.0 of the 8000 W liquid target
     constexpr Real64 tol = 0.001;
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 8000.0, tol);
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::AirHeatGain], 2000.0, tol);
+    EXPECT_NEAR(thisEquip.CoolingCoils[4].assignedLoad, 1600.0, tol);
+    EXPECT_NEAR(thisEquip.directConvectiveGainRate, 2800.0, tol); // includes 800 W assigned to the unsimulated coil
     // A coil beyond the original four is reachable: 10000 * 0.8 * 0.2 = 1600 W
     state->dataInternalHeatGains->GetInternalHeatGainsInputFlag = false;
     EXPECT_NEAR(InternalHeatGains::GetITEColdPlateDesignLoadPerPlate(*state, "Coil5"), 1600.0, tol);
@@ -5165,7 +5204,7 @@ TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_SingleCoilDefaults)
     EXPECT_DOUBLE_EQ(thisEquip.CoolingCoils[0].LoadFraction, 1.0);
     EXPECT_EQ(thisEquip.EndUseSubcategoryCPU, "ITE-CPU");
     EXPECT_EQ(thisEquip.EndUseSubcategoryFan, "ITE-Fans");
-    EXPECT_NEAR(thisEquip.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain], 8000.0, 0.001);
+    EXPECT_NEAR(thisEquip.CoolingCoils[0].assignedLoad, 8000.0, 0.001);
 }
 
 TEST_F(EnergyPlusFixture, InternalHeatGains_ITELiquidCooled_NoCoilsIsError)

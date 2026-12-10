@@ -229,6 +229,8 @@ namespace InternalHeatGains {
 
     void CalcZoneITEqLiquidCooled(EnergyPlusData &state);
 
+    void UpdateITELiquidCoolingReports(EnergyPlusData &state);
+
     Real64 GetITEColdPlateDesignLoadPerPlate(EnergyPlusData &state, std::string const &coilName);
 
     void ReportInternalHeatGains(EnergyPlusData &state);

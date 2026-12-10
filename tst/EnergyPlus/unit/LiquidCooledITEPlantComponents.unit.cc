@@ -61,6 +61,7 @@
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataGlobals.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
@@ -84,9 +85,6 @@ namespace {
     constexpr Real64 nominalResistance = 0.025; // nominal thermal resistance [K/W]
     constexpr Real64 maxCaseTemp = 85.0;        // maximum case temperature [C]
     constexpr Real64 targetCaseTemp = 80.0;     // target case operating temperature [C]
-
-    // The coolant is a 25% propylene glycol mixture. The fluid is the only input object used; the plant and the cold plate are set up in code.
-    constexpr char const *pg25Idf = "FluidProperties:GlycolConcentration,\n  PG25, PropyleneGlycol, , 0.25;\n";
 
     // A plant loop with the cold plate alone on the demand side, and a cold plate with both flow rates autosized
     void setupColdPlate(EnergyPlusData &state,
@@ -858,9 +856,33 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneMultiplierInput)
 {
     // A cold plate without paired IT equipment in a zone with multipliers stands for every copy of the zone
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) +
-                            "Coil:Cooling:ITE:ColdPlate,Plate1,,Plate1 Inlet,Plate1 "
-                            "Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,Zone One,VariableFlow,General,,1,ColdPlateCapacity;\n"));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate1,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate1 Inlet,          !- Inlet Node
+          Plate1 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+    )IDF"));
     state->init_state(*state);
     state->dataGlobal->NumOfZones = 1;
     state->dataHeatBal->Zone.allocate(1);
@@ -881,15 +903,73 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneOrSpaceNameInput)
 {
     // The heat not removed by the coolant goes to the Zone or Space named by the cold plate: a Zone name spreads it over the Spaces of the
     // Zone, a Space name puts all of it in that Space. The zone multipliers are those of the zone of the space.
-    auto const plate = [](std::string const &name, std::string const &zoneOrSpace) {
-        return std::format("Coil:Cooling:ITE:ColdPlate,{},,{} Inlet,{} "
-                           "Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,{},VariableFlow,General,,1,ColdPlateCapacity;\n",
-                           name,
-                           name,
-                           name,
-                           zoneOrSpace);
-    };
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + plate("Plate1", "Zone One") + plate("Plate2", "Space B") + plate("Plate3", "Nowhere")));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate1,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate1 Inlet,          !- Inlet Node
+          Plate1 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate2,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate2 Inlet,          !- Inlet Node
+          Plate2 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Space B,               !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate3,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate3 Inlet,          !- Inlet Node
+          Plate3 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Nowhere,               !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+    )IDF"));
     state->init_state(*state);
     state->dataGlobal->NumOfZones = 1;
     state->dataHeatBal->Zone.allocate(1);
@@ -934,21 +1014,157 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneOrSpaceNameInput)
     EXPECT_EQ(&plates[1].zoneHeatGainRate, spaceB.device(2).PtrConvectGainRate);
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_MultiSpaceZoneWithoutSpaceFloorArea)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Server Room,           !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          3,                     !- Ceiling Height
+          300,                   !- Volume
+          100;                   !- Floor Area
+
+        Space,
+          East,                  !- Name
+          Server Room,           !- Zone Name
+          3,                     !- Ceiling Height
+          150,                   !- Volume
+          0;                     !- Floor Area
+
+        Space,
+          West,                  !- Name
+          Server Room,           !- Zone Name
+          3,                     !- Ceiling Height
+          150,                   !- Volume
+          0;                     !- Floor Area
+
+        Coil:Cooling:ITE:ColdPlate,
+          Server Plate,          !- Name
+          ,                      !- Availability Schedule Name
+          Plate Inlet,           !- Inlet Node
+          Plate Outlet,          !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          0.001,                 !- Nominal Liquid Flow Rate
+          0.001,                 !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Server Room;           !- Zone or Space Name
+    )IDF"));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    SurfaceGeometry::SetupZoneGeometry(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    // Neither space has floor surfaces, so the zone override alone cannot determine their shares.
+    ASSERT_DOUBLE_EQ(100.0, state->dataHeatBal->Zone(1).FloorArea);
+    ASSERT_DOUBLE_EQ(0.0, state->dataHeatBal->space(1).FloorArea);
+    ASSERT_DOUBLE_EQ(0.0, state->dataHeatBal->space(2).FloorArea);
+    ASSERT_THROW(InternalHeatGains::GetInternalHeatGainsInput(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Cannot distribute cold plate heat by floor area among the spaces in Zone=\"SERVER ROOM\"."));
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_FollowMultipliersInput)
 {
     // Follow IT Equipment Multipliers = None: N is 1 in a zone without multipliers
-    auto const plate = [](std::string const &name, std::string const &zone, std::string const &follow) {
-        return std::format("Coil:Cooling:ITE:ColdPlate,{},,{} Inlet,{} "
-                           "Outlet,0.025,85,80,,Standard,Autosize,Autosize,0,{},VariableFlow,General,,1,ColdPlateCapacity,{};\n",
-                           name,
-                           name,
-                           name,
-                           zone,
-                           follow);
-    };
-    ASSERT_TRUE(process_idf(std::string(pg25Idf) + plate("Plate1", "Zone One", "None") +
-                            plate("Plate2", "Zone One", "ITEMultiplierAndZoneMultiplier") +
-                            plate("Plate3", "Zone Two", "ITEMultiplierAndZoneMultiplier") + plate("Plate4", "Zone Two", "None")));
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate1,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate1 Inlet,          !- Inlet Node
+          Plate1 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity,     !- Nominal Flow Rate Sizing Basis
+          None;                  !- Follow IT Equipment Multipliers
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate2,                          !- Name
+          ,                                !- Availability Schedule Name
+          Plate2 Inlet,                    !- Inlet Node
+          Plate2 Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          Zone One,                        !- Zone or Space Name
+          VariableFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          ,                                !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          ColdPlateCapacity,               !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate3,                          !- Name
+          ,                                !- Availability Schedule Name
+          Plate3 Inlet,                    !- Inlet Node
+          Plate3 Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          Zone Two,                        !- Zone or Space Name
+          VariableFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          ,                                !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          ColdPlateCapacity,               !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate4,                !- Name
+          ,                      !- Availability Schedule Name
+          Plate4 Inlet,          !- Inlet Node
+          Plate4 Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone Two,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity,     !- Nominal Flow Rate Sizing Basis
+          None;                  !- Follow IT Equipment Multipliers
+    )IDF"));
     state->init_state(*state);
     state->dataGlobal->NumOfZones = 2;
     state->dataHeatBal->Zone.allocate(2);
@@ -1160,8 +1376,8 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
     constexpr Real64 tol = 1.0e-6;
     EXPECT_NEAR(4500.0, plateA.loadFromITEquipment, tol);
     EXPECT_NEAR(1500.0, plateB.loadFromITEquipment, tol);
-    EXPECT_NEAR(6000.0, rack.PowerRpt[(int)DataHeatBalance::LiquidITERptVars::LiquidHeatGain], tol);
-    EXPECT_NEAR(1500.0, rack.PowerRpt[(int)DataHeatBalance::LiquidITERptVars::AirHeatGain], tol);
+    EXPECT_DOUBLE_EQ(0.0, rack.PowerRpt[(int)DataHeatBalance::LiquidITERptVars::LiquidHeatGain]);
+    EXPECT_NEAR(1500.0, rack.directConvectiveGainRate, tol);
 
     // MaximumITELoad sizing uses the design load of the rack for one cold plate: 1500 W x 0.8 x 0.75 = 900 W for PLATEA (no schedule),
     // and 1500 W x 0.8 x 0.25 = 300 W plus the 400 W schedule for PLATEB
@@ -1176,6 +1392,194 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
     EXPECT_NEAR(700.0, designLoadFromFlow(*state, plateB), 1.0e-6);
     EXPECT_DOUBLE_EQ(plateB.nominalFlowRate, plateB.maximumFlowRate);
     EXPECT_TRUE(compare_eio_stream_substring("PLATEB, Design Size Maximum Liquid Flow Rate [m3/s]", false));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
+{
+    using DataHeatBalance::LiquidITERptVars;
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Zone,
+          ZONE TWO,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          1,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          AlwaysOn,              !- Name
+          ,                      !- Schedule Type Limits Name
+          1.0;                   !- Hourly Value
+
+        Schedule:Constant,
+          PlateB Load,           !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        ElectricEquipment:ITE:LiquidCooled,
+          Rack,                        !- Name
+          ZONE ONE,                    !- Zone or Space Name
+          AlwaysOn,                    !- Availability Schedule Name
+          AlwaysOn,                    !- Compute Load Schedule Name
+          1500,                        !- Design Power Input
+          5,                           !- Multiplier
+          0.0,                         !- Design Fan Power Input Fraction
+          ,                            !- IT Equipment Power Modifier Curve Name
+          0.8,                         !- Liquid Heat Capture Fraction
+          ,                            !- Liquid Heat Capture Fraction Schedule Name
+          ,                            !- CPU End-Use Subcategory
+          ,                            !- Fan End-Use Subcategory
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 1 Object Type
+          PlateA,                      !- Cooling Coil 1 Name
+          0.75,                        !- Cooling Coil 1 Load Fraction
+          ,                            !- Cooling Coil 1 Load Fraction Schedule Name
+          Coil:Cooling:ITE:ColdPlate,  !- Cooling Coil 2 Object Type
+          PlateB,                      !- Cooling Coil 2 Name
+          0.25,                        !- Cooling Coil 2 Load Fraction
+          ;                            !- Cooling Coil 2 Load Fraction Schedule Name
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateA,                !- Name
+          ,                      !- Availability Schedule Name
+          PlateA Inlet,          !- Inlet Node
+          PlateA Outlet,         !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          MaximumITELoad;        !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          PlateB,                          !- Name
+          ,                                !- Availability Schedule Name
+          PlateB Inlet,                    !- Inlet Node
+          PlateB Outlet,                   !- Outlet Node
+          0.025,                           !- Nominal Thermal Resistance
+          85,                              !- Maximum Case Temperature
+          80,                              !- Target Case Operating Temperature
+          ,                                !- Thermal Resistance Modifier Curve Name
+          Standard,                        !- Thermal Resistance Method
+          Autosize,                        !- Nominal Liquid Flow Rate
+          Autosize,                        !- Maximum Liquid Flow Rate
+          0,                               !- Auxiliary Electric Power
+          ZONE TWO,                        !- Zone or Space Name
+          ConstantFlow,                    !- Flow Mode
+          General,                         !- End-Use Subcategory
+          PlateB Load,                     !- IT Equipment Load Schedule Name
+          1,                               !- Sizing Factor
+          MaximumITELoad,                  !- Nominal Flow Rate Sizing Basis
+          ITEMultiplierAndZoneMultiplier;  !- Follow IT Equipment Multipliers
+    )IDF"));
+    getPairedITEquipmentInput(*state);
+    auto &plateA = state->dataLiquidCooledITE->coldPlates[0];
+    auto &plateB = state->dataLiquidCooledITE->coldPlates[1];
+    auto const &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    state->dataGlobal->TimeStepZoneSec = 900.0;
+    InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+
+    // Plate A has imposed flow while unavailable. Plate B sees 300 W of rack load and 400 W of supplemental load per plate.
+    connectToPlantLoop(*state, plateA);
+    plateA.sizeColdPlate(*state);
+    plateA.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);
+    plateA.plantLoc.side->FlowLock = DataPlant::FlowLock::Locked;
+    state->dataLoopNodes->Node(plateA.inletNode).MassFlowRate = 1.0;
+    // The predictor samples the previous timestep's plate gain before the plant runs.
+    plateB.zoneHeatGainRate = 1000.0;
+    InternalHeatGains::UpdateInternalGainValues(*state);
+    InternalHeatGains::ReportInternalHeatGains(*state);
+    Real64 plantLoad = 0.0;
+    plateA.simulate(*state, plateA.plantLoc, true, plantLoad, true);
+    EXPECT_DOUBLE_EQ(6000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 1)); // direct rack heat plus plate A
+    EXPECT_DOUBLE_EQ(0.0, plateA.heatRemovedByFluid);
+    EXPECT_DOUBLE_EQ(4500.0, plateA.zoneHeatGainRate);
+
+    connectToPlantLoop(*state, plateB);
+    plateB.sizeColdPlate(*state);
+    plateB.plantLoc.side->FlowLock = DataPlant::FlowLock::Locked;
+    auto &inlet = state->dataLoopNodes->Node(plateB.inletNode);
+    inlet.MassFlowRate = 1.0;
+    inlet.Temp = 76.25; // (85 - 76.25) / 0.025 = 350 W per plate, half the combined load
+    state->dataHVACGlobal->TimeStepSysSec = 300.0;
+    plateB.simulate(*state, plateB.plantLoc, true, plantLoad, true);
+    EXPECT_DOUBLE_EQ(3500.0, plateB.heatRemovedByFluid); // ten plates including the zone multiplier
+    EXPECT_DOUBLE_EQ(3500.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
+
+    // With zero flow for the remaining 600 s only the first substep contributes: 5 racks x 150 W x 300 s.
+    inlet.MassFlowRate = 0.0;
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    plateB.simulate(*state, plateB.plantLoc, true, plantLoad, true);
+    plateB.simulate(*state, plateB.plantLoc, false, plantLoad, true); // repeated HVAC iteration at the same flow
+    EXPECT_DOUBLE_EQ(0.0, plateB.heatRemovedByFluid);
+    EXPECT_DOUBLE_EQ(7000.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2));
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
+    EXPECT_DOUBLE_EQ(225000.0, rack.EnergyRpt[(int)LiquidITERptVars::LiquidHeatGain]);
+    EXPECT_DOUBLE_EQ(250.0, rack.PowerRpt[(int)LiquidITERptVars::LiquidHeatGain]);
+    EXPECT_DOUBLE_EQ(7250.0, rack.PowerRpt[(int)LiquidITERptVars::AirHeatGain]);
+    EXPECT_DOUBLE_EQ(7250.0 * 900.0, rack.EnergyRpt[(int)LiquidITERptVars::AirHeatGain]);
+    EXPECT_DOUBLE_EQ(250.0 / 7500.0, rack.LiquidHeatCaptureFraction);
+    EXPECT_DOUBLE_EQ(1500.0, rack.directConvectiveGainRate); // the plates account for the rest at their own locations
+    auto const &rackZone = state->dataHeatBal->ZoneRpt(rack.ZonePtr);
+    auto const &rackSpace = state->dataHeatBal->spaceRpt(rack.spaceIndex);
+    auto const &plateZone = state->dataHeatBal->ZoneRpt(2);
+    auto const &plateSpace = state->dataHeatBal->spaceRpt(state->dataHeatBal->Zone(2).spaceIndexes[0]);
+    constexpr int air = (int)LiquidITERptVars::AirHeatGain;
+    // Each copy of Zone One receives 1500 W directly from the racks and 4500 W at A.
+    EXPECT_DOUBLE_EQ(6000.0, rackZone.LiquidITEPowerRpt[air]);
+    EXPECT_DOUBLE_EQ(6000.0 * 900.0, rackZone.LiquidITEEnergyRpt[air]);
+    // The single copy of Zone Two receives the rack share of B's shortfall from both copies of Zone One.
+    EXPECT_DOUBLE_EQ(2500.0, plateZone.LiquidITEPowerRpt[air]);
+    EXPECT_DOUBLE_EQ(2500.0 * 900.0, plateZone.LiquidITEEnergyRpt[air]);
+
+    EXPECT_DOUBLE_EQ(2.0 * rack.EnergyRpt[air], 2.0 * rackZone.LiquidITEEnergyRpt[air] + plateZone.LiquidITEEnergyRpt[air]);
+    EXPECT_EQ(rackZone.LiquidITEPowerRpt, rackSpace.LiquidITEPowerRpt);
+    EXPECT_EQ(rackZone.LiquidITEEnergyRpt, rackSpace.LiquidITEEnergyRpt);
+    EXPECT_EQ(plateZone.LiquidITEPowerRpt, plateSpace.LiquidITEPowerRpt);
+    EXPECT_EQ(plateZone.LiquidITEEnergyRpt, plateSpace.LiquidITEEnergyRpt);
+    EXPECT_DOUBLE_EQ(rack.LiquidHeatCaptureFraction, rackZone.LiquidITEHeatCaptureFraction);
+
+    inlet.MassFlowRate = 1.0;
+    inlet.Temp = designInletTemp;
+    plateB.simulate(*state, plateB.plantLoc, true, plantLoad, true);
+    EXPECT_DOUBLE_EQ(0.0, InternalHeatGains::zoneSumAllInternalConvectionGains(*state, 2)); // first iteration after cooling recovers
+
+    InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
+    InternalHeatGains::ReportInternalHeatGains(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    InternalHeatGains::UpdateITELiquidCoolingReports(*state);
+    EXPECT_DOUBLE_EQ(0.0, rack.EnergyRpt[(int)LiquidITERptVars::LiquidHeatGain]);
+    EXPECT_DOUBLE_EQ(0.0, rack.LiquidHeatCaptureFraction);
+    EXPECT_DOUBLE_EQ(0.0, plateZone.LiquidITEEnergyRpt[air]);
+    EXPECT_DOUBLE_EQ(0.0, plateSpace.LiquidITEPowerRpt[air]);
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipmentMissingColdPlate)

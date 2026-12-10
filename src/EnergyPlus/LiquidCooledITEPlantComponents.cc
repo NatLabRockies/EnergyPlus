@@ -210,6 +210,12 @@ void CoilCoolingITEColdPlateData::simulate(EnergyPlusData &state,
     }
 
     this->doPhysics(state);
+
+    // The zone predictor sampled gains before the plant ran. Give the air corrector the latest plate gain on each HVAC iteration.
+    for (auto const &[spaceNum, deviceIndex] : this->spaceGainDevices) {
+        auto &device = state.dataHeatBal->spaceIntGainDevices(spaceNum).device(deviceIndex);
+        device.ConvectGainRate = this->zoneHeatGainRate * device.spaceGainFrac;
+    }
     this->report(state);
 }
 
@@ -542,10 +548,8 @@ void CoilCoolingITEColdPlateData::setMassFlowRates(EnergyPlusData &state)
     this->maximumMassFlowRate = (this->maximumFlowRate > 0.0) ? this->maximumFlowRate * rho : this->nominalMassFlowRate;
 }
 
-void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
+Real64 CoilCoolingITEColdPlateData::calcLoadPerPlate(EnergyPlusData &state)
 {
-    Real64 coolantFlow = 0.0;
-
     Real64 const loadFromSchedule = (this->itLoadSchedule != nullptr) ? this->itLoadSchedule->getCurrentVal() : 0.0;
     if (loadFromSchedule < 0.0) {
         ShowFatalError(state,
@@ -562,10 +566,17 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
                                    this->loadFromITEquipment));
     }
     // The load of the paired equipment includes its multiplier, so one plate sees its share of it; the schedule is already per plate.
-    // Everything below is per plate. The plant-side results are N times the per-plate values, and the zone heat gain is the total
-    // shortfall divided by the multiplier of the zone that receives it, because the gain is applied to every copy of the zone.
+    Real64 const rackLoadPerPlate = this->loadFromITEquipment / this->nIte;
+    Real64 const load = rackLoadPerPlate + loadFromSchedule;
+    this->rackShareOfPlateLoad = load > 0.0 ? rackLoadPerPlate / load : 0.0;
+    return load;
+}
+
+void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
+{
+    Real64 coolantFlow = 0.0;
+    Real64 const load = this->calcLoadPerPlate(state);
     Real64 const plates = this->plateCount();
-    Real64 const load = this->loadFromITEquipment / this->nIte + loadFromSchedule;
     Real64 const zoneGainPerPlate = plates / this->plateZoneMultiplier; // converts a per-plate shortfall to the zone heat gain per zone copy
 
     // Check if the component is running
@@ -573,6 +584,8 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
 
     // Auxiliary power runs whenever the cold plate is available, regardless of IT load
     this->auxElecPower = (running > 0.0) ? plates * this->auxPower : 0.0;
+
+    this->loadFractionRemoved = 0.0;
 
     // No load or not running
     if (load <= 0.0 || running <= 0.0) {
@@ -678,6 +691,7 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
     // Determine how much of the load is met by the fluid and how much spills to the zone
     Real64 const heatRemovedPerPlate = std::min(load, maxHeatTransferRate);
     this->heatRemovedByFluid = plates * heatRemovedPerPlate;
+    this->loadFractionRemoved = heatRemovedPerPlate / load;
     this->zoneHeatGainRate = zoneGainPerPlate * (load - heatRemovedPerPlate);
 
     this->caseTemperature = coolantInletTemp + heatRemovedPerPlate / conductance;
@@ -865,12 +879,27 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
         if (zoneIndex > 0) {
             // The object stands for every copy of its zone: the heat removed by the coolant is the heat of all copies, and the zone heat
             // gain is per copy
-            stored.plateZoneMultiplier = state.dataHeatBal->Zone(zoneIndex).Multiplier * state.dataHeatBal->Zone(zoneIndex).ListMultiplier;
+            auto const &zone = state.dataHeatBal->Zone(zoneIndex);
+            stored.plateZoneMultiplier = zone.Multiplier * zone.ListMultiplier;
+            auto registerGain = [&](int spaceNum, Real64 fraction) {
+                int const deviceIndex = SetupSpaceInternalGain(
+                    state, spaceNum, fraction, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
+                if (deviceIndex > 0) {
+                    stored.spaceGainDevices.push_back({spaceNum, deviceIndex});
+                }
+            };
+            auto spaceHasFloorArea = [&state](int spaceNum) { return state.dataHeatBal->space(spaceNum).FloorArea > 0.0; };
             if (spaceIndex > 0) {
-                SetupSpaceInternalGain(
-                    state, spaceIndex, 1.0, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
+                registerGain(spaceIndex, 1.0);
+            } else if (zone.numSpaces > 1 && std::ranges::none_of(zone.spaceIndexes, spaceHasFloorArea)) {
+                ShowSevereCustom(
+                    state, eoh, std::format("Cannot distribute cold plate heat by floor area among the spaces in Zone=\"{}\".", zone.Name));
+                ShowContinueError(state, "Provide floor surfaces or enter positive space floor areas, or assign the cold plate directly to a space.");
+                errorsFound = true;
             } else {
-                SetupZoneInternalGain(state, zoneIndex, stored.name, DataHeatBalance::IntGainType::CoilCoolingITEColdPlate, &stored.zoneHeatGainRate);
+                for (int spaceNum : zone.spaceIndexes) {
+                    registerGain(spaceNum, zoneInternalGainSpaceFraction(state, zoneIndex, spaceNum));
+                }
             }
         }
         // The zone multipliers apply to the zone of a space, so messages about them name the zone
