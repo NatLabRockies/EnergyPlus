@@ -1129,138 +1129,86 @@ namespace Sched {
         //!! Get Rule Schedules
 
         CurrentModuleObject = "Schedule:Week:Rule";
-        for (int Loop = 1; Loop <= NumWeekRuleSchedules; ++Loop) {
-            s_ip->getObjectItem(state,
-                                CurrentModuleObject,
-                                Loop,
-                                Alphas,
-                                NumAlphas,
-                                Numbers,
-                                NumNumbers,
-                                Status,
-                                lNumericBlanks,
-                                lAlphaBlanks,
-                                cAlphaFields,
-                                cNumericFields);
-
-            ErrorObjectHeader eoh{routineName, CurrentModuleObject, Alphas(1)};
-
-            if (s_sched->weekRuleScheduleMap.find(Alphas(1)) != s_sched->weekRuleScheduleMap.end()) {
-                ShowSevereDuplicateName(state, eoh);
-                ErrorsFound = true;
-                continue;
-            }
-
-            auto *weekRuleSched = AddWeekRuleSchedule(state, Alphas(1));
-            weekRuleSched->scheduleYearRulesName = Alphas(2);
-            weekRuleSched->rulePriorityOrder = Numbers(1);
-            auto *daySched = GetDaySchedule(state, Alphas(3));
-            if (daySched == nullptr) {
-                ShowSevereItemNotFoundAudit(state, eoh, cAlphaFields(3), Alphas(3));
-                ErrorsFound = true;
-                continue;
-            } else {
-                weekRuleSched->daySched = daySched;
-            }
-            if ((Alphas(4)) == "YES") {
-                weekRuleSched->applySunday = true;
-            }
-            if ((Alphas(5)) == "YES") {
-                weekRuleSched->applyMonday = true;
-            }
-            if ((Alphas(6)) == "YES") {
-                weekRuleSched->applyTuesday = true;
-            }
-            if ((Alphas(7)) == "YES") {
-                weekRuleSched->applyWednesday = true;
-            }
-            if ((Alphas(8)) == "YES") {
-                weekRuleSched->applyThursday = true;
-            }
-            if ((Alphas(9)) == "YES") {
-                weekRuleSched->applyFriday = true;
-            }
-            if ((Alphas(10)) == "YES") {
-                weekRuleSched->applySaturday = true;
-            }
-
-            if (NumNumbers < 2) {
-                int firstDay = General::OrdinalDay(1, 1, 1);
-                int lastDay = General::OrdinalDay(12, 31, 1);
-                for (int day = firstDay; day <= lastDay; ++day) {
-                    weekRuleSched->specificDays.push_back(day);
-                }
-                continue;
-            }
-
-            for (int idx = 2; idx <= NumNumbers; idx += 4) {
-                int startMonth = 1;
-                int startDay = 1;
-                int endMonth = 12;
-                int endDay = 31;
-                if (idx == 2) {
-                    if (!lNumericBlanks(idx)) {
-                        startMonth = int(Numbers(idx));
-                    }
-                    if (!lNumericBlanks(idx + 1)) {
-                        startDay = int(Numbers(idx + 1));
-                    }
-                    if (!lNumericBlanks(idx + 2)) {
-                        endMonth = int(Numbers(idx + 2));
-                    }
-                    if (!lNumericBlanks(idx + 3)) {
-                        endDay = int(Numbers(idx + 3));
-                    }
-                } else {
-                    if (lNumericBlanks(idx)) {
-                        ShowSevereEmptyField(state, eoh, cNumericFields(idx));
-                        ErrorsFound = true;
-                    } else {
-                        startMonth = int(Numbers(idx));
-                    }
-                    if (lNumericBlanks(idx + 1)) {
-                        ShowSevereEmptyField(state, eoh, cNumericFields(idx + 1));
-                        ErrorsFound = true;
-                    } else {
-                        startDay = int(Numbers(idx + 1));
-                    }
-                    if (lNumericBlanks(idx + 2)) {
-                        ShowSevereEmptyField(state, eoh, cNumericFields(idx + 2));
-                        ErrorsFound = true;
-                    } else {
-                        endMonth = int(Numbers(idx + 2));
-                    }
-                    if (lNumericBlanks(idx + 3)) {
-                        ShowSevereEmptyField(state, eoh, cNumericFields(idx + 3));
-                        ErrorsFound = true;
-                    } else {
-                        endDay = int(Numbers(idx + 3));
-                    }
-                }
-
-                bool invalidDate = false;
-                if (startDay < 1 || !Weather::validMonthDay(startMonth, startDay, 1)) {
-                    ShowSevereCustom(state, eoh, std::format("Invalid start date = {}/{}", startMonth, startDay));
+        if (NumWeekRuleSchedules > 0) {
+            auto const &schemaProps = s_ip->getObjectSchemaProps(state, CurrentModuleObject);
+            for (auto const &[key, fields] : s_ip->epJSON.at(CurrentModuleObject).items()) {
+                s_ip->markObjectAsUsed(CurrentModuleObject, key);
+                auto const name = Util::makeUPPER(key);
+                ErrorObjectHeader eoh{routineName, CurrentModuleObject, name};
+                if (s_sched->weekRuleScheduleMap.find(name) != s_sched->weekRuleScheduleMap.end()) {
+                    ShowSevereDuplicateName(state, eoh);
                     ErrorsFound = true;
-                    invalidDate = true;
-                }
-                if (endDay < 1 || !Weather::validMonthDay(endMonth, endDay, 1)) {
-                    ShowSevereCustom(state, eoh, std::format("Invalid end date = {}/{}", endMonth, endDay));
-                    ErrorsFound = true;
-                    invalidDate = true;
-                }
-                if (invalidDate) {
                     continue;
                 }
 
-                int startPointer = General::OrdinalDay(startMonth, startDay, 1);
-                int endPointer = General::OrdinalDay(endMonth, endDay, 1);
-                int firstDay = General::OrdinalDay(1, 1, 1);
-                int lastDay = General::OrdinalDay(12, 31, 1);
-                for (int day = firstDay; day <= lastDay; ++day) {
-                    if (((startPointer <= day) && (day <= endPointer)) ||
-                        ((endPointer < startPointer) && ((startPointer <= day) || (day <= endPointer)))) {
+                auto *weekRuleSched = AddWeekRuleSchedule(state, name);
+                weekRuleSched->scheduleYearRulesName = s_ip->getAlphaFieldValue(fields, schemaProps, "schedule_year_rules_name");
+                weekRuleSched->rulePriorityOrder = fields.at("rule_priority_order").get<int>();
+                auto const dayName = s_ip->getAlphaFieldValue(fields, schemaProps, "day_schedule_name");
+                weekRuleSched->daySched = GetDaySchedule(state, dayName);
+                if (weekRuleSched->daySched == nullptr) {
+                    ShowSevereItemNotFoundAudit(state, eoh, "Day Schedule Name", dayName);
+                    ErrorsFound = true;
+                    continue;
+                }
+                weekRuleSched->applySunday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_sunday") == "YES";
+                weekRuleSched->applyMonday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_monday") == "YES";
+                weekRuleSched->applyTuesday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_tuesday") == "YES";
+                weekRuleSched->applyWednesday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_wednesday") == "YES";
+                weekRuleSched->applyThursday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_thursday") == "YES";
+                weekRuleSched->applyFriday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_friday") == "YES";
+                weekRuleSched->applySaturday = s_ip->getAlphaFieldValue(fields, schemaProps, "apply_saturday") == "YES";
+
+                auto const ranges = fields.find("date_ranges");
+                if (ranges == fields.end() || ranges->empty()) {
+                    int const lastDay = General::OrdinalDay(12, 31, 1);
+                    for (int day = 1; day <= lastDay; ++day) {
                         weekRuleSched->specificDays.push_back(day);
+                    }
+                    continue;
+                }
+                for (std::size_t i = 0; i < ranges->size(); ++i) {
+                    auto const &range = ranges->at(i);
+                    auto dateField = [&](char const *field, char const *label, int defaultValue) {
+                        if (auto value = range.find(field); value != range.end()) {
+                            return value->get<int>();
+                        }
+                        // Only the first date range allows omitted fields.
+                        if (i != 0) {
+                            ShowSevereEmptyField(state, eoh, std::format("{} {}", label, i + 1));
+                            ErrorsFound = true;
+                        }
+                        return defaultValue;
+                    };
+                    int const startMonth = dateField("start_month", "Start Month", 1);
+                    int const startDay = dateField("start_day", "Start Day", 1);
+                    int const endMonth = dateField("end_month", "End Month", 12);
+                    int const endDay = dateField("end_day", "End Day", 31);
+
+                    bool invalidDate = false;
+                    if (startDay < 1 || !Weather::validMonthDay(startMonth, startDay, 1)) {
+                        ShowSevereCustom(state, eoh, std::format("Invalid start date = {}/{}", startMonth, startDay));
+                        ErrorsFound = true;
+                        invalidDate = true;
+                    }
+                    if (endDay < 1 || !Weather::validMonthDay(endMonth, endDay, 1)) {
+                        ShowSevereCustom(state, eoh, std::format("Invalid end date = {}/{}", endMonth, endDay));
+                        ErrorsFound = true;
+                        invalidDate = true;
+                    }
+                    if (invalidDate) {
+                        continue;
+                    }
+
+                    int startPointer = General::OrdinalDay(startMonth, startDay, 1);
+                    int endPointer = General::OrdinalDay(endMonth, endDay, 1);
+                    int firstDay = General::OrdinalDay(1, 1, 1);
+                    int lastDay = General::OrdinalDay(12, 31, 1);
+                    for (int day = firstDay; day <= lastDay; ++day) {
+                        if (((startPointer <= day) && (day <= endPointer)) ||
+                            ((endPointer < startPointer) && ((startPointer <= day) || (day <= endPointer)))) {
+                            weekRuleSched->specificDays.push_back(day);
+                        }
                     }
                 }
             }
