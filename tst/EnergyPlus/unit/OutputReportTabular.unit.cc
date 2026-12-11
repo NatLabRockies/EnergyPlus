@@ -4076,6 +4076,13 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->ZoneITEq(3).spaceIndex = 3;
     state->dataHeatBal->ZoneITEq(3).DesignTotalPower = 150.0;
 
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    auto &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    rack.ZonePtr = 3;
+    rack.spaceIndex = 3;
+    rack.DesignTotalPower = 100.0;
+    rack.Multiplier = 2.0;
+
     // zone
     state->dataGlobal->NumOfZones = 3;
     state->dataGlobal->numSpaces = 3;
@@ -4228,7 +4235,7 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(2).FloorArea},
         {state->dataHeatBal->Zone(3).Name,
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(3).FloorArea},
         {"Total",
          "Plug and Process",
@@ -4245,7 +4252,7 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(2).FloorArea},
         {"Not Part of Total",
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(3).FloorArea},
     });
 
@@ -6373,10 +6380,10 @@ TEST_F(EnergyPlusFixture, OutputReportTabular_GatherHeatGainReport)
     state->dataOutRptPredefined->reportName.allocate(1);
     state->dataOutRptPredefined->reportName(state->dataOutRptPredefined->pdrSensibleGain).show = true;
 
-    state->dataHVACGlobal->TimeStepSys = 10.0;
+    state->dataHVACGlobal->TimeStepSys = 0.125;
     state->dataHVACGlobal->TimeStepSysSec = state->dataHVACGlobal->TimeStepSys * Constant::rSecsInHour;
 
-    state->dataGlobal->TimeStepZone = 20.0;
+    state->dataGlobal->TimeStepZone = 0.25;
 
     state->dataHeatBal->ZonePreDefRep.allocate(1);
     state->dataDefineEquipment->AirDistUnit.allocate(1);
@@ -6399,12 +6406,41 @@ TEST_F(EnergyPlusFixture, OutputReportTabular_GatherHeatGainReport)
     state->dataHeatBal->ZoneWinHeatLossRepEnergy.allocate(1);
     state->dataHeatBal->ZoneWinHeatLossRepEnergy = 0.0;
 
+    state->dataHeatBal->ZoneWinHeatGainRep.allocate(1);
+    state->dataHeatBal->ZoneWinHeatLossRep.allocate(1);
+    state->dataHeatBal->ZoneWinHeatGainRep = 0.0;
+    state->dataHeatBal->ZoneWinHeatLossRep = 0.0;
+
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    state->dataHeatBal->Zone(1).spaceIndexes.push_back(1);
+    state->dataHeatBal->spaceIntGainDevices.allocate(1);
+    auto &gains = state->dataHeatBal->spaceIntGainDevices(1);
+    gains.numberOfDevices = 2;
+    gains.device.allocate(2);
+    gains.device(1).CompType = IntGainType::ElectricEquipmentITELiquidCooled;
+    gains.device(1).ConvectGainRate = 200.0;
+    gains.device(2).CompType = IntGainType::CoilCoolingITEColdPlate;
+    gains.device(2).ConvectGainRate = 0.0;
+
+    state->dataHeatBal->ZnAirRpt(1).SumMCpDTsystem = 10.0;
     GatherHeatGainReport(*state, OutputProcessor::TimeStepType::System);
 
-    EXPECT_EQ(1.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqHt);
+    EXPECT_EQ(11.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqHt);
     EXPECT_EQ(0.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqCl);
     EXPECT_EQ(1000.0, state->dataHeatBal->ZonePreDefRep(1).SHGSAnHvacATUHt);
     EXPECT_EQ(-2000.0, state->dataHeatBal->ZonePreDefRep(1).SHGSAnHvacATUCl);
+
+    // The plate releases 600 W only during the second half of the zone timestep.
+    gains.device(2).ConvectGainRate = 600.0;
+    state->dataHeatBal->ZnAirRpt(1).SumMCpDTsystem = -10.0;
+    GatherHeatGainReport(*state, OutputProcessor::TimeStepType::System);
+
+    auto const &zone = state->dataHeatBal->ZonePreDefRep(1);
+    EXPECT_DOUBLE_EQ((200.0 + 800.0) * state->dataHVACGlobal->TimeStepSysSec, zone.SHGSAnEquipAdd);
+    EXPECT_DOUBLE_EQ(200.0, zone.SHGSHtEquipAdd);
+    EXPECT_DOUBLE_EQ(800.0, zone.SHGSClEquipAdd);
+    EXPECT_DOUBLE_EQ(200.0, state->dataHeatBal->BuildingPreDefRep.SHGSHtEquipAdd);
+    EXPECT_DOUBLE_EQ(800.0, state->dataHeatBal->BuildingPreDefRep.SHGSClEquipAdd);
 }
 
 TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_8317_ValidateOutputTableMonthly)
@@ -9104,6 +9140,14 @@ TEST_F(SQLiteFixture, WriteVeriSumSpaceTables_Test)
     state->dataHeatBal->ZoneITEq(1).spaceIndex = 2;
     state->dataHeatBal->ZoneITEq(1).DesignTotalPower = 5;
 
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    auto &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    rack.ZonePtr = 2;
+    rack.spaceIndex = 2;
+    rack.DesignTotalPower = 15.0;
+    rack.Multiplier = 3.0;
+    state->dataHeatBal->spaceTypes(1) = "General";
+
     state->dataHeatBal->Zone(1).Name = "Zone_1";
     state->dataHeatBal->Zone(2).Name = "Zone_2";
     state->dataHeatBal->space(1).Name = "Zone_Space_1";
@@ -9125,6 +9169,13 @@ TEST_F(SQLiteFixture, WriteVeriSumSpaceTables_Test)
     state->dataHeatBal->space(2).FloorArea = 100.0;
 
     OutputReportTabular::writeVeriSumSpaceTables(*state, style);
+
+    EXPECT_DOUBLE_EQ(0.50,
+                     execAndReturnFirstDouble("SELECT Value FROM TabularDataWithStrings WHERE TableName='Space Summary' "
+                                              "AND RowName='Zone_Space_2' AND ColumnName='Plug and Process'"));
+    EXPECT_DOUBLE_EQ(0.25,
+                     execAndReturnFirstDouble("SELECT Value FROM TabularDataWithStrings WHERE TableName='Space Type Summary' "
+                                              "AND RowName='General' AND ColumnName='Plug and Process'"));
 
     auto tabularData = queryResult("SELECT * FROM TabularData;", "TabularData");
     auto strings = queryResult("SELECT * FROM Strings;", "Strings");

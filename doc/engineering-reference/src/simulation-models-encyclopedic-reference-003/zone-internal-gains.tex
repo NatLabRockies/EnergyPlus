@@ -473,10 +473,10 @@ Q_{\textrm{Liquid,Target},i} = Q_{\textrm{Liquid,Target}} \cdot \textrm{LF}_i
 
 If the Load Fractions of the coils sum to more than 1.0 at a time step (possible only with Load Fraction schedules; static Load Fractions summing to more than 1.0 are an input error), each LF$_i$ is divided by that sum so that the coils never receive more than Q$_{\textrm{Liquid,Target}}$. A recurring warning is issued when the excess is greater than the numerical tolerance.
 
-As currently implemented, each coil's achieved liquid heat removal is assumed equal to its target, with no physical capacity limit applied, because the referenced cooling coil object is not yet wired up to this calculation (see note below):
+For each HVAC timestep, let $f_i$ be the heat removed by one cold plate divided by its total input load on the same per-plate basis. The input load includes the rack contribution and any supplemental scheduled load. With zero load or zero cooling, $f_i=0$. The cooling attributed to this rack instance is:
 
 \begin{equation}
-Q_{\textrm{Liquid,Achieved},i} = Q_{\textrm{Liquid,Target},i}
+Q_{\textrm{Liquid,Achieved},i} = f_i \cdot Q_{\textrm{Liquid,Target},i}
 \end{equation}
 
 The rack's total liquid heat gain and air heat gain are then:
@@ -501,11 +501,11 @@ Q_{\textrm{Liquid}} / Q_{\textrm{Total}}, & Q_{\textrm{Total}} > 0 \\
 
 The Space and Zone liquid heat capture fraction outputs use the same ratio of aggregate rates, so racks are weighted by their current total heat generation.
 
-Q$_{\textrm{Air}}$ is added to the zone air heat balance as a convective internal gain, registered by this object itself.
+Rack liquid and air heat energies are accumulated over the completed HVAC timesteps. The reported rates are zone-timestep averages.
 
 \paragraph{Coupling to Coil:Cooling:ITE:ColdPlate and Coil:Cooling:ITE:UserDefined}\label{coupling-to-coil-cooling-ite-coldplate-and-userdefined}
 
-Coil:Cooling:ITE:ColdPlate and Coil:Cooling:ITE:UserDefined are developed under separate, parallel efforts and are not yet wired up to the calculation above. Once that integration lands, each coil's achieved liquid heat removal, Q$_{\textrm{Liquid,Achieved},i}$, will instead be queried from the referenced coil object itself, which caps it at that coil's own physical capacity; any shortfall will continue to flow into Q$_{\textrm{Air}}$ as shown above. At that point, the convective zone gain for Q$_{\textrm{Air}}$ will also be registered by the coil itself, against its own specified zone, rather than by this object. Because the coil is plant equipment simulated later in the same system time step --- after the zone's internal gains, including this object, have already been evaluated for that time step --- the coil's achieved value will reflect its \emph{previous} time step result rather than a value computed in direct response to this time step's target. This introduces a one system time step lag between the Liquid Heat Gain and Air Heat Gain to Zone outputs reported by this object and the heat actually appearing in the zone's air heat balance, the same lag pattern already used for other plant-to-zone couplings such as DX coil condenser heat rejection.
+The rack releases heat directly to its own zone or space for the portion of its load it does not send to cold plates. Each cold plate releases its unmet load at its own location. The rack air heat gain output includes both the direct release and the rack share of cold plate shortfalls. Zone and Space air heat gain outputs assign each contribution to its receiving location, per copy of that zone. For a plate assigned to a zone with multiple spaces, each space receives its floor-area share. Coil:Cooling:ITE:UserDefined has no plant simulation, so its share is released directly at the rack.
 
 
 \subsection{Heat Gain from Baseboard Heat}\label{heat-gain-from-baseboard-heat}

@@ -4570,7 +4570,7 @@ The name of this object.
 
 \paragraph{Field: Zone or Space Name}\label{field-zone-or-space-name-iteliquidcooled}
 
-The zone or space the IT equipment rack is located in. As with \hyperref[electricequipmentiteaircooled]{ElectricEquipment:ITE:AirCooled}, this field must name a single Zone or Space; ZoneList and SpaceList names are not allowed. If a Zone with more than one Space is named, the Design Power Input is apportioned to each Space by floor area. Any heat not captured by the liquid loop (see Liquid Heat Capture Fraction below) is added to this zone or space's heat balance as a convective gain.
+The zone or space the IT equipment rack is located in. As with \hyperref[electricequipmentiteaircooled]{ElectricEquipment:ITE:AirCooled}, this field must name a single Zone or Space; ZoneList and SpaceList names are not allowed. If a Zone with more than one Space is named, the Design Power Input is apportioned to each Space by floor area. To apportion a positive Design Power Input, at least one Space in the Zone must have a positive calculated or entered floor area. Heat released directly by the rack enters this zone or space as a convective gain. Each cold plate releases any heat it cannot remove at its own specified location.
 
 \paragraph{Field: Availability Schedule Name}\label{field-availability-schedule-name-iteliquidcooled}
 
@@ -4590,7 +4590,7 @@ Scales the power and heat of this object to represent multiple identical racks s
 
 \paragraph{Field: Design Fan Power Input Fraction}\label{field-design-fan-power-input-fraction-iteliquidcooled}
 
-The fraction (0.0 to 1.0) of the total power input that is for auxiliary server fans contributing to air load, with the remainder attributed to CPU power. The default is 0.0.
+This field sets the fraction of total rack electric power attributed to the server fans. The remainder is attributed to the CPU. The Liquid Heat Capture Fraction applies to the combined heat from the fans and CPU. Valid values range from 0.0 to 1.0. The default is 0.0.
 
 \paragraph{Field: IT Equipment Power Modifier Curve Name}\label{field-it-equipment-power-modifier-curve-name-iteliquidcooled}
 
@@ -4616,11 +4616,11 @@ The remaining fields describe the cooling coils serving this rack. This object i
 
 \paragraph{Field: Cooling Coil 1 Object Type}\label{field-cooling-coil-1-object-type-iteliquidcooled}
 
-The type of the first cooling component handling physical heat transfer for this rack: \textbf{Coil:Cooling:ITE:ColdPlate} or \textbf{Coil:Cooling:ITE:UserDefined}.
+The type of the first cooling component serving this rack. A \textbf{Coil:Cooling:ITE:ColdPlate} transfers heat to the coolant. The \textbf{Coil:Cooling:ITE:UserDefined} model is unimplemented. Its share of the load is released to the air at the rack.
 
 \paragraph{Field: Cooling Coil 1 Name}\label{field-cooling-coil-1-name-iteliquidcooled}
 
-The name of the first cooling component. A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled object; referencing the same coil from more than one rack is an input error. This field is required whenever the Object Type field above is specified.
+The name of the first cooling component. Each cold plate referenced by the rack must appear on a demand-side branch of a plant or condenser loop. A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled object; referencing the same coil from more than one rack is an input error. Each nonblank coil entry requires both an object type and a name.
 
 \paragraph{Field: Cooling Coil 1 Load Fraction}\label{field-cooling-coil-1-load-fraction-iteliquidcooled}
 
@@ -4632,7 +4632,7 @@ A schedule (0.0 to 1.0) defining the fraction of the total IT liquid load direct
 
 \paragraph{Field: Cooling Coil 2, 3, ... Object Type, Name, Load Fraction, and Load Fraction Schedule Name}\label{field-cooling-coil-n-iteliquidcooled}
 
-Additional, optional cooling coils follow the same pattern as Cooling Coil 1 above, allowing a single rack to split its liquid load across several coils --- for example a hybrid rack combining a direct-to-chip cold plate with a rear-door heat exchanger modeled with Coil:Cooling:ITE:UserDefined. A set of coil fields whose Object Type and Name are both blank is ignored.
+Additional, optional cooling coils follow the same pattern as Cooling Coil 1 above, allowing a single rack to split its liquid load across several coils. A set of coil fields whose Object Type and Name are both blank is ignored.
 
 \subsubsection{Outputs}\label{outputs-iteliquidcooled}
 
@@ -4668,7 +4668,7 @@ ElectricEquipment:ITE:LiquidCooled Outputs:
   Zone,Sum,ITE Liquid Cooled Air Heat Gain to Zone Energy {[}J{]}
 \end{itemize}
 
-Corresponding Space and Zone level aggregations (e.g.\ ``Zone ITE Liquid Cooled Total Electricity Rate'', ``Space ITE Liquid Cooled Air Heat Gain to Zone Rate'') are automatically generated for every variable listed above, following the same convention as \hyperref[electricequipmentiteaircooled]{ElectricEquipment:ITE:AirCooled}. The Space and Zone liquid heat capture fractions are calculated from aggregate liquid heat gain divided by aggregate total heat generation, so racks are weighted by their current heat generation.
+Corresponding Space and Zone level aggregations (e.g.\ ``Zone ITE Liquid Cooled Total Electricity Rate'', ``Space ITE Liquid Cooled Air Heat Gain to Zone Rate'') are automatically generated for every variable listed above, following the same convention as \hyperref[electricequipmentiteaircooled]{ElectricEquipment:ITE:AirCooled}. Electricity, total heat generation, and heat transfer to liquid are grouped by rack location. The Space and Zone heat capture fractions are the ratio of aggregate liquid heat transfer to aggregate rack heat generation.
 
 \paragraph{ITE Liquid Cooled CPU Electricity Rate {[}W{]}}\label{ite-cpu-electricity-rate-liquidcooled}
 
@@ -4688,15 +4688,15 @@ The entire thermal load produced by the equipment, which is inherently equal to 
 
 \paragraph{ITE Liquid Cooled Heat Capture Fraction {[]}}\label{ite-liquid-cooled-heat-capture-fraction}
 
-The achieved liquid heat gain divided by total heat generation at the current time step, or zero when no heat is generated. This accounts for the Liquid Heat Capture Fraction field, its optional schedule, and the cooling coil Load Fractions.
+The rack heat transferred to the coolant divided by the heat generated by the rack during the zone timestep, or zero when the rack generates no heat.
 
 \paragraph{ITE Liquid Cooled Heat Transfer to Liquid Loop Rate {[}W{]}}\label{ite-liquid-cooled-heat-transfer-to-liquid-loop-rate}
 
-The portion of ITE Liquid Cooled Total Heat Generation Rate that is captured and removed by the attached liquid cooling loop.
+The rate at which the coolant removes rack-generated heat, averaged over the zone timestep. When a cold plate also has an IT Equipment Load Schedule, the rack receives credit for its proportion of the combined plate load. An unavailable plate or a plate with zero coolant flow contributes zero.
 
 \paragraph{ITE Liquid Cooled Air Heat Gain to Zone Rate {[}W{]}}\label{ite-liquid-cooled-air-heat-gain-to-zone-rate}
 
-The remaining portion of ITE Liquid Cooled Total Heat Generation Rate that is not captured by the liquid loop, dissipated into the surrounding zone air as a convective sensible heat gain. The referenced cooling coils are not yet simulated, so each coil's share of the liquid load is currently assumed to be fully removed and this output equals ITE Liquid Cooled Total Heat Generation Rate less ITE Liquid Cooled Heat Transfer to Liquid Loop Rate.
+The total rack-generated heat released to air, equal to ITE Liquid Cooled Total Heat Generation Rate less ITE Liquid Cooled Heat Transfer to Liquid Loop Rate. This includes heat released directly at the rack and its share of unmet load released at each cold plate. The Zone and Space air heat gain rates and energies report rack-generated heat at its point of release. Direct rack heat goes to the rack space. Each plate's rack-generated shortfall goes to the space named by the plate or, for a zone name, to its spaces in proportion to floor area. A location containing only a paired plate can therefore report an ITE air heat gain. The plate's own zone heat gain output also includes any shortfall from its supplemental schedule.
 
 An IDF example:
 

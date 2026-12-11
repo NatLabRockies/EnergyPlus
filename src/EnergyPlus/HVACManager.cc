@@ -406,6 +406,7 @@ void ManageHVAC(EnergyPlusData &state)
         }
 
         state.dataHVACGlobal->FracTimeStepZone = state.dataHVACGlobal->TimeStepSys / state.dataGlobal->TimeStepZone;
+        InternalHeatGains::UpdateITELiquidCoolingReports(state);
 
         for (int ZoneNum = 1; ZoneNum <= state.dataGlobal->NumOfZones; ++ZoneNum) {
             auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ZoneNum);
