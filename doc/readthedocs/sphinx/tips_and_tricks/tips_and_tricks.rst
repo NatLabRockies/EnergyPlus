@@ -195,10 +195,9 @@ Design Day Creation
 Typically, the EnergyPlus Development Team uses the data from the most
 recent ASHRAE Handbook of Fundamentals to create a set of design day
 profiles that can be used. Description of ASHRAE’s data is contained in
-Chapter 14 of the 2009 Handbook of Fundamentals.
-Table\ `[table:multistory-vs-multistory-2-and-multistory-3] <#table:multistory-vs-multistory-2-and-multistory-3>`__
-shows the kind of data that is embodied in the design day definitions
-shown earlier (ref. Locations-DesignDays).
+Chapter 14 of the 2009 Handbook of Fundamentals. Table 1 shows the kind
+of data that is embodied in the design day definitions shown earlier
+(ref. Locations-DesignDays).
 
 Design Days (aka Design Conditions) are very important for use in HVAC
 Sizing calculations – refer to the ASHRAE Handbook of Fundamentals for
@@ -3812,6 +3811,8 @@ accuracy for simulation results ready for review and reporting.
 
 Specifically, recommendations (and particularly recommended for large
 buildings with large numbers of surfaces and shading surfaces):
+
+.. _table-recommended-reduce-time-settings-for-early-diagnostic-runs:
 
 .. table:: Recommended Reduce Time Settings for Early Diagnostic runs
 
