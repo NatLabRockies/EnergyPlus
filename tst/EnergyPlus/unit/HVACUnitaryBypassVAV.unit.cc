@@ -1076,8 +1076,56 @@ TEST_F(CBVAVSys, UnitaryBypassVAV_Mixerconnected)
     EXPECT_NEAR(systemFlow, cbvav.MaxHeatAirMassFlow, 0.0001);
 }
 
-TEST_F(EnergyPlusFixture, UnitaryBypassVAV_ParentElectricityRateTest)
+class BypassVAVFanTest : public EnergyPlusFixture, public ::testing::WithParamInterface<std::string>
 {
+};
+
+// Verify the changeover-bypass VAV electricity rate with an on/off fan or a continuous-speed system fan. The unit never cycles
+// airflow within a timestep, so the system fan reports full runtime in constant and cycling fan modes, and zero when the unit is off.
+TEST_P(BypassVAVFanTest, UnitaryBypassVAV_ParentElectricityRateTest)
+{
+    bool const useSystemFan = GetParam() == "Fan:SystemModel";
+    // At full flow the continuous-speed system fan draws the same power as the on/off fan.
+    std::string const systemFan = delimited_string({
+        "  Fan:SystemModel,",
+        "    Supply Fan 1,            !- Name",
+        "    FanAndCoilAvailSched,    !- Availability Schedule Name",
+        "    Mixed Air Node,          !- Air Inlet Node Name",
+        "    DX Cooling Coil Air Inlet Node,  !- Air Outlet Node Name",
+        "    0.80000,                 !- Design Maximum Air Flow Rate {m3/s}",
+        "    Continuous,              !- Speed Control Method",
+        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
+        "    600.0,                   !- Design Pressure Rise {Pa}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Air Stream Fraction",
+        "    685.71,                  !- Design Electric Power Consumption {W}",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
+        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    System Fan Power Curve;  !- Electric Power Function of Flow Fraction Curve Name",
+
+        "  Curve:Cubic,",
+        "    System Fan Power Curve,  !- Name",
+        "    0,                       !- Coefficient1 Constant",
+        "    0,                       !- Coefficient2 x",
+        "    0,                       !- Coefficient3 x**2",
+        "    1,                       !- Coefficient4 x**3",
+        "    0,                       !- Minimum Value of x",
+        "    1;                       !- Maximum Value of x",
+    });
+    std::string const onOffFan = delimited_string({
+        "  Fan:OnOff,",
+        "    Supply Fan 1,            !- Name",
+        "    FanAndCoilAvailSched,    !- Availability Schedule Name",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    600.0,                   !- Pressure Rise {Pa}",
+        "    0.80000,                 !- Maximum Flow Rate {m3/s}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Airstream Fraction",
+        "    Mixed Air Node,          !- Air Inlet Node Name",
+        "    DX Cooling Coil Air Inlet Node;  !- Air Outlet Node Name",
+    });
 
     std::string const idf_objects = delimited_string({
 
@@ -1348,16 +1396,7 @@ TEST_F(EnergyPlusFixture, UnitaryBypassVAV_ParentElectricityRateTest)
         "    Zone 1 Node,             !- Zone Air Node Name",
         "    Zone 1 Outlet Node;      !- Zone Return Air Node or NodeList Name",
 
-        "  Fan:OnOff,",
-        "    Supply Fan 1,            !- Name",
-        "    FanAndCoilAvailSched,    !- Availability Schedule Name",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    600.0,                   !- Pressure Rise {Pa}",
-        "    0.80000,                 !- Maximum Flow Rate {m3/s}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Airstream Fraction",
-        "    Mixed Air Node,          !- Air Inlet Node Name",
-        "    DX Cooling Coil Air Inlet Node;  !- Air Outlet Node Name",
+        useSystemFan ? systemFan : onOffFan,
 
         "  Coil:Heating:Electric,",
         "    Reheat Coil Zone 1,      !- Name",
@@ -1383,7 +1422,7 @@ TEST_F(EnergyPlusFixture, UnitaryBypassVAV_ParentElectricityRateTest)
         "    Air Loop Outlet Node,    !- Air Outlet Node Name",
         "    OutdoorAir:Mixer,        !- Outdoor Air Mixer Object Type",
         "    Outside Air Mixer,       !- Outdoor Air Mixer Name",
-        "    Fan:OnOff,               !- Supply Air Fan Object Type",
+        "    " + GetParam() + ",  !- Supply Air Fan Object Type",
         "    Supply Fan 1,            !- Supply Air Fan Name",
         "    BlowThrough,             !- Supply Air Fan Placement",
         "    Fan OpMode Schedule,     !- Supply Air Fan Operating Mode Schedule Name",
@@ -1734,6 +1773,11 @@ TEST_F(EnergyPlusFixture, UnitaryBypassVAV_ParentElectricityRateTest)
     state->dataGlobal->BeginEnvrnFlag = true;
     // set local variables for convenience
     auto *supplyFan = state->dataFans->fans(1);
+    if (useSystemFan) {
+        // a Fan:SystemModel does not run until sized; sizing is disabled above, so size the fan from its hard inputs here
+        supplyFan->set_size(*state);
+        supplyFan->sizingFlag = false;
+    }
     auto &dxClgCoilMain = state->dataVariableSpeedCoils->VarSpeedCoil(1);
     auto &dxHtgCoilMain = state->dataVariableSpeedCoils->VarSpeedCoil(2);
 
@@ -1779,4 +1823,32 @@ TEST_F(EnergyPlusFixture, UnitaryBypassVAV_ParentElectricityRateTest)
     EXPECT_NEAR(21.05, dxHtgCoilMain.DefrostPower, 0.01);
     EXPECT_NEAR(21.05, state->dataHVACGlobal->DefrostElecPower, 0.01);
     EXPECT_NEAR(0.0, state->dataHVACGlobal->SuppHeatingCoilPower, 0.01);
+
+    if (!useSystemFan) {
+        return;
+    }
+    // The bypass unit never cycles airflow within a timestep: the compressor cycles at constant airflow,
+    // and cycling fan mode only turns the fan off for whole timesteps without a heating or cooling load.
+    auto const *sysFan = dynamic_cast<Fans::FanSystem const *>(supplyFan);
+    ASSERT_NE(nullptr, sysFan);
+    EXPECT_EQ(HVAC::FanOp::Continuous, BypassVAV.fanOp); // fan operating mode schedule not found
+    ASSERT_GT(sysFan->outletAirMassFlowRate, 0.0);
+    EXPECT_DOUBLE_EQ(1.0, sysFan->runtimeFrac);
+
+    // cycling fan mode with a heating load: the fan still runs for the whole timestep
+    BypassVAV.fanOp = HVAC::FanOp::Cycling;
+    HVACUnitaryBypassVAV::InitCBVAV(*state, CBVAVNum, firstHVACIteration, BypassVAV.AirLoopNumber, OnOffAirFlowRatio, HXUnitOn);
+    HVACUnitaryBypassVAV::SimCBVAV(*state, CBVAVNum, firstHVACIteration, QUnitOut, OnOffAirFlowRatio, HXUnitOn);
+    EXPECT_EQ(HVACUnitaryBypassVAV::HeatingMode, BypassVAV.HeatCoolMode);
+    ASSERT_GT(sysFan->outletAirMassFlowRate, 0.0);
+    EXPECT_DOUBLE_EQ(1.0, sysFan->runtimeFrac);
+
+    // unit off: no airflow, no runtime
+    BypassVAV.availSched->currentVal = 0.0;
+    HVACUnitaryBypassVAV::InitCBVAV(*state, CBVAVNum, firstHVACIteration, BypassVAV.AirLoopNumber, OnOffAirFlowRatio, HXUnitOn);
+    HVACUnitaryBypassVAV::SimCBVAV(*state, CBVAVNum, firstHVACIteration, QUnitOut, OnOffAirFlowRatio, HXUnitOn);
+    EXPECT_DOUBLE_EQ(0.0, sysFan->outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, sysFan->runtimeFrac);
 }
+
+INSTANTIATE_TEST_SUITE_P(FanTypes, BypassVAVFanTest, ::testing::Values("Fan:OnOff", "Fan:SystemModel"));
