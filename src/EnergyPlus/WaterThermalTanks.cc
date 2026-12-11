@@ -10593,8 +10593,7 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     } else {
         // The water heater owns its condenser water nodes, so clear any flow left from an earlier call.
         state.dataLoopNodes->Node(HPWaterOutletNode).MassFlowRate = 0.0;
-        if (HeatPump.FanNum > 0 &&
-            (!HeatPump.bIsIHP || HeatPump.FanNum != state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).IDFanID)) {
+        if (HeatPump.FanNum > 0 && (!HeatPump.bIsIHP || HeatPump.FanNum != state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).IDFanID)) {
             // Clear the dedicated fan's trial flow and power, and the coil's air nodes. The air system owns the shared
             // indoor fan and its nodes.
             auto *fan = state.dataFans->fans(HeatPump.FanNum);
