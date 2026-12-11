@@ -868,47 +868,51 @@ namespace InternalHeatGains {
             // The schedules, surface/angle factor list and stress thresholds are installation-specific and
             // stay on the instance.
             std::vector<PeopleDefinitionData> const peopleDefs = GetPeopleDefinition(state);
-            int peopleInstanceObjectNum = 0;
+            auto &peopleInstanceIP = state.dataInputProcessing->inputProcessor;
+            auto const peopleInstances = peopleInstanceIP->epJSON.find(peopleInstanceModuleObject);
+            std::unordered_map<std::string, nlohmann::json const *> peopleInstanceFields;
+            if (peopleInstances != peopleInstanceIP->epJSON.end()) {
+                for (auto const &[name, fields] : peopleInstances.value().items()) {
+                    peopleInstanceFields.emplace(Util::makeUPPER(name), &fields);
+                }
+            }
+            auto const &peopleInstanceSchema = peopleInstanceIP->getObjectSchemaProps(state, peopleInstanceModuleObject);
             for (int peopleInputNum = 1; peopleInputNum <= numPeopleStatements; ++peopleInputNum) {
 
                 auto &thisPeopleInput = peopleObjects(peopleInputNum);
                 if (!thisPeopleInput.isInstance) {
                     continue;
                 }
-                ++peopleInstanceObjectNum;
+                auto const &fields = *peopleInstanceFields.at(thisPeopleInput.Name);
+                auto const defName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "people_definition_name");
+                auto const peopleScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "number_of_people_schedule_name");
+                auto const activityScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "activity_level_schedule_name");
+                auto const surfaceName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "surface_name_angle_factor_list_name");
+                auto const workScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "work_efficiency_schedule_name");
+                auto const clothingMethod = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "clothing_insulation_calculation_method");
+                auto const clothingMethodScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "clothing_insulation_calculation_method_schedule_name");
+                auto const clothingScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "clothing_insulation_schedule_name");
+                auto const airScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "air_velocity_schedule_name");
+                auto const ankleScheduleName = peopleInstanceIP->getAlphaFieldValue(fields, peopleInstanceSchema, "ankle_level_air_velocity_schedule_name");
 
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         peopleInstanceModuleObject,
-                                                                         peopleInstanceObjectNum,
-                                                                         IHGAlphas,
-                                                                         IHGNumAlphas,
-                                                                         IHGNumbers,
-                                                                         IHGNumNumbers,
-                                                                         IOStat,
-                                                                         IHGNumericFieldBlanks,
-                                                                         IHGAlphaFieldBlanks,
-                                                                         IHGAlphaFieldNames,
-                                                                         IHGNumericFieldNames);
-
-                ErrorObjectHeader eoh{routineName, peopleInstanceModuleObject, IHGAlphas(1)};
+                ErrorObjectHeader eoh{routineName, peopleInstanceModuleObject, thisPeopleInput.Name};
                 // A4: Number of People Schedule Name
-                Sched::Schedule *schedPtr = Sched::GetSchedule(state, IHGAlphas(4));
-                if (IHGAlphaFieldBlanks(4)) {
-                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(4));
+                Sched::Schedule *schedPtr = Sched::GetSchedule(state, peopleScheduleName);
+                if (peopleScheduleName.empty()) {
+                    ShowSevereEmptyField(state, eoh, "Number of People Schedule Name");
                     ErrorsFound = true;
                 } else if (schedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4));
+                    ShowSevereItemNotFound(state, eoh, "Number of People Schedule Name", peopleScheduleName);
                     ErrorsFound = true;
                 } else if (!schedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, "Number of People Schedule Name", peopleScheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
 
-                std::string const &defName = IHGAlphas(2);
                 auto itPeopleDef =
                     std::find_if(peopleDefs.begin(), peopleDefs.end(), [&defName](PeopleDefinitionData const &def) { return def.Name == defName; });
                 if (itPeopleDef == peopleDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(state, eoh, "People Definition Name", defName);
                     ErrorsFound = true;
                     continue;
                 }
@@ -916,7 +920,7 @@ namespace InternalHeatGains {
                     continue;
                 }
 
-                Real64 const multiplier = IHGNumbers(1);
+                Real64 const multiplier = fields.value("multiplier", 1.0);
 
                 // Create one People instance for every space associated with this People:Instance input object
                 for (int Item1 = 1; Item1 <= thisPeopleInput.numOfSpaces; ++Item1) {
@@ -967,7 +971,7 @@ namespace InternalHeatGains {
                                             std::format("{}{}=\"{}\", Fraction Radiant > 1.0, value ={:.2f}",
                                                         RoutineName,
                                                         peopleInstanceModuleObject,
-                                                        IHGAlphas(1),
+                                                        thisPeopleInput.Name,
                                                         itPeopleDef->FractionRadiant));
                             ErrorsFound = true;
                         }
@@ -981,42 +985,42 @@ namespace InternalHeatGains {
                                         std::format("{}{}=\"{}\", Carbon Dioxide Generation Rate < 0.0, value ={:.2f}",
                                                     RoutineName,
                                                     peopleInstanceModuleObject,
-                                                    IHGAlphas(1),
+                                                    thisPeopleInput.Name,
                                                     thisPeople.CO2RateFactor));
                         ErrorsFound = true;
                     }
 
                     // N2: Cold Stress Temperature Threshold, N3: Heat Stress Temperature Threshold
-                    if (IHGNumNumbers >= 2 && !IHGNumericFieldBlanks(2)) {
-                        thisPeople.ColdStressTempThresh = IHGNumbers(2);
+                    if (fields.contains("cold_stress_temperature_threshold")) {
+                        thisPeople.ColdStressTempThresh = fields.at("cold_stress_temperature_threshold").get<Real64>();
                     } else {
                         thisPeople.ColdStressTempThresh = 15.56; // degree C
                     }
 
-                    if (IHGNumNumbers >= 3 && !IHGNumericFieldBlanks(3)) {
-                        thisPeople.HeatStressTempThresh = IHGNumbers(3);
+                    if (fields.contains("heat_stress_temperature_threshold")) {
+                        thisPeople.HeatStressTempThresh = fields.at("heat_stress_temperature_threshold").get<Real64>();
                     } else {
                         thisPeople.HeatStressTempThresh = 30.0; // degree C
                     }
 
                     // A5: Activity Level Schedule Name
-                    thisPeople.activityLevelSched = Sched::GetSchedule(state, IHGAlphas(5));
+                    thisPeople.activityLevelSched = Sched::GetSchedule(state, activityScheduleName);
 
                     if (Item1 == 1) {
-                        if (IHGAlphaFieldBlanks(5)) {
-                            ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(5));
+                        if (activityScheduleName.empty()) {
+                            ShowSevereEmptyField(state, eoh, "Activity Level Schedule Name");
                             ErrorsFound = true;
                         } else if (thisPeople.activityLevelSched == nullptr) {
-                            ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5));
+                            ShowSevereItemNotFound(state, eoh, "Activity Level Schedule Name", activityScheduleName);
                             ErrorsFound = true;
                         } else if (!thisPeople.activityLevelSched->checkMinVal(state, Clusive::In, 0.0)) {
-                            Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5), Clusive::In, 0.0);
+                            Sched::ShowSevereBadMin(state, eoh, "Activity Level Schedule Name", activityScheduleName, Clusive::In, 0.0);
                             ErrorsFound = true;
                         } else if (!thisPeople.activityLevelSched->checkMinMaxVals(state, Clusive::In, 70.0, Clusive::In, 1000.0)) {
                             Sched::ShowWarningBadMinMax(state,
                                                         eoh,
-                                                        IHGAlphaFieldNames(5),
-                                                        IHGAlphas(5),
+                                                        "Activity Level Schedule Name",
+                                                        activityScheduleName,
                                                         Clusive::In,
                                                         70.0,
                                                         Clusive::In,
@@ -1049,15 +1053,15 @@ namespace InternalHeatGains {
                             // nothing to do here
                         } break;
                         case DataHeatBalance::CalcMRT::SurfaceWeighted: {
-                            thisPeople.SurfacePtr = Util::FindItemInList(IHGAlphas(6), state.dataSurface->Surface);
+                            thisPeople.SurfacePtr = Util::FindItemInList(surfaceName, state.dataSurface->Surface);
                             if (thisPeople.SurfacePtr == 0) {
                                 if (Item1 == 1) {
                                     ShowSevereError(state,
                                                     std::format("{}{}=\"{}\", invalid Surface Name={}",
                                                                 RoutineName,
                                                                 peopleInstanceModuleObject,
-                                                                IHGAlphas(1),
-                                                                IHGAlphas(6)));
+                                                                thisPeopleInput.Name,
+                                                                surfaceName));
                                     ErrorsFound = true;
                                 }
                             } else {
@@ -1068,9 +1072,9 @@ namespace InternalHeatGains {
                                                     std::format("{}{}=\"{}\", Surface referenced in {}={} in different enclosure.",
                                                                 RoutineName,
                                                                 peopleInstanceModuleObject,
-                                                                IHGAlphas(1),
-                                                                IHGAlphaFieldNames(6),
-                                                                IHGAlphas(6)));
+                                                                thisPeopleInput.Name,
+                                                                "Surface Name/Angle Factor List Name",
+                                                                surfaceName));
                                     ShowContinueError(state,
                                                       std::format("Surface is in Enclosure={} and {} is in Enclosure={}",
                                                                   state.dataViewFactor->EnclRadInfo(surfRadEnclNum).Name,
@@ -1082,7 +1086,7 @@ namespace InternalHeatGains {
 
                         } break;
                         case DataHeatBalance::CalcMRT::AngleFactor: {
-                            thisPeople.AngleFactorListName = IHGAlphas(6);
+                            thisPeople.AngleFactorListName = surfaceName;
 
                         } break;
                         default: {
@@ -1091,33 +1095,33 @@ namespace InternalHeatGains {
                         } // switch (thisPeople.MRTCalcType)
 
                         // A7: Work Efficiency Schedule Name
-                        if (!IHGAlphaFieldBlanks(7)) {
-                            thisPeople.workEffSched = Sched::GetSchedule(state, IHGAlphas(7));
+                        if (!workScheduleName.empty()) {
+                            thisPeople.workEffSched = Sched::GetSchedule(state, workScheduleName);
                         }
 
                         if (Item1 == 1) {
-                            if (IHGAlphaFieldBlanks(7)) {
+                            if (workScheduleName.empty()) {
                                 if (ModelWithAdditionalInputs) {
-                                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(7));
+                                    ShowSevereEmptyField(state, eoh, "Work Efficiency Schedule Name");
                                     ShowContinueError(state,
                                                       "It is required when Thermal Comfort Model Type is one of "
                                                       "\"Fanger\", \"Pierce\", \"KSU\", \"CoolingEffectASH55\" or \"AnkleDraftASH55\"");
                                     ErrorsFound = true;
                                 }
                             } else if (thisPeople.workEffSched == nullptr) {
-                                ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(7), IHGAlphas(7));
+                                ShowSevereItemNotFound(state, eoh, "Work Efficiency Schedule Name", workScheduleName);
                                 ErrorsFound = true;
                             } else if (!thisPeople.workEffSched->checkMinMaxVals(state, Clusive::In, 0.0, Clusive::In, 1.0)) {
-                                Sched::ShowSevereBadMinMax(state, eoh, IHGAlphaFieldNames(7), IHGAlphas(7), Clusive::In, 0.0, Clusive::In, 1.0);
+                                Sched::ShowSevereBadMinMax(state, eoh, "Work Efficiency Schedule Name", workScheduleName, Clusive::In, 0.0, Clusive::In, 1.0);
                                 ErrorsFound = true;
                             }
                         }
 
                         // A8: Clothing Insulation Calculation Method
-                        if (IHGAlphas(8).empty()) { // Using IHGAlphaFieldBlanks(8) doesn't work because this value is defaulted
-                        } else if ((thisPeople.clothingType = static_cast<ClothingType>(getEnumValue(clothingTypeNamesUC, IHGAlphas(8)))) ==
+                        if (clothingMethod.empty()) {
+                        } else if ((thisPeople.clothingType = static_cast<ClothingType>(getEnumValue(clothingTypeNamesUC, clothingMethod))) ==
                                    ClothingType::Invalid) {
-                            ShowSevereInvalidKey(state, eoh, IHGAlphaFieldNames(8), IHGAlphas(8));
+                            ShowSevereInvalidKey(state, eoh, "Clothing Insulation Calculation Method", clothingMethod);
                             ErrorsFound = true;
 
                         } else {
@@ -1126,23 +1130,23 @@ namespace InternalHeatGains {
 
                             case ClothingType::InsulationSchedule: {
                                 // A10: Clothing Insulation Schedule Name
-                                thisPeople.clothingSched = Sched::GetSchedule(state, IHGAlphas(10));
+                                thisPeople.clothingSched = Sched::GetSchedule(state, clothingScheduleName);
                                 if (Item1 == 1) {
-                                    if (IHGAlphaFieldBlanks(10)) {
+                                    if (clothingScheduleName.empty()) {
                                         if (ModelWithAdditionalInputs) {
-                                            ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(10), IHGAlphaFieldNames(8), IHGAlphas(8));
+                                            ShowSevereEmptyField(state, eoh, "Clothing Insulation Schedule Name", "Clothing Insulation Calculation Method", clothingMethod);
                                             ErrorsFound = true;
                                         }
                                     } else if (thisPeople.clothingSched == nullptr) {
                                         if (ModelWithAdditionalInputs) {
-                                            ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(10), IHGAlphas(10));
+                                            ShowSevereItemNotFound(state, eoh, "Clothing Insulation Schedule Name", clothingScheduleName);
                                             ErrorsFound = true;
                                         }
                                     } else if (!thisPeople.clothingSched->checkMinVal(state, Clusive::In, 0.0)) {
-                                        Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(10), IHGAlphas(10), Clusive::In, 0.0);
+                                        Sched::ShowSevereBadMin(state, eoh, "Clothing Insulation Schedule Name", clothingScheduleName, Clusive::In, 0.0);
                                         ErrorsFound = true;
                                     } else if (!thisPeople.clothingSched->checkMaxVal(state, Clusive::In, 2.0)) {
-                                        Sched::ShowWarningBadMax(state, eoh, IHGAlphaFieldNames(10), IHGAlphas(10), Clusive::In, 2.0, "");
+                                        Sched::ShowWarningBadMax(state, eoh, "Clothing Insulation Schedule Name", clothingScheduleName, Clusive::In, 2.0, "");
                                     }
                                 }
                             } break;
@@ -1152,19 +1156,19 @@ namespace InternalHeatGains {
 
                             case ClothingType::CalculationSchedule: {
                                 // A9: Clothing Insulation Calculation Method Schedule Name
-                                thisPeople.clothingMethodSched = Sched::GetSchedule(state, IHGAlphas(9));
+                                thisPeople.clothingMethodSched = Sched::GetSchedule(state, clothingMethodScheduleName);
 
                                 if (Item1 == 1) {
                                     if (thisPeople.clothingMethodSched == nullptr) {
-                                        ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(9), IHGAlphas(9));
+                                        ShowSevereItemNotFound(state, eoh, "Clothing Insulation Calculation Method Schedule Name", clothingMethodScheduleName);
                                         ErrorsFound = true;
                                     }
                                 }
 
                                 if (thisPeople.clothingMethodSched != nullptr && thisPeople.clothingMethodSched->hasVal(state, 1)) {
-                                    if ((thisPeople.clothingSched = Sched::GetSchedule(state, IHGAlphas(10))) == nullptr) {
+                                    if ((thisPeople.clothingSched = Sched::GetSchedule(state, clothingScheduleName)) == nullptr) {
                                         if (Item1 == 1) {
-                                            ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(10), IHGAlphas(10));
+                                            ShowSevereItemNotFound(state, eoh, "Clothing Insulation Schedule Name", clothingScheduleName);
                                             ErrorsFound = true;
                                         }
                                     }
@@ -1177,55 +1181,55 @@ namespace InternalHeatGains {
                         }
 
                         // A11: Air Velocity Schedule Name
-                        if (!IHGAlphaFieldBlanks(11)) {
-                            thisPeople.airVelocitySched = Sched::GetSchedule(state, IHGAlphas(11));
+                        if (!airScheduleName.empty()) {
+                            thisPeople.airVelocitySched = Sched::GetSchedule(state, airScheduleName);
                         }
 
                         if (Item1 == 1) {
-                            if (IHGAlphaFieldBlanks(11)) {
+                            if (airScheduleName.empty()) {
                                 if (ModelWithAdditionalInputs) {
-                                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(11));
+                                    ShowSevereEmptyField(state, eoh, "Air Velocity Schedule Name");
                                     ShowContinueError(state,
                                                       "Required when Thermal Comfort Model Type is one of "
                                                       "\"Fanger\", \"Pierce\", \"KSU\", \"CoolingEffectASH55\" or \"AnkleDraftASH55\"");
                                     ErrorsFound = true;
                                 }
                             } else if (thisPeople.airVelocitySched == nullptr) {
-                                ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(11), IHGAlphas(11));
+                                ShowSevereItemNotFound(state, eoh, "Air Velocity Schedule Name", airScheduleName);
                                 ErrorsFound = true;
                             } else if (!thisPeople.airVelocitySched->checkMinVal(state, Clusive::In, 0.0)) {
-                                Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(11), IHGAlphas(11), Clusive::In, 0.0);
+                                Sched::ShowSevereBadMin(state, eoh, "Air Velocity Schedule Name", airScheduleName, Clusive::In, 0.0);
                                 ErrorsFound = true;
                             }
                         }
 
                         // A12: Ankle Level Air Velocity Schedule Name
-                        if (!IHGAlphas(12).empty()) { // Using IHGAlphaFieldBlanks(12) doesn't work because this field has a default
-                            thisPeople.ankleAirVelocitySched = Sched::GetSchedule(state, IHGAlphas(12));
+                        if (!ankleScheduleName.empty()) {
+                            thisPeople.ankleAirVelocitySched = Sched::GetSchedule(state, ankleScheduleName);
                         }
 
                         if (Item1 == 1) {
-                            if (IHGAlphaFieldBlanks(12)) {
+                            if (ankleScheduleName.empty()) {
                                 if (thisPeople.AnkleDraftASH55) {
-                                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(12), IHGAlphas(12));
+                                    ShowSevereEmptyField(state, eoh, "Ankle Level Air Velocity Schedule Name", ankleScheduleName);
                                     ShowContinueError(state, "Required when Thermal Comfort Model Type \"AnkleDraftASH55\" is used.");
                                     ErrorsFound = true;
                                 }
                             } else if (thisPeople.ankleAirVelocitySched == nullptr) {
-                                ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(12), IHGAlphas(12));
+                                ShowSevereItemNotFound(state, eoh, "Ankle Level Air Velocity Schedule Name", ankleScheduleName);
                                 ErrorsFound = true;
                             }
                         }
 
                     } else { // check if comfort schedules are present with no thermal comfort model selected
                         bool const NoTCModelSelectedWithSchedules =
-                            CheckThermalComfortSchedules(IHGAlphaFieldBlanks(7), IHGAlphaFieldBlanks(10), IHGAlphaFieldBlanks(11));
+                            CheckThermalComfortSchedules(workScheduleName.empty(), clothingScheduleName.empty(), airScheduleName.empty());
                         if (NoTCModelSelectedWithSchedules && Item1 == 1) {
                             ShowWarningError(state,
                                              std::format("{}{}=\"{}\" has comfort related schedules but no thermal comfort model selected.",
                                                          RoutineName,
                                                          peopleInstanceModuleObject,
-                                                         IHGAlphas(1)));
+                                                         thisPeopleInput.Name));
                             ShowContinueError(state,
                                               "If schedules are specified for air velocity, clothing insulation, and/or work efficiency but no "
                                               "thermal comfort");
