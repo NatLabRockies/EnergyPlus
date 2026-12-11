@@ -467,6 +467,8 @@ namespace WaterThermalTanks {
                                  Real64 &OptLoad) override;
 
         void oneTimeInit(EnergyPlusData &state) override;
+
+        bool waterHeatingCoilScheduledOff(EnergyPlusData const &state) const;
     };
 
     struct WaterThermalTankData : PlantComponent
@@ -857,6 +859,8 @@ namespace WaterThermalTanks {
         );
 
         void CalcHeatPumpWaterHeater(EnergyPlusData &state, bool FirstHVACIteration);
+
+        void clearScheduledOffHeatPumpFlows(EnergyPlusData &state);
 
         void ConvergeSingleSpeedHPWHCoilAndTank(EnergyPlusData &state, Real64 partLoadRatio);
 
