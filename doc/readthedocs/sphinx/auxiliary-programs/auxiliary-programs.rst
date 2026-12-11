@@ -4541,9 +4541,7 @@ with building energy simulation software. The data sets are available in
 various formats, including EnergyPlus/ESP-r. These data are NOT
 available on the EnergyPlus web site. For further details, see:
 
-`www.cibse.org/index.cfm?go = publications.view&PubID = 332&S1 = y&L1 =
-0&L2 =
-0 <https://www.cibse.org/index.cfm%3fgo%20=%20publications.view&PubID%20=%20332&S1%20=%20y&L1%20=%200&L2%20=%200>`__
+`CIBSE Weather Data <https://www.cibse.org/weatherdata>`__
 
 Meteonorm Data
 ~~~~~~~~~~~~~~
