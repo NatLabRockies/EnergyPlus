@@ -533,7 +533,8 @@ void InitExternalInterface(EnergyPlusData &state)
         state.dataExternalInterface->varInd.allocate(state.dataExternalInterface->nInpVar);
         for (int i = 1; i <= state.dataExternalInterface->nInpVar; ++i) {
             if (state.dataExternalInterface->inpVarTypes(i) == indexSchedule) {
-                state.dataExternalInterface->varInd(i) = Sched::GetDayScheduleNum(state, state.dataExternalInterface->inpVarNames(i));
+                state.dataExternalInterface->varInd(i) =
+                    Sched::GetExternalInterfaceDayScheduleNum(state, state.dataExternalInterface->inpVarNames(i));
             } else if (state.dataExternalInterface->inpVarTypes(i) == indexVariable) {
                 state.dataExternalInterface->varInd(i) =
                     RuntimeLanguageProcessor::FindEMSVariable(state, state.dataExternalInterface->inpVarNames(i), 0);
@@ -542,11 +543,18 @@ void InitExternalInterface(EnergyPlusData &state)
                     RuntimeLanguageProcessor::FindEMSVariable(state, state.dataExternalInterface->inpVarNames(i), 0);
             }
             if (state.dataExternalInterface->varInd(i) <= 0) {
-                ShowSevereError(state,
-                                std::format("ExternalInterface: Error, xml file \"{}\" declares variable \"{}\",",
-                                            simCfgFilNam,
-                                            state.dataExternalInterface->inpVarNames(i)));
-                ShowContinueError(state, "but variable was not found in idf file.");
+                if (state.dataExternalInterface->inpVarTypes(i) == indexSchedule) {
+                    ShowSevereError(state,
+                                    std::format("ExternalInterface: No writable external schedule matches \"{}\" in \"{}\".",
+                                                state.dataExternalInterface->inpVarNames(i),
+                                                simCfgFilNam));
+                } else {
+                    ShowSevereError(state,
+                                    std::format("ExternalInterface: Error, xml file \"{}\" declares variable \"{}\",",
+                                                simCfgFilNam,
+                                                state.dataExternalInterface->inpVarNames(i)));
+                    ShowContinueError(state, "but variable was not found in idf file.");
+                }
                 state.dataExternalInterface->ErrorsFound = true;
             }
         }
@@ -1333,29 +1341,6 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
 
         for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
             auto &fmu = state.dataExternalInterface->FMU(i);
-            int j = 1;
-            for (int k = 1; k <= NumFMUInputVariables; ++k) {
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         cCurrentModuleObject,
-                                                                         k,
-                                                                         state.dataIPShortCut->cAlphaArgs,
-                                                                         NumAlphas,
-                                                                         state.dataIPShortCut->rNumericArgs,
-                                                                         NumNumbers,
-                                                                         IOStatus,
-                                                                         _,
-                                                                         _,
-                                                                         state.dataIPShortCut->cAlphaFieldNames,
-                                                                         state.dataIPShortCut->cNumericFieldNames);
-                if (Util::SameString(state.dataIPShortCut->cAlphaArgs(3), fmu.Name)) {
-                    fmu.TotNumOutputVariablesSchedule = j;
-                    ++j;
-                }
-            }
-        }
-
-        for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
-            auto &fmu = state.dataExternalInterface->FMU(i);
             for (int j = 1; j <= fmu.NumInstances; ++j) {
                 auto &fmuInst = fmu.Instance(j);
                 fmuInst.fmuOutputVariableSchedule.allocate(NumFMUInputVariables);
@@ -1378,7 +1363,6 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
                         Util::SameString(state.dataIPShortCut->cAlphaArgs(4), fmuInst.Name)) {
                         fmuInst.fmuOutputVariableSchedule(k).Name = state.dataIPShortCut->cAlphaArgs(5);
                         fmuInst.eplusInputVariableSchedule(k).Name = state.dataIPShortCut->cAlphaArgs(1);
-                        fmuInst.eplusInputVariableSchedule(k).InitialValue = state.dataIPShortCut->rNumericArgs(1);
 
                         // get the value reference by using the FMU name and the variable name.
 
@@ -1419,7 +1403,8 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
                             StopExternalInterfaceIfError(state);
                         }
 
-                        fmuInst.eplusInputVariableSchedule(k).VarIndex = Sched::GetScheduleNum(state, fmuInst.eplusInputVariableSchedule(k).Name);
+                        fmuInst.eplusInputVariableSchedule(k).VarIndex =
+                            Sched::GetExternalInterfaceDayScheduleNum(state, fmuInst.eplusInputVariableSchedule(k).Name);
                         fmuInst.NumOutputVariablesSchedule = k;
                         if (fmuInst.eplusInputVariableSchedule(k).VarIndex <= 0) {
                             ShowSevereError(state,
@@ -1439,29 +1424,6 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
         // corresponding input variables in EnergyPlus -- variable).
         cCurrentModuleObject = "ExternalInterface:FunctionalMockupUnitImport:To:Variable";
         NumFMUInputVariables = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, cCurrentModuleObject);
-
-        for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
-            auto &fmu = state.dataExternalInterface->FMU(i);
-            int j = 1;
-            for (int k = 1; k <= NumFMUInputVariables; ++k) {
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         cCurrentModuleObject,
-                                                                         k,
-                                                                         state.dataIPShortCut->cAlphaArgs,
-                                                                         NumAlphas,
-                                                                         state.dataIPShortCut->rNumericArgs,
-                                                                         NumNumbers,
-                                                                         IOStatus,
-                                                                         _,
-                                                                         _,
-                                                                         state.dataIPShortCut->cAlphaFieldNames,
-                                                                         state.dataIPShortCut->cNumericFieldNames);
-                if (Util::SameString(state.dataIPShortCut->cAlphaArgs(2), fmu.Name)) {
-                    fmu.TotNumOutputVariablesVariable = j;
-                    ++j;
-                }
-            }
-        }
 
         for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
             auto &fmu = state.dataExternalInterface->FMU(i);
@@ -1546,29 +1508,6 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
         // corresponding input variables in EnergyPlus -- actuator).
         cCurrentModuleObject = "ExternalInterface:FunctionalMockupUnitImport:To:Actuator";
         NumFMUInputVariables = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, cCurrentModuleObject);
-
-        for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
-            auto &fmu = state.dataExternalInterface->FMU(i);
-            int j = 1;
-            for (int k = 1; k <= NumFMUInputVariables; ++k) {
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         cCurrentModuleObject,
-                                                                         k,
-                                                                         state.dataIPShortCut->cAlphaArgs,
-                                                                         NumAlphas,
-                                                                         state.dataIPShortCut->rNumericArgs,
-                                                                         NumNumbers,
-                                                                         IOStatus,
-                                                                         _,
-                                                                         _,
-                                                                         state.dataIPShortCut->cAlphaFieldNames,
-                                                                         state.dataIPShortCut->cNumericFieldNames);
-                if (Util::SameString(state.dataIPShortCut->cAlphaArgs(5), fmu.Name)) {
-                    fmu.TotNumOutputVariablesActuator = j;
-                    ++j;
-                }
-            }
-        }
 
         for (int i = 1; i <= state.dataExternalInterface->NumFMUObjects; ++i) {
             auto &fmu = state.dataExternalInterface->FMU(i);

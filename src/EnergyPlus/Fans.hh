@@ -111,7 +111,7 @@ namespace Fans {
                               ObjexxFCL::Optional<Real64 const> pressureRise = _,     // Pressure difference to use for DeltaPress
                               ObjexxFCL::Optional<Real64 const> flowFraction = _,     // Flow fraction in operating mode 1
                               ObjexxFCL::Optional<Real64 const> massFlowRate1 = _,    // Mass flow rate in operating mode 1 [kg/s]
-                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Run time fraction in operating mode 1
+                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Mode 1 runtime, or fan on-time when using average airflow
                               ObjexxFCL::Optional<Real64 const> massFlowRate2 = _,    // Mass flow rate in operating mode 2 [kg/s]
                               ObjexxFCL::Optional<Real64 const> runTimeFraction2 = _, // Run time fraction in operating mode 2
                               ObjexxFCL::Optional<Real64 const> pressureRise2 = _     // Pressure difference to use for operating mode 2
@@ -416,6 +416,8 @@ namespace Fans {
                             ObjexxFCL::Optional<Real64 const> pressureRise2 // Pressure difference to use for operating mode 2
         );
 
+        void setRuntimeFractionFromParent(EnergyPlusData const &state, Real64 fraction);
+
         void update(EnergyPlusData &state) override;
 
         void report(EnergyPlusData &state) override;
@@ -428,7 +430,10 @@ namespace Fans {
         Real64 elecPowerPerFlowRate = 0.0;                    // scaling factor for PowerPerFlow method
         Real64 elecPowerPerFlowRatePerPressure = 0.0;         // scaling factor for PowerPerFlowPerPressure
         Real64 nightVentPressureDelta = 0.0;                  // fan pressure rise during night ventilation mode
-        Real64 nightVentFlowFraction = 0.0;                   // fan's flow fraction during night ventilation mode, not used
+        Real64 nightVentTotalEff = 0.0;                       // fan total efficiency during night ventilation mode, 0.0 means not specified
+        Real64 nightVentMotorEff = 0.0;                       // fan motor efficiency during night ventilation mode, 0.0 means not specified
+        Real64 nightVentMotorInAirFrac = 0.0;                 // motor in air stream fraction during night ventilation mode
+        bool nightVentMotorInAirFracSpecified = false;        // true if a night ventilation motor in air stream fraction was input
         Real64 zoneRadFract = 0.0;                            // thermal radiation split for motor losses
         Real64 qdotConvZone = 0.0;                            // fan power lost to surrounding zone by convection to air (W)
         Real64 qdotRadZone = 0.0;                             // fan power lost to surrounding zone by radiation to zone surfaces(W)

@@ -85,7 +85,7 @@ namespace EnergyPlus::RuntimeLanguageProcessor {
 // Using/Aliasing
 using namespace DataRuntimeLanguage;
 
-void InitializeRuntimeLanguage(EnergyPlusData &state)
+void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom)
 {
 
     // SUBROUTINE INFORMATION:
@@ -102,7 +102,6 @@ void InitializeRuntimeLanguage(EnergyPlusData &state)
     Real64 TimeStepSys = state.dataHVACGlobal->TimeStepSys;
 
     Real64 tmpCurrentTime(0.0);
-    Real64 tmpMinutes(0.0);
     Real64 tmpHours(0.0);
     Real64 tmpCurEnvirNum(0.0);
     Array1D_int datevalues(8);
@@ -201,15 +200,23 @@ void InitializeRuntimeLanguage(EnergyPlusData &state)
     tmpHours = double(state.dataGlobal->HourOfDay - 1); // no, just stay on 0..23+ DSTadjust ! offset by 1 and daylight savings time
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->HourVariableNum).Value = SetErlValueNumber(tmpHours);
 
-    if (TimeStepSys < state.dataGlobal->TimeStepZone) {
-        // CurrentTime is for end of zone timestep, need to account for system timestep
+    constexpr Real64 zoneEndTolerance = 1.0e-9; // hours, to allow for roundoff from accumulating system timesteps
+    bool const isInteriorSystemStep = isSystemTimestepCallingPoint(iCalledFrom) && TimeStepSys > 0.0 &&
+                                      SysTimeElapsed + TimeStepSys < state.dataGlobal->TimeStepZone - zoneEndTolerance;
+    if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather) {
+        // SetCurrentWeather has not advanced CurrentTime to this zone timestep yet.
+        tmpCurrentTime = tmpHours + state.dataGlobal->TimeStep * state.dataGlobal->TimeStepZone;
+    } else if (isInteriorSystemStep) {
         tmpCurrentTime = state.dataGlobal->CurrentTime - state.dataGlobal->TimeStepZone + SysTimeElapsed + TimeStepSys;
     } else {
         tmpCurrentTime = state.dataGlobal->CurrentTime;
     }
     state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->CurrentTimeVariableNum).Value = SetErlValueNumber(tmpCurrentTime);
-    tmpMinutes = ((tmpCurrentTime - double(state.dataGlobal->HourOfDay - 1)) * 60.0); // -1.0 // off by 1
-    state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->MinuteVariableNum).Value = SetErlValueNumber(tmpMinutes);
+
+    // Zone timesteps end on whole minutes, and Erl compares these values exactly.
+    Real64 const minutes = (tmpCurrentTime - tmpHours) * Constant::rMinutesInHour;
+    state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->MinuteVariableNum).Value =
+        SetErlValueNumber(isInteriorSystemStep ? minutes : std::round(minutes));
     // Subtract 7 from HolidayIndex to maintain compatibility for EMS where 1=Holiday,2=SummerDesignDay, 3=WinterDesignDay, 4=CustomDay1,
     // 5=CustomDay2, but not <0
     if (state.dataEnvrn->HolidayIndex == 0) {
@@ -236,6 +243,21 @@ void InitializeRuntimeLanguage(EnergyPlusData &state)
         state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->WarmUpFlagNum).Value = SetErlValueNumber(1.0);
     } else {
         state.dataRuntimeLang->ErlVariable(state.dataRuntimeLangProcessor->WarmUpFlagNum).Value = SetErlValueNumber(0.0);
+    }
+}
+
+bool isSystemTimestepCallingPoint(EMSManager::EMSCallFrom iCalledFrom)
+{
+    switch (iCalledFrom) {
+    case EMSManager::EMSCallFrom::BeforeHVACManagers:
+    case EMSManager::EMSCallFrom::AfterHVACManagers:
+    case EMSManager::EMSCallFrom::HVACIterationLoop:
+    case EMSManager::EMSCallFrom::UserDefinedComponentModel:
+    case EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting:
+    case EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -283,6 +305,9 @@ void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state)
             continue;
         }
         if (ErlVariableNum == state.dataRuntimeLangProcessor->ActualTimeNum) {
+            continue;
+        }
+        if (ErlVariableNum == state.dataRuntimeLangProcessor->TimeStepsPerHourVariableNum) {
             continue;
         }
 
@@ -860,7 +885,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                     // #10279 - We don't do `thisErlVar.Value = ReturnValue;` because we don't want to copy TrendVariable stuff
                     thisErlVar.Value.Type = ReturnValue.Type;
                     thisErlVar.Value.Number = ReturnValue.Number;
-                    // thisErlVar.Value.String = ReturnValue.String;
                     thisErlVar.Value.Error = ReturnValue.Error;
                     thisErlVar.Value.initialized = ReturnValue.initialized;
                     if (thisErlVar.IsActuator) {
@@ -875,7 +899,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Run) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 ReturnValue = EvaluateStack(state, thisInstruction.Argument1);
             } else if ((SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::If) ||
@@ -901,14 +924,12 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
                 // For debug purposes only...
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = ""; // IntegerToString(InstructionNum)
 
                 continue;
                 // PE if this ever went out of bounds, would the DO loop save it?  or need check here?
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::EndIf) {
                 ReturnValue.Type = Value::String;
-                ReturnValue.String = "";
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::While) {
@@ -1803,9 +1824,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
     Real64 UnitCircleTest;  // local temporary for Box-Muller algo
     Real64 TestValue;       // local temporary
 
-    // Object Data
-    Array1D<ErlValueType> Operand;
-
     constexpr std::string_view EMSBuiltInFunction = "EMS Built-In Function";
 
     ReturnValue.Type = Value::Number;
@@ -1813,25 +1831,46 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
 
     if (ExpressionNum > 0) {
         auto const &thisErlExpression = state.dataRuntimeLang->ErlExpression(ExpressionNum);
-        // is there a way to keep these and not allocate and deallocate all the time?
-        Operand.allocate(thisErlExpression.NumOperands);
+        // Reuse an operand buffer per recursion depth rather than allocating a new array on every call.
+        // std::deque keeps references to existing buffers valid when a deeper level is added.
+        auto &langProc = *state.dataRuntimeLangProcessor;
+        if (langProc.OperandPoolDepth >= static_cast<int>(langProc.OperandPool.size())) {
+            langProc.OperandPool.emplace_back();
+        }
+        auto &Operand = langProc.OperandPool[langProc.OperandPoolDepth];
+        struct OperandPoolDepthGuard
+        {
+            int &depth;
+            explicit OperandPoolDepthGuard(int &d) : depth(d)
+            {
+                ++depth;
+            }
+            ~OperandPoolDepthGuard()
+            {
+                --depth;
+            }
+        } const depthGuard(langProc.OperandPoolDepth);
+        if (static_cast<int>(Operand.size()) < thisErlExpression.NumOperands) {
+            Operand.allocate(thisErlExpression.NumOperands);
+        }
         // Reduce operands down to literals
         for (int OperandNum = 1; OperandNum <= thisErlExpression.NumOperands; ++OperandNum) {
             auto &thisOperand = Operand(OperandNum);
-            thisOperand = thisErlExpression.Operand(OperandNum);
-            if (thisOperand.Type == Value::Expression) {
-                thisOperand = EvaluateExpression(state, thisOperand.Expression, seriousErrorFound); // recursive call
+            auto const &operandDef = thisErlExpression.Operand(OperandNum);
+            if (operandDef.Type == Value::Expression) {
+                thisOperand = EvaluateExpression(state, operandDef.Expression, seriousErrorFound); // recursive call
                 // check if recursive call found an error in nested expression, want to preserve error message from that
                 if (seriousErrorFound) {
                     ReturnValue.Type = Value::Error;
                     ReturnValue.Error = thisOperand.Error;
                 }
 
-            } else if (thisOperand.Type == Value::Variable) {
-                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(thisOperand.Variable);
+            } else if (operandDef.Type == Value::Variable) {
+                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(operandDef.Variable);
                 if (thisErlVar.Value.initialized) { // check that value has been initialized
                     thisOperand = thisErlVar.Value;
                 } else { // value has never been set
+                    thisOperand = operandDef;
 
                     ReturnValue.Type = Value::Error;
                     ReturnValue.Error =
@@ -1848,6 +1887,8 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
                         }
                     }
                 }
+            } else {
+                thisOperand = operandDef;
             }
         }
 
@@ -2767,7 +2808,6 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
             } break;
             } // switch (FunctionCode)
         }
-        Operand.deallocate();
     }
 
     return ReturnValue;
@@ -3809,51 +3849,6 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
     return newValue;
 }
 
-ErlValueType StringValue(std::string const &String)
-{
-    // FUNCTION INFORMATION:
-    //       AUTHOR         P. Ellis
-    //       DATE WRITTEN   unknown
-    //       MODIFIED       na
-    //       RE-ENGINEERED  na
-
-    // PURPOSE OF THIS FUNCTION:
-    // convert string to Erl Value structure
-
-    // METHODOLOGY EMPLOYED:
-    // <description>
-
-    // REFERENCES:
-    // na
-
-    // USE STATEMENTS:
-    // na
-
-    // Return value
-    ErlValueType Value;
-
-    // Locals
-    // FUNCTION ARGUMENT DEFINITIONS:
-    // na
-
-    // FUNCTION PARAMETER DEFINITIONS:
-    // na
-
-    // INTERFACE BLOCK SPECIFICATIONS:
-    // na
-
-    // DERIVED TYPE DEFINITIONS:
-    // na
-
-    // FUNCTION LOCAL VARIABLE DECLARATIONS:
-    // na
-
-    Value.Type = Value::String;
-    Value.String = String;
-
-    return Value;
-}
-
 std::string ValueToString(ErlValueType const &Value)
 {
     // FUNCTION INFORMATION:
@@ -3892,14 +3887,6 @@ std::string ValueToString(ErlValueType const &Value)
         } else {
             String = std::format("{:.6E}", Value.Number); // scientific notation representation for small numbers
         }
-        break;
-
-    case Value::String:
-        String = Value.String;
-        break;
-
-    case Value::Array:
-        // TBD
         break;
 
     case Value::Error:

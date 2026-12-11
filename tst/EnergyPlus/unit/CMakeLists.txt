@@ -8,6 +8,10 @@ else()
   add_compile_definitions(EP_nocache_Psychrometrics)
 endif()
 
+if(USE_PSYCH_STATS)
+  add_compile_definitions(EP_psych_stats)
+endif()
+
 if(USE_PSYCH_ERRORS)
   add_compile_definitions(EP_psych_errors)
 endif()
@@ -125,6 +129,7 @@ set(test_src
     ExhaustSystem.unit.cc
     ExtendedHI.unit.cc
     ExteriorEnergyUse.unit.cc
+    ExternalInterface.unit.cc
     FanCoilUnits.unit.cc
     Fans.unit.cc
     FaultsManager.unit.cc
@@ -166,6 +171,7 @@ set(test_src
     HWBaseboardRadiator.unit.cc
     HeatBalFiniteDiffManager.unit.cc
     HeatBalanceAirManager.unit.cc
+    HeatBalanceHAMTManager.unit.cc
     HeatBalanceIntRadExchange.unit.cc
     HeatBalanceKivaManager.unit.cc
     HeatBalanceManager.unit.cc

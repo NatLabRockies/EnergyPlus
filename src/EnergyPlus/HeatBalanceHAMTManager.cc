@@ -876,7 +876,6 @@ namespace HeatBalanceHAMTManager {
 
                     matCell.rh = mat->irh;
                     matCell.rhp1 = mat->irh;
-                    matCell.rhp2 = mat->irh;
 
                     matCell.density = mat->Density;
                     matCell.spech = mat->SpecHeat;
@@ -1140,7 +1139,6 @@ namespace HeatBalanceHAMTManager {
             auto &extCell = s_hbh->cells(s_hbh->Extcell(sid));
             extCell.rh = 0.0;
             extCell.rhp1 = 0.0;
-            extCell.rhp2 = 0.0;
 
             extCell.temp = 10.0;
             extCell.tempp1 = 10.0;
@@ -1149,7 +1147,6 @@ namespace HeatBalanceHAMTManager {
             auto &intCell = s_hbh->cells(s_hbh->Intcell(sid));
             intCell.rh = 0.0;
             intCell.rhp1 = 0.0;
-            intCell.rhp2 = 0.0;
 
             intCell.temp = 10.0;
             intCell.tempp1 = 10.0;
@@ -1165,7 +1162,6 @@ namespace HeatBalanceHAMTManager {
 
                 cell.rh = mat->irh;
                 cell.rhp1 = mat->irh;
-                cell.rhp2 = mat->irh;
             }
             s_hbh->MyEnvrnFlag(sid) = false;
         }
@@ -1259,14 +1255,22 @@ namespace HeatBalanceHAMTManager {
             cell.tempp1 = cell.temp;
             cell.tempp2 = cell.temp;
             cell.rhp1 = cell.rh;
-            cell.rhp2 = cell.rh;
         }
         for (int cid = s_hbh->Intcell(sid) + 1; cid <= s_hbh->lastcell(sid); ++cid) {
             auto &cell = s_hbh->cells(cid);
             cell.tempp1 = cell.temp;
             cell.tempp2 = cell.temp;
             cell.rhp1 = cell.rh;
-            cell.rhp2 = cell.rh;
+        }
+
+        // WVDC depends only on a cell's tempp1 (the barometric pressure is fixed during this call), so keep it with the cell and
+        // refresh it whenever tempp1 changes, instead of recomputing it for every adjacency in both the heat and moisture loops
+        Real64 const ambp = state.dataEnvrn->OutBaroPress;
+        for (int cid = s_hbh->firstcell(sid); cid <= s_hbh->lastcell(sid); ++cid) {
+            auto &cell = s_hbh->cells(cid);
+            if (cell.matid > 0) {
+                cell.wvdcp1 = WVDC(cell.tempp1, ambp);
+            }
         }
 
         itter = 0;
@@ -1317,7 +1321,7 @@ namespace HeatBalanceHAMTManager {
                     if (cell.vtc > 0) {
                         vaporr1 = 1.0 / (cell.overlap(ii) * cell.vtc);
                     } else if (cell.matid > 0) {
-                        vaporr1 = (cell.dist(ii) * cell.mu) / (cell.overlap(ii) * WVDC(cell.tempp1, state.dataEnvrn->OutBaroPress));
+                        vaporr1 = (cell.dist(ii) * cell.mu) / (cell.overlap(ii) * cell.wvdcp1);
                     } else {
                         vaporr1 = 0.0;
                     }
@@ -1334,7 +1338,7 @@ namespace HeatBalanceHAMTManager {
                     if (adjCell.vtc > 0) {
                         vaporr2 = 1.0 / (cell.overlap(ii) * adjCell.vtc);
                     } else if (adjCell.matid > 0) {
-                        vaporr2 = adjCell.mu * adjCell.dist(adjl) / (WVDC(adjCell.tempp1, state.dataEnvrn->OutBaroPress) * cell.overlap(ii));
+                        vaporr2 = adjCell.mu * adjCell.dist(adjl) / (adjCell.wvdcp1 * cell.overlap(ii));
                     } else {
                         vaporr2 = 0.0;
                     }
@@ -1372,11 +1376,20 @@ namespace HeatBalanceHAMTManager {
 
                 // Calculate the temperature for the next time step
                 cell.tempp1 = (torsum + qvp + cell.Qadds + (tcap * cell.temp / s_hbh->deltat)) / (oorsum + (tcap / s_hbh->deltat));
+                if (cell.matid > 0) {
+                    cell.wvdcp1 = WVDC(cell.tempp1, ambp);
+                }
             }
 
-            // Check for silly temperatures
-            tempmax = maxval(s_hbh->cells, &subcell::tempp1);
-            tempmin = minval(s_hbh->cells, &subcell::tempp1);
+            // Check this surface's cell temperatures against the simulation limits.
+            tempmax = s_hbh->cells(s_hbh->firstcell(sid)).tempp1;
+            tempmin = tempmax;
+            for (int cid = s_hbh->firstcell(sid) + 1; cid <= s_hbh->lastcell(sid); ++cid) {
+                Real64 const tempp1 = s_hbh->cells(cid).tempp1;
+                tempmax = max(tempmax, tempp1);
+                tempmin = std::fmin(tempmin, tempp1);
+            }
+
             if (tempmax > state.dataHeatBalSurf->MaxSurfaceTempLimit) {
                 if (!state.dataGlobal->WarmupFlag) {
                     ++state.dataErrTracking->ErrorSummaryCount[static_cast<size_t>(DataErrorTracking::ErrorSummaryType::TemperatureHighOutOfBounds)];
@@ -1460,7 +1473,7 @@ namespace HeatBalanceHAMTManager {
                     if (cell.vtc > 0) {
                         vaporr1 = 1.0 / (cell.overlap(ii) * cell.vtc);
                     } else if (cell.matid > 0) {
-                        vaporr1 = (cell.dist(ii) * cell.mu) / (cell.overlap(ii) * WVDC(cell.tempp1, state.dataEnvrn->OutBaroPress));
+                        vaporr1 = (cell.dist(ii) * cell.mu) / (cell.overlap(ii) * cell.wvdcp1);
                     } else {
                         vaporr1 = 0.0;
                     }
@@ -1469,7 +1482,7 @@ namespace HeatBalanceHAMTManager {
                     if (adjCell.vtc > 0) {
                         vaporr2 = 1.0 / (cell.overlap(ii) * adjCell.vtc);
                     } else if (adjCell.matid > 0) {
-                        vaporr2 = (adjCell.dist(adjl) * adjCell.mu) / (cell.overlap(ii) * WVDC(adjCell.tempp1, state.dataEnvrn->OutBaroPress));
+                        vaporr2 = (adjCell.dist(adjl) * adjCell.mu) / (cell.overlap(ii) * adjCell.wvdcp1);
                     } else {
                         vaporr2 = 0.0;
                     }
@@ -1535,7 +1548,6 @@ namespace HeatBalanceHAMTManager {
             for (int cid = s_hbh->firstcell(sid); cid <= s_hbh->lastcell(sid); ++cid) {
                 auto &cell = s_hbh->cells(cid);
                 cell.tempp2 = cell.tempp1;
-                cell.rhp2 = cell.rhp1;
             }
         }
 

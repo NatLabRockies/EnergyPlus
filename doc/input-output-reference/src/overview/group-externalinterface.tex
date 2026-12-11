@@ -31,7 +31,7 @@ This input object is similar to \hyperref[schedulecompact]{Schedule:Compact}. Ho
 
 \paragraph{Field: Name}\label{field-name-1-015}
 
-This field should contain a unique (within all DaySchedules) designation for this schedule. It is referenced by WeekSchedules to define the appropriate schedule values.
+Enter a unique EnergyPlus schedule name. Use this name in \texttt{variables.cfg} and in IDF objects that reference the schedule.
 
 \paragraph{Field: Schedule Type Limits Name}\label{field-schedule-type-limits-name}
 
@@ -209,7 +209,7 @@ This input object is similar to \hyperref[schedulecompact]{Schedule:Compact}. Ho
 
 \subsubsection{Inputs}\label{inputs-6-009}
 
-\paragraph{Field: EnergyPlus Variable Name}\label{field-energyplus-variable-name-1}
+\paragraph{Field: Name}\label{field-energyplus-variable-name-1}
 
 This field contains a unique (within all Schedules) designation for this schedule in EnergyPlus.
 
@@ -235,7 +235,7 @@ This field contains the schedule value that is used during the system sizing.
 
 \begin{lstlisting}
 ExternalInterface:FunctionalMockupUnitImport:To:Schedule,
-  FMU_OthEquSen_ZoneOne,      !- EnergyPlus Variable Name
+  FMU_OthEquSen_ZoneOne,      !- Name
   Any Number,                 !- Schedule Type Limits Names
   MoistAir.fmu,               !- FMU File Name
   Model1,                     !- FMU Instance Name
@@ -243,7 +243,7 @@ ExternalInterface:FunctionalMockupUnitImport:To:Schedule,
   0;                          !- Initial Value
 
 ExternalInterface:FunctionalMockupUnitImport:To:Schedule,
-  FMU_OthEquLat_ZoneOne,      !- EnergyPlus Variable Name
+  FMU_OthEquLat_ZoneOne,      !- Name
   Any Number,                 !- Schedule Type Limits Names
   MoistAir.fmu,               !- FMU File Name
   Model1,                     !- FMU Instance Name
@@ -386,7 +386,7 @@ This object is similar to \hyperref[schedulecompact]{Schedule:Compact}. However,
 
 \subsubsection{Inputs}\label{inputs-10-005}
 
-\paragraph{Field: EnergyPlus Variable Name}\label{field-energyplus-variable-name-5}
+\paragraph{Field: Schedule Name}\label{field-energyplus-variable-name-5}
 
 This field contains a unique (within all Schedules) designation for this schedule in EnergyPlus.
 
@@ -404,7 +404,7 @@ This field contains the schedule value that is used during the warm-up period an
 
 \begin{lstlisting}
 ExternalInterface:FunctionalMockupUnitExport:To:Schedule,
-  FMU_OthEquSen_ZoneOne,      !- EnergyPlus Variable Name
+  FMU_OthEquSen_ZoneOne,      !- Schedule Name
   Any Number,                 !- Schedule Type Limits Names
   QSensible,                  !- FMU Variable Name
   0;                          !- Initial Value

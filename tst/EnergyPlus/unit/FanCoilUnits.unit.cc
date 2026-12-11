@@ -117,7 +117,6 @@ TEST_F(EnergyPlusFixture, MultiStage4PipeFanCoilHeatingTest)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -437,7 +436,6 @@ TEST_F(EnergyPlusFixture, MultiStage4PipeFanCoilCoolingTest)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -755,7 +753,6 @@ TEST_F(EnergyPlusFixture, ConstantFanVariableFlowFanCoilHeatingTest)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -1162,7 +1159,6 @@ TEST_F(EnergyPlusFixture, ElectricCoilFanCoilHeatingTest)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -1479,7 +1475,6 @@ TEST_F(EnergyPlusFixture, ConstantFanVariableFlowFanCoilCoolingTest)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -1847,7 +1842,6 @@ TEST_F(EnergyPlusFixture, FanCoil_ASHRAE90VariableFan)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -2264,7 +2258,6 @@ TEST_F(EnergyPlusFixture, Test_TightenWaterFlowLimits)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -2562,7 +2555,6 @@ TEST_F(EnergyPlusFixture, FanCoil_CyclingFanMode)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -2991,7 +2983,6 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -3071,8 +3062,10 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
         "      ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "      0.5,                     !- Fan Total Efficiency",
         "      ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "      ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "      ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "      ,                        !- Night Ventilation Mode Flow Fraction",
+        "      ,                        !- Night Ventilation Mode Motor Efficiency",
+        "      ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "      ,                        !- Motor Loss Zone Name",
         "      ,                        !- Motor Loss Radiative Fraction",
         "      General,                 !- End-Use Subcategory",
@@ -3393,7 +3386,6 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -3473,8 +3465,10 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
         "  ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  ,                        !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",
@@ -3759,7 +3753,6 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanContFanMode)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -3839,8 +3832,10 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanContFanMode)
         "  ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  ,                        !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",
@@ -4124,7 +4119,6 @@ TEST_F(EnergyPlusFixture, FanCoil_CalcFanCoilElecHeatCoilPLRResidual)
     state->dataEnvrn->OutBaroPress = 101325.0;
     state->dataEnvrn->StdRhoAir = 1.20;
     state->dataWaterCoils->GetWaterCoilsInputFlag = true;
-    state->dataGlobalNames->NumCoils = 0;
     state->dataGlobal->TimeStepsInHour = 1;
     state->dataGlobal->TimeStep = 1;
     state->dataGlobal->MinutesInTimeStep = 60;
@@ -4204,8 +4198,10 @@ TEST_F(EnergyPlusFixture, FanCoil_CalcFanCoilElecHeatCoilPLRResidual)
         "  ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  ,                        !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",

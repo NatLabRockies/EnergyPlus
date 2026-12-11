@@ -49,6 +49,7 @@
 #ifdef DEBUG_ARITHM_MSVC
 #    include <cfloat>
 #endif
+#include <cmath>
 #include <format>
 #include <memory>
 #include <vector>
@@ -2344,9 +2345,8 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
 DCtoACInverter::DCtoACInverter(EnergyPlusData &state, std::string const &objectName)
     : aCPowerOut_(0.0), aCEnergyOut_(0.0), efficiency_(0.0), dCPowerIn_(0.0), dCEnergyIn_(0.0), conversionLossPower_(0.0), conversionLossEnergy_(0.0),
       conversionLossEnergyDecrement_(0.0), thermLossRate_(0.0), thermLossEnergy_(0.0), qdotConvZone_(0.0), qdotRadZone_(0.0), ancillACuseRate_(0.0),
-      ancillACuseEnergy_(0.0), modelType_(InverterModelType::Invalid), heatLossesDestination_(ThermalLossDestination::Invalid), zoneNum_(0),
-      zoneRadFract_(0.0), nominalVoltage_(0.0), nomVoltEfficiencyARR_(6, 0.0), ratedPower_(0.0), minPower_(0.0), maxPower_(0.0), minEfficiency_(0.0),
-      maxEfficiency_(0.0), standbyPower_(0.0)
+      ancillACuseEnergy_(0.0), modelType_(InverterModelType::Invalid), zoneNum_(0), zoneRadFract_(0.0), nomVoltEfficiencyARR_(6, 0.0),
+      ratedPower_(0.0), minPower_(0.0), maxPower_(0.0), minEfficiency_(0.0), maxEfficiency_(0.0), standbyPower_(0.0)
 {
     // initialize
     nomVoltEfficiencyARR_.resize(6, 0.0);
@@ -2415,7 +2415,6 @@ DCtoACInverter::DCtoACInverter(EnergyPlusData &state, std::string const &objectN
         if (modelType_ == InverterModelType::PVWatts) {
             availSched_ = Sched::GetScheduleAlwaysOn(state);
             zoneNum_ = 0;
-            heatLossesDestination_ = ThermalLossDestination::LostToOutside;
             zoneRadFract_ = 0;
         } else if (s_ipsc->lAlphaFieldBlanks(2)) {
             availSched_ = Sched::GetScheduleAlwaysOn(state);
@@ -2425,15 +2424,10 @@ DCtoACInverter::DCtoACInverter(EnergyPlusData &state, std::string const &objectN
                 errorsFound = true;
             }
 
-            if (s_ipsc->lAlphaFieldBlanks(3)) {
-                heatLossesDestination_ = ThermalLossDestination::LostToOutside;
-            } else if ((zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(3), state.dataHeatBal->Zone)) == 0) {
-                heatLossesDestination_ = ThermalLossDestination::LostToOutside;
+            if (!s_ipsc->lAlphaFieldBlanks(3) && (zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(3), state.dataHeatBal->Zone)) == 0) {
                 ShowWarningItemNotFound(
                     state, eoh, s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3), "Inverter heat losses will not be added to a zone");
                 // continue with simulation but inverter losses not sent to a zone.
-            } else {
-                heatLossesDestination_ = ThermalLossDestination::ZoneGains;
             }
             zoneRadFract_ = s_ipsc->rNumericArgs(1);
         }
@@ -2444,7 +2438,6 @@ DCtoACInverter::DCtoACInverter(EnergyPlusData &state, std::string const &objectN
             ratedPower_ = s_ipsc->rNumericArgs(2);
             standbyPower_ = s_ipsc->rNumericArgs(3);
 
-            nominalVoltage_ = s_ipsc->rNumericArgs(4);
             nomVoltEfficiencyARR_[0] = s_ipsc->rNumericArgs(5);
             nomVoltEfficiencyARR_[1] = s_ipsc->rNumericArgs(6);
             nomVoltEfficiencyARR_[2] = s_ipsc->rNumericArgs(7);
@@ -2797,6 +2790,13 @@ void DCtoACInverter::simulate(EnergyPlusData &state, Real64 const powerIntoInver
         // now calculate Inverter based on model type
         calcEfficiency(state);
         aCPowerOut_ = efficiency_ * dCPowerIn_;
+        if (modelType_ == InverterModelType::CurveFuncOfPower) {
+            if (aCPowerOut_ < minPower_) {
+                aCPowerOut_ = 0.0;
+            } else {
+                aCPowerOut_ = min(aCPowerOut_, maxPower_);
+            }
+        }
         aCEnergyOut_ = aCPowerOut_ * (state.dataHVACGlobal->TimeStepSysSec);
 
         if (aCPowerOut_ == 0.0) {
@@ -2826,7 +2826,7 @@ void DCtoACInverter::simulate(EnergyPlusData &state, Real64 const powerIntoInver
 ACtoDCConverter::ACtoDCConverter(EnergyPlusData &state, std::string const &objectName)
     : efficiency_(0.0), aCPowerIn_(0.0), aCEnergyIn_(0.0), dCPowerOut_(0.0), dCEnergyOut_(0.0), conversionLossPower_(0.0), conversionLossEnergy_(0.0),
       conversionLossEnergyDecrement_(0.0), thermLossRate_(0.0), thermLossEnergy_(0.0), qdotConvZone_(0.0), qdotRadZone_(0.0), ancillACuseRate_(0.0),
-      ancillACuseEnergy_(0.0), modelType_(ConverterModelType::Invalid), heatLossesDestination_(ThermalLossDestination::Invalid), zoneNum_(0),
+      ancillACuseEnergy_(0.0), modelType_(ConverterModelType::Invalid), zoneNum_(0),
       zoneRadFract_(0.0), // radiative fraction for thermal losses to zone
       standbyPower_(0.0), maxPower_(0.0)
 {
@@ -2903,15 +2903,10 @@ ACtoDCConverter::ACtoDCConverter(EnergyPlusData &state, std::string const &objec
 
         standbyPower_ = s_ipsc->rNumericArgs(3);
 
-        if (s_ipsc->lAlphaFieldBlanks(5)) {
-            heatLossesDestination_ = ThermalLossDestination::LostToOutside;
-        } else if ((zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(5), state.dataHeatBal->Zone)) == 0) {
-            heatLossesDestination_ = ThermalLossDestination::LostToOutside;
+        if (!s_ipsc->lAlphaFieldBlanks(5) && (zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(5), state.dataHeatBal->Zone)) == 0) {
             ShowWarningItemNotFound(
                 state, eoh, s_ipsc->cAlphaFieldNames(5), s_ipsc->cAlphaArgs(5), "Inverter heat losses will not be added to a zone");
             // continue with simulation but inverter losses not sent to a zone.
-        } else {
-            heatLossesDestination_ = ThermalLossDestination::ZoneGains;
         }
 
         zoneRadFract_ = s_ipsc->rNumericArgs(4);
@@ -3113,17 +3108,17 @@ ElectricStorage::ElectricStorage( // main constructor
     EnergyPlusData &state,
     std::string const &objectName)
     : storedPower_(0.0), storedEnergy_(0.0), drawnPower_(0.0), drawnEnergy_(0.0), decrementedEnergyStored_(0.0), maxRainflowArrayBounds_(100),
-      myWarmUpFlag_(false), storageModelMode_(StorageModelType::Invalid), heatLossesDestination_(ThermalLossDestination::Invalid), zoneNum_(0),
-      zoneRadFract_(0.0), startingEnergyStored_(0.0), energeticEfficCharge_(0.0), energeticEfficDischarge_(0.0), maxPowerDraw_(0.0),
-      maxPowerStore_(0.0), maxEnergyCapacity_(0.0), parallelNum_(0), seriesNum_(0), numBattery_(0), cycleBinNum_(0), startingSOC_(0.0),
-      maxAhCapacity_(0.0), availableFrac_(0.0), chargeConversionRate_(0.0), chargedOCV_(0.0), dischargedOCV_(0.0), internalR_(0.0),
-      maxDischargeI_(0.0), cutoffV_(0.0), maxChargeRate_(0.0), lifeCalculation_(false), liIon_dcToDcChargingEff_(0.0), liIon_mass_(0.0),
-      liIon_surfaceArea_(0.0), liIon_Cp_(0.0), liIon_heatTransferCoef_(0.0), liIon_Vfull_(0.0), liIon_Vexp_(0.0), liIon_Vnom_(0.0),
-      liIon_Vnom_default_(0.0), liIon_Qfull_(0.0), liIon_Qexp_(0.0), liIon_Qnom_(0.0), liIon_C_rate_(0.0), thisTimeStepStateOfCharge_(0.0),
-      lastTimeStepStateOfCharge_(0.0), pelNeedFromStorage_(0.0), pelFromStorage_(0.0), pelIntoStorage_(0.0), qdotConvZone_(0.0), qdotRadZone_(0.0),
-      timeElapsed_(0.0), thisTimeStepAvailable_(0.0), thisTimeStepBound_(0.0), lastTimeStepAvailable_(0.0), lastTimeStepBound_(0.0),
-      lastTwoTimeStepAvailable_(0.0), lastTwoTimeStepBound_(0.0), count0_(0), electEnergyinStorage_(0.0), thermLossRate_(0.0), thermLossEnergy_(0.0),
-      storageMode_(0), absoluteSOC_(0.0), fractionSOC_(0.0), batteryCurrent_(0.0), batteryVoltage_(0.0), batteryDamage_(0.0), batteryTemperature_(0.0)
+      myWarmUpFlag_(false), storageModelMode_(StorageModelType::Invalid), zoneNum_(0), zoneRadFract_(0.0), startingEnergyStored_(0.0),
+      energeticEfficCharge_(0.0), energeticEfficDischarge_(0.0), maxPowerDraw_(0.0), maxPowerStore_(0.0), maxEnergyCapacity_(0.0), parallelNum_(0),
+      seriesNum_(0), numBattery_(0), cycleBinNum_(0), startingSOC_(0.0), maxAhCapacity_(0.0), availableFrac_(0.0), chargeConversionRate_(0.0),
+      chargedOCV_(0.0), dischargedOCV_(0.0), internalR_(0.0), maxDischargeI_(0.0), cutoffV_(0.0), maxChargeRate_(0.0), lifeCalculation_(false),
+      liIon_dcToDcEfficiency_(0.0), liIonCellChargePower_(0.0), liIon_mass_(0.0), liIon_surfaceArea_(0.0), liIon_Cp_(0.0),
+      liIon_heatTransferCoef_(0.0), liIon_Vfull_(0.0), liIon_Vexp_(0.0), liIon_Vnom_(0.0), liIon_Vnom_default_(0.0), liIon_Qfull_(0.0),
+      liIon_Qexp_(0.0), liIon_Qnom_(0.0), liIon_C_rate_(0.0), thisTimeStepStateOfCharge_(0.0), lastTimeStepStateOfCharge_(0.0), pelFromStorage_(0.0),
+      pelIntoStorage_(0.0), qdotConvZone_(0.0), qdotRadZone_(0.0), timeElapsed_(0.0), thisTimeStepAvailable_(0.0), thisTimeStepBound_(0.0),
+      lastTimeStepAvailable_(0.0), lastTimeStepBound_(0.0), lastTwoTimeStepAvailable_(0.0), lastTwoTimeStepBound_(0.0), count0_(0),
+      electEnergyinStorage_(0.0), thermLossRate_(0.0), thermLossEnergy_(0.0), storageMode_(0), absoluteSOC_(0.0), fractionSOC_(0.0),
+      batteryCurrent_(0.0), batteryVoltage_(0.0), batteryDamage_(0.0), batteryTemperature_(0.0)
 {
 
     static constexpr std::string_view routineName = "ElectricStorage constructor ";
@@ -3180,15 +3175,10 @@ ElectricStorage::ElectricStorage( // main constructor
             errorsFound = true;
         }
 
-        if (s_ipsc->lAlphaFieldBlanks(3)) {
-            heatLossesDestination_ = ThermalLossDestination::LostToOutside;
-        } else if ((zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(3), state.dataHeatBal->Zone)) == 0) {
-            heatLossesDestination_ = ThermalLossDestination::LostToOutside;
+        if (!s_ipsc->lAlphaFieldBlanks(3) && (zoneNum_ = Util::FindItemInList(s_ipsc->cAlphaArgs(3), state.dataHeatBal->Zone)) == 0) {
             ShowWarningItemNotFound(
                 state, eoh, s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3), "Storage heat losses will not be added to a zone");
             // continue with simulation but storage losses not sent to a zone.
-        } else {
-            heatLossesDestination_ = ThermalLossDestination::ZoneGains;
         }
 
         zoneRadFract_ = s_ipsc->rNumericArgs(1);
@@ -3293,7 +3283,7 @@ ElectricStorage::ElectricStorage( // main constructor
             seriesNum_ = static_cast<int>(state.dataIPShortCut->rNumericArgs(2));
             parallelNum_ = static_cast<int>(state.dataIPShortCut->rNumericArgs(3));
             startingSOC_ = state.dataIPShortCut->lNumericFieldBlanks(4) ? 0.5 : state.dataIPShortCut->rNumericArgs(4);
-            liIon_dcToDcChargingEff_ = state.dataIPShortCut->lNumericFieldBlanks(5) ? 0.95 : state.dataIPShortCut->rNumericArgs(5);
+            liIon_dcToDcEfficiency_ = std::sqrt(state.dataIPShortCut->rNumericArgs(5));
             liIon_mass_ = state.dataIPShortCut->rNumericArgs(6);
             liIon_surfaceArea_ = state.dataIPShortCut->rNumericArgs(7);
             liIon_Cp_ = state.dataIPShortCut->lNumericFieldBlanks(8) ? 1500.0 : state.dataIPShortCut->rNumericArgs(8);
@@ -3631,7 +3621,6 @@ void checkChargeDischargeVoltageCurves(
 
 void ElectricStorage::reinitAtBeginEnvironment()
 {
-    pelNeedFromStorage_ = 0.0;
     pelFromStorage_ = 0.0;
     pelIntoStorage_ = 0.0;
     qdotConvZone_ = 0.0;
@@ -4170,25 +4159,31 @@ void ElectricStorage::simulateLiIonNmcBatteryModel(EnergyPlusData &state,
     // E+ power/energy outputs are positive
     double power{0.0}; // Using double instead of Real64 because SSC is expecting a double
     if (charging) {
-        power = -powerCharge;
+        power = -powerCharge * liIon_dcToDcEfficiency_;
     } else if (discharging) {
-        power = powerDischarge;
+        power = powerDischarge / liIon_dcToDcEfficiency_;
     }
     power *= 0.001; // Convert to kW
     ssc_battery_->runPower(power);
 
     // Store outputs
     const battery_state &battState2{ssc_battery_->get_state()};
+    liIonCellChargePower_ = 0.0;
+    Real64 dcToDcConversionLoss = 0.0;
     if (battState2.P < 0.0) { // negative for charging
         storageMode_ = 2;
-        powerCharge = fabs(battState2.P) * 1000.0; // kW -> W
+        liIonCellChargePower_ = fabs(battState2.P) * 1000.0; // kW -> W
+        powerCharge = liIonCellChargePower_ / liIon_dcToDcEfficiency_;
+        dcToDcConversionLoss = powerCharge - liIonCellChargePower_;
         powerDischarge = 0.0;
         charging = true;
         discharging = false;
     } else if (battState2.P > 0.0) { // positive for discharging
         storageMode_ = 1;
         powerCharge = 0.0;
-        powerDischarge = fabs(battState2.P) * 1000.0; // kW -> W
+        Real64 const liIonCellDischargePower = fabs(battState2.P) * 1000.0; // kW -> W
+        powerDischarge = liIonCellDischargePower * liIon_dcToDcEfficiency_;
+        dcToDcConversionLoss = liIonCellDischargePower - powerDischarge;
         charging = false;
         discharging = true;
     } else {
@@ -4208,7 +4203,7 @@ void ElectricStorage::simulateLiIonNmcBatteryModel(EnergyPlusData &state,
     drawnPower_ = powerDischarge;
     drawnEnergy_ = drawnPower_ * state.dataHVACGlobal->TimeStepSysSec;
     decrementedEnergyStored_ = -storedEnergy_;
-    thermLossRate_ = battState2.thermal->heat_dissipated * 1000.0; // kW -> W
+    thermLossRate_ = battState2.thermal->heat_dissipated * 1000.0 + dcToDcConversionLoss; // kW -> W plus DC-to-DC conversion loss
     thermLossEnergy_ = thermLossRate_ * state.dataHVACGlobal->TimeStepSysSec;
     batteryTemperature_ = battState2.thermal->T_batt;
 
@@ -4245,6 +4240,17 @@ Real64 ElectricStorage::drawnEnergy() const
 Real64 ElectricStorage::storedEnergy() const
 {
     return storedEnergy_;
+}
+
+Real64 ElectricStorage::liIonCellChargePower() const
+{
+    assert(storageModelMode_ == StorageModelType::LiIonNmcBattery);
+    return liIonCellChargePower_;
+}
+
+Real64 ElectricStorage::thermalLossRate() const
+{
+    return thermLossRate_;
 }
 
 Real64 ElectricStorage::stateOfChargeFraction() const
