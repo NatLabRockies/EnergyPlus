@@ -331,13 +331,11 @@ void BeginEnvrnInitializeRuntimeLanguage(EnergyPlusData &state)
             continue;
         }
 
-        if (state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value.initialized) {
-            state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value =
-                SetErlValueNumber(0.0, state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value);
-
-            if (!state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value.SetupInit) {
-                state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value.initialized = false;
-            }
+        auto &value = state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value;
+        if (value.initialized || value.Type == Value::Error) {
+            bool const initialized = value.initialized && value.SetupInit;
+            value = SetErlValueNumber(0.0, value);
+            value.initialized = initialized;
         }
     }
     // reinitialize state of actuators
@@ -871,7 +869,7 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
             } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Return) {
                 if (thisInstruction.Argument1 > 0) {
-                    ReturnValue = EvaluateExpression(state, thisInstruction.Argument1, seriousErrorFound);
+                    ReturnValue = EvaluateExpression(state, thisInstruction.Argument1, seriousErrorFound, StackNum, InstructionNum);
                 }
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 break; // RETURN always terminates an instruction stack
@@ -880,7 +878,7 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
                 ESVariableNum = thisInstruction.Argument1;
                 auto &thisErlVar = state.dataRuntimeLang->ErlVariable(ESVariableNum);
-                ReturnValue = EvaluateExpression(state, thisInstruction.Argument2, seriousErrorFound);
+                ReturnValue = EvaluateExpression(state, thisInstruction.Argument2, seriousErrorFound, StackNum, InstructionNum);
                 if ((!thisErlVar.ReadOnly) && (!thisErlVar.Value.TrendVariable)) {
                     // #10279 - We don't do `thisErlVar.Value = ReturnValue;` because we don't want to copy TrendVariable stuff
                     thisErlVar.Value.Type = ReturnValue.Type;
@@ -906,7 +904,7 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                 ExpressionNum = thisInstruction.Argument1;
                 InstructionNum2 = thisInstruction.Argument2;
                 if (ExpressionNum > 0) { // could be 0 if this was an ELSE
-                    ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound);
+                    ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
                     WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                     if (ReturnValue.Number == 0.0) { //  This is the FALSE case
                         // Eventually should handle strings and arrays too
@@ -936,7 +934,7 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                 // evaluate expression at while, skip to past endwhile if not true
                 ExpressionNum = thisInstruction.Argument1;
                 InstructionNum2 = thisInstruction.Argument2;
-                ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound);
+                ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 if (ReturnValue.Number == 0.0) { //  This is the FALSE case
                     // Eventually should handle strings and arrays too
@@ -948,7 +946,7 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                 // reevaluate expression at While and goto there if true, otherwise continue
                 ExpressionNum = thisInstruction.Argument1;
                 InstructionNum2 = thisInstruction.Argument2;
-                ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound);
+                ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
                 if ((ReturnValue.Number != 0.0) && (WhileLoopExitCounter <= MaxWhileLoopIterations)) { //  This is the True case
                     // Eventually should handle strings and arrays too
                     WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound); // duplicative?
@@ -1787,7 +1785,7 @@ int NewExpression(EnergyPlusData &state)
     return state.dataRuntimeLang->NumExpressions;
 }
 
-ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, bool &seriousErrorFound)
+ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, bool &seriousErrorFound, int const StackNum, int const InstructionNum)
 {
 
     // FUNCTION INFORMATION:
@@ -1854,45 +1852,65 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
             Operand.allocate(thisErlExpression.NumOperands);
         }
         // Reduce operands down to literals
+        bool hasSeriousOperandError = false;
         for (int OperandNum = 1; OperandNum <= thisErlExpression.NumOperands; ++OperandNum) {
             auto &thisOperand = Operand(OperandNum);
             auto const &operandDef = thisErlExpression.Operand(OperandNum);
+            bool operandErrorIsSerious = false;
             if (operandDef.Type == Value::Expression) {
-                thisOperand = EvaluateExpression(state, operandDef.Expression, seriousErrorFound); // recursive call
-                // check if recursive call found an error in nested expression, want to preserve error message from that
-                if (seriousErrorFound) {
-                    ReturnValue.Type = Value::Error;
-                    ReturnValue.Error = thisOperand.Error;
-                }
-
+                thisOperand = EvaluateExpression(state, operandDef.Expression, operandErrorIsSerious, StackNum, InstructionNum);
             } else if (operandDef.Type == Value::Variable) {
                 auto &thisErlVar = state.dataRuntimeLang->ErlVariable(operandDef.Variable);
-                if (thisErlVar.Value.initialized) { // check that value has been initialized
+                if (thisErlVar.Value.initialized || thisErlVar.Value.Type == Value::Error) {
                     thisOperand = thisErlVar.Value;
                 } else { // value has never been set
                     thisOperand = operandDef;
 
-                    ReturnValue.Type = Value::Error;
-                    ReturnValue.Error =
+                    thisOperand.Type = Value::Error;
+                    thisOperand.Error =
                         std::format("EvaluateExpression: Variable = '{}' used in expression has not been initialized!", thisErlVar.Name);
                     // Use SetupInit in BeginEnvrnInitializeRuntimeLanguage for "un-initializing" Erl variables that may have been
                     // initialized to zero during setup. This can happen since SetupSimulation does not call BeginNewEnvironment.
                     thisErlVar.Value.SetupInit = false;
-                    if (!state.dataGlobal->DoingSizing && !state.dataGlobal->KickOffSimulation && !state.dataEMSMgr->FinishProcessingUserInput) {
-
-                        // check if this is an arg in CurveValue,
-                        if (thisErlExpression.Operator !=
-                            ErlFunc::CurveValue) { // padding the argument list for CurveValue is too common to fatal on.  only reported to EDD
-                            seriousErrorFound = true;
-                        }
-                    }
+                }
+                if (thisOperand.Type == Value::Error) {
+                    // CurveValue accepts uninitialized variables as padding for unused arguments.
+                    operandErrorIsSerious = !state.dataGlobal->DoingSizing && !state.dataGlobal->KickOffSimulation &&
+                                            !state.dataEMSMgr->FinishProcessingUserInput && thisErlExpression.Operator != ErlFunc::CurveValue;
                 }
             } else {
                 thisOperand = operandDef;
             }
+
+            // Keep the first serious error, or the first non-serious error if all operands can continue.
+            if (thisOperand.Type == Value::Error && (ReturnValue.Type != Value::Error || (operandErrorIsSerious && !hasSeriousOperandError))) {
+                ReturnValue.Type = Value::Error;
+                ReturnValue.Error = thisOperand.Error;
+                hasSeriousOperandError = operandErrorIsSerious;
+            }
         }
 
-        if (ReturnValue.Type != Value::Error) {
+        if (ReturnValue.Type == Value::Error) {
+            seriousErrorFound |= hasSeriousOperandError;
+            auto const op = thisErlExpression.Operator;
+            if (op == ErlFunc::FatalHaltEp) {
+                ReturnValue.Error = std::format("@FatalHaltEp could not evaluate its error code. {}", std::string_view(ReturnValue.Error));
+                if (StackNum > 0) {
+                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, true);
+                } else {
+                    ShowFatalError(state, ReturnValue.Error);
+                }
+            } else if ((op == ErlFunc::WarnEp || op == ErlFunc::SevereWarnEp) && !hasSeriousOperandError) {
+                auto const message =
+                    std::format("{} could not evaluate its error code. {}", ErlFuncNamesUC[(int)op], std::string_view(ReturnValue.Error));
+                if (op == ErlFunc::WarnEp) {
+                    ShowWarningError(state, message);
+                } else {
+                    ShowSevereError(state, message);
+                }
+                ShowContinueErrorTimeStamp(state, "");
+            }
+        } else {
             int thisTrend; // local temporary
             int thisIndex; // local temporary
             int loop;      // local temporary
@@ -3837,8 +3855,12 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
 
     ErlValueType newValue;
 
-    if (present(OrigValue)) { // preserve other parts of structure and only updated Value%Number
+    if (present(OrigValue)) { // Preserve metadata such as the trend variable index.
         newValue = OrigValue;
+        if (newValue.Type == Value::Error) {
+            newValue.Type = Value::Number;
+            newValue.Error.clear();
+        }
         newValue.Number = Number;
     } else {
         newValue.Type = Value::Number;

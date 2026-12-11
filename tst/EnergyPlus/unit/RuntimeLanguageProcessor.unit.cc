@@ -47,6 +47,8 @@
 
 // EnergyPlus::Fans Unit Tests
 
+#include <utility>
+
 // Google Test Headers
 #include <gtest/gtest.h>
 
@@ -110,6 +112,248 @@ TEST_F(EnergyPlusFixture, ERLExpression_TestExponentials)
     auto response7 = RuntimeLanguageProcessor::EvaluateExpression(*state, 1, errorsFound);
     EXPECT_TRUE(errorsFound);
     EXPECT_EQ(0, response7.Number);
+}
+
+namespace {
+
+// Builds expression 1 as (1 / 0) + (2 * 3): expression 2 is the quotient and expression 3 is the product.
+void setupNestedDivideByZeroSum(EnergyPlusData &state)
+{
+    using DataRuntimeLanguage::ErlFunc;
+    using DataRuntimeLanguage::Value;
+
+    auto &expressions = state.dataRuntimeLang->ErlExpression;
+    expressions.allocate(3);
+
+    auto &sum = expressions(1);
+    sum.Operator = ErlFunc::Add;
+    sum.NumOperands = 2;
+    sum.Operand.allocate(2);
+    sum.Operand(1).Type = Value::Expression;
+    sum.Operand(1).Expression = 2;
+    sum.Operand(2).Type = Value::Expression;
+    sum.Operand(2).Expression = 3;
+
+    auto &quotient = expressions(2);
+    quotient.Operator = ErlFunc::Divide;
+    quotient.NumOperands = 2;
+    quotient.Operand.allocate(2);
+    quotient.Operand(1).Type = Value::Number;
+    quotient.Operand(1).Number = 1.0;
+    quotient.Operand(2).Type = Value::Number;
+    quotient.Operand(2).Number = 0.0;
+
+    auto &product = expressions(3);
+    product.Operator = ErlFunc::Multiply;
+    product.NumOperands = 2;
+    product.Operand.allocate(2);
+    product.Operand(1).Type = Value::Number;
+    product.Operand(1).Number = 2.0;
+    product.Operand(2).Type = Value::Number;
+    product.Operand(2).Number = 3.0;
+}
+
+} // namespace
+
+TEST_F(EnergyPlusFixture, ERLExpression_SeriousErrorSurvivesLaterNestedOperand)
+{
+    using DataRuntimeLanguage::Value;
+
+    // set the program state so that errors are serious
+    state->dataGlobal->DoingSizing = false;
+    state->dataGlobal->KickOffSimulation = false;
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    setupNestedDivideByZeroSum(*state);
+
+    // (1 / 0) + (2 * 3): the product evaluates cleanly and must not clear the divide-by-zero message
+    bool errorsFound = false;
+    auto result = RuntimeLanguageProcessor::EvaluateExpression(*state, 1, errorsFound);
+    EXPECT_TRUE(errorsFound);
+    EXPECT_ENUM_EQ(Value::Error, result.Type);
+    EXPECT_EQ("EvaluateExpression: Divide By Zero in EMS Program!", result.Error);
+
+    // Y + (2 * 3) with Y never set: the uninitialized-variable message must survive the same way
+    state->dataRuntimeLang->ErlVariable.allocate(1);
+    state->dataRuntimeLang->ErlVariable(1).Name = "Y";
+    auto &firstOperand = state->dataRuntimeLang->ErlExpression(1).Operand(1);
+    firstOperand.Type = Value::Variable;
+    firstOperand.Variable = 1;
+
+    errorsFound = false;
+    result = RuntimeLanguageProcessor::EvaluateExpression(*state, 1, errorsFound);
+    EXPECT_TRUE(errorsFound);
+    EXPECT_ENUM_EQ(Value::Error, result.Type);
+    EXPECT_EQ("EvaluateExpression: Variable = 'Y' used in expression has not been initialized!", result.Error);
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_NestedErrorDuringSizingIsPassedUp)
+{
+    using DataRuntimeLanguage::Value;
+
+    // during sizing, math errors are not serious, so they are only reported to the EDD file
+    state->dataGlobal->DoingSizing = true;
+    state->dataGlobal->KickOffSimulation = false;
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    setupNestedDivideByZeroSum(*state);
+
+    // (1 / 0) + (2 * 3): the sum must return the nested error instead of a silent 0
+    bool errorsFound = false;
+    auto result = RuntimeLanguageProcessor::EvaluateExpression(*state, 1, errorsFound);
+    EXPECT_FALSE(errorsFound);
+    EXPECT_ENUM_EQ(Value::Error, result.Type);
+    EXPECT_EQ("EvaluateExpression: Divide By Zero in EMS Program!", result.Error);
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_FatalHaltWithFailedErrorCode)
+{
+    ASSERT_TRUE(process_idf("EnergyManagementSystem:Program, HaltWithError, SET x = 1, SET x = @FatalHaltEp (1 / 0);"));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataGlobal->KickOffSimulation = false;
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    int const halt = state->dataRuntimeLang->ErlStack(1).Instruction(2).Argument2;
+    auto const &argument = state->dataRuntimeLang->ErlExpression(halt).Operand(1);
+    ASSERT_EQ(DataRuntimeLanguage::Value::Expression, argument.Type);
+    for (bool sizing : {true, false}) {
+        SCOPED_TRACE(sizing);
+        state->dataGlobal->DoingSizing = sizing;
+        bool seriousError = false;
+        auto const result = RuntimeLanguageProcessor::EvaluateExpression(*state, argument.Expression, seriousError);
+        EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Error, result.Type);
+        EXPECT_EQ(!sizing, seriousError);
+
+        EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
+        EXPECT_TRUE(compare_err_stream_substring("Erl program name: HALTWITHERROR", false));
+        EXPECT_TRUE(compare_err_stream_substring("Erl program line number: 2", false));
+        EXPECT_TRUE(compare_err_stream_substring("Erl program line text: SET X = @FATALHALTEP (1 / 0)", false));
+        EXPECT_TRUE(
+            compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. EvaluateExpression: Divide By Zero in EMS Program!"));
+    }
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_StoredErrorReadIsFatalAfterSizing)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:Program, ReadStoredError,",
+        "  SET y = @EXP (@TodayIsRain 24 1),",
+        "  SET z = y + 1,",
+        "  SET y = 3,",
+        "  SET recovered = y + 1;",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataGlobal->DoingSizing = true;
+    state->dataGlobal->KickOffSimulation = false;
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    auto result = RuntimeLanguageProcessor::EvaluateStack(*state, 1);
+    EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, result.Type);
+    EXPECT_EQ(4.0, result.Number);
+    EXPECT_TRUE(result.Error.empty());
+
+    int const z = RuntimeLanguageProcessor::FindEMSVariable(*state, "Z", 1);
+    ASSERT_GT(z, 0);
+    auto const &stored = state->dataRuntimeLang->ErlVariable(z).Value;
+    EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Error, stored.Type);
+    EXPECT_EQ("@TODAYISRAIN function called with invalid arguments: Hour=24.0, Timestep=1.0", stored.Error);
+
+    RuntimeLanguageProcessor::BeginEnvrnInitializeRuntimeLanguage(*state);
+    EXPECT_FALSE(stored.initialized);
+    EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, stored.Type);
+    EXPECT_TRUE(stored.Error.empty());
+
+    state->dataGlobal->DoingSizing = false;
+    EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Erl program line text: SET Z = Y + 1", false));
+    EXPECT_TRUE(compare_err_stream_substring("@TODAYISRAIN function called with invalid arguments: Hour=24.0, Timestep=1.0"));
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_FirstSeriousOperandSetsDiagnostic)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:Program, MultipleErrors,",
+        "  SET x = (1 / 0) + (@TodayIsRain 24 1),",
+        "  SET x = (@TodayIsRain 24 1) + (1 / 0),",
+        "  SET x = (1 / 0) + unsetVariable;",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    auto const &stack = state->dataRuntimeLang->ErlStack(1);
+    for (int line = 1; line <= 3; ++line) {
+        SCOPED_TRACE(line);
+        bool seriousError = false;
+        auto const result = RuntimeLanguageProcessor::EvaluateExpression(*state, stack.Instruction(line).Argument2, seriousError);
+        EXPECT_TRUE(seriousError);
+        EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Error, result.Type);
+        EXPECT_EQ("EvaluateExpression: Divide By Zero in EMS Program!", result.Error);
+    }
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_WarningsWithFailedNestedArguments)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:Program, Warnings,",
+        "  SET w = @WarnEp (1 / 0),",
+        "  SET s = @SevereWarnEp (1 / 0);",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+    state->dataGlobal->DoingSizing = true;
+
+    auto const result = RuntimeLanguageProcessor::EvaluateStack(*state, 1);
+    EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Error, result.Type);
+    EXPECT_EQ("EvaluateExpression: Divide By Zero in EMS Program!", result.Error);
+    EXPECT_TRUE(compare_err_stream_substring("** Warning ** @WARNEP could not evaluate its error code. EvaluateExpression: Divide By Zero", false));
+    EXPECT_TRUE(compare_err_stream_substring("** Severe  ** @SEVEREWARNEP could not evaluate its error code. EvaluateExpression: Divide By Zero"));
+
+    state->dataGlobal->DoingSizing = false;
+    EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Erl program line text: SET W = @WARNEP (1 / 0)", false));
+    EXPECT_TRUE(compare_err_stream_substring("Error message:  *** Error: EvaluateExpression: Divide By Zero"));
+}
+
+TEST_F(EnergyPlusFixture, ERLExpression_WarnAndHaltWithInvalidVariableArguments)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:Program, ReportErrors,",
+        "  SET stored = @TodayIsRain 24 1,",
+        "  SET w = @WarnEp unsetCode,",
+        "  SET s = @SevereWarnEp stored,",
+        "  SET h = @FatalHaltEp stored;",
+        "EnergyManagementSystem:Program, HaltOnUnset,",
+        "  SET h = @FatalHaltEp unsetCode;",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    for (auto [name, flag] : {std::pair{"sizing", &state->dataGlobal->DoingSizing},
+                              std::pair{"kickoff", &state->dataGlobal->KickOffSimulation},
+                              std::pair{"input processing", &state->dataEMSMgr->FinishProcessingUserInput}}) {
+        SCOPED_TRACE(name);
+        *flag = true;
+        EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
+        EXPECT_TRUE(compare_err_stream_substring(
+            "** Warning ** @WARNEP could not evaluate its error code. EvaluateExpression: Variable = 'UNSETCODE'", false));
+        EXPECT_TRUE(compare_err_stream_substring(
+            "** Severe  ** @SEVEREWARNEP could not evaluate its error code. @TODAYISRAIN function called with invalid arguments", false));
+        EXPECT_TRUE(
+            compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. @TODAYISRAIN function called with invalid arguments"));
+
+        EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 2), FatalError);
+        EXPECT_TRUE(compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. EvaluateExpression: Variable = 'UNSETCODE'"));
+        *flag = false;
+    }
+
+    EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Erl program line text: SET W = @WARNEP UNSETCODE", false));
+    EXPECT_TRUE(compare_err_stream_substring("Error message:  *** Error: EvaluateExpression: Variable = 'UNSETCODE'"));
 }
 
 TEST_F(EnergyPlusFixture, TestOutOfRangeAlphaFields)
