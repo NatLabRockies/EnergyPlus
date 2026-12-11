@@ -51,15 +51,8 @@
 // EnergyPlus Headers
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
-#include <EnergyPlus/DataEnvironment.hh>
-#include <EnergyPlus/DataGlobals.hh>
-#include <EnergyPlus/DataHVACGlobals.hh>
-#include <EnergyPlus/DataLoopNode.hh>
-#include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/IntegratedHeatPump.hh>
-#include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/VariableSpeedCoils.hh>
-#include <EnergyPlus/WaterThermalTanks.hh>
 
 using namespace EnergyPlus;
 
@@ -177,92 +170,6 @@ TEST_F(EnergyPlusFixture, ASIHP_GetLowSpeedNumIHP)
     EXPECT_EQ(IHP.MinSpedSHDWH, GetLowSpeedNumIHP(*state, 1));
 }
 
-// Verify the integrated heat pump selects the water heating coil for each operating mode, and none for space-only or idle modes.
-TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilIndex)
-{
-    IntegratedHeatPumpData ihp;
-    ihp.DWHCoilIndex = 1;
-    ihp.SCWHCoilIndex = 2;
-    ihp.SCDWHWHCoilIndex = 3;
-    ihp.SHDWHWHCoilIndex = 4;
-
-    for (auto mode : {IHPOperationMode::Idle, IHPOperationMode::SpaceClg, IHPOperationMode::SpaceHtg}) {
-        ihp.CurMode = mode;
-        EXPECT_EQ(0, ihp.waterHeatingCoilIndex());
-    }
-    ihp.CurMode = IHPOperationMode::DedicatedWaterHtg;
-    EXPECT_EQ(1, ihp.waterHeatingCoilIndex());
-    for (auto mode : {IHPOperationMode::SCWHMatchSC, IHPOperationMode::SCWHMatchWH}) {
-        ihp.CurMode = mode;
-        EXPECT_EQ(2, ihp.waterHeatingCoilIndex());
-    }
-    ihp.CurMode = IHPOperationMode::SpaceClgDedicatedWaterHtg;
-    EXPECT_EQ(3, ihp.waterHeatingCoilIndex());
-    for (auto mode : {IHPOperationMode::SHDWHElecHeatOff, IHPOperationMode::SHDWHElecHeatOn}) {
-        ihp.CurMode = mode;
-        EXPECT_EQ(4, ihp.waterHeatingCoilIndex());
-    }
-}
-
-// Verify the heat pump water heater checks the availability schedule of the water heating coil active in the current mode, so
-// dedicated water heating can run while the combined space-cooling and water-heating coil is scheduled off.
-TEST_F(EnergyPlusFixture, ASIHP_WaterHeatingCoilAvailabilityFollowsMode)
-{
-    state->init_state(*state);
-    WaterThermalTanks::HeatPumpWaterHeaterData hpwh;
-    hpwh.bIsIHP = true;
-    hpwh.DXCoilNum = 1;
-    state->dataIntegratedHP->IntegratedHeatPumps.allocate(1);
-    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(1);
-    ihp.DWHCoilIndex = 1;
-    ihp.SCWHCoilIndex = 2;
-    auto &coils = state->dataVariableSpeedCoils->VarSpeedCoil;
-    coils.allocate(2);
-    coils(1).availSched = Sched::GetScheduleAlwaysOn(*state);
-    coils(2).availSched = Sched::GetScheduleAlwaysOff(*state);
-
-    ihp.CurMode = IHPOperationMode::DedicatedWaterHtg;
-    EXPECT_FALSE(hpwh.waterHeatingCoilScheduledOff(*state));
-    ihp.CurMode = IHPOperationMode::SCWHMatchWH;
-    EXPECT_TRUE(hpwh.waterHeatingCoilScheduledOff(*state));
-    ihp.CurMode = IHPOperationMode::SpaceClg;
-    EXPECT_FALSE(hpwh.waterHeatingCoilScheduledOff(*state));
-}
-
-// Verify a scheduled-off water heating coil clears the condenser flow left by the part-load search from both the tank and the
-// integrated heat pump, so their reported flows agree.
-TEST_F(EnergyPlusFixture, ASIHP_ScheduledOffClearsCondenserWaterFlow)
-{
-    state->init_state(*state);
-    state->dataWaterThermalTanks->HPWaterHeater.allocate(1);
-    auto &hpwh = state->dataWaterThermalTanks->HPWaterHeater(1);
-    hpwh.bIsIHP = true;
-    hpwh.DXCoilNum = 1;
-    state->dataIntegratedHP->IntegratedHeatPumps.allocate(1);
-    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(1);
-
-    WaterThermalTanks::WaterThermalTankData tank;
-    tank.HeatPumpNum = 1;
-
-    // trial values from the part-load search
-    state->dataWaterThermalTanks->hpPartLoadRatio = 0.4;
-    tank.SourceMassFlowRate = 0.05;
-    ihp.TankSourceWaterMassFlowRate = 0.05;
-
-    tank.clearScheduledOffHeatPumpFlows(*state);
-    EXPECT_DOUBLE_EQ(0.0, state->dataWaterThermalTanks->hpPartLoadRatio);
-    EXPECT_DOUBLE_EQ(0.0, tank.SourceMassFlowRate);
-    EXPECT_DOUBLE_EQ(0.0, ihp.TankSourceWaterMassFlowRate);
-
-    // a stand-alone heat pump water heater leaves the integrated heat pump untouched
-    hpwh.bIsIHP = false;
-    ihp.TankSourceWaterMassFlowRate = 0.05;
-    tank.SourceMassFlowRate = 0.05;
-    tank.clearScheduledOffHeatPumpFlows(*state);
-    EXPECT_DOUBLE_EQ(0.0, tank.SourceMassFlowRate);
-    EXPECT_DOUBLE_EQ(0.05, ihp.TankSourceWaterMassFlowRate);
-}
-
 TEST_F(EnergyPlusFixture, ASIHP_GetMaxSpeedNumIHP)
 {
 
@@ -321,57 +228,10 @@ TEST_F(EnergyPlusFixture, ASIHP_GetMaxSpeedNumIHP)
     EXPECT_EQ(vsCoil.NumOfSpeeds, GetMaxSpeedNumIHP(*state, 1));
 }
 
-static std::string joinIdfLines(std::vector<std::string> const &lines)
+TEST_F(EnergyPlusFixture, ASIHP_GetIHPInput)
 {
-    std::string idf;
-    for (auto const &line : lines) {
-        idf += line + "\n";
-    }
-    return idf;
-}
 
-// Air-source integrated heat pump serving an air loop and a heat pump water heater, with a selectable water heater fan type.
-static std::string asihpIdfObjects(std::string const &hpwhFanType = "Fan:OnOff")
-{
-    std::string const hpwhOnOffFan = joinIdfLines({
-        "  Fan:OnOff,",
-        "    HPWHOutdoorFan,          !- Name",
-        "    PlantHPWHSch,            !- Availability Schedule Name",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    100.0,                   !- Pressure Rise {Pa}",
-        "    2.2685,                  !- Maximum Flow Rate {m3/s}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Airstream Fraction",
-        "    HPOutdoorAirInletNode,   !- Air Inlet Node Name",
-        "    HPOutdoorFanAirOutletNode;  !- Air Outlet Node Name",
-    });
-    std::string const hpwhSystemFan = joinIdfLines({
-        "  Fan:SystemModel,",
-        "    HPWHOutdoorFan,          !- Name",
-        "    PlantHPWHSch,            !- Availability Schedule Name",
-        "    HPOutdoorAirInletNode,   !- Air Inlet Node Name",
-        "    HPOutdoorFanAirOutletNode,  !- Air Outlet Node Name",
-        "    2.2685,                  !- Design Maximum Air Flow Rate {m3/s}",
-        "    Continuous,              !- Speed Control Method",
-        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
-        "    100.0,                   !- Design Pressure Rise {Pa}",
-        "    0.9,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Air Stream Fraction",
-        "    autosize,                !- Design Electric Power Consumption {W}",
-        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
-        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
-        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
-        "    0.7,                     !- Fan Total Efficiency",
-        "    HPWHFanPower;            !- Electric Power Function of Flow Fraction Curve Name",
-
-        "  Curve:Linear,",
-        "    HPWHFanPower,            !- Name",
-        "    0.0,                     !- Coefficient1 Constant",
-        "    1.0,                     !- Coefficient2 x",
-        "    0.0,                     !- Minimum Value of x",
-        "    1.0;                     !- Maximum Value of x",
-    });
-    return joinIdfLines({
+    std::string const idf_objects = delimited_string({
         "  CoilSystem:IntegratedHeatPump:AirSource,",
         "	ASIHP1,     !- Name of an air-source integrated heat pump",
         "	HPOutdoorWaterOutletNode, !- Name of a water node to monitor the supply water flow amount",
@@ -421,7 +281,7 @@ static std::string asihpIdfObjects(std::string const &hpwhFanType = "Fan:OnOff")
         "    ,                        !- Maximum Inlet Air Temperature for Compressor Operation {C}",
         "    Outdoors,                !- Compressor Location",
         "    ,                        !- Compressor Ambient Temperature Schedule Name",
-        "    " + hpwhFanType + ",  !- Fan Object Type",
+        "    Fan:OnOff,               !- Fan Object Type, Fan:OnOff",
         "    HPWHOutdoorFan,          !- Fan Name",
         "    BlowThrough,             !- Fan Placement, BlowThrough",
         "    ,                        !- On Cycle Parasitic Electric Load {W}",
@@ -1055,7 +915,16 @@ static std::string asihpIdfObjects(std::string const &hpwhFanType = "Fan:OnOff")
         "    ConstantCubic,           !- Heating COP Function of Air Flow Fraction Curve Name",
         "    ConstantCubic;           !- Heating COP Function of Water Flow Fraction Curve Name",
 
-        hpwhFanType == "Fan:SystemModel" ? hpwhSystemFan : hpwhOnOffFan,
+        "  Fan:OnOff,",
+        "    HPWHOutdoorFan,          !- Name",
+        "    PlantHPWHSch,            !- Availability Schedule Name",
+        "    0.7,                     !- Fan Total Efficiency",
+        "    100.0,                   !- Pressure Rise {Pa}",
+        "    2.2685,                  !- Maximum Flow Rate {m3/s}",
+        "    0.9,                     !- Motor Efficiency",
+        "    1.0,                     !- Motor In Airstream Fraction",
+        "    HPOutdoorAirInletNode,   !- Air Inlet Node Name",
+        "    HPOutdoorFanAirOutletNode;  !- Air Outlet Node Name",
 
         "  Schedule:Compact,",
         "    PlantHPWHSch,            !- Name",
@@ -1798,12 +1667,6 @@ static std::string asihpIdfObjects(std::string const &hpwhFanType = "Fan:OnOff")
         "    0.0,                     !- Minimum Value of x",
         "    1.0;                     !- Maximum Value of x",
     });
-}
-
-TEST_F(EnergyPlusFixture, ASIHP_GetIHPInput)
-{
-
-    std::string const idf_objects = asihpIdfObjects();
 
     ASSERT_TRUE(process_idf(idf_objects));
     state->init_state(*state);
@@ -1828,79 +1691,3 @@ TEST_F(EnergyPlusFixture, ASIHP_GetIHPInput)
                           "   **   ~~~   ** Schedule will not be validated."});
     compare_err_stream(err_string);
 }
-
-class ASIHPWaterHeaterFanTest : public EnergyPlusFixture, public ::testing::WithParamInterface<bool>
-{
-};
-
-// Verify a heat pump water heater served by an integrated heat pump, with the water heating coil for the current mode scheduled
-// off, clears the flow, power, and runtime of its dedicated fan, and leaves the indoor fan alone when the integrated heat pump
-// selects it in place of the water heater's fan, because the air system owns that fan.
-TEST_P(ASIHPWaterHeaterFanTest, ScheduledOffWaterHeatingCoilFanOwnership)
-{
-    bool const sharedIndoorFan = GetParam();
-    ASSERT_TRUE(process_idf(asihpIdfObjects("Fan:SystemModel")));
-    state->init_state(*state);
-    state->dataGlobal->TimeStepsInHour = 1;
-    state->dataGlobal->MinutesInTimeStep = 60;
-    state->dataGlobal->TimeStep = 1;
-    state->dataGlobal->HourOfDay = 1;
-    state->dataEnvrn->DayOfWeek = 1;
-    state->dataEnvrn->DayOfYear_Schedule = 1;
-    Sched::UpdateScheduleVals(*state);
-    WaterThermalTanks::GetWaterThermalTankInput(*state);
-
-    auto &tank = state->dataWaterThermalTanks->WaterThermalTank(1);
-    auto &hpwh = state->dataWaterThermalTanks->HPWaterHeater(1);
-    ASSERT_TRUE(hpwh.bIsIHP);
-    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(hpwh.DXCoilNum);
-    auto *fan = dynamic_cast<Fans::FanSystem *>(state->dataFans->fans(hpwh.FanNum));
-    ASSERT_NE(nullptr, fan);
-    // The shared case mirrors SimHPWH selecting the integrated heat pump's indoor fan as the water heater's fan.
-    ihp.IDFanID = sharedIndoorFan ? hpwh.FanNum : 0;
-
-    state->dataEnvrn->OutDryBulbTemp = 20.0;
-    state->dataEnvrn->OutBaroPress = 101325.0;
-    state->dataEnvrn->WaterMainsTemp = 15.0;
-    state->dataHVACGlobal->HPWHInletDBTemp = 20.0;
-    // The second pass reads the set point schedules once warmup ends.
-    state->dataGlobal->WarmupFlag = true;
-    tank.initialize(*state, true);
-    state->dataGlobal->WarmupFlag = false;
-    tank.initialize(*state, true);
-
-    // Float at the compressor set point so the heat pump stays off without the part-load search.
-    tank.TankTemp = 60.0;
-    tank.SavedTankTemp = 60.0;
-    hpwh.SaveMode = WaterThermalTanks::TankOperatingMode::Floating;
-    tank.SavedMode = WaterThermalTanks::TankOperatingMode::Floating;
-    ihp.CurMode = IHPOperationMode::DedicatedWaterHtg;
-    state->dataVariableSpeedCoils->VarSpeedCoil(ihp.DWHCoilIndex).availSched = Sched::GetScheduleAlwaysOff(*state);
-    ASSERT_TRUE(hpwh.waterHeatingCoilScheduledOff(*state));
-
-    // Fan results left from the previous timestep
-    Real64 constexpr fanFlow = 0.3;
-    Real64 constexpr fanPower = 150.0;
-    Real64 constexpr fanRuntime = 0.6;
-    state->dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = fanFlow;
-    fan->outletAirMassFlowRate = fanFlow;
-    fan->totalPower = fanPower;
-    fan->runtimeFrac = fanRuntime;
-
-    tank.CalcHeatPumpWaterHeater(*state, false);
-    EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == hpwh.Mode);
-    EXPECT_DOUBLE_EQ(0.0, hpwh.HeatingPLR);
-    if (sharedIndoorFan) {
-        EXPECT_DOUBLE_EQ(fanFlow, fan->outletAirMassFlowRate);
-        EXPECT_DOUBLE_EQ(fanPower, fan->totalPower);
-        EXPECT_DOUBLE_EQ(fanRuntime, fan->runtimeFrac);
-    } else {
-        EXPECT_DOUBLE_EQ(0.0, fan->outletAirMassFlowRate);
-        EXPECT_DOUBLE_EQ(0.0, fan->totalPower);
-        EXPECT_DOUBLE_EQ(0.0, fan->runtimeFrac);
-    }
-}
-
-INSTANTIATE_TEST_SUITE_P(FanAssignments, ASIHPWaterHeaterFanTest, ::testing::Values(false, true), [](auto const &info) {
-    return info.param ? "SharedIndoorFan" : "DedicatedFan";
-});

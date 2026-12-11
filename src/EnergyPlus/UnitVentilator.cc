@@ -3009,7 +3009,7 @@ namespace UnitVentilator {
                 SimUnitVentOAMixer(state, UnitVentNum, fanOp);
             }
 
-            state.dataFans->fans(unitVent.Fan_Index)->simulate(state, FirstHVACIteration, _, _, _, _, PartLoadFrac);
+            state.dataFans->fans(unitVent.Fan_Index)->simulate(state, FirstHVACIteration, _, _);
 
             if (unitVent.CCoilPresent) {
 

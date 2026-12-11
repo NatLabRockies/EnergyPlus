@@ -2163,26 +2163,11 @@ Real64 GetAirVolFlowRateIHP(EnergyPlusData &state,
     return (AirVolFlowRate);
 }
 
-int IntegratedHeatPumpData::waterHeatingCoilIndex() const
-{
-    switch (CurMode) {
-    case IHPOperationMode::DedicatedWaterHtg:
-        return DWHCoilIndex;
-    case IHPOperationMode::SCWHMatchSC:
-    case IHPOperationMode::SCWHMatchWH:
-        return SCWHCoilIndex;
-    case IHPOperationMode::SpaceClgDedicatedWaterHtg:
-        return SCDWHWHCoilIndex;
-    case IHPOperationMode::SHDWHElecHeatOff:
-    case IHPOperationMode::SHDWHElecHeatOn:
-        return SHDWHWHCoilIndex;
-    default:
-        return 0;
-    }
-}
-
 Real64 GetWaterVolFlowRateIHP(EnergyPlusData &state, int const DXCoilNum, int const SpeedNum, Real64 const SpeedRatio)
 {
+    int IHPCoilIndex(0);
+    Real64 WaterVolFlowRate(0.0);
+
     // Obtains and Allocates WatertoAirHP related parameters from input file
     if (state.dataIntegratedHP->GetCoilsInputFlag) { // First time subroutine has been entered
         GetIHPInput(state);
@@ -2202,15 +2187,56 @@ Real64 GetWaterVolFlowRateIHP(EnergyPlusData &state, int const DXCoilNum, int co
         SizeIHP(state, DXCoilNum);
     }
 
-    int const coilIndex = ihp.waterHeatingCoilIndex();
-    if (coilIndex == 0) {
-        return 0.0;
+    switch (ihp.CurMode) {
+    case IHPOperationMode::Idle:
+    case IHPOperationMode::SpaceClg:
+    case IHPOperationMode::SpaceHtg:
+        WaterVolFlowRate = 0.0;
+        break;
+    case IHPOperationMode::DedicatedWaterHtg:
+        IHPCoilIndex = ihp.DWHCoilIndex;
+        if (1 == SpeedNum) {
+            WaterVolFlowRate = state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum);
+        } else {
+            WaterVolFlowRate = SpeedRatio * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum) +
+                               (1.0 - SpeedRatio) * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum - 1);
+        }
+        break;
+    case IHPOperationMode::SCWHMatchSC:
+    case IHPOperationMode::SCWHMatchWH:
+        IHPCoilIndex = ihp.SCWHCoilIndex;
+        if (1 == SpeedNum) {
+            WaterVolFlowRate = state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum);
+        } else {
+            WaterVolFlowRate = SpeedRatio * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum) +
+                               (1.0 - SpeedRatio) * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum - 1);
+        }
+        break;
+    case IHPOperationMode::SpaceClgDedicatedWaterHtg:
+        IHPCoilIndex = ihp.SCDWHWHCoilIndex;
+        if (1 == SpeedNum) {
+            WaterVolFlowRate = state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum);
+        } else {
+            WaterVolFlowRate = SpeedRatio * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum) +
+                               (1.0 - SpeedRatio) * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum - 1);
+        }
+        break;
+    case IHPOperationMode::SHDWHElecHeatOff:
+    case IHPOperationMode::SHDWHElecHeatOn:
+        IHPCoilIndex = ihp.SHDWHWHCoilIndex;
+        if (1 == SpeedNum) {
+            WaterVolFlowRate = state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum);
+        } else {
+            WaterVolFlowRate = SpeedRatio * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum) +
+                               (1.0 - SpeedRatio) * state.dataVariableSpeedCoils->VarSpeedCoil(IHPCoilIndex).MSRatedWaterVolFlowRate(SpeedNum - 1);
+        }
+        break;
+    default:
+        WaterVolFlowRate = 0.0;
+        break;
     }
-    auto const &ratedFlow = state.dataVariableSpeedCoils->VarSpeedCoil(coilIndex).MSRatedWaterVolFlowRate;
-    if (SpeedNum == 1) {
-        return ratedFlow(SpeedNum);
-    }
-    return SpeedRatio * ratedFlow(SpeedNum) + (1.0 - SpeedRatio) * ratedFlow(SpeedNum - 1);
+
+    return (WaterVolFlowRate);
 }
 
 Real64 GetAirMassFlowRateIHP(EnergyPlusData &state,

@@ -291,9 +291,9 @@ This output contains the average power in Watts lost to the process air stream f
 
 This output is the fraction of the timestep that the fan operated at any speed. It is zero when the fan is off. For discrete speed control, the fan sums the per-speed runtime fractions and limits the overall result to 1.0. The per-speed fractions can sum to more than 1.0 when the part-load correction applies to multiple operating modes.
 
-For continuous speed control, the fan reports the fraction of the timestep that the parent system assigns to fan operation when calculating airflow. For example, a cycling heat pump water heater uses its part-load ratio for evaporator airflow. A coil part-load factor below 1 can therefore give the compressor a longer reported runtime than the fan. If the fan supplies air during both the compressor-on and compressor-off intervals, its runtime fraction is 1.0.
+For continuous speed control, the fan reports the fraction of the timestep that the parent system assigns to fan operation when calculating airflow. If the fan supplies air during both the compressor-on and compressor-off intervals, its runtime fraction is 1.0.
 
-When the parent supplies only average airflow, the fan assumes it runs throughout the timestep at any positive airflow. In the average-airflow calculation, a running fan reports 1.0 if the Energy Management System supplies positive airflow through the Fan Air Mass Flow Rate actuator while the parent requests zero on-time. A running continuous-speed fan in an outdoor-air VRF terminal reports 1.0 because ventilation is independent of compressor cycling. During night ventilation, a running fan reports 1.0.
+When the parent supplies only average airflow, the fan assumes it runs throughout the timestep at any positive airflow. In the average-airflow calculation, a running fan reports 1.0 if the Energy Management System supplies positive airflow through the Fan Air Mass Flow Rate actuator while the parent requests zero on-time. Some parent systems that cycle the fan within the timestep do not yet supply the fan's on-time, so their running fans report 1.0. During night ventilation, a running fan reports 1.0.
 
 \paragraph{Fan Runtime Fraction Speed <\#> {[]}}\label{fan-runtime-fraction-speed-fansysmodel}
 

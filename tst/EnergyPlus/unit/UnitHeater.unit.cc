@@ -1395,69 +1395,6 @@ TEST_F(EnergyPlusFixture, UnitHeater_SimUnitHeaterTest)
     EXPECT_NEAR(HWCoilHeatingRate, state->dataWaterCoils->WaterCoil(CoilNum).TotWaterHeatingCoilRate, ConvTol);
 }
 
-// Verify a cycling unit heater passes its part-load ratio to a continuous-speed system fan as on-time, including full load and off.
-TEST_F(EnergyPlusFixture, UnitHeater_CyclingFanRuntime)
-{
-    ASSERT_TRUE(process_idf(delimited_string({
-        "  Fan:SystemModel,",
-        "    Supply Fan,              !- Name",
-        "    ,                        !- Availability Schedule Name",
-        "    Inlet,                   !- Air Inlet Node Name",
-        "    Fan Outlet,              !- Air Outlet Node Name",
-        "    1.0,                     !- Design Maximum Air Flow Rate {m3/s}",
-        "    Continuous,              !- Speed Control Method",
-        "    0.0,                     !- Electric Power Minimum Flow Rate Fraction",
-        "    300,                     !- Design Pressure Rise {Pa}",
-        "    1.0,                     !- Motor Efficiency",
-        "    1.0,                     !- Motor In Air Stream Fraction",
-        "    400,                     !- Design Electric Power Consumption {W}",
-        "    ,                        !- Design Power Sizing Method",
-        "    ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
-        "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
-        "    ,                        !- Fan Total Efficiency",
-        "    Fan Power;               !- Electric Power Function of Flow Fraction Curve Name",
-
-        "  Curve:Cubic,",
-        "    Fan Power,               !- Name",
-        "    0,                       !- Coefficient1 Constant",
-        "    0,                       !- Coefficient2 x",
-        "    0,                       !- Coefficient3 x**2",
-        "    1,                       !- Coefficient4 x**3",
-        "    0,                       !- Minimum Value of x",
-        "    1;                       !- Maximum Value of x",
-
-        "  Coil:Heating:Electric,",
-        "    Heating Coil,            !- Name",
-        "    ,                        !- Availability Schedule Name",
-        "    1.0,                     !- Efficiency",
-        "    10000,                   !- Nominal Capacity {W}",
-        "    Fan Outlet,              !- Air Inlet Node Name",
-        "    Unit Outlet;             !- Air Outlet Node Name",
-    })));
-    state->init_state(*state);
-    state->dataEnvrn->StdRhoAir = 1.0;
-    state->dataUnitHeaters->UnitHeat.allocate(1);
-    auto &unit = state->dataUnitHeaters->UnitHeat(1);
-    unit.Fan_Index = Fans::GetFanIndex(*state, "SUPPLY FAN");
-    auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(unit.Fan_Index));
-    unit.AirInNode = fan.inletNodeNum;
-    unit.FanOutletNode = fan.outletNodeNum;
-    unit.heatCoilType = HVAC::CoilType::HeatingElectric;
-    unit.HCoilName = "HEATING COIL";
-    bool errorsFound = false;
-    unit.AirOutNode = HeatingCoils::GetCoilOutletNode(*state, "Coil:Heating:Electric", unit.HCoilName, errorsFound);
-    ASSERT_FALSE(errorsFound);
-    state->dataLoopNodes->Node(unit.AirInNode).MassFlowRateMax = 1.0;
-    state->dataLoopNodes->Node(unit.FanOutletNode).MassFlowRateMax = 1.0;
-
-    Real64 loadMet = 0.0;
-    for (Real64 duty : {0.4, 1.0, 0.0}) {
-        CalcUnitHeaterComponents(*state, 1, false, loadMet, HVAC::FanOp::Cycling, duty);
-        EXPECT_DOUBLE_EQ(duty, fan.outletAirMassFlowRate);
-        EXPECT_DOUBLE_EQ(duty, fan.runtimeFrac);
-    }
-}
-
 TEST_F(EnergyPlusFixture, UnitHeater_SecondPriorityZoneEquipment)
 {
 
