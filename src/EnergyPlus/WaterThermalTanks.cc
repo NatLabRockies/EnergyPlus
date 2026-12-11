@@ -1477,8 +1477,6 @@ bool getHPWaterHeaterInput(EnergyPlusData &state)
             HPWH.coilType = HVAC::CoilType::Invalid;
             if (HPWH.bIsIHP) {
                 HPWH.DXCoilType = "COILSYSTEM:INTEGRATEDHEATPUMP:AIRSOURCE";
-                int VSCoilNum = state.dataIntegratedHP->IntegratedHeatPumps(HPWH.DXCoilNum).SCWHCoilIndex;
-                HPWH.dxCoilAvailSched = state.dataVariableSpeedCoils->VarSpeedCoil(VSCoilNum).availSched;
             } else {
                 HPWH.DXCoilType = state.dataVariableSpeedCoils->VarSpeedCoil(HPWH.DXCoilNum).VarSpeedCoilType;
                 HPWH.dxCoilAvailSched = state.dataVariableSpeedCoils->VarSpeedCoil(HPWH.DXCoilNum).availSched;
@@ -9498,6 +9496,27 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
     }
 }
 
+bool HeatPumpWaterHeaterData::waterHeatingCoilScheduledOff(EnergyPlusData const &state) const
+{
+    if (bIsIHP) {
+        int const coilIndex = state.dataIntegratedHP->IntegratedHeatPumps(DXCoilNum).waterHeatingCoilIndex();
+        // Space-only and idle modes have no water-heating coil schedule to enforce.
+        return coilIndex > 0 && state.dataVariableSpeedCoils->VarSpeedCoil(coilIndex).availSched->getCurrentVal() <= 0.0;
+    }
+    return dxCoilAvailSched->getCurrentVal() <= 0.0;
+}
+
+void WaterThermalTankData::clearScheduledOffHeatPumpFlows(EnergyPlusData &state)
+{
+    state.dataWaterThermalTanks->hpPartLoadRatio = 0.0;
+    this->SourceMassFlowRate = 0.0;
+    auto const &heatPump = state.dataWaterThermalTanks->HPWaterHeater(this->HeatPumpNum);
+    if (heatPump.bIsIHP) {
+        // The part-load search runs the integrated heat pump, which keeps the last trial condenser flow for reporting.
+        state.dataIntegratedHP->IntegratedHeatPumps(heatPump.DXCoilNum).TankSourceWaterMassFlowRate = 0.0;
+    }
+}
+
 void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool const FirstHVACIteration)
 {
 
@@ -9915,11 +9934,15 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
         }
     }
 
+    // A scheduled-off water-heating coil can't heat, so skip the part-load search. Its trial calls would also overwrite
+    // the shared indoor fan of an integrated heat pump, which the air system owns.
+    bool const coilScheduledOff = HeatPump.waterHeatingCoilScheduledOff(state);
+
     // If the HPWH was in heating mode during the last DataGlobals::TimeStep or if it was determined that
     // heating would be needed during this DataGlobals::TimeStep to maintain setpoint, do the heating calculation.
     int SpeedNum = 0;
     Real64 SpeedRatio = 0.0;
-    if (HeatPump.Mode == TankOperatingMode::Heating) {
+    if (HeatPump.Mode == TankOperatingMode::Heating && !coilScheduledOff) {
 
         // set up air flow on DX coil inlet node
         state.dataLoopNodes->Node(DXCoilAirInletNode).MassFlowRate =
@@ -10339,6 +10362,10 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
         }
     }
 
+    if (coilScheduledOff) {
+        this->clearScheduledOffHeatPumpFlows(state);
+    }
+
     // set air-side mass flow rate for final calculation
     if (InletAirMixerNode > 0) {
         state.dataLoopNodes->Node(InletAirMixerNode).MassFlowRate =
@@ -10367,7 +10394,7 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     // set water-side mass flow rate for final calculation
     state.dataLoopNodes->Node(HPWaterInletNode).MassFlowRate = MdotWater * state.dataWaterThermalTanks->hpPartLoadRatio;
 
-    if (HeatPump.dxCoilAvailSched->getCurrentVal() > 0) {
+    if (!coilScheduledOff) {
 
         if (MaxSpeedNum > 0) {
 
@@ -10563,10 +10590,24 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
                 state.dataFans->fans(HeatPump.FanNum)->simulate(state, FirstHVACIteration, _, _);
             }
         }
-        HeatPump.HeatingPLR = state.dataWaterThermalTanks->hpPartLoadRatio;
     } else {
-        HeatPump.HeatingPLR = 0.0;
+        // The water heater owns its condenser water nodes, so clear any flow left from an earlier call.
+        state.dataLoopNodes->Node(HPWaterOutletNode).MassFlowRate = 0.0;
+        if (HeatPump.FanNum > 0 &&
+            (!HeatPump.bIsIHP || HeatPump.FanNum != state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum).IDFanID)) {
+            // Clear the dedicated fan's trial flow and power, and the coil's air nodes. The air system owns the shared
+            // indoor fan and its nodes.
+            auto *fan = state.dataFans->fans(HeatPump.FanNum);
+            state.dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = 0.0;
+            fan->simulate(state, FirstHVACIteration, _, _, 0.0);
+            for (int const node : {DXCoilAirInletNode, HPAirOutletNode, ExhaustAirNode, OutletAirSplitterNode}) {
+                if (node > 0) {
+                    state.dataLoopNodes->Node(node).MassFlowRate = 0.0;
+                }
+            }
+        }
     }
+    HeatPump.HeatingPLR = state.dataWaterThermalTanks->hpPartLoadRatio;
     // Call the tank one more time with the final PLR
     if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterMixed) {
         this->CalcWaterThermalTankMixed(state);
