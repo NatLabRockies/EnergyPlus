@@ -48,6 +48,11 @@
 // EnergyPlus::SolarShading Unit Tests
 
 // Google Test Headers
+#include <array>
+#include <fstream>
+#include <map>
+#include <sstream>
+
 #include <gtest/gtest.h>
 
 // EnergyPlus Headers
@@ -64,6 +69,7 @@
 #include <EnergyPlus/DataVectorTypes.hh>
 #include <EnergyPlus/DaylightingManager.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
+#include <EnergyPlus/FileSystem.hh>
 #include <EnergyPlus/HeatBalanceIntRadExchange.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
@@ -75,6 +81,7 @@
 #include <EnergyPlus/SolarShading.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
+#include <EnergyPlus/WeatherManager.hh>
 #include <EnergyPlus/WindowManager.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
@@ -515,6 +522,789 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_polygon_contains_point)
     EXPECT_FALSE(polygon_contains_point(numSides, Rectangle3d, PointOutside, true, false, false));
 }
 
+TEST_F(EnergyPlusFixture, SolarShadingTest_ImportDiffuseShading)
+{
+    // Diffuse sky shading computed by an external tool, and written to the companion "_diffuse.csv" file of
+    // the Schedule:File:Shading file, is used in place of the sky patch sweep of SkyDifSolarShading. This is
+    // the model of SolarShadingTest_FigureSolarBeamAtTimestep, which calculates its own diffuse shading.
+    //
+    // Three cases are covered: the example file of Resources, which holds the single data row of a model whose
+    // diffuse shading does not vary over the run; a file whose values differ per surface, so that a surface or
+    // a column read out of order shows up; and a file holding one data row per timestep of a day.
+    std::string const idf_objects = delimited_string({
+        "  Building,",
+        "    DemoFDT,                 !- Name",
+        "    0,                       !- North Axis {deg}",
+        "    Suburbs,                 !- Terrain",
+        "    3.9999999E-02,           !- Loads Convergence Tolerance Value",
+        "    4.0000002E-03,           !- Temperature Convergence Tolerance Value {deltaC}",
+        "    FullExterior,            !- Solar Distribution",
+        "    ,                        !- Maximum Number of Warmup Days",
+        "    6;                       !- Minimum Number of Warmup Days",
+        "  ShadowCalculation,",
+        "    PolygonClipping,         !- Shading Calculation Method",
+        "    Timestep,                !- Shading Calculation Update Frequency Method",
+        "    ,                        !- Shading Calculation Update Frequency",
+        "    ,                        !- Maximum Figures in Shadow Overlap Calculations",
+        "    ,                        !- Polygon Clipping Algorithm",
+        "    ,                        !- Pixel Counting Resolution",
+        "    DetailedSkyDiffuseModeling;  !- Sky Diffuse Modeling Algorithm",
+        "  SurfaceConvectionAlgorithm:Inside,TARP;",
+        "  SurfaceConvectionAlgorithm:Outside,TARP;",
+        "  HeatBalanceAlgorithm,ConductionTransferFunction;",
+        "  Timestep,6;",
+        "  RunPeriod,",
+        "    RP1,                     !- Name",
+        "    1,                       !- Begin Month",
+        "    1,                       !- Begin Day of Month",
+        "    ,                        !- Begin Year",
+        "    12,                      !- End Month",
+        "    31,                      !- End Day of Month",
+        "    ,                        !- End Year",
+        "    ,                        !- Day of Week for Start Day",
+        "    ,                        !- Use Weather File Holidays and Special Days",
+        "    ,                        !- Use Weather File Daylight Saving Period",
+        "    ,                        !- Apply Weekend Holiday Rule",
+        "    ,                        !- Use Weather File Rain Indicators",
+        "    ;                        !- Use Weather File Snow Indicators",
+        "  ScheduleTypeLimits,",
+        "    Fraction,                !- Name",
+        "    0.0,                     !- Lower Limit Value",
+        "    1.0,                     !- Upper Limit Value",
+        "    Continuous;              !- Numeric Type",
+        "  ScheduleTypeLimits,",
+        "    ON/OFF,                  !- Name",
+        "    0,                       !- Lower Limit Value",
+        "    1,                       !- Upper Limit Value",
+        "    Discrete;                !- Numeric Type",
+        "  Schedule:Compact,",
+        "    SunShading,              !- Name",
+        "    ON/OFF,                  !- Schedule Type Limits Name",
+        "    Through: 4/30,           !- Field 1",
+        "    For: AllDays,            !- Field 2",
+        "    until: 24:00,1,          !- Field 3",
+        "    Through: 10/31,          !- Field 5",
+        "    For: AllDays,            !- Field 6",
+        "    until: 24:00,0,          !- Field 7",
+        "    Through: 12/31,          !- Field 9",
+        "    For: AllDays,            !- Field 10",
+        "    until: 24:00,1;          !- Field 11",
+        "  Material,",
+        "    A2 - 4 IN DENSE FACE BRICK,  !- Name",
+        "    Rough,                   !- Roughness",
+        "    0.1014984,               !- Thickness {m}",
+        "    1.245296,                !- Conductivity {W/m-K}",
+        "    2082.400,                !- Density {kg/m3}",
+        "    920.4800,                !- Specific Heat {J/kg-K}",
+        "    0.9000000,               !- Thermal Absorptance",
+        "    0.9300000,               !- Solar Absorptance",
+        "    0.9300000;               !- Visible Absorptance",
+        "  Material,",
+        "    E1 - 3 / 4 IN PLASTER OR GYP BOARD,  !- Name",
+        "    Smooth,                  !- Roughness",
+        "    1.9050000E-02,           !- Thickness {m}",
+        "    0.7264224,               !- Conductivity {W/m-K}",
+        "    1601.846,                !- Density {kg/m3}",
+        "    836.8000,                !- Specific Heat {J/kg-K}",
+        "    0.9000000,               !- Thermal Absorptance",
+        "    0.9200000,               !- Solar Absorptance",
+        "    0.9200000;               !- Visible Absorptance",
+        "  Material,",
+        "    E2 - 1 / 2 IN SLAG OR STONE,  !- Name",
+        "    Rough,                   !- Roughness",
+        "    1.2710161E-02,           !- Thickness {m}",
+        "    1.435549,                !- Conductivity {W/m-K}",
+        "    881.0155,                !- Density {kg/m3}",
+        "    1673.600,                !- Specific Heat {J/kg-K}",
+        "    0.9000000,               !- Thermal Absorptance",
+        "    0.5500000,               !- Solar Absorptance",
+        "    0.5500000;               !- Visible Absorptance",
+        "  Material,",
+        "    C12 - 2 IN HW CONCRETE,  !- Name",
+        "    MediumRough,             !- Roughness",
+        "    5.0901599E-02,           !- Thickness {m}",
+        "    1.729577,                !- Conductivity {W/m-K}",
+        "    2242.585,                !- Density {kg/m3}",
+        "    836.8000,                !- Specific Heat {J/kg-K}",
+        "    0.9000000,               !- Thermal Absorptance",
+        "    0.6500000,               !- Solar Absorptance",
+        "    0.6500000;               !- Visible Absorptance",
+        "  Material:NoMass,",
+        "    R13LAYER,                !- Name",
+        "    Rough,                   !- Roughness",
+        "    2.290965,                !- Thermal Resistance {m2-K/W}",
+        "    0.9000000,               !- Thermal Absorptance",
+        "    0.7500000,               !- Solar Absorptance",
+        "    0.7500000;               !- Visible Absorptance",
+        "  WindowMaterial:Glazing,",
+        "    GLASS - CLEAR PLATE 1 / 4 IN,  !- Name",
+        "    SpectralAverage,         !- Optical Data Type",
+        "    ,                        !- Window Glass Spectral Data Set Name",
+        "    0.006,                   !- Thickness {m}",
+        "    0.80,                    !- Solar Transmittance at Normal Incidence",
+        "    0.10,                    !- Front Side Solar Reflectance at Normal Incidence",
+        "    0.10,                    !- Back Side Solar Reflectance at Normal Incidence",
+        "    0.80,                    !- Visible Transmittance at Normal Incidence",
+        "    0.10,                    !- Front Side Visible Reflectance at Normal Incidence",
+        "    0.10,                    !- Back Side Visible Reflectance at Normal Incidence",
+        "    0.0,                     !- Infrared Transmittance at Normal Incidence",
+        "    0.84,                    !- Front Side Infrared Hemispherical Emissivity",
+        "    0.84,                    !- Back Side Infrared Hemispherical Emissivity",
+        "    0.9;                     !- Conductivity {W/m-K}",
+        "  WindowMaterial:Gas,",
+        "    AIRGAP,                  !- Name",
+        "    AIR,                     !- Gas Type",
+        "    0.0125;                  !- Thickness {m}",
+        "  Construction,",
+        "    R13WALL,                 !- Name",
+        "    R13LAYER;                !- Outside Layer",
+        "  Construction,",
+        "    EXTWALL09,               !- Name",
+        "    A2 - 4 IN DENSE FACE BRICK,  !- Outside Layer",
+        "    E1 - 3 / 4 IN PLASTER OR GYP BOARD;  !- Layer 4",
+        "  Construction,",
+        "    INTERIOR,                !- Name",
+        "    C12 - 2 IN HW CONCRETE;  !- Layer 4",
+        "  Construction,",
+        "    SLAB FLOOR,              !- Name",
+        "    C12 - 2 IN HW CONCRETE;  !- Layer 4",
+        "  Construction,",
+        "    ROOF31,                  !- Name",
+        "    E2 - 1 / 2 IN SLAG OR STONE,  !- Outside Layer",
+        "    C12 - 2 IN HW CONCRETE;  !- Layer 4",
+        "  Construction,",
+        "    DOUBLE PANE HW WINDOW,   !- Name",
+        "    GLASS - CLEAR PLATE 1 / 4 IN,  !- Outside Layer",
+        "    AIRGAP,                  !- Layer 2",
+        "    GLASS - CLEAR PLATE 1 / 4 IN;  !- Layer 3",
+        "  Construction,",
+        "    PARTITION02,             !- Name",
+        "    E1 - 3 / 4 IN PLASTER OR GYP BOARD,  !- Outside Layer",
+        "    C12 - 2 IN HW CONCRETE,  !- Layer 4",
+        "    E1 - 3 / 4 IN PLASTER OR GYP BOARD;  !- Layer 3",
+        "  Construction,",
+        "    single PANE HW WINDOW,   !- Name",
+        "    GLASS - CLEAR PLATE 1 / 4 IN;  !- Outside Layer",
+        "  Construction,",
+        "    EXTWALLdemo,             !- Name",
+        "    A2 - 4 IN DENSE FACE BRICK,  !- Outside Layer",
+        "    E1 - 3 / 4 IN PLASTER OR GYP BOARD;  !- Layer 4",
+        "  GlobalGeometryRules,",
+        "    UpperLeftCorner,         !- Starting Vertex Position",
+        "    Counterclockwise,        !- Vertex Entry Direction",
+        "    Relative;                !- Coordinate System",
+        "  Zone,",
+        "    ZONE ONE,                !- Name",
+        "    0,                       !- Direction of Relative North {deg}",
+        "    0,                       !- X Origin {m}",
+        "    0,                       !- Y Origin {m}",
+        "    0,                       !- Z Origin {m}",
+        "    1,                       !- Type",
+        "    1,                       !- Multiplier",
+        "    0,                       !- Ceiling Height {m}",
+        "    0;                       !- Volume {m3}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:Wall-North,        !- Name",
+        "    Wall,                    !- Surface Type",
+        "    EXTWALLdemo,             !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    5,5,3,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    5,5,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    -5,5,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    -5,5,3;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:Wall-East,         !- Name",
+        "    Wall,                    !- Surface Type",
+        "    EXTWALL09,               !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    5,-5,3,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    5,-5,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    5,5,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    5,5,3;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:Wall-South,        !- Name",
+        "    Wall,                    !- Surface Type",
+        "    R13WALL,                 !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    -5,-5,3,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    -5,-5,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    5,-5,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    5,-5,3;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:Wall-West,         !- Name",
+        "    Wall,                    !- Surface Type",
+        "    EXTWALL09,               !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.5000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    -5,5,3,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    -5,5,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    -5,-5,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    -5,-5,3;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:roof,              !- Name",
+        "    Roof,                    !- Surface Type",
+        "    ROOF31,                  !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.0000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    -5,-5,3,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    5,-5,3,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    5,5,3,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    -5,5,3;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  BuildingSurface:Detailed,",
+        "    Zn001:floor,             !- Name",
+        "    Floor,                   !- Surface Type",
+        "    SLAB FLOOR,              !- Construction Name",
+        "    ZONE ONE,                !- Zone Name",
+        "    ,                        !- Space Name",
+        "    Outdoors,                !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    SunExposed,              !- Sun Exposure",
+        "    WindExposed,             !- Wind Exposure",
+        "    0.0000000,               !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    -5,5,0,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    5,5,0,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    5,-5,0,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    -5,-5,0;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  FenestrationSurface:Detailed,",
+        "    Zn001:Wall-South:Win001, !- Name",
+        "    Window,                  !- Surface Type",
+        "    DOUBLE PANE HW WINDOW,   !- Construction Name",
+        "    Zn001:Wall-South,        !- Building Surface Name",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    0.5000000,               !- View Factor to Ground",
+        "    TestFrameAndDivider,     !- Frame and Divider Name",
+        "    1.0,                     !- Multiplier",
+        "    4,                       !- Number of Vertices",
+        "    -3,-5,2.5,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    -3,-5,0.5,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    3,-5,0.5,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    3,-5,2.5;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  WindowProperty:FrameAndDivider,",
+        "    TestFrameAndDivider,     !- Name",
+        "    0.05,                    !- Frame Width {m}",
+        "    0.05,                    !- Frame Outside Projection {m}",
+        "    0.05,                    !- Frame Inside Projection {m}",
+        "    5.0,                     !- Frame Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Frame-Edge Glass Conductance to Center-Of-Gl",
+        "    0.8,                     !- Frame Solar Absorptance",
+        "    0.8,                     !- Frame Visible Absorptance",
+        "    0.9,                     !- Frame Thermal Hemispherical Emissivity",
+        "    DividedLite,             !- Divider Type",
+        "    0.02,                    !- Divider Width {m}",
+        "    2,                       !- Number of Horizontal Dividers",
+        "    2,                       !- Number of Vertical Dividers",
+        "    0.02,                    !- Divider Outside Projection {m}",
+        "    0.02,                    !- Divider Inside Projection {m}",
+        "    5.0,                     !- Divider Conductance {W/m2-K}",
+        "    1.2,                     !- Ratio of Divider-Edge Glass Conductance to Center-Of-",
+        "    0.8,                     !- Divider Solar Absorptance",
+        "    0.8,                     !- Divider Visible Absorptance",
+        "    0.9;                     !- Divider Thermal Hemispherical Emissivity",
+        "  Shading:Zone:Detailed,",
+        "    Zn001:Wall-South:Shade001,  !- Name",
+        "    Zn001:Wall-South,        !- Base Surface Name",
+        "    SunShading,              !- Transmittance Schedule Name",
+        "    4,                       !- Number of Vertices",
+        "    -3,-5,2.5,  !- X,Y,Z ==> Vertex 1 {m}",
+        "    -3,-6,2.5,  !- X,Y,Z ==> Vertex 2 {m}",
+        "    3,-6,2.5,  !- X,Y,Z ==> Vertex 3 {m}",
+        "    3,-5,2.5;  !- X,Y,Z ==> Vertex 4 {m}",
+        "  ShadingProperty:Reflectance,",
+        "    Zn001:Wall-South:Shade001,  !- Shading Surface Name",
+        "    0.2,                     !- Diffuse Solar Reflectance of Unglazed Part of Shading",
+        "    0.2;                     !- Diffuse Visible Reflectance of Unglazed Part of Shading",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+
+    bool FoundError = false;
+
+    HeatBalanceManager::GetProjectControlData(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    HeatBalanceManager::SetPreConstructionInputParameters(*state);
+
+    Material::GetMaterialData(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    HeatBalanceManager::GetFrameAndDividerData(*state);
+
+    HeatBalanceManager::GetConstructData(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    HeatBalanceManager::GetZoneData(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    SurfaceGeometry::GetGeometryParameters(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    state->dataSurfaceGeometry->CosZoneRelNorth.allocate(1);
+    state->dataSurfaceGeometry->SinZoneRelNorth.allocate(1);
+
+    state->dataSurfaceGeometry->CosZoneRelNorth(1) = std::cos(-state->dataHeatBal->Zone(1).RelNorth * Constant::DegToRad);
+    state->dataSurfaceGeometry->SinZoneRelNorth(1) = std::sin(-state->dataHeatBal->Zone(1).RelNorth * Constant::DegToRad);
+    state->dataSurfaceGeometry->CosBldgRelNorth = 1.0;
+    state->dataSurfaceGeometry->SinBldgRelNorth = 0.0;
+
+    SurfaceGeometry::GetSurfaceData(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    SurfaceGeometry::SetupZoneGeometry(*state, FoundError);
+    EXPECT_FALSE(FoundError);
+
+    SolarShading::AllocateModuleArrays(*state);
+    SolarShading::DetermineShadowingCombinations(*state);
+    state->dataEnvrn->DayOfYear_Schedule = 168;
+    state->dataEnvrn->DayOfYear = 168;
+    state->dataEnvrn->DayOfWeek = 6;
+    state->dataGlobal->TimeStep = 4;
+    state->dataGlobal->HourOfDay = 9;
+
+    state->dataSurface->ShadingTransmittanceVaries = true;
+    state->dataSysVars->DetailedSkyDiffuseAlgorithm = true;
+    state->dataHeatBal->SolarDistribution = DataHeatBalance::Shadowing::FullExterior;
+
+    // Only the Scheduled and Imported shading methods look for the companion file
+    state->dataSysVars->shadingMethod = DataSystemVariables::ShadingMethod::Imported;
+
+    fs::path const shadingFilePath = fs::temp_directory_path() / "SolarShadingTest_ImportDiffuseShading.csv";
+    fs::path const diffuseFilePath = fs::temp_directory_path() / "SolarShadingTest_ImportDiffuseShading_diffuse.csv";
+
+    auto const &surfaceList = state->dataSurface->AllExtSolAndShadingSurfaceList;
+    ASSERT_FALSE(surfaceList.empty());
+
+    int const windowSurfNum = Util::FindItemInList("ZN001:WALL-SOUTH:WIN001", state->dataSurface->Surface);
+    ASSERT_GT(windowSurfNum, 0);
+
+    // The example file supplies four named quantities per surface in one Constant row for the whole run.
+    //
+    // Only the companion name is derived from the path of the Schedule:File:Shading file, so the shading file
+    // of the pair is not read here and does not have to be present; a model would hold both.
+    fs::path const exampleShadingPath = configured_source_directory() / "tst/EnergyPlus/unit/Resources/shading_import_example.csv";
+    fs::path const exampleDiffusePath = configured_source_directory() / "tst/EnergyPlus/unit/Resources/shading_import_example_diffuse.csv";
+    ASSERT_TRUE(FileSystem::fileExists(exampleDiffusePath)) << FileSystem::toString(exampleDiffusePath);
+    state->dataSched->ShadingSunlitFracFilePath = exampleShadingPath;
+
+    // The file is the contract, so its values are read here rather than repeated as literals. A file written
+    // for a different model would not hold four values for each surface of this one, which this also checks.
+    std::map<int, std::array<Real64, 4>> fromExample;
+    {
+        std::ifstream file(exampleDiffusePath);
+        ASSERT_TRUE(file.is_open());
+
+        std::string record;
+        ASSERT_TRUE(std::getline(file, record)); // The header row
+        ASSERT_TRUE(std::getline(file, record)); // The single data row
+
+        std::istringstream fields(record);
+        std::string label;
+        ASSERT_TRUE(std::getline(fields, label, ','));
+        EXPECT_EQ("Constant", label);
+
+        for (int const SurfNum : surfaceList) {
+            std::array<Real64, 4> values = {};
+            for (Real64 &value : values) {
+                std::string field;
+                ASSERT_TRUE(std::getline(fields, field, ',')) << state->dataSurface->Surface(SurfNum).Name;
+                value = std::stod(field);
+            }
+            fromExample[SurfNum] = values;
+        }
+
+        std::string extra;
+        EXPECT_FALSE(std::getline(fields, extra, ',')) << "the example file holds more columns than the model has surfaces";
+        EXPECT_FALSE(std::getline(file, record)) << "the example file is meant to hold a single data row";
+    }
+
+    state->dataSolarShading->CalcSkyDifShading = true;
+    SolarShading::InitSolarCalculations(*state);
+    SolarShading::SkyDifSolarShading(*state);
+    state->dataSolarShading->CalcSkyDifShading = false;
+
+    EXPECT_EQ(1, state->dataSolarShading->importedDiffuseShadingRows);
+    for (int const SurfNum : surfaceList) {
+        std::string const &name = state->dataSurface->Surface(SurfNum).Name;
+        EXPECT_NEAR(fromExample[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum), 1e-8) << name;
+        EXPECT_NEAR(fromExample[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHoriz(SurfNum), 1e-8) << name;
+        EXPECT_NEAR(fromExample[SurfNum][2], state->dataSurface->Surface(SurfNum).ViewFactorSkyIR, 1e-8) << name;
+        EXPECT_NEAR(fromExample[SurfNum][3], state->dataSurface->Surface(SurfNum).ViewFactorGroundIR, 1e-8) << name;
+    }
+
+    auto writeHeader = [&](std::ofstream &file) {
+        file << "Surface Name";
+        for (int const SurfNum : surfaceList) {
+            std::string const &name = state->dataSurface->Surface(SurfNum).Name;
+            file << ",\"" << name << ": SurfDifShdgRatioIsoSky\",\"" << name << ": SurfDifShdgRatioHoriz\",\"" << name << ": ViewFactorSkyIR\",\""
+                 << name << ": ViewFactorGroundIR\"";
+        }
+        file << "\n";
+    };
+
+    // A file holding a single data row applies to the whole run. Each surface is given values of its own, so
+    // that a surface or a column read out of order would show up.
+    state->dataSolarShading->importedDiffuseShading.clear();
+    state->dataSolarShading->importedDiffuseShadingRows = 0;
+    state->dataSolarShading->importedDiffuseShadingChecked = false;
+    state->dataSched->ShadingSunlitFracFilePath = shadingFilePath;
+
+    std::map<int, std::array<Real64, 4>> expected;
+    {
+        std::ofstream file(diffuseFilePath);
+        ASSERT_TRUE(file.is_open());
+        writeHeader(file);
+
+        file << "constant";
+        Real64 ratioIsoSky = 0.10;
+        for (int const SurfNum : surfaceList) {
+            std::array<Real64, 4> const values = {ratioIsoSky, ratioIsoSky + 0.5, ratioIsoSky + 0.2, 0.4};
+            expected[SurfNum] = values;
+            file << "," << values[0] << "," << values[1] << "," << values[2] << "," << values[3];
+            ratioIsoSky += 0.001;
+        }
+        file << "\n";
+    }
+
+    state->dataSolarShading->CalcSkyDifShading = true;
+    SolarShading::InitSolarCalculations(*state);
+    SolarShading::SkyDifSolarShading(*state);
+    state->dataSolarShading->CalcSkyDifShading = false;
+
+    EXPECT_EQ(1, state->dataSolarShading->importedDiffuseShadingRows);
+    for (int const SurfNum : surfaceList) {
+        std::string const &name = state->dataSurface->Surface(SurfNum).Name;
+        EXPECT_NEAR(expected[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum), 1e-6) << name;
+        EXPECT_NEAR(expected[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHoriz(SurfNum), 1e-6) << name;
+        EXPECT_NEAR(expected[SurfNum][2], state->dataSurface->Surface(SurfNum).ViewFactorSkyIR, 1e-6) << name;
+        EXPECT_NEAR(expected[SurfNum][3], state->dataSurface->Surface(SurfNum).ViewFactorGroundIR, 1e-6) << name;
+        // A single row does not vary over the run, so it reaches the per timestep ratios as well
+        EXPECT_NEAR(expected[SurfNum][0], state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, SurfNum), 1e-6) << name;
+        EXPECT_NEAR(expected[SurfNum][1], state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, SurfNum), 1e-6) << name;
+    }
+
+    // A varying file drives the heat balance even without varying transmittance on a local shade.
+    state->dataSurface->ShadingTransmittanceVaries = false;
+    state->dataSysVars->DetailedSkyDiffuseAlgorithm = false;
+    state->dataSysVars->DetailedSolarTimestepIntegration = false;
+    int const rowsPerDay = state->dataGlobal->TimeStepsInHour * Constant::iHoursInDay;
+    {
+        std::ofstream file(diffuseFilePath);
+        ASSERT_TRUE(file.is_open());
+        writeHeader(file);
+
+        for (int row = 0; row < rowsPerDay; ++row) {
+            file << " 06/17 00:00";
+            for (std::size_t surfIndex = 0; surfIndex < surfaceList.size(); ++surfIndex) {
+                Real64 const ratioIsoSky = 0.001 * row;
+                file << "," << ratioIsoSky << "," << (ratioIsoSky + 0.5) << "," << (ratioIsoSky + 0.2) << "," << (0.6 - ratioIsoSky);
+            }
+            file << "\n";
+        }
+    }
+
+    state->dataSolarShading->importedDiffuseShading.clear();
+    state->dataSolarShading->importedDiffuseShadingRows = 0;
+    state->dataSolarShading->importedDiffuseShadingChecked = false;
+
+    state->dataSolarShading->CalcSkyDifShading = true;
+    SolarShading::InitSolarCalculations(*state);
+    SolarShading::SkyDifSolarShading(*state);
+    state->dataSolarShading->CalcSkyDifShading = false;
+
+    ASSERT_EQ(rowsPerDay, state->dataSolarShading->importedDiffuseShadingRows);
+    state->dataGlobal->BeginDayFlag = true;
+    UpdateImportedDiffuseShading(*state);
+
+    int const expectedRow = (9 - 1) * state->dataGlobal->TimeStepsInHour + (4 - 1);
+    EXPECT_NEAR(0.001 * expectedRow, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 1e-6);
+    EXPECT_NEAR(0.001 * expectedRow + 0.5, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 1e-6);
+
+    EXPECT_NEAR(0.2 + 0.001 * expectedRow, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR, 1e-6);
+    EXPECT_NEAR(0.6 - 0.001 * expectedRow, state->dataSurface->Surface(windowSurfNum).ViewFactorGroundIR, 1e-6);
+
+    state->dataGlobal->BeginDayFlag = false;
+    state->dataGlobal->HourOfDay = 24;
+    state->dataGlobal->TimeStep = state->dataGlobal->TimeStepsInHour;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_NEAR(0.2 + 0.001 * (rowsPerDay - 1), state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR, 1e-6);
+
+    // Extend the schedule by one timestep. Day two uses that row, then returns to the first row.
+    for (auto &[surfNum, rows] : state->dataSolarShading->importedDiffuseShading) {
+        rows.push_back({0.9, 0.8, 0.7, 0.3});
+    }
+    ++state->dataSolarShading->importedDiffuseShadingRows;
+    state->dataEnvrn->DayOfYear = 2;
+    state->dataGlobal->BeginDayFlag = true;
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->TimeStep = 1;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.9, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(1, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.0, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(2, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.7, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR);
+    state->dataEnvrn->DayOfYear = 3;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.0, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(1, 1, windowSurfNum));
+    EXPECT_DOUBLE_EQ(0.2, state->dataSurface->Surface(windowSurfNum).ViewFactorSkyIR);
+    EXPECT_DOUBLE_EQ(0.6, state->dataSurface->Surface(windowSurfNum).ViewFactorGroundIR);
+
+    fs::remove(diffuseFilePath);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_MatchDiffuseColumnsBySurfaceAndQuantity)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(3);
+    state->dataSurface->Surface(3).Name = "Zone:Level 1:East";
+    state->dataSurface->Surface(1).Name = "West, \"Upper\"";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {3, 1};
+    auto const base = fs::temp_directory_path() / "SolarShadingNamed.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "SolarShadingNamed_diffuse.csv";
+    {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "\"Calendar Date/Time\",\"west, \"\"upper\"\": viewFactorGroundIR\",Zone:Level 1:East: ViewFactorSkyIR,Note,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioHoriz\",Zone:Level 1:East:surfDifShdgRatioIsoSky,"
+                "\"West, \"\"Upper\"\": ViewFactorSkyIR\",ZONE:LEVEL 1:EAST: ViewFactorGroundIR,"
+                "\"West, \"\"Upper\"\": SurfDifShdgRatioIsoSky\",Zone:Level 1:East: SurfDifShdgRatioHoriz,Calendar Year\r\n"
+                " 07/01 01:00,0.24,0.13,\"comma, here\",0.22,0.11,0.23,0.14,0.21,0.12,2026\r\n"
+                "07/01 02:00,0.44,0.33,,0.42,0.31,0.43,0.34,0.41,0.32,2026\r\n";
+    }
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    auto const &shading = *state->dataSolarShading;
+    ASSERT_EQ(2, shading.importedDiffuseShadingRows);
+    state->dataEnvrn->Month = 7;
+    state->dataEnvrn->DayOfMonth = 1;
+    state->dataGlobal->TimeStepsInHour = 1;
+    EXPECT_EQ(1, ImportedDiffuseShadingRow(*state, 2, 1));
+    // These synthetic values distinguish every surface, timestep, and quantity.
+    // Equal sky and ground view factors would hide a swap between those columns.
+    EXPECT_EQ((DiffuseShadingValues{0.11, 0.12, 0.13, 0.14}), shading.importedDiffuseShading.at(3).at(0));
+    EXPECT_EQ((DiffuseShadingValues{0.21, 0.22, 0.23, 0.24}), shading.importedDiffuseShading.at(1).at(0));
+    EXPECT_EQ((DiffuseShadingValues{0.31, 0.32, 0.33, 0.34}), shading.importedDiffuseShading.at(3).at(1));
+    EXPECT_EQ((DiffuseShadingValues{0.41, 0.42, 0.43, 0.44}), shading.importedDiffuseShading.at(1).at(1));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffuseCalendarTimeStamps)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffuseCalendar.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffuseCalendar_diffuse.csv";
+    auto writeFile = [&](std::string_view first, std::string_view second) {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR\n"
+             << first << ",0.1,0.2,0.3,0.4\n"
+             << second << ",0.5,0.6,0.7,0.3\n";
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+    };
+    for (auto const bad : {"02/30 00:15", "02/29 24:15", "02/29 00:60", "2/29 00:15", "2025-02-29 00:15"}) {
+        writeFile(" 01/01 00:15", bad);
+        EXPECT_FALSE(ImportDiffuseShading(*state)) << bad;
+        EXPECT_TRUE(compare_err_stream_substring("Invalid calendar timestamp"));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+    }
+    for (bool constantFirst : {true, false}) {
+        writeFile(constantFirst ? "constant" : "01/01 00:15", constantFirst ? "01/01 00:15" : "Constant");
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(compare_err_stream_substring("A Constant row must be the only data row"));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    writeFile(" 02/29 24:00", "2028-03-01 00:15");
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->CalendarYear = 2028;
+    state->dataEnvrn->Month = 2;
+    state->dataEnvrn->DayOfMonth = 29;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 24, 4));
+    state->dataEnvrn->Month = 3;
+    state->dataEnvrn->DayOfMonth = 1;
+    EXPECT_EQ(1, ImportedDiffuseShadingRow(*state, 1, 1));
+    EXPECT_EQ(-1, ImportedDiffuseShadingRow(*state, 1, 2));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffuseConstantWithCalendarHeader)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffuseConstant.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffuseConstant_diffuse.csv";
+    {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR,Calendar "
+                "Year\n"
+                "\" CoNsTaNt \",0.2,0.4,0.6,0.4,\n\n";
+    }
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    ASSERT_EQ(1, state->dataSolarShading->importedDiffuseShadingRows);
+    EXPECT_EQ((DiffuseShadingValues{0.2, 0.4, 0.6, 0.4}), state->dataSolarShading->importedDiffuseShading.at(1).at(0));
+    state->dataGlobal->TimeStepsInHour = 4;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 1, 1));
+    state->dataEnvrn->DayOfYear = 365;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 24, 4));
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_RejectMissingOrDuplicateDiffuseColumn)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Scheduled;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "SolarShadingHeaders.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "SolarShadingHeaders_diffuse.csv";
+    for (bool duplicate : {false, true}) {
+        {
+            std::ofstream file(diffuse);
+            ASSERT_TRUE(file);
+            file << "Surface Name,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,";
+            file << (duplicate ? "Wall: ViewFactorGroundIR,WALL: VIEWFACTORSKYIR" : "Other: ViewFactorGroundIR");
+            file << "\nConstant,0.11,0.12,0.13,0.14" << (duplicate ? ",0.15" : "") << '\n';
+        }
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(
+            compare_err_stream_substring(duplicate ? "Duplicate column \"Wall:ViewFactorSkyIR\"" : "Missing column \"Wall:ViewFactorGroundIR\""));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    fs::remove(diffuse);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_RejectMalformedDiffuseValue)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingMalformed.csv";
+    fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingMalformed_diffuse.csv";
+    for (auto const *field : {"0.42junk", "NaN", "Inf", "1e999", ""}) {
+        {
+            std::ofstream file(diffusePath);
+            ASSERT_TRUE(file);
+            file << "Surface Name,Wall: SurfDifShdgRatioIsoSky,Wall: SurfDifShdgRatioHoriz,Wall: ViewFactorSkyIR,Wall: ViewFactorGroundIR\n"
+                    "first,0.4,0.4,0.5,0.5\nsecond,0.4,"
+                 << field << ",0.5,0.5\n";
+        }
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+        EXPECT_FALSE(ImportDiffuseShading(*state)) << field;
+        EXPECT_TRUE(compare_err_stream_substring("at row 3."));
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+    }
+    fs::remove(diffusePath);
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_DiffusePhysicalLimits)
+{
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSurface->Surface.allocate(1);
+    auto &surface = state->dataSurface->Surface(1);
+    surface.Name = "Wall";
+    state->dataSurface->AllExtSolAndShadingSurfaceList = {1};
+    auto const base = fs::temp_directory_path() / "DiffusePhysicalLimits.csv";
+    state->dataSched->ShadingSunlitFracFilePath = base;
+    auto const diffuse = base.parent_path() / "DiffusePhysicalLimits_diffuse.csv";
+    auto writeFile = [&](std::string_view rows) {
+        std::ofstream file(diffuse);
+        ASSERT_TRUE(file);
+        file << "Calendar Date/Time,Wall:SurfDifShdgRatioIsoSky,Wall:SurfDifShdgRatioHoriz,Wall:ViewFactorSkyIR,Wall:ViewFactorGroundIR\n" << rows;
+        state->dataSolarShading->importedDiffuseShadingChecked = false;
+    };
+
+    struct BadRow
+    {
+        std::string_view fields;
+        std::string_view warning;
+        Real64 surrounding = 0.0;
+    };
+    constexpr BadRow badRows[] = {
+        {"-0.1,0.5,0.4,0.5", "SurfDifShdgRatioIsoSky = -0.1"},
+        {"1.2,0.5,0.4,0.5", "SurfDifShdgRatioIsoSky = 1.2"},
+        {"0.5,-0.1,0.4,0.5", "SurfDifShdgRatioHoriz = -0.1"},
+        {"0.5,1.2,0.4,0.5", "SurfDifShdgRatioHoriz = 1.2"},
+        {"0.5,0.5,-0.1,0.5", "ViewFactorSkyIR = -0.1"},
+        {"0.5,0.5,1.2,0.5", "ViewFactorSkyIR = 1.2"},
+        {"0.5,0.5,0.4,-0.1", "ViewFactorGroundIR = -0.1"},
+        {"0.5,0.5,0.4,1.2", "ViewFactorGroundIR = 1.2"},
+        {"0.5,0.5,0.8,0.7", "exceeds 1"},
+        {"0.5,0.5,0.5,0.50000002", "exceeds 1"},
+        {"0.5,0.5,0.4,0.5", "surrounding surface view factor (0.25) exceeds 1", 0.25},
+    };
+    for (auto const &bad : badRows) {
+        SCOPED_TRACE(bad.fields);
+        surface.ViewFactorSrdSurfs = bad.surrounding;
+        surface.SurfHasSurroundingSurfProperty = bad.surrounding > 0.0;
+        writeFile(std::format("01/01 01:00,0,1,0.25,0.5\n01/01 02:00,{}\n", bad.fields));
+        EXPECT_FALSE(ImportDiffuseShading(*state));
+        EXPECT_TRUE(compare_err_stream_substring("surface \"Wall\"", false));
+        EXPECT_TRUE(compare_err_stream_substring("at row 3.", false));
+        EXPECT_TRUE(compare_err_stream_substring(std::string(bad.warning)));
+        EXPECT_EQ(0, state->dataSolarShading->importedDiffuseShadingRows);
+        EXPECT_TRUE(state->dataSolarShading->importedDiffuseShading.empty());
+        EXPECT_TRUE(state->dataSolarShading->diffuseShadingCalendarRows.empty());
+        EXPECT_FALSE(ImportDiffuseShading(*state)); // The rejected file stays disabled on subsequent calls.
+    }
+
+    surface.SurfHasSurroundingSurfProperty = false;
+    writeFile("01/01 01:00,0,1,0,1\n01/01 02:00,1,0,1,0\n01/01 03:00,1,1,0.5,0.50000001\n01/01 04:00,0,0,0.25,0.5\n");
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    auto const &rows = state->dataSolarShading->importedDiffuseShading.at(1);
+    ASSERT_EQ(4u, rows.size());
+    EXPECT_EQ((DiffuseShadingValues{0.0, 1.0, 0.0, 1.0}), rows[0]);
+    EXPECT_EQ((DiffuseShadingValues{1.0, 0.0, 1.0, 0.0}), rows[1]);
+    EXPECT_EQ((DiffuseShadingValues{1.0, 1.0, 0.5, 0.5}), rows[2]);
+    EXPECT_EQ((DiffuseShadingValues{0.0, 0.0, 0.25, 0.5}), rows[3]);
+    fs::remove(diffuse);
+}
+
 TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
 {
     std::string const idf_objects = delimited_string({
@@ -888,6 +1678,14 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
     state->dataSysVars->DetailedSkyDiffuseAlgorithm = true;
     state->dataHeatBal->SolarDistribution = DataHeatBalance::Shadowing::FullExterior;
 
+    fs::path const diffusePath = fs::temp_directory_path() / "SolarShadingRoundTrip_diffuse.csv";
+    state->files.shadeDiffuse.filePath = diffusePath;
+    auto &periods = state->dataWeather->RunPeriodInput;
+    periods.allocate(1);
+    periods(1).startYear = 2026;
+    periods(1).endYear = 2027;
+    state->dataGlobal->DoWeathSim = true;
+    state->dataSysVars->ReportExtShadingSunlitFrac = true;
     state->dataSolarShading->CalcSkyDifShading = true;
     SolarShading::InitSolarCalculations(*state);
     SolarShading::SkyDifSolarShading(*state);
@@ -901,6 +1699,47 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_FigureSolarBeamAtTimestep)
     int windowSurfNum = Util::FindItemInList("ZN001:WALL-SOUTH:WIN001", state->dataSurface->Surface);
     EXPECT_NEAR(0.6504, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 0.0001);
     EXPECT_NEAR(0.9152, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 0.0001);
+
+    // Export the computed timestep, then a different value at the same calendar time in a second year.
+    state->dataGlobal->CalendarYear = 2026;
+    state->dataEnvrn->Month = 6;
+    state->dataEnvrn->DayOfMonth = 17;
+    ReportDiffuseShading(*state, true);
+    state->dataGlobal->CalendarYear = 2027;
+    state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum) = 0.25;
+    ReportDiffuseShading(*state, true);
+    state->files.shadeDiffuse.close();
+    {
+        std::ifstream exported(diffusePath);
+        std::string line;
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.ends_with(",Calendar Year"));
+        EXPECT_NE(std::string::npos, line.find("\"ZN001:WALL-SOUTH:WIN001:SurfDifShdgRatioIsoSky\""));
+        EXPECT_EQ(std::string::npos, line.find(": "));
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.starts_with(" 06/17 08:40,"));
+        EXPECT_TRUE(line.ends_with(",2026"));
+        ASSERT_TRUE(std::getline(exported, line));
+        EXPECT_TRUE(line.starts_with(" 06/17 08:40,"));
+        EXPECT_TRUE(line.ends_with(",2027"));
+    }
+
+    state->dataSysVars->shadingMethod = ShadingMethod::Imported;
+    state->dataSched->ShadingSunlitFracFilePath = fs::temp_directory_path() / "SolarShadingRoundTrip.csv";
+    state->dataSolarShading->importedDiffuseShadingChecked = false;
+    ASSERT_TRUE(ImportDiffuseShading(*state));
+    ASSERT_EQ(2, state->dataSolarShading->importedDiffuseShadingRows);
+    state->dataGlobal->BeginDayFlag = true;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_DOUBLE_EQ(0.25, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum));
+    state->dataGlobal->CalendarYear = 2026;
+    UpdateImportedDiffuseShading(*state);
+    EXPECT_NEAR(0.6504, state->dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(4, 9, windowSurfNum), 0.0001);
+    EXPECT_NEAR(0.9152, state->dataSolarShading->SurfDifShdgRatioHorizHRTS(4, 9, windowSurfNum), 0.0001);
+    EXPECT_EQ(-1, ImportedDiffuseShadingRow(*state, 10, 1));
+    state->dataGlobal->CalendarYear = 2028;
+    EXPECT_EQ(0, ImportedDiffuseShadingRow(*state, 9, 4));
+    fs::remove(diffusePath);
 }
 
 TEST_F(EnergyPlusFixture, SolarShadingTest_ExternalShadingIO)
@@ -4492,7 +5331,8 @@ TEST_F(EnergyPlusFixture, ShadowCalculation_CSV)
             }
 
             for (int SurfNum = 1; SurfNum <= state->dataSurface->TotSurfaces; ++SurfNum) {
-                expected_values += std::format("{:10.8F},", 0.0);
+                Real64 const fraction = iHour == 1 && TS == 1 ? 0.0 : 0.01 * (iHour + TS + SurfNum);
+                expected_values += std::format("{:10.8F},", fraction);
             }
             expected_values += "\n";
         }
@@ -4508,7 +5348,20 @@ TEST_F(EnergyPlusFixture, ShadowCalculation_CSV)
 
     state->dataSolarShading->GetInputFlag = false;
     state->dataSolarShading->ShadowingCalcFrequency = 20; // Default IDD
-    HeatBalanceManager::InitHeatBalance(*state);
+    for (int hour = 1; hour <= HoursInDay; ++hour) {
+        for (int step = 1; step <= NumTimeSteps; ++step) {
+            state->dataGlobal->HourOfDay = hour;
+            state->dataGlobal->TimeStep = step;
+            if (!state->dataGlobal->BeginSimFlag) {
+                for (int surfNum = 1; surfNum <= state->dataSurface->TotSurfaces; ++surfNum) {
+                    state->dataHeatBal->SurfSunlitFrac(hour, step, surfNum) = 0.01 * (hour + step + surfNum);
+                }
+            }
+            HeatBalanceManager::InitHeatBalance(*state);
+            state->dataGlobal->BeginSimFlag = false;
+            state->dataGlobal->BeginDayFlag = false;
+        }
+    }
 
     {
         auto const stream_str = state->files.shade.get_output();

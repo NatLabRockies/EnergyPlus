@@ -602,6 +602,7 @@ state.dataStrGlobals->inputFilePath='{:g}',
         state.files.outputPszTabFilePath = composePath(pszSuffix + ".tab");
         state.files.outputPszTxtFilePath = composePath(pszSuffix + ".txt");
         state.files.shade.filePath = composePath(shdSuffix + ".csv");
+        state.files.shadeDiffuse.filePath = composePath(shdSuffix + "_diffuse.csv");
         if (suffixType == "L") {
             // out/sqlite.err
             state.dataStrGlobals->outputSqliteErrFilePath = state.dataStrGlobals->outDirPath / fs::path{sqliteSuffix + ".err"};

@@ -230,6 +230,7 @@ IF EXIST eplusout.dfs  DEL eplusout.dfs
 IF EXIST slab.int DEL slab.int
 IF EXIST BasementGHTIn.idf DEL BasementGHTIn.idf
 IF EXIST eplusshading.csv DEL eplusshading.csv
+IF EXIST eplusshading_diffuse.csv DEL eplusshading_diffuse.csv
 
 IF EXIST eplusout.json DEL eplusout.json
 IF EXIST eplusout_detailed_zone.json DEL eplusout_detailed_zone.json
@@ -454,6 +455,7 @@ IF EXIST "%epout%DFS.csv" DEL "%epout%DFS.csv"
 : IF EXIST "%epout%*.mat" DEL "%epout%*.mat"
 IF EXIST "%epout%.epJSONout" DEL "%epout%.epJSONout"
 IF EXIST "%epout%Shading.csv" DEL "%epout%Shading.csv"
+IF EXIST "%epout%Shading_diffuse.csv" DEL "%epout%Shading_diffuse.csv"
 
 IF EXIST "%epout%.json" DEL "%epout%.json"
 IF EXIST "%epout%_detailed_zone.json" DEL "%epout%_detailed_zone.json"
@@ -536,6 +538,7 @@ IF EXIST eplusout.edd MOVE eplusout.edd "%epout%.edd"
 IF EXIST eplusout.dfs MOVE eplusout.dfs "%epout%DFS.csv"
 IF EXIST in.epJSON MOVE in.epJSON "%epout%.epJSONout"
 IF EXIST eplusshading.csv MOVE eplusshading.csv "%epout%Shading.csv"
+IF EXIST eplusshading_diffuse.csv MOVE eplusshading_diffuse.csv "%epout%Shading_diffuse.csv"
 IF EXIST eplusout_perflog.csv MOVE eplusout_perflog.csv "%epout%_perflog.csv" 
 
 IF EXIST eplusout.json MOVE eplusout.json "%epout%.json"
