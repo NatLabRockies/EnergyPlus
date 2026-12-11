@@ -1836,7 +1836,7 @@ class ASIHPWaterHeaterFanTest : public EnergyPlusFixture, public ::testing::With
 };
 
 // Verify a heat pump water heater served by an integrated heat pump, with the water heating coil for the current mode scheduled
-// off, clears the flow and power of its dedicated fan, and leaves the indoor fan alone when the integrated heat pump
+// off, clears the flow, power, and runtime of its dedicated fan, and leaves the indoor fan alone when the integrated heat pump
 // selects it in place of the water heater's fan, because the air system owns that fan.
 TEST_P(ASIHPWaterHeaterFanTest, ScheduledOffWaterHeatingCoilFanOwnership)
 {
@@ -1883,9 +1883,11 @@ TEST_P(ASIHPWaterHeaterFanTest, ScheduledOffWaterHeatingCoilFanOwnership)
     // Fan results left from the previous timestep
     Real64 constexpr fanFlow = 0.3;
     Real64 constexpr fanPower = 150.0;
+    Real64 constexpr fanRuntime = 0.6;
     state->dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = fanFlow;
     fan->outletAirMassFlowRate = fanFlow;
     fan->totalPower = fanPower;
+    fan->runtimeFrac = fanRuntime;
 
     tank.CalcHeatPumpWaterHeater(*state, false);
     EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == hpwh.Mode);
@@ -1893,9 +1895,11 @@ TEST_P(ASIHPWaterHeaterFanTest, ScheduledOffWaterHeatingCoilFanOwnership)
     if (sharedIndoorFan) {
         EXPECT_DOUBLE_EQ(fanFlow, fan->outletAirMassFlowRate);
         EXPECT_DOUBLE_EQ(fanPower, fan->totalPower);
+        EXPECT_DOUBLE_EQ(fanRuntime, fan->runtimeFrac);
     } else {
         EXPECT_DOUBLE_EQ(0.0, fan->outletAirMassFlowRate);
         EXPECT_DOUBLE_EQ(0.0, fan->totalPower);
+        EXPECT_DOUBLE_EQ(0.0, fan->runtimeFrac);
     }
 }
 
@@ -1955,14 +1959,17 @@ TEST_F(EnergyPlusFixture, ASIHP_ScheduledOffCoilKeepsSharedIndoorFan)
     auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(hpwh.DXCoilNum);
     // Mirror SimHPWH selecting the integrated heat pump's indoor fan as the water heater's fan.
     ihp.IDFanID = hpwh.FanNum;
-    auto *fan = state->dataFans->fans(hpwh.FanNum);
+    auto *fan = dynamic_cast<Fans::FanSystem *>(state->dataFans->fans(hpwh.FanNum));
+    ASSERT_NE(nullptr, fan);
 
     // The air system's result for the shared fan
     Real64 constexpr fanFlow = 0.3;
     Real64 constexpr fanPower = 150.0;
+    Real64 constexpr fanRuntime = 0.6;
     state->dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = fanFlow;
     fan->outletAirMassFlowRate = fanFlow;
     fan->totalPower = fanPower;
+    fan->runtimeFrac = fanRuntime;
 
     tank.CalcHeatPumpWaterHeater(*state, false);
     // Heating mode confirms the call reached the part-load search path, not the floating early return.
@@ -1970,6 +1977,7 @@ TEST_F(EnergyPlusFixture, ASIHP_ScheduledOffCoilKeepsSharedIndoorFan)
     EXPECT_DOUBLE_EQ(0.0, hpwh.HeatingPLR);
     EXPECT_DOUBLE_EQ(fanFlow, fan->outletAirMassFlowRate);
     EXPECT_DOUBLE_EQ(fanPower, fan->totalPower);
+    EXPECT_DOUBLE_EQ(fanRuntime, fan->runtimeFrac);
 }
 
 // Verify a scheduled-off water heating coil with a dedicated blow-through fan leaves no flow at the heat pump's air or condenser

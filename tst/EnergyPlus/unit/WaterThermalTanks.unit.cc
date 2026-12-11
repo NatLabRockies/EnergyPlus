@@ -1277,8 +1277,9 @@ class HPWHFanTest : public EnergyPlusFixture, public ::testing::WithParamInterfa
 {
 };
 
-// Verify heat pump water heater setpoint control with an on/off fan or a continuous-speed system fan. Switching the DX coil off
-// clears the fan flow and power left from the previous timestep.
+// Verify heat pump water heater setpoint control with an on/off fan or a continuous-speed system fan. The system fan runs for
+// the heat pump part-load ratio that sets evaporator airflow. Switching the DX coil off, or the heater itself off with its fan
+// available, clears the fan flow, power, and runtime.
 TEST_P(HPWHFanTest, HPWHTestSPControl)
 {
     bool const useSystemFan = GetParam() == "Fan:SystemModel";
@@ -1319,6 +1320,12 @@ TEST_P(HPWHFanTest, HPWHTestSPControl)
         "    ,                        !- Schedule Type Limits Name",
         "    1.0;                     !- Hourly Value",
 
+        // The heater gets its own schedule so switching it off leaves the fan, which uses the shared always-on schedule, available.
+        "  Schedule:Constant,",
+        "    Heater Availability,     !- Name",
+        "    ,                        !- Schedule Type Limits Name",
+        "    1.0;                     !- Hourly Value",
+
         "  Schedule:Constant, CompSetSch, , 60.0;",
         "  Schedule:Constant, TankSetSch, , 30.0;",
         "  Schedule:Constant, AmbTempSch, , 25.0;",
@@ -1326,7 +1333,7 @@ TEST_P(HPWHFanTest, HPWHTestSPControl)
 
         "  WaterHeater:HeatPump:PumpedCondenser,",
         "    HeatPumpWaterHeater,     !- Name",
-        "    ,                        !- Availability Schedule Name",
+        "    Heater Availability,     !- Availability Schedule Name",
         "    CompSetSch,              !- Compressor Setpoint Temperature Schedule Name",
         "    2.0,                     !- Dead Band Temperature Difference {deltaC}",
         "    HPWHWaterInletNode,      !- Condenser Water Inlet Node Name",
@@ -1541,6 +1548,14 @@ TEST_P(HPWHFanTest, HPWHTestSPControl)
     Tank.UpdateWaterThermalTank(*state);
     // no standby losses, tank at 56 C, tank should heat up to 60 C (within convergence tolerance) and HP should cycle.
     EXPECT_NEAR(60.0011328, Tank.TankTemp, 0.001); // Was 0.0000001 !?!
+    if (useSystemFan) {
+        auto const *fan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(HeatPump.FanNum));
+        ASSERT_NE(nullptr, fan);
+        EXPECT_DOUBLE_EQ(HeatPump.HeatingPLR, fan->runtimeFrac);
+        EXPECT_NEAR(HeatPump.OperatingAirMassFlowRate * fan->runtimeFrac, fan->outletAirMassFlowRate, 1e-8);
+    }
+    Real64 const coilPLF = 0.75 + 0.25 * HeatPump.HeatingPLR;
+    EXPECT_NEAR(HeatPump.HeatingPLR / coilPLF, state->dataDXCoils->DXCoil(HeatPump.DXCoilNum).CoolingCoilRuntimeFraction, 1e-8);
     EXPECT_NEAR(0.5548081, HeatPump.HeatingPLR, 0.001);                           // Was 0.0000001 !?!
     EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == HeatPump.Mode); // expect HP to switch to floating mode since it reached set point
     EXPECT_NEAR(58.0005664, Tank.TankTempAvg, 0.001);                             // Was 0.0000001 !?!    // average tank temp over time step
@@ -1555,7 +1570,33 @@ TEST_P(HPWHFanTest, HPWHTestSPControl)
     EXPECT_DOUBLE_EQ(0.0, HeatPump.HeatingPLR);
     EXPECT_DOUBLE_EQ(0.0, fan->totalPower);
     EXPECT_DOUBLE_EQ(0.0, fan->outletAirMassFlowRate);
+    if (useSystemFan) {
+        EXPECT_DOUBLE_EQ(0.0, static_cast<Fans::FanSystem *>(fan)->runtimeFrac);
+    }
     HeatPump.dxCoilAvailSched->currentVal = 1.0;
+
+    // Switch the heater itself off, leaving its fan available, immediately after a full-load timestep. This takes the floating
+    // early return, a different path from the coil-off case above.
+    Tank.TankTemp = 50.0;
+    Tank.SavedTankTemp = 50.0;
+    HeatPump.SaveMode = WaterThermalTanks::TankOperatingMode::Heating;
+    Tank.SavedMode = WaterThermalTanks::TankOperatingMode::Heating;
+    Tank.initialize(*state, FirstHVACIteration);
+    Tank.CalcHeatPumpWaterHeater(*state, FirstHVACIteration);
+    ASSERT_GT(HeatPump.HeatingPLR, 0.0);
+    ASSERT_GT(fan->outletAirMassFlowRate, 0.0);
+    HeatPump.availSched->currentVal = 0.0;
+    Tank.initialize(*state, FirstHVACIteration);
+    Tank.CalcHeatPumpWaterHeater(*state, FirstHVACIteration);
+    EXPECT_TRUE(WaterThermalTanks::TankOperatingMode::Floating == HeatPump.Mode);
+    EXPECT_DOUBLE_EQ(0.0, HeatPump.HeatingPLR);
+    // Stale flow or power here would be a defect in the water heater itself, independent of the runtime output.
+    EXPECT_DOUBLE_EQ(0.0, fan->outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, fan->totalPower);
+    if (useSystemFan) {
+        EXPECT_DOUBLE_EQ(0.0, static_cast<Fans::FanSystem *>(fan)->runtimeFrac);
+    }
+    HeatPump.availSched->currentVal = 1.0;
 
     // HP in heating mode and tank at moderate temp with use node adding heat to tank
     Tank.TankTemp = 56.0;
