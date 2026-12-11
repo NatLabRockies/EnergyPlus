@@ -1437,6 +1437,85 @@ namespace SurfaceGeometry {
 
         CreateMissingSpaces(state, state.dataSurfaceGeometry->SurfaceTmp);
 
+        // Resolve inherited construction assignments for surfaces with no explicit construction assigned.
+        // Done before reordering, so a surface that inherits a Construction:AirBoundary is grouped like an explicit one. Spaces are
+        // all assigned (CreateMissingSpaces), and the "iz-" surfaces exist, so the adjacent surface is found by ExtBoundCondName.
+        //
+        // This is done in two passes so that resolving one surface's construction can never be mistaken for
+        // a hard-assigned value when its still-unresolved interzone neighbor is looked at later in the same
+        // pass (resolveConstructionWithSearchDistance treats Surface.Construction != 0 as "hard assigned").
+        // Mirrors the side-effect-free query used by OpenStudio's Surface_Impl::constructionWithSearchDistance().
+        {
+            auto &surfacesTmp = state.dataSurfaceGeometry->SurfaceTmp;
+            int const totSurfaces = state.dataSurface->TotSurfaces;
+
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                auto &surfTemp = surfacesTmp(SurfNum);
+                // Subsurface resolution switches on OriginalClass. Class is unchanged until OriginalClass is set again after reordering.
+                surfTemp.OriginalClass = surfTemp.Class;
+            }
+
+            // Adjacent surface index in SurfaceTmp: the surface itself if adiabatic, 0 if none
+            std::vector<int> adjSurfNums(totSurfaces + 1, 0);
+            std::vector<int> resolvedConstrNum(totSurfaces + 1, 0);
+            std::vector<ConstructionAssignments::SearchDistanceType> resolvedSource(totSurfaces + 1,
+                                                                                    ConstructionAssignments::SearchDistanceType::Invalid);
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                auto const &surfTemp = surfacesTmp(SurfNum);
+                if (!surfTemp.HeatTransSurf || surfTemp.Construction != 0) {
+                    continue;
+                }
+                if (surfTemp.ExtBoundCond == unreconciledZoneSurface && not_blank(surfTemp.ExtBoundCondName)) {
+                    adjSurfNums[SurfNum] = (surfTemp.ExtBoundCondName == surfTemp.Name)
+                                               ? SurfNum
+                                               : Util::FindItemInList(surfTemp.ExtBoundCondName, surfacesTmp, totSurfaces);
+                }
+                DataSurfaces::SurfaceData const *otherSurface = (adjSurfNums[SurfNum] > 0) ? &surfacesTmp(adjSurfNums[SurfNum]) : nullptr;
+                ConstructionAssignments::ConstructionWithSearchDistance const cwsd =
+                    ConstructionAssignments::resolveConstructionWithSearchDistance(state, surfTemp, otherSurface, SurfError);
+                resolvedConstrNum[SurfNum] = cwsd.constructionNum;
+                resolvedSource[SurfNum] = cwsd.searchDistance;
+            }
+
+            // If both sides of an interzone pair were auto-resolved to the identical (non-reversed)
+            // construction, mirror OpenStudio's ForwardTranslator::resolveMatchedSurfaceConstructionConflicts:
+            // give one side (the alphabetically-later name, for repeatability) a generated reverse-layer
+            // construction instead, so the two sides aren't physically inconsistent with each other.
+            std::vector<bool> pairHandled(totSurfaces + 1, false);
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                if (resolvedConstrNum[SurfNum] == 0 || pairHandled[SurfNum]) {
+                    continue;
+                }
+                int const adjSurfNum = adjSurfNums[SurfNum];
+                if (adjSurfNum <= 0 || adjSurfNum == SurfNum) {
+                    continue;
+                }
+                pairHandled[SurfNum] = true;
+                pairHandled[adjSurfNum] = true;
+                if (resolvedConstrNum[adjSurfNum] != resolvedConstrNum[SurfNum]) {
+                    continue;
+                }
+                // An air boundary has no layers to reverse
+                if (state.dataConstruction->Construct(resolvedConstrNum[SurfNum]).TypeIsAirBoundary) {
+                    continue;
+                }
+                int &laterSideConstrNum =
+                    (surfacesTmp(SurfNum).Name > surfacesTmp(adjSurfNum).Name) ? resolvedConstrNum[SurfNum] : resolvedConstrNum[adjSurfNum];
+                laterSideConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, laterSideConstrNum, SurfError);
+            }
+
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                if (resolvedConstrNum[SurfNum] == 0) {
+                    continue;
+                }
+                auto &surfTemp = surfacesTmp(SurfNum);
+                surfTemp.Construction = resolvedConstrNum[SurfNum];
+                surfTemp.ConstructionStoredInputValue = resolvedConstrNum[SurfNum];
+                surfTemp.ConstructionAssignmentSource = resolvedSource[SurfNum];
+                state.dataConstruction->Construct(surfTemp.Construction).IsUsed = true;
+            }
+        }
+
         // Old SurfNum to New SurfNum
         // Old = order in state.dataSurfaceGeometry->SurfaceTmp
         // New = order in state.dataSurface->Surface
@@ -1829,6 +1908,18 @@ namespace SurfaceGeometry {
                             int ConstrNum = state.dataSurface->Surface(SurfNum).Construction;
                             int ConstrNumFound = state.dataSurface->Surface(Found).Construction;
                             if (ConstrNum <= 0 || ConstrNumFound <= 0) {
+                                continue;
+                            }
+                            // Inherited constructions used to be resolved after reconciliation, so these pairs were skipped by the check above.
+                            // Keep skipping them: a construction from a ConstructionAssignmentSet has a ConstructionAssignmentSource (Explicit if
+                            // it took its neighbor's), while an input construction stays Invalid until marked Explicit after reconciliation.
+                            // TODO: only skip the layer check, and run the other checks below for all pairs, including the reset of the adjacent
+                            // surface's ExtBoundCond. This changes results (exposure reset) and can fail runs (layer check when two space-level sets
+                            // tie on search distance, interzone subsurface on a non interzone base surface).
+                            if (state.dataSurface->Surface(SurfNum).ConstructionAssignmentSource !=
+                                    ConstructionAssignments::SearchDistanceType::Invalid ||
+                                state.dataSurface->Surface(Found).ConstructionAssignmentSource !=
+                                    ConstructionAssignments::SearchDistanceType::Invalid) {
                                 continue;
                             }
                             if (state.dataConstruction->Construct(ConstrNum).ReverseConstructionNumLayersWarning &&
@@ -2467,71 +2558,13 @@ namespace SurfaceGeometry {
             }
         }
 
-        // Resolve inherited construction assignments for surfaces with no explicit construction assigned.
-        // Done after BC reconciliation (ExtBoundCond is a real surface index, enabling adjacent-surface DCS
-        // lookup) and after OriginalClass is populated above (subsurface resolution switches on OriginalClass).
-        //
-        // This is done in two passes so that resolving one surface's construction can never be mistaken for
-        // a hard-assigned value when its still-unresolved interzone neighbor is looked at later in the same
-        // pass (resolveConstructionWithSearchDistance treats Surface.Construction != 0 as "hard assigned").
-        // Mirrors the side-effect-free query used by OpenStudio's Surface_Impl::constructionWithSearchDistance().
-        {
-            // Surfaces with an explicit (input) construction are reported as "Explicit" in the
-            // EnvelopeSummary's Construction Assignment Source column.
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                auto &surf = state.dataSurface->Surface(SurfNum);
-                if (surf.HeatTransSurf && surf.Construction != 0) {
-                    surf.ConstructionAssignmentSource = ConstructionAssignments::SearchDistanceType::Explicit;
-                }
-            }
-
-            std::vector<int> resolvedConstrNum(state.dataSurface->TotSurfaces + 1, 0);
-            std::vector<ConstructionAssignments::SearchDistanceType> resolvedSource(state.dataSurface->TotSurfaces + 1,
-                                                                                    ConstructionAssignments::SearchDistanceType::Invalid);
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                auto const &surf = state.dataSurface->Surface(SurfNum);
-                if (!surf.HeatTransSurf || surf.Construction != 0) {
-                    continue;
-                }
-                ConstructionAssignments::ConstructionWithSearchDistance cwsd =
-                    ConstructionAssignments::resolveConstructionWithSearchDistance(state, surf, SurfError);
-                resolvedConstrNum[SurfNum] = cwsd.constructionNum;
-                resolvedSource[SurfNum] = cwsd.searchDistance;
-            }
-
-            // If both sides of an interzone pair were auto-resolved to the identical (non-reversed)
-            // construction, mirror OpenStudio's ForwardTranslator::resolveMatchedSurfaceConstructionConflicts:
-            // give one side (the alphabetically-later name, for repeatability) a generated reverse-layer
-            // construction instead, so the two sides aren't physically inconsistent with each other.
-            std::vector<bool> pairHandled(state.dataSurface->TotSurfaces + 1, false);
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                if (resolvedConstrNum[SurfNum] == 0 || pairHandled[SurfNum]) {
-                    continue;
-                }
-                int adjSurfNum = state.dataSurface->Surface(SurfNum).ExtBoundCond;
-                if (adjSurfNum <= 0 || adjSurfNum > state.dataSurface->TotSurfaces || adjSurfNum == SurfNum) {
-                    continue;
-                }
-                pairHandled[SurfNum] = true;
-                pairHandled[adjSurfNum] = true;
-                if (resolvedConstrNum[adjSurfNum] != resolvedConstrNum[SurfNum]) {
-                    continue;
-                }
-                int &laterSideConstrNum = (state.dataSurface->Surface(SurfNum).Name > state.dataSurface->Surface(adjSurfNum).Name)
-                                              ? resolvedConstrNum[SurfNum]
-                                              : resolvedConstrNum[adjSurfNum];
-                laterSideConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, laterSideConstrNum, SurfError);
-            }
-
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                if (resolvedConstrNum[SurfNum] == 0) {
-                    continue;
-                }
-                auto &surf = state.dataSurface->Surface(SurfNum);
-                surf.Construction = resolvedConstrNum[SurfNum];
-                surf.ConstructionStoredInputValue = resolvedConstrNum[SurfNum];
-                surf.ConstructionAssignmentSource = resolvedSource[SurfNum];
-                state.dataConstruction->Construct(surf.Construction).IsUsed = true;
+        // Surfaces with an explicit (input) construction are reported as "Explicit" in the
+        // EnvelopeSummary's Construction Assignment Source column.
+        // This must stay after interzone surface reconciliation, which relies on these still being Invalid.
+        for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
+            auto &surf = state.dataSurface->Surface(SurfNum);
+            if (surf.HeatTransSurf && surf.ConstructionAssignmentSource == ConstructionAssignments::SearchDistanceType::Invalid) {
+                surf.ConstructionAssignmentSource = ConstructionAssignments::SearchDistanceType::Explicit;
             }
         }
 
