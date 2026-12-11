@@ -10635,10 +10635,12 @@ Curve:Biquadratic,
         return;
     }
 
-    // the continuous-speed fan applies no part-load correction; it runs for the parent's cycling ratio
+    // like the on/off fan, the continuous-speed fan applies the coil's part-load fraction to the parent's cycling ratio,
+    // so it runs as long as the coil
     ASSERT_GT(thisSys->m_CoolingCycRatio, 0.0);
     ASSERT_LT(thisSys->m_CoolingCycRatio, 1.0);
-    EXPECT_NEAR(thisSys->m_PartLoadFrac, systemFan->runtimeFrac, 1.0e-9);
+    EXPECT_GT(systemFan->runtimeFrac, thisSys->m_PartLoadFrac);
+    EXPECT_NEAR(state->dataVariableSpeedCoils->VarSpeedCoil(thisSys->m_CoolingCoilIndex).RunFrac, systemFan->runtimeFrac, 1.0e-9);
 
     // continuous fan operation: the compressor still cycles, but the fan supplies air for the whole timestep
     Sched::GetSchedule(*state, "CYCLINGFANSCHEDULE")->currentVal = 1.0;
