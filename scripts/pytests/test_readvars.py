@@ -57,6 +57,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -85,6 +86,64 @@ def test_auxiliary_arguments(epclipath, eso, tmp_path):
     variables = json.loads(result.stdout)
     assert variables
     assert all(v["frequency"] == "Hourly" for v in variables)
+
+
+def test_auxiliary_returns_to_api(epclipath, eso, tmp_path):
+    # Run the host separately so an early exit from the library cannot terminate pytest.
+    host = """
+from pyenergyplus.api import EnergyPlusAPI
+
+api = EnergyPlusAPI()
+state = api.state_manager.new_state()
+for args, success in [
+    (["read", "eplusout.eso", "--output", "api report.csv"], True),
+    (["list", "--help"], True),
+    (["list", "--invalid-option"], False),
+]:
+    status = api.runtime.run_energyplus(state, ["auxiliary", "readvars", *args])
+    assert (status == 0) == success, (args, status)
+    api.state_manager.reset_state(state)
+api.state_manager.delete_state(state)
+print("ReadVars returned to the API caller")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", host],
+        env={**os.environ, "PYTHONPATH": str(epclipath.parent)},
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "ReadVars returned to the API caller" in result.stdout
+    assert (tmp_path / "api report.csv").stat().st_size > 0
+
+
+@pytest.mark.parametrize(("options", "csv_name"), [([], "eplusout.csv"), (["-p", "ice", "-s", "C"], "ice.csv")])
+def test_readvars_output_directory(epclipath, testfiles_dir, tmp_path, options, csv_name):
+    model = tmp_path / "ice model.idf"
+    shutil.copyfile(testfiles_dir / "5ZoneIceStorage.idf", model)
+    shutil.copyfile(testfiles_dir / "5ZoneIceStorage.rvi", model.with_suffix(".rvi"))
+    model.with_suffix(".mvi").write_text("eplusout.mtr\ncustom/selected meters.csv\n")
+    (tmp_path / "custom").mkdir()
+    output = tmp_path / "simulation results"
+
+    subprocess.run([epclipath, "-D", "-r", "-d", output.name, *options, model.name], cwd=tmp_path, check=True)
+
+    with (output / csv_name).open() as report:
+        assert "Site Outdoor Air Drybulb Temperature" in report.readline()
+        assert report.readline().strip()
+    assert (tmp_path / "custom/selected meters.csv").stat().st_size > 0
+    assert next(output.glob("*.rvaudit")).read_text().count("ReadVarsESO program completed successfully") == 2
+    assert not list(tmp_path.glob("*.csv"))
+
+
+def test_readvars_unwritable_output(epclipath, testfiles_dir, tmp_path):
+    model = tmp_path / "model.idf"
+    shutil.copyfile(testfiles_dir / "1ZoneUncontrolled.idf", model)
+    model.with_suffix(".rvi").write_text("eplusout.eso\nmissing/report.csv\n")
+    result = subprocess.run([epclipath, "-D", "-r", "-d", "results", model.name], cwd=tmp_path)
+    assert result.returncode != 0
+    assert "cannot be opened" in (tmp_path / "results/eplusout.rvaudit").read_text()
 
 
 def build_product(epclipath, name):

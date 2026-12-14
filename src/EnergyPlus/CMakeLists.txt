@@ -1286,8 +1286,11 @@ if(BUILD_TESTING)
     if(PYTHON_CLI)
       add_test(NAME energyplus.ReadVarsAuxiliaryArguments
         COMMAND ${readvars_pytest} "${readvars_test}::test_auxiliary_arguments")
+      add_test(NAME energyplus.ReadVarsAuxiliaryAPI COMMAND ${readvars_pytest} "${readvars_test}::test_auxiliary_returns_to_api")
     endif()
     if(BUILD_FORTRAN)
+      add_test(NAME energyplus.ReadVarsOutputDirectory
+        COMMAND ${readvars_pytest} "${readvars_test}::test_readvars_output_directory" "${readvars_test}::test_readvars_unwritable_output")
       add_test(NAME energyplus.ReadVarsLegacyLaunchers
         COMMAND ${readvars_pytest} "${readvars_test}::test_legacy_readvars" "${readvars_test}::test_legacy_meter_only")
       if(PYTHON_CLI)

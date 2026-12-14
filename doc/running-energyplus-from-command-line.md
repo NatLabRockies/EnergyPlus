@@ -40,6 +40,8 @@ EnergyPlus can be run by specifying a number of options followed by the path to 
 
 Use `-r` or `--readvars` to run the Fortran ReadVarsESO executable after a simulation and convert ESO and MTR output to CSV. To process existing output files with the Python version, run `energyplus auxiliary readvars [ReadVarsESO arguments]`.
 
+With `-r`, EnergyPlus looks for the model's RVI and MVI beside the input model. The standard input and CSV names in each control file follow the simulation output directory, prefix, and suffix (`-d`, `-p`, and `-s`). For example, an RVI requesting `eplusout.eso` and `eplusout.csv` uses the corresponding files in the output directory. Other relative paths written explicitly in a control file are relative to the directory where EnergyPlus was invoked.
+
 Each option has a short form (a single-character preceded by a single dash, e.g., "-h") and a long form (a more descriptive string of characters preceded by double dashes, e.g., "--help").
 
 The options generally fall into four categories:

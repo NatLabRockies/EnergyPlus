@@ -283,17 +283,6 @@ main([)python";
         readVarsSubCommand->footer(
             "You can pass extra arguments after the readvars keyword; they will be forwarded to the ReadVarsESO postprocessor.");
 
-        readVarsSubCommand->callback([&state, &readVarsArgs] {
-            int status = static_cast<int>(ReturnCodes::Failure);
-            try {
-                EnergyPlus::Python::PythonEngine engine(state);
-                status = engine.callFunctionWithStringList("readvars.process", "run", readVarsArgs);
-            } catch (std::runtime_error const &error) {
-                EnergyPlus::print(stderr, "ERROR: {}\n", error.what());
-            }
-            exit(status);
-        });
-
         auto *gheDesignerSubCommand = auxiliaryToolsSubcommand->add_subcommand("ghedesigner", "GHEDesigner Operation");
         gheDesignerSubCommand->add_option("args", python_fwd_args, "Extra Arguments forwarded to GHEDesigner")->option_text("ARG ...");
         gheDesignerSubCommand->positionals_at_end(true);
@@ -338,6 +327,30 @@ run_manager_from_cli()
             }
             exit(return_code);
         }
+
+#if LINK_WITH_PYTHON && defined(PYTHON_CLI)
+        if (readVarsSubCommand->parsed()) {
+            if (eplusRunningViaAPI) {
+                // Run the bundled interpreter in the CLI process. argparse may exit even for --help.
+                fs::path const cli = (state.dataStrGlobals->exeDirectoryPath / "energyplus").replace_extension(FileSystem::exeExtension);
+                if (!FileSystem::fileExists(cli)) {
+                    DisplayString(state, std::format("ERROR: Cannot find the EnergyPlus executable for auxiliary readvars: {}.", cli));
+                    return static_cast<int>(ReturnCodes::Failure);
+                }
+                readVarsArgs.insert(readVarsArgs.begin(), {"auxiliary", "readvars"});
+                int const status = FileSystem::runProcess(cli, readVarsArgs);
+                return static_cast<int>(status == 0 ? ReturnCodes::SuccessButHelper : ReturnCodes::Failure);
+            }
+            int status = static_cast<int>(ReturnCodes::Failure);
+            try {
+                EnergyPlus::Python::PythonEngine engine(state);
+                status = engine.callFunctionWithStringList("readvars.process", "run", readVarsArgs);
+            } catch (std::runtime_error const &error) {
+                EnergyPlus::print(stderr, "ERROR: {}\n", error.what());
+            }
+            exit(status);
+        }
+#endif
 
         if (debugCLI) {
             EnergyPlus::print("ProcessArgs: received args\n");
@@ -922,61 +935,33 @@ state.dataStrGlobals->inputFilePath='{:g}',
         fs::path const RVIfile = (state.dataStrGlobals->inputDirPath / state.dataStrGlobals->inputFilePathNameOnly).replace_extension(".rvi");
         fs::path const MVIfile = (state.dataStrGlobals->inputDirPath / state.dataStrGlobals->inputFilePathNameOnly).replace_extension(".mvi");
 
-        const bool rviFileExists = FileSystem::fileExists(RVIfile);
-        const bool runRvi = rviFileExists || FileSystem::fileExists(state.files.eso.filePath);
-        if (runRvi && !rviFileExists) {
-            std::ofstream ofs{RVIfile};
-            if (!ofs.good()) {
-                ShowFatalError(state, std::format("EnergyPlus: Could not open file \"{}\" for output (write).", RVIfile));
-            } else {
-                ofs << FileSystem::toString(state.files.eso.filePath) << '\n';
-                ofs << FileSystem::toString(state.files.csv.filePath) << '\n';
+        auto const &auditFile = state.dataStrGlobals->outputRvauditFilePath;
+        bool started = false;
+        auto runReadVars = [&](fs::path const &controlFile, fs::path const &input, fs::path const &output, std::string const &mode) {
+            bool const hasControl = FileSystem::fileExists(controlFile);
+            if (!hasControl && !FileSystem::fileExists(input)) {
+                return 0;
             }
-        }
-
-        const bool mviFileExists = FileSystem::fileExists(MVIfile);
-        const bool runMvi = mviFileExists || FileSystem::fileExists(state.files.mtr.filePath);
-        if (runMvi && !mviFileExists) {
-            std::ofstream ofs{MVIfile};
-            if (!ofs.good()) {
-                ShowFatalError(state, std::format("EnergyPlus: Could not open file \"{}\" for output (write).", MVIfile));
-            } else {
-                ofs << FileSystem::toString(state.files.mtr.filePath) << '\n';
-                ofs << FileSystem::toString(state.files.mtr_csv.filePath) << '\n';
+            if (!started) {
+                FileSystem::removeFile(auditFile); // The ESO and MTR calls append to the same audit for this simulation.
+                started = true;
             }
-        }
-
-        auto runReadVars = [&state, &readVarsPath](fs::path const &controlFile) {
-            // We quote the paths in case they contain spaces. systemCall handles the platform-specific shell invocation.
-            std::string const command = "\"" + FileSystem::toString(readVarsPath) + "\" \"" + FileSystem::toString(controlFile) + "\" unlimited";
-            int const status = FileSystem::systemCall(command);
-            if (status != static_cast<int>(ReturnCodes::Success)) {
-                DisplayString(state, std::format("ERROR: ReadVarsESO failed for '{}' with exit code {}.", FileSystem::toString(controlFile), status));
+            // A blank control selects all variables. The supplied defaults include the output directory, prefix and suffix.
+            std::vector<std::string> args{hasControl ? FileSystem::toString(controlFile) : " ",
+                                          "unlimited",
+                                          mode,
+                                          FileSystem::toString(input),
+                                          FileSystem::toString(output),
+                                          FileSystem::toString(auditFile)};
+            int const status = FileSystem::runProcess(readVarsPath, args);
+            if (status != 0) {
+                DisplayString(state, std::format("ERROR: ReadVarsESO failed for '{}' with exit code {}.", hasControl ? controlFile : input, status));
             }
             return status;
         };
 
-        int rviStatus = static_cast<int>(ReturnCodes::Success);
-        if (runRvi) {
-            rviStatus = runReadVars(RVIfile);
-        }
-
-        int mviStatus = static_cast<int>(ReturnCodes::Success);
-        if (runMvi) {
-            mviStatus = runReadVars(MVIfile);
-        }
-
-        if (runRvi && !rviFileExists) {
-            FileSystem::removeFile(RVIfile);
-        }
-
-        if (runMvi && !mviFileExists) {
-            FileSystem::removeFile(MVIfile);
-        }
-
-        if ((runRvi || runMvi) && FileSystem::fileExists("readvars.audit")) {
-            FileSystem::moveFile("readvars.audit", state.dataStrGlobals->outputRvauditFilePath);
-        }
+        int const rviStatus = runReadVars(RVIfile, state.files.eso.filePath, state.files.csv.filePath, "--eso-files");
+        int const mviStatus = runReadVars(MVIfile, state.files.mtr.filePath, state.files.mtr_csv.filePath, "--mtr-files");
 
         if (rviStatus != static_cast<int>(ReturnCodes::Success) || mviStatus != static_cast<int>(ReturnCodes::Success)) {
             return static_cast<int>(ReturnCodes::Failure);
