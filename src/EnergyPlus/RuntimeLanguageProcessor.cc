@@ -884,6 +884,15 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
                     thisErlVar.Value.Type = ReturnValue.Type;
                     thisErlVar.Value.Number = ReturnValue.Number;
                     thisErlVar.Value.Error = ReturnValue.Error;
+                    thisErlVar.Value.errorSource = ReturnValue.errorSource;
+                    if (ReturnValue.Type == Value::Error) {
+                        auto &source = thisErlVar.Value.errorSource;
+                        if (source.stackNum == 0) {
+                            source.stackNum = StackNum;
+                            source.lineNum = thisInstruction.LineNum;
+                        }
+                        source.variableNum = ESVariableNum;
+                    }
                     thisErlVar.Value.initialized = thisErlVar.Value.TrendVariable || ReturnValue.initialized;
                     if (thisErlVar.IsActuator) {
                         state.dataRuntimeLang->anyActuatorWritten = true;
@@ -973,6 +982,19 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
     return ReturnValue;
 }
 
+static std::string describeErlError(EnergyPlusData const &state, ErlValueType const &value)
+{
+    auto const &source = value.errorSource;
+    if (source.stackNum == 0) {
+        return value.Error;
+    }
+    return std::format("Variable '{}' carries an error from {} line {}: {}",
+                       state.dataRuntimeLang->ErlVariable(source.variableNum).Name,
+                       state.dataRuntimeLang->ErlStack(source.stackNum).Name,
+                       source.lineNum,
+                       std::string_view(value.Error));
+}
+
 void WriteTrace(EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
 {
 
@@ -1024,7 +1046,7 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
     LineNum = state.dataRuntimeLang->ErlStack(StackNum).Instruction(InstructionNum).LineNum;
     LineNumString = std::to_string(LineNum);
     LineString = state.dataRuntimeLang->ErlStack(StackNum).Line(LineNum);
-    cValueString = ValueToString(ReturnValue);
+    cValueString = ValueToString(state, ReturnValue);
 
     // put together timestamp info
     if (state.dataGlobal->WarmupFlag) {
@@ -1893,6 +1915,7 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
                 if (operandErrorIsSerious || ReturnValue.Type != Value::Error) {
                     ReturnValue.Type = Value::Error;
                     ReturnValue.Error = thisOperand.Error;
+                    ReturnValue.errorSource = thisOperand.errorSource;
                 }
                 if (operandErrorIsSerious) {
                     hasSeriousOperandError = true;
@@ -1904,7 +1927,8 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
         if (ReturnValue.Type == Value::Error) {
             seriousErrorFound |= hasSeriousOperandError;
             if (op == ErlFunc::FatalHaltEp) {
-                ReturnValue.Error = std::format("@FatalHaltEp could not evaluate its error code. {}", std::string_view(ReturnValue.Error));
+                ReturnValue.Error = std::format("@FatalHaltEp could not evaluate its error code. {}", describeErlError(state, ReturnValue));
+                ReturnValue.errorSource = {};
                 if (StackNum > 0) {
                     WriteTrace(state, StackNum, InstructionNum, ReturnValue, true);
                 } else {
@@ -1912,7 +1936,7 @@ ErlValueType EvaluateExpression(EnergyPlusData &state, int const ExpressionNum, 
                 }
             } else if ((op == ErlFunc::WarnEp || op == ErlFunc::SevereWarnEp) && !hasSeriousOperandError) {
                 auto const message =
-                    std::format("{} could not evaluate its error code. {}", ErlFuncNamesUC[(int)op], std::string_view(ReturnValue.Error));
+                    std::format("{} could not evaluate its error code. {}", ErlFuncNamesUC[(int)op], describeErlError(state, ReturnValue));
                 if (op == ErlFunc::WarnEp) {
                     ShowWarningError(state, message);
                 } else {
@@ -3810,6 +3834,7 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
         if (newValue.Type == Value::Error) {
             newValue.Type = Value::Number;
             newValue.Error.clear();
+            newValue.errorSource = {};
         }
         newValue.Number = Number;
     } else {
@@ -3821,7 +3846,7 @@ ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValue
     return newValue;
 }
 
-std::string ValueToString(ErlValueType const &Value)
+std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value)
 {
     // FUNCTION INFORMATION:
     //       AUTHOR         P. Ellis
@@ -3862,7 +3887,7 @@ std::string ValueToString(ErlValueType const &Value)
         break;
 
     case Value::Error:
-        String = " *** Error: " + Value.Error + " *** ";
+        String = " *** Error: " + describeErlError(state, Value) + " *** ";
         break;
 
     default:

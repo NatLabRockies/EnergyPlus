@@ -271,6 +271,47 @@ TEST_F(EnergyPlusFixture, ERLExpression_StoredErrorReadIsFatalAfterSizing)
     EXPECT_TRUE(compare_err_stream_substring("@TODAYISRAIN function called with invalid arguments: Hour=24.0, Timestep=1.0"));
 }
 
+TEST_F(EnergyPlusFixture, ERLExpression_TraceIdentifiesOriginOfStoredError)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:GlobalVariable, DeltaT;",
+        "EnergyManagementSystem:Program, Preheat,",
+        "  SET flow = 0,",
+        "  SET DeltaT = 1 / flow;",
+        "EnergyManagementSystem:Program, Setpoint,",
+        "  SET intermediate = 20 + DeltaT,",
+        "  SET DeltaT = 3,",
+        "  SET result = 2 * (intermediate + 1);",
+        "EnergyManagementSystem:Program, ReportSetpoint,",
+        "  SET result = DeltaT + 1;",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::GetRuntimeLanguageUserInput(*state);
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+    state->dataGlobal->DoingSizing = true;
+    state->dataRuntimeLang->OutputEMSErrors = true;
+
+    RuntimeLanguageProcessor::EvaluateStack(*state, 1);
+    RuntimeLanguageProcessor::EvaluateStack(*state, 2);
+    auto const edd = state->files.edd.get_output();
+    EXPECT_NE(std::string::npos, edd.find("PREHEAT,Line 2,SET DELTAT = 1 / FLOW, *** Error: EvaluateExpression: Divide By Zero in EMS Program! ***"));
+    EXPECT_NE(std::string::npos,
+              edd.find("SETPOINT,Line 1,SET INTERMEDIATE = 20 + DELTAT, *** Error: Variable 'DELTAT' carries an error from PREHEAT line 2: "
+                       "EvaluateExpression: Divide By Zero in EMS Program! ***"));
+    EXPECT_NE(
+        std::string::npos,
+        edd.find("SETPOINT,Line 3,SET RESULT = 2 * (INTERMEDIATE + 1), *** Error: Variable 'INTERMEDIATE' carries an error from PREHEAT line 2: "
+                 "EvaluateExpression: Divide By Zero in EMS Program! ***"));
+    EXPECT_EQ(4.0, RuntimeLanguageProcessor::EvaluateStack(*state, 3).Number);
+
+    RuntimeLanguageProcessor::EvaluateStack(*state, 1);
+    state->dataGlobal->DoingSizing = false;
+    EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 3), FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Erl program line text: SET RESULT = DELTAT + 1", false));
+    EXPECT_TRUE(
+        compare_err_stream_substring("Variable 'DELTAT' carries an error from PREHEAT line 2: EvaluateExpression: Divide By Zero in EMS Program!"));
+}
+
 TEST_F(EnergyPlusFixture, ERLExpression_FirstSeriousOperandSetsDiagnostic)
 {
     ASSERT_TRUE(process_idf(delimited_string({
@@ -443,10 +484,11 @@ TEST_F(EnergyPlusFixture, ERLExpression_WarnAndHaltWithInvalidVariableArguments)
         EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 1), FatalError);
         EXPECT_TRUE(compare_err_stream_substring(
             "** Warning ** @WARNEP could not evaluate its error code. EvaluateExpression: Variable = 'UNSETCODE'", false));
-        EXPECT_TRUE(compare_err_stream_substring(
-            "** Severe  ** @SEVEREWARNEP could not evaluate its error code. @TODAYISRAIN function called with invalid arguments", false));
-        EXPECT_TRUE(
-            compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. @TODAYISRAIN function called with invalid arguments"));
+        EXPECT_TRUE(compare_err_stream_substring("** Severe  ** @SEVEREWARNEP could not evaluate its error code. Variable 'STORED' carries an error "
+                                                 "from REPORTERRORS line 1: @TODAYISRAIN function called with invalid arguments",
+                                                 false));
+        EXPECT_TRUE(compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. Variable 'STORED' carries an error from "
+                                                 "REPORTERRORS line 1: @TODAYISRAIN function called with invalid arguments"));
 
         EXPECT_THROW(RuntimeLanguageProcessor::EvaluateStack(*state, 2), FatalError);
         EXPECT_TRUE(compare_err_stream_substring("@FatalHaltEp could not evaluate its error code. EvaluateExpression: Variable = 'UNSETCODE'"));
