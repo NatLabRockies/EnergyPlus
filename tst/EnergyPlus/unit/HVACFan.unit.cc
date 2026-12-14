@@ -517,11 +517,11 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousCyclingRuntimeIncludesPLFCorrec
     EXPECT_LE(fanSystem.runtimeFrac, 1.0);
 
     state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
-    // Synthetic direct-call case: the corrected mode runtimes sum to 1.25, which parent control is not
-    // expected to produce; power still accounts for both modes, and the overall runtime is limited to 1.0.
+    // Both modes move air for the whole timestep (constant-fan operation), so the fan does not cycle and a
+    // leftover coil PLF must not raise runtime or power above one timestep's worth.
     fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.5, 1.0, 0.5, 200.0);
     EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
-    EXPECT_NEAR(0.75 * 0.75 * 0.75 * (0.625 * 100.0 + 0.625 * 200.0), fanSystem.totalPower, 1e-12);
+    EXPECT_NEAR(0.75 * 0.75 * 0.75 * (0.5 * 100.0 + 0.5 * 200.0), fanSystem.totalPower, 1e-12);
     EXPECT_DOUBLE_EQ(0.75, fanSystem.outletAirMassFlowRate);
 
     state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
@@ -797,16 +797,14 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousPowerCurveUsesAverageFlow)
     EXPECT_NEAR(0.75 * fanSystem.maxAirMassFlowRate, fanSystem.outletAirMassFlowRate, 1e-12);
 
     state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
-    // Synthetic direct-call case: the corrected runtimes sum to 1.25, which parent control is not
-    // expected to produce; power still accounts for both modes, and the overall runtime is limited to 1.0.
+    // Both modes move air for the whole timestep, so the fan does not cycle and PLF does not apply.
     fanSystem.calcSimpleSystemFan(*state, _, _, 1.5, 0.5, 0.5, 0.5, _);
     EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
-    EXPECT_NEAR(1.25 * expectedPower, fanSystem.totalPower, 0.01);
+    EXPECT_NEAR(expectedPower, fanSystem.totalPower, 0.01);
     EXPECT_NEAR(0.75 * fanSystem.maxAirMassFlowRate, fanSystem.outletAirMassFlowRate, 1e-12);
 
     fanSystem.calcSimpleSystemFan(*state, _, _, 1.0, 0.5, 0.0, 0.5, _);
-    Real64 expectedZeroFlowModePower =
-        0.5 * fanSystem.maxAirMassFlowRate * fanSystem.deltaPress / (fanSystem.totalEff * fanSystem.rhoAirStdInit);
+    Real64 expectedZeroFlowModePower = 0.5 * fanSystem.maxAirMassFlowRate * fanSystem.deltaPress / (fanSystem.totalEff * fanSystem.rhoAirStdInit);
     EXPECT_NEAR(expectedZeroFlowModePower, fanSystem.totalPower, 0.01);
 }
 
@@ -891,6 +889,79 @@ TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousLowFlowSafeguardIncludesPLFCorr
     EXPECT_NEAR(0.004, fanSystem.outletAirMassFlowRate, 1e-12);
     EXPECT_LT(fanSystem.outletAirTemp - fanSystem.inletAirTemp, 20.0);
     EXPECT_DOUBLE_EQ(1.0, state->dataHVACGlobal->OnOffFanPartLoadFraction);
+}
+
+// Verify the low-flow temperature safeguard uses the EMS total efficiency override, like the normal continuous power calculation.
+TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousLowFlowSafeguardUsesEMSTotalEfficiency)
+{
+    state->init_state(*state);
+
+    auto *powerCurve = Curve::AddCurve(*state, "EMS Eff Low Flow Fan Power Fraction");
+    powerCurve->curveType = Curve::CurveType::Cubic;
+    powerCurve->coeff[0] = 1.0;
+    powerCurve->inputLimits[0].min = 0.0;
+    powerCurve->inputLimits[0].max = 1.0;
+
+    Fans::FanSystem fanSystem;
+    fanSystem.speedControl = Fans::SpeedControl::Continuous;
+    fanSystem.availSched = Sched::GetScheduleAlwaysOn(*state);
+    fanSystem.maxAirFlowRate = 1.0;
+    fanSystem.maxAirMassFlowRate = 1.0;
+    fanSystem.rhoAirStdInit = 1.0;
+    fanSystem.deltaPress = 1000.0;
+    fanSystem.totalEff = 1.0;
+    fanSystem.motorEff = 1.0;
+    fanSystem.motorInAirFrac = 1.0;
+    fanSystem.minPowerFlowFrac = 0.0;
+    fanSystem.inletAirTemp = 20.0;
+    fanSystem.inletAirHumRat = 0.008;
+    fanSystem.inletAirEnthalpy = 40000.0;
+    fanSystem.powerModFuncFlowFracCurveNum = powerCurve->Num;
+    fanSystem.EMSTotalEffOverrideOn = true;
+    fanSystem.EMSTotalEffValue = 0.5;
+
+    // 1% average flow over 0.5 total runtime triggers the safeguard.
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.005, 0.25, 0.015, 0.25, _);
+
+    Real64 expectedPower = 0.01 * (0.25 * 1000.0 + 0.25 * 1000.0) / (fanSystem.EMSTotalEffValue * 0.1);
+    EXPECT_NEAR(expectedPower, fanSystem.totalPower, 1e-9);
+}
+
+// Verify the EMS air mass flow actuator is not cut back by the parent runtime limit on a continuous fan.
+TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousEMSFlowNotLimitedByParentRuntime)
+{
+    state->init_state(*state);
+
+    auto *powerCurve = Curve::AddCurve(*state, "EMS Flow Fan Power Fraction");
+    powerCurve->curveType = Curve::CurveType::Cubic;
+    powerCurve->coeff[3] = 1.0;
+    powerCurve->inputLimits[0].min = 0.0;
+    powerCurve->inputLimits[0].max = 1.0;
+
+    Fans::FanSystem fanSystem;
+    fanSystem.speedControl = Fans::SpeedControl::Continuous;
+    fanSystem.availSched = Sched::GetScheduleAlwaysOn(*state);
+    fanSystem.maxAirFlowRate = 1.0;
+    fanSystem.maxAirMassFlowRate = 1.0;
+    fanSystem.rhoAirStdInit = 1.0;
+    fanSystem.deltaPress = 100.0;
+    fanSystem.totalEff = 1.0;
+    fanSystem.motorEff = 1.0;
+    fanSystem.motorInAirFrac = 1.0;
+    fanSystem.inletAirTemp = 20.0;
+    fanSystem.inletAirHumRat = 0.008;
+    fanSystem.inletAirEnthalpy = 40000.0;
+    fanSystem.powerModFuncFlowFracCurveNum = powerCurve->Num;
+    fanSystem.EMSMaxMassFlowOverrideOn = true;
+    fanSystem.EMSAirMassFlowValue = 0.9;
+
+    // The parent asks for zero on-time, but EMS drives the fan, so it must keep moving air.
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.0, 0.0, 0.0, _);
+    EXPECT_GE(fanSystem.outletAirMassFlowRate, fanSystem.EMSAirMassFlowValue);
+
+    // The EMS flow above full flow over the 0.5 parent runtime must not be cut back to 0.5.
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.5, 0.0, 0.5, _);
+    EXPECT_GE(fanSystem.outletAirMassFlowRate, fanSystem.EMSAirMassFlowValue);
 }
 
 TEST_F(EnergyPlusFixture, SystemFanObj_FanSizing1)

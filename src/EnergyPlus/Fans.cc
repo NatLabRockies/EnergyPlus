@@ -2887,7 +2887,8 @@ void FanSystem::calcSimpleSystemFan(
         }
 
         _localAirMassFlow[mode] = min(_localAirMassFlow[mode], maxAirMassFlowRate);
-        if (speedControl == SpeedControl::Continuous && _useFlowRatiosAndRunTimeFracs) {
+        // A mode cannot move more air than full flow over its parent runtime, unless EMS is setting the flow directly.
+        if (speedControl == SpeedControl::Continuous && _useFlowRatiosAndRunTimeFracs && !EMSMaxMassFlowOverrideOn) {
             _localAirMassFlow[mode] = min(_localAirMassFlow[mode], maxAirMassFlowRate * _localRuntimeFrac[mode]);
         }
         if (_faultActive) {
@@ -2939,10 +2940,21 @@ void FanSystem::calcSimpleSystemFan(
         }
 
         if (_useFlowRatiosAndRunTimeFracs && state.dataHVACGlobal->OnOffFanPartLoadFraction < 1.0) {
-            for (int mode = 0; mode < _numModes; ++mode) {
-                if (_localAirMassFlow[mode] > 0.0) {
-                    _localRuntimeFrac[mode] =
-                        max(0.0, min(1.0, _localRuntimeFrac[mode] / state.dataHVACGlobal->OnOffFanPartLoadFraction));
+            if (speedControl == SpeedControl::Continuous) {
+                // PLF only applies when the fan cycles off for part of the timestep. Scale the active modes together
+                // so their combined runtime never exceeds the timestep. Zero-flow modes already have zero runtime here.
+                Real64 _activeRuntimeFrac = _localRuntimeFrac[0] + ((_numModes > 1) ? _localRuntimeFrac[1] : 0.0);
+                if (_activeRuntimeFrac > 0.0 && _activeRuntimeFrac < 1.0) {
+                    Real64 _runtimeScale = min(1.0, _activeRuntimeFrac / state.dataHVACGlobal->OnOffFanPartLoadFraction) / _activeRuntimeFrac;
+                    for (int mode = 0; mode < _numModes; ++mode) {
+                        _localRuntimeFrac[mode] *= _runtimeScale;
+                    }
+                }
+            } else {
+                for (int mode = 0; mode < _numModes; ++mode) {
+                    if (_localAirMassFlow[mode] > 0.0) {
+                        _localRuntimeFrac[mode] = max(0.0, min(1.0, _localRuntimeFrac[mode] / state.dataHVACGlobal->OnOffFanPartLoadFraction));
+                    }
                 }
             }
         }
@@ -3074,11 +3086,9 @@ void FanSystem::calcSimpleSystemFan(
                 Real64 _locFlowRatio(0.0);
                 Real64 _locRuntimeFrac(0.0);
                 if (_useFlowRatiosAndRunTimeFracs) {
-                    _locFlowRatio = _localFlowRatio[mode];
+                    // Continuous control applies the power curve to average flow across modes.
+                    _locFlowRatio = _localAverageFlowFrac;
                     _locRuntimeFrac = _localRuntimeFrac[mode];
-                    if (speedControl == SpeedControl::Continuous) {
-                        _locFlowRatio = _localAverageFlowFrac;
-                    }
                     runtimeFrac += _locRuntimeFrac;
                 } else {
                     _locFlowRatio = _localFlowFrac;
@@ -3106,8 +3116,8 @@ void FanSystem::calcSimpleSystemFan(
         } // end of operating mode loop
 
         if (speedControl == SpeedControl::Continuous && !state.dataHVACGlobal->NightVentOn && outletAirMassFlowRate > 0.0) {
-            Real64 _shaftPower = motorEff * totalPower;
-            Real64 _powerLossToAir = _shaftPower + (totalPower - _shaftPower) * motorInAirFrac;
+            Real64 _shaftPower = _localMotorEff * totalPower;
+            Real64 _powerLossToAir = _shaftPower + (totalPower - _shaftPower) * _localMotorInAirFrac;
             Real64 _outletAirEnthalpy = inletAirEnthalpy + _powerLossToAir / outletAirMassFlowRate;
             Real64 _outletAirTemp = Psychrometrics::PsyTdbFnHW(_outletAirEnthalpy, inletAirHumRat);
             Real64 _deltaTAcrossFan = _outletAirTemp - inletAirTemp;
@@ -3123,7 +3133,7 @@ void FanSystem::calcSimpleSystemFan(
                 }
                 totalPower = max(0.0,
                                  _flowFracForLinearizedPower * _powerFracAtLowMin * maxAirMassFlowRate * _runtimeWeightedPressureRise /
-                                     (totalEff * rhoAirStdInit * _minFlowFracLimitFanHeat));
+                                     (_localTotalEff * rhoAirStdInit * _minFlowFracLimitFanHeat));
             }
         }
 
