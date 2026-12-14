@@ -330,7 +330,7 @@ Real64 GradientsGTM::getHybridFarfieldTempAtTime(EnergyPlusData &state,
             debugMsg << std::fixed << std::setprecision(2) 
                      << " " << z << "m:" << finalT << "C (K:" << kaT << ", G:" << gradT << ", W:" << std::setprecision(1) << weight << ") |";
         }
-        ShowWarningError(state, debugMsg.str());
+      //  ShowWarningError(state, debugMsg.str());
     }
     // --- END OF DEBUG BLOCK ---
 
