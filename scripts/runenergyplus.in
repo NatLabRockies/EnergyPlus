@@ -69,17 +69,6 @@ if $auto_eplus_dir; then
   SetEnergyPlusDir
 fi
 
-# Resolve the installation directory before changing to the input file's
-# directory. This also handles invocation through the installer-created symlink.
-READVARS_ROOT="$ENERGYPLUS_DIR"
-if $auto_eplus_dir; then
-  READVARS_SCRIPT="$0"
-  if [ -n "`readlink "$0"`" ]; then
-    READVARS_SCRIPT=`readlink "$0"`
-  fi
-  READVARS_ROOT=$(cd "$(dirname "$READVARS_SCRIPT")"; pwd)
-fi
-
 #echo
 #echo "1: " $1
 #echo "Large suffix: " ${1%%/*} " Small suffix: " ${1%/*}
@@ -591,7 +580,7 @@ fi
 if [ -f "${INP_P}/${ARG1}.rvi" ]; then
   #  link to the rvi
   ln -s "${INP_P}/${ARG1}.rvi" eplusout.inp
-else
+elif [ -f eplusout.eso ]; then
   echo eplusout.eso >eplusout.inp
   echo eplusout.csv >>eplusout.inp
 fi
@@ -608,10 +597,16 @@ fi
 #if %maxcol%==250     SET rvset=
 #if %maxcol%==nolimit SET rvset=unlimited
 
-"$READVARS_ROOT/energyplus" auxiliary readvars eplusout.inp unlimited || RETVAL=1
-if [ -f eplusmtr.inp ]; then
-  "$READVARS_ROOT/energyplus" auxiliary readvars eplusmtr.inp unlimited || RETVAL=1
+if $auto_eplus_dir; then
+  readvars="$ENERGYPLUS_DIR/bin/ReadVarsESO"
+else
+  readvars="$ENERGYPLUS_DIR/PostProcess/ReadVarsESO"
 fi
+for control in eplusout.inp eplusmtr.inp; do
+  if [ -f "$control" ]; then
+    "$readvars" "$control" unlimited || RETVAL=1
+  fi
+done
 
 if [ -f eplusout.bnd ]; then
   if $auto_eplus_dir; then

@@ -247,7 +247,7 @@ namespace EMSManager {
 
     void ManageEMS(EnergyPlusData &state,
                    EMSCallFrom const iCalledFrom,                    // indicates where subroutine was called from, parameters in DataGlobals.
-                   bool &anyProgramRan,                              // true if any Erl programs ran for this call
+                   bool &anyProgramRan,                              // at the HVAC iteration point, true only if an actuator was written
                    ObjexxFCL::Optional_int_const ProgramManagerToRun // specific program manager to run
     )
     {
@@ -271,6 +271,8 @@ namespace EMSManager {
         }
 
         InitEMS(state, iCalledFrom);
+
+        state.dataRuntimeLang->anyActuatorWritten = false;
 
         // also call plugins and callbacks here for convenience
         if (iCalledFrom != EMSCallFrom::UserDefinedComponentModel) { // don't run user-defined component plugins this way
@@ -371,6 +373,12 @@ namespace EMSManager {
         }
 
         ReportEMS(state);
+
+        // At this calling point, anyProgramRan requests additional air loop iterations. Callbacks and Erl programs that wrote no actuator
+        // still execute and report normally, but they do not request those iterations.
+        if (iCalledFrom == EMSCallFrom::HVACIterationLoop && !state.dataRuntimeLang->anyActuatorWritten) {
+            anyProgramRan = false;
+        }
     }
 
     void InitEMS(EnergyPlusData &state, EMSCallFrom const iCalledFrom) // indicates where subroutine was called from, parameters in DataGlobals.
@@ -390,7 +398,7 @@ namespace EMSManager {
             SetupSurfaceConstructionActuators(state);
             SetupSurfaceOutdoorBoundaryConditionActuators(state);
             SetupZoneOutdoorBoundaryConditionActuators(state);
-            GetEMSInput(state);
+            GetEMSInput(state, iCalledFrom);
             state.dataEMSMgr->GetEMSUserInput = false;
         }
 
@@ -409,10 +417,10 @@ namespace EMSManager {
             state.dataEMSMgr->FinishProcessingUserInput = false;
         }
 
-        RuntimeLanguageProcessor::InitializeRuntimeLanguage(state);
+        RuntimeLanguageProcessor::InitializeRuntimeLanguage(state, iCalledFrom);
 
         if ((state.dataGlobal->BeginEnvrnFlag) || (iCalledFrom == EMSCallFrom::ZoneSizing) || (iCalledFrom == EMSCallFrom::SystemSizing) ||
-            (iCalledFrom == EMSCallFrom::UserDefinedComponentModel)) {
+            (iCalledFrom == EMSCallFrom::UserDefinedComponentModel) || (iCalledFrom == EMSCallFrom::ComponentGetInput)) {
 
             // another pass at trying to setup input data.
             if (state.dataEMSMgr->FinishProcessingUserInput) {
@@ -488,7 +496,7 @@ namespace EMSManager {
         RuntimeLanguageProcessor::ReportRuntimeLanguage(state);
     }
 
-    void GetEMSInput(EnergyPlusData &state)
+    void GetEMSInput(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom)
     {
 
         // SUBROUTINE INFORMATION:
@@ -748,6 +756,7 @@ namespace EMSManager {
                     } else {
                         VariableNum = RuntimeLanguageProcessor::NewEMSVariable(state, cAlphaArgs(1), 0);
                         thisEMSactuator.ErlVariableNum = VariableNum;
+                        state.dataRuntimeLang->ErlVariable(VariableNum).IsActuator = true;
                         // initialize Erl variable for actuator to null
                         state.dataRuntimeLang->ErlVariable(VariableNum).Value = state.dataRuntimeLang->Null;
                         if (ActuatorNum > state.dataRuntimeLang->numActuatorsUsed) {
@@ -818,7 +827,6 @@ namespace EMSManager {
                     } else {
                         VariableNum = RuntimeLanguageProcessor::NewEMSVariable(state, cAlphaArgs(1), 0);
                         state.dataRuntimeLang->EMSInternalVarsUsed(InternVarNum).ErlVariableNum = VariableNum;
-                        state.dataRuntimeLang->ErlVariable(VariableNum).SetByInternalVariable = true;
                     }
 
                     state.dataRuntimeLang->EMSInternalVarsUsed(InternVarNum).UniqueIDName = cAlphaArgs(2);
@@ -844,7 +852,7 @@ namespace EMSManager {
         }
 
         RuntimeLanguageProcessor::InitializeRuntimeLanguage(
-            state); // Loads built-in globals and functions, then performs GetInput for runtime language objects
+            state, iCalledFrom); // Loads built-in globals and functions, then performs GetInput for runtime language objects
 
         if (state.dataRuntimeLang->NumProgramCallManagers > 0) {
             cCurrentModuleObject = "EnergyManagementSystem:ProgramCallingManager";

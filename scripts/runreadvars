@@ -2,8 +2,7 @@
 #====================================================================
 # Runs ReadVarsEso
 #
-# This script needs the environment variable ENERGYPLUS_DIR to be
-# set to the root directory of EnergyPlus.
+# Set ENERGYPLUS_DIR to use a different EnergyPlus installation.
 #
 #
 # July 26, 2002, MWetter@lbl.gov
@@ -11,53 +10,21 @@
 # Added support to find ENERGYPLUS_DIR if unset by user
 #====================================================================
 
-# function to set ENERGYPLUS_DIR relative to this script
-function SetEnergyPlusDir() {
-  unamestr=`uname`
-  if [ "$unamestr" == 'Darwin' ]; then
-    ENERGYPLUS_DIR="/usr"
-  else
-    U_DIR=`pwd`
-    if [ -n "`readlink "$0"`" ]; then
-      S_DIR=$(cd "$(dirname "$(readlink "$0")")"; pwd)
-      cd "$U_DIR"
-    else
-      S_DIR=$(cd "$(dirname "$0")"; pwd)
-      cd "$U_DIR"
-    fi
-    ENERGYPLUS_DIR=`dirname "$S_DIR"`
-  fi
-}
-
-# Check for user set ENERGYPLUS_DIR
-auto_eplus_dir=true
-if [ -n "$ENERGYPLUS_DIR" ]; then
-  auto_eplus_dir=false
-fi
-
-# Set the ENERGYPLUS_DIR
-if $auto_eplus_dir; then
-  SetEnergyPlusDir
+# The installer can link this script into a directory on PATH.
+if [ -z "$ENERGYPLUS_DIR" ]; then
+  script=$0
+  while [ -L "$script" ]; do
+    target=$(readlink "$script") || exit 1
+    case "$target" in
+      /*) script=$target ;;
+      *)  script=$(dirname "$script")/$target ;;
+    esac
+  done
+  ENERGYPLUS_DIR=$(cd "$(dirname "$script")" && pwd) || exit 1
 fi
 
 HEADER="=============== ReadVarsESO ================="
-# Name of executable
-PRG_N=energyplus
-
-# Resolve the installation directory from this script when ENERGYPLUS_DIR was
-# not supplied, including when the script was reached through its symlink.
-READVARS_ROOT="$ENERGYPLUS_DIR"
-if $auto_eplus_dir; then
-  READVARS_SCRIPT="$0"
-  if [ -n "`readlink "$0"`" ]; then
-    READVARS_SCRIPT=`readlink "$0"`
-  fi
-  READVARS_ROOT=$(cd "$(dirname "$READVARS_SCRIPT")"; pwd)
-fi
-
-run_readvars() {
-  "$READVARS_ROOT/$PRG_N" auxiliary readvars "$@"
-}
+readvars="$ENERGYPLUS_DIR/PostProcess/ReadVarsESO"
 # Output files extension
 OUT_EXT="csv"
 
@@ -103,14 +70,6 @@ if [ "$1" = "-h" ]; then
   Usage ; exit 0;
 fi
 # ==========================================================
-if [ "$ENERGYPLUS_DIR" = "" ]; then
-  echo "$HEADER";
-  echo "To use ReadVarsESO, you need to set the";
-  echo "environment variable ENERGYPLUS_DIR to";
-  echo "the root directory of EnergyPlus.";
-  ExitWithError;
-fi
-# ==========================================================
 # Clean output files only
 if [ "$1" = --clean ]; then
   CleanOutputFiles ; exit 0;
@@ -120,7 +79,7 @@ if [ "$1" = -c ]; then
 fi
 # ==========================================================
 # check whether file exists
-if [ ! -f $1 ]; then
+if [ ! -f "$1" ]; then
   echo "$HEADER"
   echo "First argument is not a file."
   echo ""
@@ -128,7 +87,7 @@ if [ ! -f $1 ]; then
   ExitWithError
 fi
 # check reading permission
-if [ ! -r $1 ]; then
+if [ ! -r "$1" ]; then
   echo "$HEADER"
   echo "Do not have reading permission for '$1'."
   echo ""
@@ -139,35 +98,35 @@ fi
 # Find out whether to process eso file or rvi/mvi file
 EXT=${1##*.}
 # check whether passed argument really has an extension
-if [ $1 == $EXT ]; then
+if [ "$1" == "$EXT" ]; then
   echo "Argument must have a file extension."
   Usage ; ExitWithError ;
 fi
-BASE=`basename $1 .$EXT`
+BASE=$(basename "$1" ".$EXT")
 
 case $EXT in
   eso)
-    if [ $BASE == eplusout ]; then
+    if [ "$BASE" == eplusout ]; then
       echo $HEADER
       rm -f eplusout.csv
-      run_readvars
+      "$readvars"
       readvars_status=$?
     else
       echo $HEADER
-      rm -f eplusout.eso $BASE.csv eplusout.csv;
-      ln -s $1 eplusout.eso;
-      run_readvars
+      rm -f eplusout.eso "$BASE.csv" eplusout.csv;
+      ln -s "$1" eplusout.eso;
+      "$readvars"
       readvars_status=$?
       rm -f eplusout.eso;
       if [ $readvars_status -eq 0 ]; then
-        mv -f eplusout.csv $BASE.csv || readvars_status=$?;
+        mv -f eplusout.csv "$BASE.csv" || readvars_status=$?;
       fi
     fi
     exit $readvars_status;
     ;;
   rvi | mvi)
     echo $HEADER
-    run_readvars "$@"
+    "$readvars" "$@"
     exit $?;
     ;;*)
     Usage; ExitWithError;

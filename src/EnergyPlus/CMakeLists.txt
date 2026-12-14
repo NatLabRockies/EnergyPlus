@@ -13,6 +13,9 @@ target_architecture(TARGET_ARCH)
 set(PYTHON_API_VERSION_MAJOR 0)
 set(PYTHON_API_VERSION_MINOR 2)
 set(BUILD_PLATFORM_STRING "${SYSTEM_NICKNAME}_${TARGET_ARCH}")
+if(ENABLE_NATIVE_OPTIMIZATION)
+  string(APPEND BUILD_PLATFORM_STRING " With Native Optimizations")
+endif()
 configure_file(DataStringGlobals.in.cc "${CMAKE_CURRENT_BINARY_DIR}/DataStringGlobals.cc")
 configure_file(ConfiguredFunctions.in.cc "${CMAKE_CURRENT_BINARY_DIR}/ConfiguredFunctions.cc")
 
@@ -286,6 +289,7 @@ set(SRC
     FaultsManager.hh
     FileSystem.cc
     FileSystem.hh
+    FilledArray.hh
     FluidCoolers.cc
     FluidCoolers.hh
     FluidProperties.cc
@@ -549,6 +553,7 @@ set(SRC
     Psychrometrics.cc
     Psychrometrics.hh
     PsychCacheData.hh
+    PsychPsatTable.hh
     Pumps.cc
     Pumps.hh
     PurchasedAirManager.cc
@@ -899,15 +904,10 @@ else() # windows
   add_executable(energyplus main.cc "${CMAKE_CURRENT_BINARY_DIR}/energyplus.rc")
 endif()
 target_link_libraries(energyplus PRIVATE cli11 energyplusapi project_options project_fp_options project_warnings)
-
-if(WIN32)
-  configure_file("${PROJECT_SOURCE_DIR}/scripts/ReadVarsESO.bat" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ReadVarsESO.bat" COPYONLY)
-else()
-  configure_file("${PROJECT_SOURCE_DIR}/scripts/ReadVarsESO" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ReadVarsESO" COPYONLY)
-  file(
-    CHMOD "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ReadVarsESO"
-    PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
-  )
+target_compile_options(energyplus PRIVATE ${ENERGYPLUS_RECORD_SWITCHES_FLAGS})
+if(NOT BUILD_STATIC_ENERGYPLUS_API)
+  # main.cc only, nothing to gain; LTO would also drop the .GCC.command.line section from -frecord-gcc-switches
+  set_target_properties(energyplus PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 endif()
 
 set_target_properties(energyplus PROPERTIES VERSION ${ENERGYPLUS_VERSION})
@@ -1177,11 +1177,10 @@ if(BUILD_TESTING)
     "API.TestFunctionalPython" PROPERTIES ENVIRONMENT
                                            "PYTHONPATH=${DIR_WITH_PY_ENERGYPLUS};ENERGYPLUS_USE_PSYCH_ERRORS=$<BOOL:${USE_PSYCH_ERRORS}>")
 
-  # Runtime tests need a folder to be created for output files. When the Python auxiliary tools are available, test that the Python API
-  # properly sets the E+ install root by passing "-r".
+  # With the Fortran executable available, -r checks that the Python API sets the EnergyPlus install root.
   set(TEST_DIR "${PROJECT_BINARY_DIR}/tst/api/runtime_python")
   file(MAKE_DIRECTORY ${TEST_DIR})
-  if(PYTHON_CLI)
+  if(BUILD_FORTRAN)
     add_test(NAME "API.TestRuntimePython" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/TestRuntime.py" -r -d "${TEST_DIR}" -w "${EPW_FILE}" -D "${IDF_FILE}")
   else()
     add_test(NAME "API.TestRuntimePython" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/TestRuntime.py" -d "${TEST_DIR}" -w "${EPW_FILE}" -D "${IDF_FILE}")
@@ -1218,10 +1217,21 @@ if(BUILD_TESTING)
   add_test(NAME "API.test_OutputFiles" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/test_OutputFiles.py")
   set_tests_properties("API.test_OutputFiles" PROPERTIES ENVIRONMENT PYTHONPATH=${DIR_WITH_PY_ENERGYPLUS})
 
-  # 9825 - Test some non-ASCII directories
+  if(PYTHON_CLI)
+    add_test(NAME energyplus.AuxiliaryReadVarsListHelp COMMAND energyplus auxiliary readvars list --help)
+    set_tests_properties(energyplus.AuxiliaryReadVarsListHelp PROPERTIES PASS_REGULAR_EXPRESSION "usage: ReadVarsESO list")
+  endif()
+
   set(CLI_TEST_DIR "${PROJECT_BINARY_DIR}/tst/cli")
   set(EXAMPLES_FILES_DIR "${PROJECT_SOURCE_DIR}/testfiles")
 
+  if(BUILD_FORTRAN)
+    add_test(NAME energyplus.ReadVarsMissingESO
+      COMMAND ${CMAKE_COMMAND} "-DENERGYPLUS_EXE=$<TARGET_FILE:energyplus>" "-DIDF_FILE=${EXAMPLES_FILES_DIR}/1ZoneUncontrolled.idf"
+              "-DTEST_DIR=${CLI_TEST_DIR}/ReadVarsMissingESO" -P "${PROJECT_SOURCE_DIR}/cmake/TestReadVarsMissingESO.cmake")
+  endif()
+
+  # 9825 - Test some non-ASCII directories
   # This has some accented chars, and also the nice thing about it is that in `C:\path\dir\térmica`, you do have something that could be a `\t` escape sequence
   set(NON_ASCII_DIRNAME "térmicà")
   set(INPUT_TEST_DIR "${CLI_TEST_DIR}/${NON_ASCII_DIRNAME}")
@@ -1271,6 +1281,19 @@ if(BUILD_TESTING)
   endif()
 
   if(Pytest_AVAILABLE)
+    set(readvars_test "${PROJECT_SOURCE_DIR}/scripts/pytests/test_readvars.py")
+    set(readvars_pytest ${Python_EXECUTABLE} -m pytest --ep-cli-path $<TARGET_FILE:energyplus>)
+    if(PYTHON_CLI)
+      add_test(NAME energyplus.ReadVarsAuxiliaryArguments
+        COMMAND ${readvars_pytest} "${readvars_test}::test_auxiliary_arguments")
+    endif()
+    if(BUILD_FORTRAN)
+      add_test(NAME energyplus.ReadVarsLegacyLaunchers
+        COMMAND ${readvars_pytest} "${readvars_test}::test_legacy_readvars" "${readvars_test}::test_legacy_meter_only")
+      if(PYTHON_CLI)
+        add_test(NAME energyplus.ReadVarsEPLaunch COMMAND ${readvars_pytest} "${readvars_test}::test_eplaunch_meter_only")
+      endif()
+    endif()
     add_test(NAME energyplus.TabularXML_IsValid
       COMMAND ${Python_EXECUTABLE} -m pytest --verbose --ep-cli-path $<TARGET_FILE:energyplus> "${PROJECT_SOURCE_DIR}/scripts/pytests/test_xml_output.py"
     )

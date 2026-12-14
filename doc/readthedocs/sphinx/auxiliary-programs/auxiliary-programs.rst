@@ -12498,12 +12498,11 @@ in the IDF.
 Postprocessing Program/Files
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A postprocessing program *ReadVarsESO* is provided by the ``readvars``
-Python package installed with EnergyPlus. The ``-r`` or ``--readvars``
-EnergyPlus command-line option runs it after the simulation. It can also
-be run via compatibility wrappers as ``ReadVarsESO`` or as ``energyplus auxiliary readvars``, which uses the
-Python runtime embedded in EnergyPlus. It reads an ESO or MTR file and produces a file that can be read by
-Excel\ :sup:`TM`. Further information on this program is provided in the `Input Output
+ReadVarsESO converts ESO or MTR output into a spreadsheet file. The
+``-r`` or ``--readvars`` option runs the Fortran ReadVarsESO executable
+after an EnergyPlus simulation. To use the Python version on existing
+output files, run ``energyplus auxiliary readvars``. Both versions
+produce files that can be read by Excel\ :sup:`TM`. Further information on this program is provided in the `Input Output
 Reference <InputOutputReference.pdf>`__ under a section heading called
 “Using ReadVarsESO”. OutputControl:Files may also used to write CSV
 output (variables and meters) directly from EnergyPlus instead of using
@@ -12640,7 +12639,7 @@ Instructions appear at the top of the batch file:
    :   %program_name% contains the name of the executable (normally EnergyPlus.exe)
    :   %input_path%   contains the path to the input file (passed in as first argument)
    :   %output_path%  contains the path where the result files should be stored
-   :   %post_proc%    contains the path to the other post processing programs
+   :   %post_proc%    contains the directory for ReadVarsESO and other postprocessing programs
    :   %weather_path% contains the path to the weather files (used with optional argument 2)
    :   %pausing%      contains Y if pause should occur between major portions of
    :                  batch file (mostly commented out)
@@ -12950,12 +12949,11 @@ in the IDF.
 Postprocessing Program/Files
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A postprocessing program *ReadVarsESO* is provided by the ``readvars``
-Python package installed with EnergyPlus. The ``-r`` or ``--readvars``
-EnergyPlus command-line option runs it after the simulation. It can also
-be run via compatibility wrappers as ``ReadVarsESO`` or as ``energyplus auxiliary readvars``, which uses the
-Python runtime embedded in EnergyPlus. It reads an ESO or MTR file and produces a file that can be read by
-Excel\ :sup:`TM`. Further information on this program is provided in the `Input Output
+ReadVarsESO converts ESO or MTR output into a spreadsheet file. The
+``-r`` or ``--readvars`` option runs the Fortran ReadVarsESO executable
+after an EnergyPlus simulation. To use the Python version on existing
+output files, run ``energyplus auxiliary readvars``. Both versions
+produce files that can be read by Excel\ :sup:`TM`. Further information on this program is provided in the `Input Output
 Reference <InputOutputReference.pdf>`__ as well as the `Output Details
 and Examples <OutputDetailsAndExamples.pdf>`__ documents.
 OutputControl:Files may also used to write CSV output (variables and
