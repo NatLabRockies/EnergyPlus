@@ -177,6 +177,8 @@ void FanBase::simulate(EnergyPlusData &state,
             Real64 _flowRatio2 = _massFlowRate2 / maxAirMassFlowRate;
             _thisFan->calcSimpleSystemFan(state, _flowFraction, _, _flowRatio1, _runTimeFraction1, _flowRatio2, _runTimeFraction2, _);
         } else {
+            // runTimeFraction1 means fan on-time here, not mode 1 runtime; a partial two-mode argument set must not land here
+            assert(!present(_massFlowRate1) && !present(_massFlowRate2) && !present(_runTimeFraction2) && !present(_pressureRise2));
             _thisFan->calcSimpleSystemFan(state, _flowFraction, _pressureRise, _, _runTimeFraction1, _, _, _);
         }
     }
