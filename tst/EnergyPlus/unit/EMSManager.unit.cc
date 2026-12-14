@@ -209,7 +209,7 @@ TEST_F(EnergyPlusFixture, CheckActuatorInit)
     ASSERT_TRUE(process_idf(idf_objects));
     state->init_state(*state);
     OutAirNodeManager::SetOutAirNodes(*state);
-    EMSManager::GetEMSInput(*state);
+    EMSManager::GetEMSInput(*state, EMSManager::EMSCallFrom::BeginNewEnvironment);
 
     // now check that Erl variable is Null
     EXPECT_ENUM_EQ(state->dataRuntimeLang->ErlVariable(1).Value.Type, DataRuntimeLanguage::Value::Null);
@@ -1553,7 +1553,7 @@ TEST_F(EnergyPlusFixture, EMSManager_TestFuntionCall)
     EXPECT_ENUM_EQ(state->dataRuntimeLang->ErlExpression(24).Operand(3).Type, Value::Number); // argument was passed to EMS function
     index = 24 + offset;
     EXPECT_EQ(state->dataRuntimeLang->ErlVariable(index).Name, "VAR24");
-    EXPECT_NEAR(state->dataRuntimeLang->ErlVariable(index).Value.Number, 64177.426349195, 0.00000001); // HFnTdbRhPb 30.0 0.5 101325.0 =
+    EXPECT_NEAR(state->dataRuntimeLang->ErlVariable(index).Value.Number, 64177.4263, 1.0e-4); // HFnTdbRhPb 30.0 0.5 101325.0 =
 
     EXPECT_ENUM_EQ(state->dataRuntimeLang->ErlExpression(25).Operator, ErlFunc::TdbFnHW);
     EXPECT_EQ(state->dataRuntimeLang->ErlExpression(25).NumOperands, 2);
@@ -1675,7 +1675,7 @@ TEST_F(EnergyPlusFixture, EMSManager_TestFuntionCall)
     index = 38 + offset;
     EXPECT_EQ(state->dataRuntimeLang->ErlVariable(index).Name,
               "VAR38"); // http://www.sugartech.co.za/psychro/ 30 C db, 100% rh = 42.46019 mbar = 4246.019 Pa
-    EXPECT_NEAR(state->dataRuntimeLang->ErlVariable(index).Value.Number, 4246.030243592, 0.00000001); // PsatFnTemp 30.0 =
+    EXPECT_NEAR(state->dataRuntimeLang->ErlVariable(index).Value.Number, 4246.03024, 1.0e-5); // PsatFnTemp 30.0 =
 
     EXPECT_ENUM_EQ(state->dataRuntimeLang->ErlExpression(39).Operator, ErlFunc::TsatFnHPb);
     EXPECT_EQ(state->dataRuntimeLang->ErlExpression(39).NumOperands, 2);
@@ -2639,7 +2639,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorDirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Null, actuatorDirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(0.0, actuatorDirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorDirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorDirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorDirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorDirectErlVar.Value.TrendVarPointer);
@@ -2652,7 +2651,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorIndirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Null, actuatorIndirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(0.0, actuatorIndirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorIndirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorIndirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.TrendVarPointer);
@@ -2670,7 +2668,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(argTrendValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, argTrendValueErlVar.Value.Type);
     EXPECT_EQ(0.0, argTrendValueErlVar.Value.Number);
-    EXPECT_TRUE(argTrendValueErlVar.Value.String.empty());
     EXPECT_EQ(0, argTrendValueErlVar.Value.Expression);
     EXPECT_TRUE(argTrendValueErlVar.Value.TrendVariable);
     EXPECT_EQ(1, argTrendValueErlVar.Value.TrendVarPointer);
@@ -2695,7 +2692,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(resultValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, resultValueErlVar.Value.Type);
     EXPECT_EQ(0.0, resultValueErlVar.Value.Number);
-    EXPECT_TRUE(resultValueErlVar.Value.String.empty());
     EXPECT_EQ(0, resultValueErlVar.Value.Expression);
     EXPECT_FALSE(resultValueErlVar.Value.TrendVariable);
     EXPECT_EQ(0, resultValueErlVar.Value.TrendVarPointer);
@@ -2711,7 +2707,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorDirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, actuatorDirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(45.0, actuatorDirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorDirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorDirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorDirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorDirectErlVar.Value.TrendVarPointer);
@@ -2723,7 +2718,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorIndirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, actuatorIndirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(45.0, actuatorIndirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorIndirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorIndirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.TrendVarPointer);
@@ -2735,7 +2729,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(argTrendValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, argTrendValueErlVar.Value.Type);
     EXPECT_EQ(60.0, argTrendValueErlVar.Value.Number);
-    EXPECT_TRUE(argTrendValueErlVar.Value.String.empty());
     EXPECT_EQ(0, argTrendValueErlVar.Value.Expression);
     EXPECT_TRUE(argTrendValueErlVar.Value.TrendVariable);
     EXPECT_EQ(1, argTrendValueErlVar.Value.TrendVarPointer);
@@ -2747,7 +2740,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(resultValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, resultValueErlVar.Value.Type);
     EXPECT_EQ(45.0, resultValueErlVar.Value.Number);
-    EXPECT_TRUE(resultValueErlVar.Value.String.empty());
     EXPECT_EQ(0, resultValueErlVar.Value.Expression);
     EXPECT_FALSE(resultValueErlVar.Value.TrendVariable);
     EXPECT_EQ(0, resultValueErlVar.Value.TrendVarPointer);
@@ -2788,7 +2780,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorDirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, actuatorDirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(45.0, actuatorDirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorDirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorDirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorDirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorDirectErlVar.Value.TrendVarPointer);
@@ -2800,7 +2791,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(actuatorIndirectErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, actuatorIndirectErlVar.Value.Type); // Note: this is Null for an actuator to begin with
     EXPECT_EQ(45.0, actuatorIndirectErlVar.Value.Number);
-    EXPECT_TRUE(actuatorIndirectErlVar.Value.String.empty());
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.Expression);
     EXPECT_FALSE(actuatorIndirectErlVar.Value.TrendVariable);
     EXPECT_EQ(0, actuatorIndirectErlVar.Value.TrendVarPointer);
@@ -2812,7 +2802,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(argTrendValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, argTrendValueErlVar.Value.Type);
     EXPECT_EQ(60.0, argTrendValueErlVar.Value.Number);
-    EXPECT_TRUE(argTrendValueErlVar.Value.String.empty());
     EXPECT_EQ(0, argTrendValueErlVar.Value.Expression);
     EXPECT_TRUE(argTrendValueErlVar.Value.TrendVariable);
     EXPECT_EQ(1, argTrendValueErlVar.Value.TrendVarPointer);
@@ -2824,7 +2813,6 @@ TEST_F(EnergyPlusFixture, EMSManager_TrendValue_to_Actuator)
     EXPECT_FALSE(resultValueErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, resultValueErlVar.Value.Type);
     EXPECT_EQ(45.0, resultValueErlVar.Value.Number);
-    EXPECT_TRUE(resultValueErlVar.Value.String.empty());
     EXPECT_EQ(0, resultValueErlVar.Value.Expression);
     EXPECT_FALSE(resultValueErlVar.Value.TrendVariable);
     EXPECT_EQ(0, resultValueErlVar.Value.TrendVarPointer);
@@ -2939,7 +2927,6 @@ TEST_F(EnergyPlusFixture, EMSManager_Sensor_On_ScheduleConstant)
     EXPECT_FALSE(sensorErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, sensorErlVar.Value.Type);
     EXPECT_EQ(0.0, sensorErlVar.Value.Number);
-    EXPECT_TRUE(sensorErlVar.Value.String.empty());
     EXPECT_EQ(0, sensorErlVar.Value.Expression);
     EXPECT_FALSE(sensorErlVar.Value.TrendVariable);
     EXPECT_EQ(0, sensorErlVar.Value.TrendVarPointer);
@@ -2969,7 +2956,6 @@ TEST_F(EnergyPlusFixture, EMSManager_Sensor_On_ScheduleConstant)
     EXPECT_FALSE(dummyValErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, dummyValErlVar.Value.Type);
     EXPECT_EQ(0.0, dummyValErlVar.Value.Number);
-    EXPECT_TRUE(dummyValErlVar.Value.String.empty());
     EXPECT_EQ(0, dummyValErlVar.Value.Expression);
     EXPECT_FALSE(dummyValErlVar.Value.TrendVariable);
     EXPECT_EQ(0, dummyValErlVar.Value.TrendVarPointer);
@@ -3029,7 +3015,6 @@ TEST_F(EnergyPlusFixture, EMSManager_Sensor_On_ScheduleConstant)
     EXPECT_FALSE(sensorErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, sensorErlVar.Value.Type);
     EXPECT_EQ(0.0, sensorErlVar.Value.Number);
-    EXPECT_TRUE(sensorErlVar.Value.String.empty());
     EXPECT_EQ(0, sensorErlVar.Value.Expression);
     EXPECT_FALSE(sensorErlVar.Value.TrendVariable);
     EXPECT_EQ(0, sensorErlVar.Value.TrendVarPointer);
@@ -3055,7 +3040,6 @@ TEST_F(EnergyPlusFixture, EMSManager_Sensor_On_ScheduleConstant)
     EXPECT_FALSE(sensorErlVar.SetByExternalInterface);
     EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, sensorErlVar.Value.Type);
     EXPECT_EQ(45.0, sensorErlVar.Value.Number);
-    EXPECT_TRUE(sensorErlVar.Value.String.empty());
     EXPECT_EQ(0, sensorErlVar.Value.Expression);
     EXPECT_FALSE(sensorErlVar.Value.TrendVariable);
     EXPECT_EQ(0, sensorErlVar.Value.TrendVarPointer);

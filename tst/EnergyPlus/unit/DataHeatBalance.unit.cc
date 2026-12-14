@@ -853,7 +853,7 @@ TEST_F(EnergyPlusFixture, DataHeatBalance_CheckConstructLayers)
     SetFlagForWindowConstructionWithShadeOrBlindLayer(*state);
     EXPECT_FALSE(state->dataSurface->SurfWinHasShadeOrBlindLayer(windowSurfNum)); // the window construction has no blind
 
-    GetEMSInput(*state);
+    GetEMSInput(*state, EMSManager::EMSCallFrom::BeginNewEnvironment);
     // check if EMS actuator is not setup because there is no blind/shade layer
     SetupWindowShadingControlActuators(*state);
 

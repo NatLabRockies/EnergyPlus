@@ -50,6 +50,7 @@
 
 // C++ Headers
 #include <functional>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 
@@ -350,21 +351,53 @@ namespace DataRuntimeLanguage {
         }
     };
 
+    // Erl values are copied constantly by the interpreter and their error message is almost always empty,
+    // so this string skips the copy when both sides are empty.
+    struct ErlErrorString : std::string
+    {
+        using std::string::string;
+        using std::string::operator=;
+
+        ErlErrorString() = default;
+
+        ErlErrorString(std::string const &s) : std::string(s)
+        {
+        }
+
+        ErlErrorString(ErlErrorString const &other) : std::string()
+        {
+            if (!other.empty()) {
+                assign(other);
+            }
+        }
+
+        ErlErrorString(ErlErrorString &&) noexcept = default;
+
+        ErlErrorString &operator=(ErlErrorString const &other)
+        {
+            if (!empty() || !other.empty()) {
+                assign(other);
+            }
+            return *this;
+        }
+
+        ErlErrorString &operator=(ErlErrorString &&) noexcept = default;
+    };
+
     struct ErlValueType
     {
         // Members
         // instance data structure for the values taken by Erl variables, nested structure in ErlVariable
-        Value Type;         // value type, eg. ValueNumber,
-        Real64 Number;      // numeric value instance for Erl variable
-        std::string String; // string data types in Erl (not used yet)
-        int Variable;       // Pointer to another Erl variable
+        Value Type;    // value type, eg. ValueNumber,
+        Real64 Number; // numeric value instance for Erl variable
+        int Variable;  // Pointer to another Erl variable
         //  Might be good to change names to VariableNum and ExpressionNum just to be clear
-        int Expression;      // Pointer to another Erl expression (e.g. compound operators)
-        bool TrendVariable;  // true if Erl variable is really a trend variable
-        int TrendVarPointer; // index to match in TrendVariable structure
-        std::string Error;   // holds error message string for reporting
-        bool initialized;    // true if number value has been SET (ie. has been on LHS in SET expression)
-        bool SetupInit;      // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
+        int Expression;       // Pointer to another Erl expression (e.g. compound operators)
+        bool TrendVariable;   // true if Erl variable is really a trend variable
+        int TrendVarPointer;  // index to match in TrendVariable structure
+        ErlErrorString Error; // holds error message string for reporting
+        bool initialized;     // true if number value has been SET (ie. has been on LHS in SET expression)
+        bool SetupInit;       // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
 
         // Default Constructor
         ErlValueType()
@@ -376,7 +409,6 @@ namespace DataRuntimeLanguage {
         // Member Constructor
         ErlValueType(Value const Type,          // value type, eg. ValueNumber,
                      Real64 const Number,       // numeric value instance for Erl variable
-                     std::string const &String, // string data types in Erl (not used yet)
                      int const Variable,        // Pointer to another Erl variable
                      int const Expression,      // Pointer to another Erl expression (e.g. compound operators)
                      bool const TrendVariable,  // true if Erl variable is really a trend variable
@@ -384,11 +416,15 @@ namespace DataRuntimeLanguage {
                      std::string const &Error,  // holds error message string for reporting
                      bool const initialized,
                      bool const SetupInit)
-            : Type(Type), Number(Number), String(String), Variable(Variable), Expression(Expression), TrendVariable(TrendVariable),
-              TrendVarPointer(TrendVarPointer), Error(Error), initialized(initialized), SetupInit(SetupInit)
+            : Type(Type), Number(Number), Variable(Variable), Expression(Expression), TrendVariable(TrendVariable), TrendVarPointer(TrendVarPointer),
+              Error(Error), initialized(initialized), SetupInit(SetupInit)
         {
         }
     };
+
+    // The interpreter moves Erl values frequently. Keep both move operations nonthrowing.
+    static_assert(std::is_nothrow_move_constructible_v<ErlValueType>);
+    static_assert(std::is_nothrow_move_assignable_v<ErlValueType>);
 
     struct ErlVariableType
     {
@@ -802,11 +838,11 @@ struct RuntimeLanguageData : BaseGlobalStruct
     Array1D<DataRuntimeLanguage::InternalVarsUsedType> EMSInternalVarsUsed;           // internal data that are used
     Array1D<DataRuntimeLanguage::EMSProgramCallManagementType> EMSProgramCallManager; // program calling managers
     DataRuntimeLanguage::ErlValueType Null = DataRuntimeLanguage::ErlValueType(
-        DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true); // special "null" Erl variable value instance
+        DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true); // special "null" Erl variable value instance
     DataRuntimeLanguage::ErlValueType False = DataRuntimeLanguage::ErlValueType(
-        DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true); // special "false" Erl variable value instance
+        DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true); // special "false" Erl variable value instance
     DataRuntimeLanguage::ErlValueType True = DataRuntimeLanguage::ErlValueType(
-        DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true); // special "True" Erl variable value instance, gets reset
+        DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true); // special "True" Erl variable value instance, gets reset
 
     std::map<std::tuple<std::string, std::string, std::string>, int> EMSActuatorAvailableMap;
 
@@ -866,9 +902,9 @@ struct RuntimeLanguageData : BaseGlobalStruct
         this->EMSInternalVarsAvailable.deallocate();
         this->EMSInternalVarsUsed.deallocate();
         this->EMSProgramCallManager.deallocate();
-        this->Null = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true);
-        this->False = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true);
-        this->True = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, "", 0, 0, false, 0, "", true, true);
+        this->Null = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true);
+        this->False = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true);
+        this->True = DataRuntimeLanguage::ErlValueType(DataRuntimeLanguage::Value::Null, 0.0, 0, 0, false, 0, "", true, true);
 
         this->EMSActuatorAvailableMap.clear();
     }

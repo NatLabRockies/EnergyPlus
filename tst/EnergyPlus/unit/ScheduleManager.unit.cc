@@ -94,6 +94,56 @@ TEST_F(EnergyPlusFixture, ScheduleManager_isMinuteMultipleOfTimestep)
     EXPECT_FALSE(Sched::isMinuteMultipleOfTimestep(53, 12));
 }
 
+TEST_F(EnergyPlusFixture, FMUImportWritesOnlyMappedDaySchedule)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "ScheduleTypeLimits, Any Number;",
+        "ExternalInterface:FunctionalMockupUnitImport:To:Schedule, A Target, Any Number, model.fmu, instance, outputA, 0.1;",
+        "ExternalInterface:FunctionalMockupUnitImport:To:Schedule, B Neighbor, Any Number, model.fmu, instance, outputB, 0.2;",
+    })));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    state->init_state(*state);
+
+    auto *target = Sched::GetSchedule(*state, "A TARGET");
+    auto *neighbor = Sched::GetSchedule(*state, "B NEIGHBOR");
+    ASSERT_NE(nullptr, target);
+    ASSERT_NE(nullptr, neighbor);
+    int const dayNum = Sched::GetExternalInterfaceDayScheduleNum(*state, "A TARGET");
+    ASSERT_GT(dayNum, 0);
+    // The old lookup returned the target's schedule number, which is not a day schedule index.
+    auto *targetDetailed = dynamic_cast<Sched::ScheduleDetailed *>(target);
+    ASSERT_NE(nullptr, targetDetailed);
+    EXPECT_EQ(targetDetailed->weekScheds[1]->dayScheds[(int)Sched::DayType::Sunday]->Num, dayNum);
+    Sched::ExternalInterfaceSetSchedule(*state, dayNum, 0.75);
+
+    EXPECT_EQ(std::vector<Real64>(96, 0.75), target->getDayVals(*state, 1, 1));
+    EXPECT_EQ(std::vector<Real64>(96, 0.2), neighbor->getDayVals(*state, 1, 1));
+}
+
+TEST_F(EnergyPlusFixture, ScheduleManager_ExternalInterfaceDayScheduleNamePrecedence)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "ScheduleTypeLimits, Any Number;",
+        "ExternalInterface:Schedule, Signal, Any Number, 0.1;",
+        "ExternalInterface:Schedule, Signal_xi_dy_, Any Number, 0.2;",
+        "Schedule:Constant, Other, Any Number, 0.3;",
+        "Schedule:Day:Interval, Other_xi_dy_, Any Number, No, Until: 24:00, 0.4;",
+    })));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    state->init_state(*state);
+
+    // The public name of the second external schedule is also the generated day name of the first.
+    int const secondDayNum = Sched::GetDayScheduleNum(*state, "SIGNAL_XI_DY__XI_DY_");
+    ASSERT_GT(secondDayNum, 0);
+    EXPECT_EQ(secondDayNum, Sched::GetExternalInterfaceDayScheduleNum(*state, "SIGNAL_XI_DY_"));
+
+    ASSERT_GT(Sched::GetDayScheduleNum(*state, "OTHER_XI_DY_"), 0);
+    EXPECT_EQ(Sched::SchedNum_Invalid, Sched::GetExternalInterfaceDayScheduleNum(*state, "OTHER_XI_DY_"));
+    EXPECT_FALSE(state->dataSched->schedules[state->dataSched->scheduleMap.at("OTHER")]->isUsed);
+}
+
 TEST_F(EnergyPlusFixture, ScheduleManager_UpdateScheduleVals)
 {
     auto &s_glob = state->dataGlobal;
@@ -308,7 +358,7 @@ TEST_F(EnergyPlusFixture, ScheduleAverageHoursPerWeek_test)
     state->init_state(*state);
 
     auto *onSched = Sched::GetSchedule(*state, "ONSCHED");
-    EXPECT_EQ(168., onSched->getAverageWeeklyHoursFullLoad(*state, 1, false));
+    EXPECT_DOUBLE_EQ(168., onSched->getAverageWeeklyHoursFullLoad(*state, 1, false));
 
     auto *offSched = Sched::GetSchedule(*state, "OFFSCHED");
     EXPECT_EQ(0., offSched->getAverageWeeklyHoursFullLoad(*state, 1, false));
@@ -317,10 +367,10 @@ TEST_F(EnergyPlusFixture, ScheduleAverageHoursPerWeek_test)
     EXPECT_NEAR(14.3, janOnSched->getAverageWeeklyHoursFullLoad(*state, 1, false), 0.1);
 
     auto *halfOnSched = Sched::GetSchedule(*state, "HALFONSCHED");
-    EXPECT_EQ(84., halfOnSched->getAverageWeeklyHoursFullLoad(*state, 1, false));
+    EXPECT_DOUBLE_EQ(84., halfOnSched->getAverageWeeklyHoursFullLoad(*state, 1, false));
 
     auto *halfOnSched2 = Sched::GetSchedule(*state, "HALFONSCHED2");
-    EXPECT_EQ(84., halfOnSched2->getAverageWeeklyHoursFullLoad(*state, 1, false));
+    EXPECT_DOUBLE_EQ(84., halfOnSched2->getAverageWeeklyHoursFullLoad(*state, 1, false));
 }
 
 TEST_F(EnergyPlusFixture, ScheduleHoursGT1perc_test)
