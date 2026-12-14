@@ -96,6 +96,16 @@ namespace EIRPlantLoopHeatPumps {
         Num,
     };
 
+    // which supply water temp limit the setpoint is past, if any
+    enum class SupplyWaterTempLimit
+    {
+        Invalid = -1,
+        None,
+        Minimum,
+        Maximum,
+        Num
+    };
+
     struct InOutNodePair
     {
         int inlet;
@@ -152,6 +162,8 @@ namespace EIRPlantLoopHeatPumps {
         int heatRecoveryCapFTempCurveIndex = 0;
         int heatRecoveryEIRFTempCurveIndex = 0;
         bool waterTempExceeded = false; // flag to indicate if water temperature exceeded the limits
+        SupplyWaterTempLimit waterTempLimitExceeded = SupplyWaterTempLimit::None;
+        Real64 waterTempLimit = 0.0; // {C}
 
         // flow rate terms
         Real64 loadSideDesignVolFlowRate = 0.0;
@@ -271,6 +283,8 @@ namespace EIRPlantLoopHeatPumps {
 
         void
         calcAvailableCapacity(EnergyPlusData &state, Real64 const currentLoad, int curveIndex, Real64 &availableCapacity, Real64 &t_partLoadRatio);
+
+        bool applySupplyWaterTempLimits(EnergyPlusData &state, Real64 const availableCapacity, Real64 &t_partLoadRatio) const;
 
         Real64 heatingCapacityModifierASHP(EnergyPlusData &state) const;
 

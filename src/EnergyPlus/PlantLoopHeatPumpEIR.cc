@@ -466,6 +466,10 @@ void EIRPlantLoopHeatPump::doPhysicsWSHP(EnergyPlusData &state, Real64 currentLo
     Real64 localPartLoadRatio = 0.0;
 
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
+    if (!this->applySupplyWaterTempLimits(state, availableCapacity, localPartLoadRatio)) {
+        this->resetReportingVariables();
+        return;
+    }
     this->setPartLoadAndCyclingRatio(state, localPartLoadRatio);
 
     // evaluate the actual current operating load side heat transfer rate
@@ -487,6 +491,10 @@ void EIRPlantLoopHeatPump::doPhysicsASHP(EnergyPlusData &state, Real64 currentLo
     Real64 localPartLoadRatio = 0.0;
 
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
+    if (!this->applySupplyWaterTempLimits(state, availableCapacity, localPartLoadRatio)) {
+        this->resetReportingVariables();
+        return;
+    }
     this->setPartLoadAndCyclingRatio(state, localPartLoadRatio);
 
     // do defrost calculation if applicable
@@ -518,6 +526,7 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
 
     Real64 capacityModifierFuncTemp = 1.0;
     this->waterTempExceeded = false;
+    this->waterTempLimitExceeded = SupplyWaterTempLimit::None;
 
     // evaluate capacity modifier curve and determine load side heat transfer
     // any adjustment to outlet water temp set point requires some form of iteration
@@ -547,6 +556,8 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
             if (loadSideOutletSetpointTemp < minWaterTemp) {
                 loadSideOutletSetpointTemp = originalLoadSideOutletSPTemp + (1.0 - t_partLoadRatio) * (minWaterTemp - originalLoadSideOutletSPTemp);
                 this->waterTempExceeded = true;
+                this->waterTempLimitExceeded = SupplyWaterTempLimit::Minimum;
+                this->waterTempLimit = minWaterTemp;
             }
         }
         if (this->maxSupplyWaterTempCurveIndex > 0) {
@@ -554,6 +565,8 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
             if (loadSideOutletSetpointTemp > maxWaterTemp) {
                 loadSideOutletSetpointTemp = maxWaterTemp + (1.0 - t_partLoadRatio) * (originalLoadSideOutletSPTemp - maxWaterTemp);
                 this->waterTempExceeded = true;
+                this->waterTempLimitExceeded = SupplyWaterTempLimit::Maximum;
+                this->waterTempLimit = maxWaterTemp;
             }
         }
         if (this->heatRecoveryHeatPump) {
@@ -582,6 +595,30 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
     } else {
         this->capModFTCurveCheck(state, loadSideOutletSetpointTemp, capacityModifierFuncTemp);
     }
+}
+
+bool EIRPlantLoopHeatPump::applySupplyWaterTempLimits(EnergyPlusData &state, Real64 const availableCapacity, Real64 &t_partLoadRatio) const
+{
+    // Asked for hotter water than the max (or colder than the min when cooling): hold the outlet at the limit.
+    // Past the other limit the unit can't run, so it's off, like HeatPumpAirToWater. Returns false when off.
+    if (this->waterTempLimitExceeded == SupplyWaterTempLimit::None) {
+        return true;
+    }
+    bool const heating = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating;
+    SupplyWaterTempLimit const outputLimit = heating ? SupplyWaterTempLimit::Maximum : SupplyWaterTempLimit::Minimum;
+    if (this->waterTempLimitExceeded != outputLimit) {
+        return false;
+    }
+
+    Real64 const CpLoad = this->loadSidePlantLoc.loop->glycol->getSpecificHeat(
+        state, state.dataLoopNodes->Node(this->loadSideNodes.inlet).Temp, "EIRPlantLoopHeatPump::applySupplyWaterTempLimits()");
+    Real64 const deltaTempToLimit = heating ? this->waterTempLimit - this->loadSideInletTemp : this->loadSideInletTemp - this->waterTempLimit;
+    Real64 const maxLoad = this->loadSideMassFlowRate * CpLoad * deltaTempToLimit;
+    if (maxLoad <= 0.0 || availableCapacity <= 0.0) {
+        return false; // inlet is already past the limit
+    }
+    t_partLoadRatio = std::min(t_partLoadRatio, maxLoad / availableCapacity);
+    return true;
 }
 
 Real64 EIRPlantLoopHeatPump::heatingCapacityModifierASHP(EnergyPlusData &state) const
@@ -634,9 +671,6 @@ void EIRPlantLoopHeatPump::calcLoadSideHeatTransfer(EnergyPlusData &state, Real6
     // calculate load side outlet conditions
     Real64 const loadMCp = this->loadSideMassFlowRate * CpLoad;
     this->loadSideOutletTemp = this->calcLoadOutletTemp(this->loadSideInletTemp, this->loadSideHeatTransfer / loadMCp);
-
-    // now what to do here if outlet water temp exceeds limit based on HW supply temp limit curves?
-    // currentLoad will be met and there should? be some adjustment based on outlet water temp limit?
 }
 
 void HeatPumpAirToWater::calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 const availableCapacity, Real64 const currentLoad)
