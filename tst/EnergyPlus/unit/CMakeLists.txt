@@ -129,6 +129,7 @@ set(test_src
     ExhaustSystem.unit.cc
     ExtendedHI.unit.cc
     ExteriorEnergyUse.unit.cc
+    ExternalInterface.unit.cc
     FanCoilUnits.unit.cc
     Fans.unit.cc
     FaultsManager.unit.cc
@@ -170,6 +171,7 @@ set(test_src
     HWBaseboardRadiator.unit.cc
     HeatBalFiniteDiffManager.unit.cc
     HeatBalanceAirManager.unit.cc
+    HeatBalanceHAMTManager.unit.cc
     HeatBalanceIntRadExchange.unit.cc
     HeatBalanceKivaManager.unit.cc
     HeatBalanceManager.unit.cc

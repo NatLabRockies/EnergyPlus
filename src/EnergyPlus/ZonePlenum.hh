@@ -105,9 +105,8 @@ namespace ZonePlenum {
         Array1D<Real64> InletHumRat;
         Array1D<Real64> InletEnthalpy;
         Array1D<Real64> InletPressure;
-        Array1D_int ADUIndex;  // index to AirDistUnit leaking to this plenum
-        int NumADUs;           // number of ADU's that can leak to this plenum
-        Array1D_int ZoneEqNum; // list of zone equip config indices for this plenum
+        Array1D_int ADUIndex; // index to AirDistUnit leaking to this plenum
+        int NumADUs = 0;      // number of ADUs that can leak to this plenum
         bool checkEquipName = true;
     };
 
@@ -186,7 +185,6 @@ struct ZonePlenumData : BaseGlobalStruct
     // however, this will require going into a few functions and changing them from looping over all plenums to only operating on the current plenum
     // this is the right step, but will possibly cause diffs, so pushing this for later.
     bool InitAirZoneReturnPlenumEnvrnFlag = true;
-    bool InitAirZoneReturnPlenumOneTimeFlag = true;
     bool MyEnvrnFlag = true;
 
     EPVector<ZonePlenum::ZoneReturnPlenumConditions> ZoneRetPlenCond;

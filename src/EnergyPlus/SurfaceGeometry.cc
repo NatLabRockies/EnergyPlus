@@ -2311,45 +2311,40 @@ namespace SurfaceGeometry {
                         thisZone.CeilingArea += thisSurf.Area;
                     }
                 }
-                if (thisSpace.userEnteredFloorArea != Constant::AutoCalculate) {
-                    // Check entered vs calculated
-                    if (thisSpace.userEnteredFloorArea > 0.0) { // User entered Space floor area,
-                        // produce message if not near calculated
-                        if (calcFloorArea > 0.0) {
-                            Real64 diffp = std::abs(calcFloorArea - thisSpace.userEnteredFloorArea) / thisSpace.userEnteredFloorArea;
-                            if (diffp > floorAreaTolerance) {
-                                ++ErrCount;
-                                if (ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
-                                    ShowWarningError(
-                                        state,
-                                        std::format("{}Entered Space Floor Area(s) differ more than {:.0f}% from calculated Space Floor Area(s).",
-                                                    std::string(RoutineName),
-                                                    floorAreaPercentTolerance));
-                                    ShowContinueError(state,
-                                                      "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on individual Spaces.");
-                                }
-                                if (state.dataGlobal->DisplayExtraWarnings) {
-                                    // Warn user of using specified Space Floor Area
-                                    ShowWarningError(
-                                        state,
-                                        std::format("{}Entered Floor Area for Space=\"{}\" is {:.1f}% different from the calculated Floor Area.",
-                                                    std::string(RoutineName),
-                                                    thisSpace.Name,
-                                                    diffp * 100.0));
-                                    ShowContinueError(state,
-                                                      std::format("Entered Space Floor Area={:.2f}, Calculated Space Floor Area={:.2f}, entered "
-                                                                  "Floor Area will be used.",
-                                                                  thisSpace.userEnteredFloorArea,
-                                                                  calcFloorArea));
-                                }
-                            }
-                        }
-                        thisSpace.FloorArea = thisSpace.userEnteredFloorArea;
-                        thisSpace.hasFloor = true;
-                    }
-                } else {
+                if (thisSpace.userEnteredFloorArea <= 0.0) {
                     thisSpace.FloorArea = calcFloorArea;
+                    continue;
                 }
+
+                if (calcFloorArea > 0.0) {
+                    Real64 diffp = std::abs(calcFloorArea - thisSpace.userEnteredFloorArea) / thisSpace.userEnteredFloorArea;
+                    if (diffp > floorAreaTolerance) {
+                        ++ErrCount;
+                        if (ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
+                            ShowWarningError(
+                                state,
+                                std::format("{}Entered Space Floor Area(s) differ more than {:.0f}% from calculated Space Floor Area(s).",
+                                            std::string(RoutineName),
+                                            floorAreaPercentTolerance));
+                            ShowContinueError(state, "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on individual Spaces.");
+                        }
+                        if (state.dataGlobal->DisplayExtraWarnings) {
+                            // Warn user of using specified Space Floor Area
+                            ShowWarningError(state,
+                                             std::format("{}Entered Floor Area for Space=\"{}\" is {:.1f}% different from the calculated Floor Area.",
+                                                         std::string(RoutineName),
+                                                         thisSpace.Name,
+                                                         diffp * 100.0));
+                            ShowContinueError(state,
+                                              std::format("Entered Space Floor Area={:.2f}, Calculated Space Floor Area={:.2f}, entered "
+                                                          "Floor Area will be used.",
+                                                          thisSpace.userEnteredFloorArea,
+                                                          calcFloorArea));
+                        }
+                    }
+                }
+                thisSpace.FloorArea = thisSpace.userEnteredFloorArea;
+                thisSpace.hasFloor = true;
             }
             ErrCount = 0;
             for (auto &thisZone : state.dataHeatBal->Zone) {
