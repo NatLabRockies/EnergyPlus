@@ -1601,46 +1601,49 @@ namespace InternalHeatGains {
             // referenced Lights:Definition, scaled by the instance's Multiplier. The Fraction Replaceable
             // and the return/exhaust air heat gain nodes are installation-specific and stay on the instance.
             std::vector<LightsDefinitionData> const lightsDefs = GetLightsDefinition(state);
-            int lightsInstanceObjectNum = 0;
+            auto &lightsInstanceIP = state.dataInputProcessing->inputProcessor;
+            auto const lightsInstances = lightsInstanceIP->epJSON.find(lightsInstanceModuleObject);
+            std::unordered_map<std::string, nlohmann::json const *> lightsInstanceFields;
+            if (lightsInstances != lightsInstanceIP->epJSON.end()) {
+                for (auto const &[name, fields] : lightsInstances.value().items()) {
+                    lightsInstanceFields.emplace(Util::makeUPPER(name), &fields);
+                }
+            }
+            auto const &lightsInstanceSchema = lightsInstanceIP->getObjectSchemaProps(state, lightsInstanceModuleObject);
             for (int lightsInputNum = 1; lightsInputNum <= numLightsStatements; ++lightsInputNum) {
 
                 auto &thisLightsInput = state.dataInternalHeatGains->lightsObjects(lightsInputNum);
                 if (!thisLightsInput.isInstance) {
                     continue;
                 }
-                ++lightsInstanceObjectNum;
+                auto const &fields = *lightsInstanceFields.at(thisLightsInput.Name);
+                auto const defName = lightsInstanceIP->getAlphaFieldValue(fields, lightsInstanceSchema, "lights_definition_name");
+                auto const defNameField = state.dataGlobal->isEpJSON ? "lights_definition_name" : "Lights Definition Name";
+                auto const scheduleName = lightsInstanceIP->getAlphaFieldValue(fields, lightsInstanceSchema, "schedule_name");
+                auto const scheduleNameField = state.dataGlobal->isEpJSON ? "schedule_name" : "Schedule Name";
+                auto const endUse = lightsInstanceIP->getAlphaFieldValue(fields, lightsInstanceSchema, "end_use_subcategory");
+                auto const returnNodeName = lightsInstanceIP->getAlphaFieldValue(fields, lightsInstanceSchema, "return_air_heat_gain_node_name");
+                auto const returnNodeNameField = state.dataGlobal->isEpJSON ? "return_air_heat_gain_node_name" : "Return Air Heat Gain Node Name";
+                auto const exhaustNodeName = lightsInstanceIP->getAlphaFieldValue(fields, lightsInstanceSchema, "exhaust_air_heat_gain_node_name");
+                auto const exhaustNodeNameField = state.dataGlobal->isEpJSON ? "exhaust_air_heat_gain_node_name" : "Exhaust Air Heat Gain Node Name";
 
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         lightsInstanceModuleObject,
-                                                                         lightsInstanceObjectNum,
-                                                                         IHGAlphas,
-                                                                         IHGNumAlphas,
-                                                                         IHGNumbers,
-                                                                         IHGNumNumbers,
-                                                                         IOStat,
-                                                                         IHGNumericFieldBlanks,
-                                                                         IHGAlphaFieldBlanks,
-                                                                         IHGAlphaFieldNames,
-                                                                         IHGNumericFieldNames);
-
-                ErrorObjectHeader eoh{routineName, lightsInstanceModuleObject, IHGAlphas(1)};
-                Sched::Schedule *schedPtr = Sched::GetSchedule(state, IHGAlphas(4));
-                if (IHGAlphaFieldBlanks(4)) {
-                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(4));
+                ErrorObjectHeader eoh{routineName, lightsInstanceModuleObject, thisLightsInput.Name};
+                Sched::Schedule *schedPtr = Sched::GetSchedule(state, scheduleName);
+                if (scheduleName.empty()) {
+                    ShowSevereEmptyField(state, eoh, scheduleNameField);
                     ErrorsFound = true;
                 } else if (schedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4));
+                    ShowSevereItemNotFound(state, eoh, scheduleNameField, scheduleName);
                     ErrorsFound = true;
                 } else if (!schedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, scheduleNameField, scheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
 
-                std::string const &defName = IHGAlphas(2);
                 auto itLightsDef =
                     std::find_if(lightsDefs.begin(), lightsDefs.end(), [&defName](LightsDefinitionData const &def) { return def.Name == defName; });
                 if (itLightsDef == lightsDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(state, eoh, defNameField, defName);
                     ErrorsFound = true;
                     continue;
                 }
@@ -1648,8 +1651,8 @@ namespace InternalHeatGains {
                     continue;
                 }
 
-                Real64 const fractionReplaceable = IHGNumbers(1);
-                Real64 const multiplier = IHGNumbers(2);
+                Real64 const fractionReplaceable = lightsInstanceIP->getRealFieldValue(fields, lightsInstanceSchema, "fraction_replaceable");
+                Real64 const multiplier = lightsInstanceIP->getRealFieldValue(fields, lightsInstanceSchema, "multiplier");
 
                 // Create one Lights instance for every space associated with this Lights:Instance input object
                 for (int Item1 = 1; Item1 <= thisLightsInput.numOfSpaces; ++Item1) {
@@ -1699,58 +1702,54 @@ namespace InternalHeatGains {
                         }
                     }
 
-                    if (IHGNumAlphas > 4) {
-                        thisLights.EndUseSubcategory = IHGAlphas(5);
-                    } else {
-                        thisLights.EndUseSubcategory = "General";
-                    }
+                    thisLights.EndUseSubcategory = endUse;
 
                     // Set return air node number
                     thisLights.ZoneReturnNum = 0;
                     thisLights.RetNodeName = "";
-                    if (!IHGAlphaFieldBlanks(6)) {
+                    if (!returnNodeName.empty()) {
                         if (thisLightsInput.ZoneListActive) {
                             ShowSevereError(state,
                                             std::format("{}{}=\"{}\": {} must be blank when using a ZoneList.",
                                                         RoutineName,
                                                         lightsInstanceModuleObject,
                                                         thisLightsInput.Name,
-                                                        IHGAlphaFieldNames(6)));
+                                                        returnNodeNameField));
                             ErrorsFound = true;
                         } else {
-                            thisLights.RetNodeName = IHGAlphas(6);
+                            thisLights.RetNodeName = returnNodeName;
                         }
                     }
                     if ((thisLights.FractionReturnAir > 0.0) && (thisLights.ZonePtr > 0)) {
                         thisLights.ZoneReturnNum = DataZoneEquipment::GetReturnNumForZone(state, thisLights.ZonePtr, thisLights.RetNodeName);
                     }
 
-                    if ((thisLights.ZoneReturnNum == 0) && (thisLights.FractionReturnAir > 0.0) && (!IHGAlphaFieldBlanks(6))) {
+                    if ((thisLights.ZoneReturnNum == 0) && (thisLights.FractionReturnAir > 0.0) && (!returnNodeName.empty())) {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", invalid {} ={}",
                                                     RoutineName,
                                                     lightsInstanceModuleObject,
-                                                    IHGAlphas(1),
-                                                    IHGAlphaFieldNames(6),
-                                                    IHGAlphas(6)));
+                                                    thisLightsInput.Name,
+                                                    returnNodeNameField,
+                                                    returnNodeName));
                         ShowContinueError(state, "No matching Zone Return Air Node found.");
                         ErrorsFound = true;
                     }
                     // Set exhaust air node number
                     thisLights.ZoneExhaustNodeNum = 0;
-                    if (!IHGAlphaFieldBlanks(7)) {
+                    if (!exhaustNodeName.empty()) {
                         if (thisLightsInput.ZoneListActive) {
                             ShowSevereError(state,
                                             std::format("{}{}=\"{}\": {} must be blank when using a ZoneList.",
                                                         RoutineName,
                                                         lightsInstanceModuleObject,
                                                         thisLightsInput.Name,
-                                                        IHGAlphaFieldNames(7)));
+                                                        exhaustNodeNameField));
                             ErrorsFound = true;
                         } else {
                             bool exhaustNodeError = false;
                             thisLights.ZoneExhaustNodeNum = GetOnlySingleNode(state,
-                                                                              IHGAlphas(7),
+                                                                              exhaustNodeName,
                                                                               exhaustNodeError,
                                                                               Node::ConnectionObjectType::Lights,
                                                                               thisLights.Name,
@@ -1767,9 +1766,9 @@ namespace InternalHeatGains {
                                                 std::format("{}{}=\"{}\", invalid {} = {}",
                                                             RoutineName,
                                                             lightsInstanceModuleObject,
-                                                            IHGAlphas(1),
-                                                            IHGAlphaFieldNames(7),
-                                                            IHGAlphas(7)));
+                                                            thisLightsInput.Name,
+                                                            exhaustNodeNameField,
+                                                            exhaustNodeName));
                                 ShowContinueError(state, "No matching Zone Exhaust Air Node found.");
                                 ErrorsFound = true;
                             } else {
@@ -1782,9 +1781,9 @@ namespace InternalHeatGains {
                                                     std::format("{}{}=\"{}\", {} ={} is not used",
                                                                 RoutineName,
                                                                 lightsInstanceModuleObject,
-                                                                IHGAlphas(1),
-                                                                IHGAlphaFieldNames(7),
-                                                                IHGAlphas(7)));
+                                                                thisLightsInput.Name,
+                                                                exhaustNodeNameField,
+                                                                exhaustNodeName));
                                     ShowContinueError(
                                         state, "No matching Zone Return Air Node found. The Exhaust Node requires Return Node to work together");
                                     ErrorsFound = true;
@@ -2355,46 +2354,45 @@ namespace InternalHeatGains {
             // method, heat gain fractions and CO2 generation rate) come from the referenced
             // GasEquipment:Definition, scaled by the instance's Multiplier.
             std::vector<ZoneEquipDefinitionData> const gasLoadDefs = GetSpaceLoadDefinition(state, "GasEquipment:Definition");
-            int gasEqInstanceObjectNum = 0;
+            auto &gasEqInstanceIP = state.dataInputProcessing->inputProcessor;
+            auto const gasEqInstances = gasEqInstanceIP->epJSON.find(gasEqInstanceModuleObject);
+            std::unordered_map<std::string, nlohmann::json const *> gasEqInstanceFields;
+            if (gasEqInstances != gasEqInstanceIP->epJSON.end()) {
+                for (auto const &[name, fields] : gasEqInstances.value().items()) {
+                    gasEqInstanceFields.emplace(Util::makeUPPER(name), &fields);
+                }
+            }
+            auto const &gasEqInstanceSchema = gasEqInstanceIP->getObjectSchemaProps(state, gasEqInstanceModuleObject);
             for (int gasEqInputNum = 1; gasEqInputNum <= numZoneGasStatements; ++gasEqInputNum) {
 
                 auto &thisGasEqInput = zoneGasObjects(gasEqInputNum);
                 if (!thisGasEqInput.isInstance) {
                     continue;
                 }
-                ++gasEqInstanceObjectNum;
+                auto const &fields = *gasEqInstanceFields.at(thisGasEqInput.Name);
+                auto const defName = gasEqInstanceIP->getAlphaFieldValue(fields, gasEqInstanceSchema, "gas_equipment_definition_name");
+                auto const defNameField = state.dataGlobal->isEpJSON ? "gas_equipment_definition_name" : "Gas Equipment Definition Name";
+                auto const scheduleName = gasEqInstanceIP->getAlphaFieldValue(fields, gasEqInstanceSchema, "schedule_name");
+                auto const scheduleNameField = state.dataGlobal->isEpJSON ? "schedule_name" : "Schedule Name";
+                auto const endUse = gasEqInstanceIP->getAlphaFieldValue(fields, gasEqInstanceSchema, "end_use_subcategory");
 
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         gasEqInstanceModuleObject,
-                                                                         gasEqInstanceObjectNum,
-                                                                         IHGAlphas,
-                                                                         IHGNumAlphas,
-                                                                         IHGNumbers,
-                                                                         IHGNumNumbers,
-                                                                         IOStat,
-                                                                         IHGNumericFieldBlanks,
-                                                                         IHGAlphaFieldBlanks,
-                                                                         IHGAlphaFieldNames,
-                                                                         IHGNumericFieldNames);
-
-                ErrorObjectHeader eoh{routineName, gasEqInstanceModuleObject, IHGAlphas(1)};
-                Sched::Schedule *schedPtr = Sched::GetSchedule(state, IHGAlphas(4));
-                if (IHGAlphaFieldBlanks(4)) {
-                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(4));
+                ErrorObjectHeader eoh{routineName, gasEqInstanceModuleObject, thisGasEqInput.Name};
+                Sched::Schedule *schedPtr = Sched::GetSchedule(state, scheduleName);
+                if (scheduleName.empty()) {
+                    ShowSevereEmptyField(state, eoh, scheduleNameField);
                     ErrorsFound = true;
                 } else if (schedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4));
+                    ShowSevereItemNotFound(state, eoh, scheduleNameField, scheduleName);
                     ErrorsFound = true;
                 } else if (!schedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, scheduleNameField, scheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
 
-                std::string const &defName = IHGAlphas(2);
                 auto itGasLoadDef = std::find_if(
                     gasLoadDefs.begin(), gasLoadDefs.end(), [&defName](ZoneEquipDefinitionData const &def) { return def.Name == defName; });
                 if (itGasLoadDef == gasLoadDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(state, eoh, defNameField, defName);
                     ErrorsFound = true;
                     continue;
                 }
@@ -2402,7 +2400,7 @@ namespace InternalHeatGains {
                     continue;
                 }
 
-                Real64 const multiplier = IHGNumbers(1);
+                Real64 const multiplier = gasEqInstanceIP->getRealFieldValue(fields, gasEqInstanceSchema, "multiplier");
 
                 for (int Item1 = 1; Item1 <= thisGasEqInput.numOfSpaces; ++Item1) {
                     ++gasEqNum;
@@ -2468,11 +2466,7 @@ namespace InternalHeatGains {
                         }
                     }
 
-                    if (IHGNumAlphas > 4) {
-                        thisZoneGas.EndUseSubcategory = IHGAlphas(5);
-                    } else {
-                        thisZoneGas.EndUseSubcategory = "General";
-                    }
+                    thisZoneGas.EndUseSubcategory = endUse;
 
                     if (state.dataGlobal->AnyEnergyManagementSystemInModel) {
                         SetupEMSActuator(state,
@@ -3259,46 +3253,48 @@ namespace InternalHeatGains {
             // OtherEquipment:Definition, scaled by the instance's Multiplier. The Fuel Type is
             // installation-specific and stays on the instance.
             std::vector<ZoneEquipDefinitionData> const othLoadDefs = GetSpaceLoadDefinition(state, "OtherEquipment:Definition");
-            int othEqInstanceObjectNum = 0;
+            auto &othEqInstanceIP = state.dataInputProcessing->inputProcessor;
+            auto const othEqInstances = othEqInstanceIP->epJSON.find(othEqInstanceModuleObject);
+            std::unordered_map<std::string, nlohmann::json const *> othEqInstanceFields;
+            if (othEqInstances != othEqInstanceIP->epJSON.end()) {
+                for (auto const &[name, fields] : othEqInstances.value().items()) {
+                    othEqInstanceFields.emplace(Util::makeUPPER(name), &fields);
+                }
+            }
+            auto const &othEqInstanceSchema = othEqInstanceIP->getObjectSchemaProps(state, othEqInstanceModuleObject);
             for (int othEqInputNum = 1; othEqInputNum <= numOtherEqStatements; ++othEqInputNum) {
 
                 auto &thisOthEqInput = otherEqObjects(othEqInputNum);
                 if (!thisOthEqInput.isInstance) {
                     continue;
                 }
-                ++othEqInstanceObjectNum;
+                auto const &fields = *othEqInstanceFields.at(thisOthEqInput.Name);
+                auto const defName = othEqInstanceIP->getAlphaFieldValue(fields, othEqInstanceSchema, "other_equipment_definition_name");
+                auto const defNameField = state.dataGlobal->isEpJSON ? "other_equipment_definition_name" : "Other Equipment Definition Name";
+                auto const fuelType = othEqInstanceIP->getAlphaFieldValue(fields, othEqInstanceSchema, "fuel_type");
+                auto const fuelTypeField = state.dataGlobal->isEpJSON ? "fuel_type" : "Fuel Type";
+                auto const scheduleName = othEqInstanceIP->getAlphaFieldValue(fields, othEqInstanceSchema, "schedule_name");
+                auto const scheduleNameField = state.dataGlobal->isEpJSON ? "schedule_name" : "Schedule Name";
+                auto const endUse = othEqInstanceIP->getAlphaFieldValue(fields, othEqInstanceSchema, "end_use_subcategory");
+                auto const nameField = state.dataGlobal->isEpJSON ? "name" : "Name";
 
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         othEqInstanceModuleObject,
-                                                                         othEqInstanceObjectNum,
-                                                                         IHGAlphas,
-                                                                         IHGNumAlphas,
-                                                                         IHGNumbers,
-                                                                         IHGNumNumbers,
-                                                                         IOStat,
-                                                                         IHGNumericFieldBlanks,
-                                                                         IHGAlphaFieldBlanks,
-                                                                         IHGAlphaFieldNames,
-                                                                         IHGNumericFieldNames);
-
-                ErrorObjectHeader eoh{routineName, othEqInstanceModuleObject, IHGAlphas(1)};
-                Sched::Schedule *schedPtr = Sched::GetSchedule(state, IHGAlphas(5));
-                if (IHGAlphaFieldBlanks(5)) {
-                    ShowSevereEmptyField(state, eoh, IHGAlphaFieldNames(5));
+                ErrorObjectHeader eoh{routineName, othEqInstanceModuleObject, thisOthEqInput.Name};
+                Sched::Schedule *schedPtr = Sched::GetSchedule(state, scheduleName);
+                if (scheduleName.empty()) {
+                    ShowSevereEmptyField(state, eoh, scheduleNameField);
                     ErrorsFound = true;
                 } else if (schedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5));
+                    ShowSevereItemNotFound(state, eoh, scheduleNameField, scheduleName);
                     ErrorsFound = true;
                 } else if (!schedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, scheduleNameField, scheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
 
-                std::string const &defName = IHGAlphas(2);
                 auto itOthLoadDef = std::find_if(
                     othLoadDefs.begin(), othLoadDefs.end(), [&defName](ZoneEquipDefinitionData const &def) { return def.Name == defName; });
                 if (itOthLoadDef == othLoadDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(state, eoh, defNameField, defName);
                     ErrorsFound = true;
                     continue;
                 }
@@ -3306,7 +3302,7 @@ namespace InternalHeatGains {
                     continue;
                 }
 
-                Real64 const multiplier = IHGNumbers(1);
+                Real64 const multiplier = othEqInstanceIP->getRealFieldValue(fields, othEqInstanceSchema, "multiplier");
 
                 for (int Item1 = 1; Item1 <= thisOthEqInput.numOfSpaces; ++Item1) {
                     ++othEqNum;
@@ -3318,19 +3314,19 @@ namespace InternalHeatGains {
                     thisZoneOthEq.ZonePtr = zoneNum;
                     thisZoneOthEq.sched = schedPtr;
 
-                    if (IHGAlphas(3) == "NONE" || IHGAlphaFieldBlanks(3)) {
+                    if (fuelType == "NONE" || fuelType.empty()) {
                         thisZoneOthEq.OtherEquipFuelType = Constant::eFuel::None;
                     } else {
-                        thisZoneOthEq.OtherEquipFuelType = static_cast<Constant::eFuel>(getEnumValue(Constant::eFuelNamesUC, IHGAlphas(3)));
+                        thisZoneOthEq.OtherEquipFuelType = static_cast<Constant::eFuel>(getEnumValue(Constant::eFuelNamesUC, fuelType));
                         if (thisZoneOthEq.OtherEquipFuelType == Constant::eFuel::Invalid ||
                             thisZoneOthEq.OtherEquipFuelType == Constant::eFuel::Water) {
                             ShowSevereError(state,
                                             std::format("{}{}: invalid {} entered={} for {}={}",
                                                         RoutineName,
                                                         othEqInstanceModuleObject,
-                                                        IHGAlphaFieldNames(3),
-                                                        IHGAlphas(3),
-                                                        IHGAlphaFieldNames(1),
+                                                        fuelTypeField,
+                                                        fuelType,
+                                                        nameField,
                                                         thisOthEqInput.Name));
                             ErrorsFound = true;
                         }
@@ -3421,11 +3417,7 @@ namespace InternalHeatGains {
                         ErrorsFound = true;
                     }
 
-                    if (IHGNumAlphas > 5) {
-                        thisZoneOthEq.EndUseSubcategory = IHGAlphas(6);
-                    } else {
-                        thisZoneOthEq.EndUseSubcategory = "General";
-                    }
+                    thisZoneOthEq.EndUseSubcategory = endUse;
 
                     if (state.dataGlobal->AnyEnergyManagementSystemInModel) {
                         SetupEMSActuator(state,
@@ -3881,67 +3873,72 @@ namespace InternalHeatGains {
             // temperatures) come from the referenced ElectricEquipment:ITE:AirCooled:Definition, with the
             // design power input scaled by the instance's Multiplier.
             std::vector<ITEquipDefinitionData> const iteLoadDefs = GetITEAirCooledDefinition(state, ErrorsFound);
-            int itEqInstanceObjectNum = 0;
+            auto &itEqInstanceIP = state.dataInputProcessing->inputProcessor;
+            auto const itEqInstances = itEqInstanceIP->epJSON.find(itEqInstanceModuleObject);
+            std::unordered_map<std::string, nlohmann::json const *> itEqInstanceFields;
+            if (itEqInstances != itEqInstanceIP->epJSON.end()) {
+                for (auto const &[name, fields] : itEqInstances.value().items()) {
+                    itEqInstanceFields.emplace(Util::makeUPPER(name), &fields);
+                }
+            }
+            auto const &itEqInstanceSchema = itEqInstanceIP->getObjectSchemaProps(state, itEqInstanceModuleObject);
             for (int itEqInputNum = 1; itEqInputNum <= numZoneITEqStatements; ++itEqInputNum) {
 
                 auto &thisITEqInput = iTEqObjects(itEqInputNum);
                 if (!thisITEqInput.isInstance) {
                     continue;
                 }
-                ++itEqInstanceObjectNum;
+                auto const &fields = *itEqInstanceFields.at(thisITEqInput.Name);
+                auto const defName = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "electricequipment_ite_aircooled_definition_name");
+                auto const defNameField = state.dataGlobal->isEpJSON ? "electricequipment_ite_aircooled_definition_name" : "ElectricEquipment ITE AirCooled Definition Name";
+                auto const opScheduleName = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "design_power_input_schedule_name");
+                auto const opScheduleNameField = state.dataGlobal->isEpJSON ? "design_power_input_schedule_name" : "Design Power Input Schedule Name";
+                auto const cpuScheduleName = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "cpu_loading_schedule_name");
+                auto const cpuScheduleNameField = state.dataGlobal->isEpJSON ? "cpu_loading_schedule_name" : "CPU Loading Schedule Name";
+                auto const supplyNodeName = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "supply_air_node_name");
+                auto const supplyNodeNameField = state.dataGlobal->isEpJSON ? "supply_air_node_name" : "Supply Air Node Name";
+                auto const cpuEndUse = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "cpu_end_use_subcategory");
+                auto const fanEndUse = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "fan_end_use_subcategory");
+                auto const upsEndUse = itEqInstanceIP->getAlphaFieldValue(fields, itEqInstanceSchema, "electric_power_supply_end_use_subcategory");
 
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         itEqInstanceModuleObject,
-                                                                         itEqInstanceObjectNum,
-                                                                         IHGAlphas,
-                                                                         IHGNumAlphas,
-                                                                         IHGNumbers,
-                                                                         IHGNumNumbers,
-                                                                         IOStat,
-                                                                         IHGNumericFieldBlanks,
-                                                                         IHGAlphaFieldBlanks,
-                                                                         IHGAlphaFieldNames,
-                                                                         IHGNumericFieldNames);
+                ErrorObjectHeader eoh{routineName, itEqInstanceModuleObject, thisITEqInput.Name};
 
-                ErrorObjectHeader eoh{routineName, itEqInstanceModuleObject, IHGAlphas(1)};
-
-                std::string const &defName = IHGAlphas(2);
                 auto iteDefIt = std::find_if(
                     iteLoadDefs.begin(), iteLoadDefs.end(), [&defName](ITEquipDefinitionData const &def) { return def.Name == defName; });
                 if (iteDefIt == iteLoadDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(state, eoh, defNameField, defName);
                     ErrorsFound = true;
                     continue;
                 }
 
                 // A4: Design Power Input Schedule Name
-                Sched::Schedule *opSchedPtr = Sched::GetSchedule(state, IHGAlphas(4));
-                if (IHGAlphaFieldBlanks(4)) {
+                Sched::Schedule *opSchedPtr = Sched::GetSchedule(state, opScheduleName);
+                if (opScheduleName.empty()) {
                     opSchedPtr = Sched::GetScheduleAlwaysOn(state); // Not an availability schedule, but default is constant-1.0
                 } else if (opSchedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4));
+                    ShowSevereItemNotFound(state, eoh, opScheduleNameField, opScheduleName);
                     ErrorsFound = true;
                 } else if (!opSchedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(4), IHGAlphas(4), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, opScheduleNameField, opScheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
 
                 // A5: CPU Loading Schedule Name
-                Sched::Schedule *cpuSchedPtr = Sched::GetSchedule(state, IHGAlphas(5));
-                if (IHGAlphaFieldBlanks(5)) {
+                Sched::Schedule *cpuSchedPtr = Sched::GetSchedule(state, cpuScheduleName);
+                if (cpuScheduleName.empty()) {
                     cpuSchedPtr = Sched::GetScheduleAlwaysOn(state); // not an availability schedule, but default is constant-1.0
                 } else if (cpuSchedPtr == nullptr) {
-                    ShowSevereItemNotFound(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5));
+                    ShowSevereItemNotFound(state, eoh, cpuScheduleNameField, cpuScheduleName);
                     ErrorsFound = true;
                 } else if (!cpuSchedPtr->checkMinVal(state, Clusive::In, 0.0)) {
-                    Sched::ShowSevereBadMin(state, eoh, IHGAlphaFieldNames(5), IHGAlphas(5), Clusive::In, 0.0);
+                    Sched::ShowSevereBadMin(state, eoh, cpuScheduleNameField, cpuScheduleName, Clusive::In, 0.0);
                     ErrorsFound = true;
                 }
                 if (opSchedPtr == nullptr || cpuSchedPtr == nullptr) {
                     continue;
                 }
 
-                Real64 const multiplier = IHGNumbers(1);
+                Real64 const multiplier = itEqInstanceIP->getRealFieldValue(fields, itEqInstanceSchema, "multiplier");
 
                 for (int Item1 = 1; Item1 <= thisITEqInput.numOfSpaces; ++Item1) {
                     ++itEqNum;
@@ -3987,7 +3984,7 @@ namespace InternalHeatGains {
                                                          "0 IT Equipment will result.",
                                                          RoutineName,
                                                          itEqInstanceModuleObject,
-                                                         IHGAlphas(1)));
+                                                         thisITEqInput.Name));
                         }
                     } else {
                         // Watts/Area: DesignTotalPower = WattsPerFloorArea * spaceFloorArea * multiplier
@@ -4002,7 +3999,7 @@ namespace InternalHeatGains {
                                             std::format("{}{}=\"{}\", specifies Watts/Area, but Space Floor Area = 0.  0 IT Equipment will result.",
                                                         RoutineName,
                                                         itEqInstanceModuleObject,
-                                                        IHGAlphas(1)));
+                                                        thisITEqInput.Name));
                                     }
                                 }
                             } else {
@@ -4010,7 +4007,7 @@ namespace InternalHeatGains {
                                                 std::format("{}{}=\"{}\", invalid Watts per Floor Area, value  [<0.0]={:.3f}",
                                                             RoutineName,
                                                             itEqInstanceModuleObject,
-                                                            IHGAlphas(1),
+                                                            thisITEqInput.Name,
                                                             iteDefIt->levelValue));
                                 ErrorsFound = true;
                             }
@@ -4021,7 +4018,7 @@ namespace InternalHeatGains {
                                                          "0 IT Equipment will result.",
                                                          RoutineName,
                                                          itEqInstanceModuleObject,
-                                                         IHGAlphas(1)));
+                                                         thisITEqInput.Name));
                         }
                     }
 
@@ -4056,28 +4053,28 @@ namespace InternalHeatGains {
                     ErrorsFound = ErrorsFound || (thisZoneITEq.AirConnectionType == ITEInletConnection::Invalid);
 
                     // A8: Supply Air Node Name
-                    if (IHGAlphaFieldBlanks(8)) {
+                    if (supplyNodeName.empty()) {
                         if (thisZoneITEq.AirConnectionType == ITEInletConnection::AdjustedSupply) {
-                            ShowSevereError(state, std::format("{}{}: {}", RoutineName, itEqInstanceModuleObject, IHGAlphas(1)));
+                            ShowSevereError(state, std::format("{}{}: {}", RoutineName, itEqInstanceModuleObject, thisITEqInput.Name));
                             ShowContinueError(state,
                                               std::format("For Air Inlet Connection Type = AdjustedSupply, {} is required, but this field is blank.",
-                                                          IHGAlphaFieldNames(8)));
+                                                          supplyNodeNameField));
                             ErrorsFound = true;
                         } else if (thisZoneITEq.FlowControlWithApproachTemps) {
-                            ShowSevereError(state, std::format("{}{}: {}", RoutineName, itEqInstanceModuleObject, IHGAlphas(1)));
+                            ShowSevereError(state, std::format("{}{}: {}", RoutineName, itEqInstanceModuleObject, thisITEqInput.Name));
                             ShowContinueError(
                                 state,
                                 std::format(
                                     "For Air Flow Calculation Method = FlowControlWithApproachTemperatures, {} is required, but this field is blank.",
-                                    IHGAlphaFieldNames(8)));
+                                    supplyNodeNameField));
                             ErrorsFound = true;
                         }
                     } else {
                         thisZoneITEq.SupplyAirNodeNum = GetOnlySingleNode(state,
-                                                                          IHGAlphas(8),
+                                                                          supplyNodeName,
                                                                           ErrorsFound,
                                                                           Node::ConnectionObjectType::ElectricEquipmentITEAirCooled,
-                                                                          IHGAlphas(1),
+                                                                          thisITEqInput.Name,
                                                                           Node::FluidType::Air,
                                                                           Node::ConnectionType::Sensor,
                                                                           Node::CompFluidStream::Primary,
@@ -4112,15 +4109,15 @@ namespace InternalHeatGains {
                                 state,
                                 std::format("{}name: '{}. Supply Air Node Name '{}' does not match any ZoneHVAC:EquipmentConnections objects.",
                                             itEqInstanceModuleObject,
-                                            IHGAlphas(1),
-                                            IHGAlphas(8)));
+                                            thisITEqInput.Name,
+                                            supplyNodeName));
                         }
                     } // end of if block for zoneEqIndex > 0
 
                     // End-Use subcategories: A9 = CPU, A10 = Fan, A11 = Electric Power Supply
-                    thisZoneITEq.EndUseSubcategoryCPU = (IHGNumAlphas > 8) ? IHGAlphas(9) : "ITE-CPU";
-                    thisZoneITEq.EndUseSubcategoryFan = (IHGNumAlphas > 9) ? IHGAlphas(10) : "ITE-Fans";
-                    thisZoneITEq.EndUseSubcategoryUPS = (IHGNumAlphas > 10) ? IHGAlphas(11) : "ITE-UPS";
+                    thisZoneITEq.EndUseSubcategoryCPU = cpuEndUse;
+                    thisZoneITEq.EndUseSubcategoryFan = fanEndUse;
+                    thisZoneITEq.EndUseSubcategoryUPS = upsEndUse;
 
                     if (thisZoneITEq.ZonePtr <= 0) {
                         continue; // Error, will be caught and terminated later
