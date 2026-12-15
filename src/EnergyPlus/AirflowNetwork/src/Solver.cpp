@@ -1931,6 +1931,28 @@ namespace AirflowNetwork {
             ShowFatalError(m_state, std::format("{}Errors found getting inputs. Previous error(s) cause program termination.", RoutineName));
         }
 
+        auto &inputProcessor = m_state.dataInputProcessing->inputProcessor;
+        nlohmann::json const *controlFields = nullptr;
+        nlohmann::json const *controlSchema = nullptr;
+        std::string controlMode;
+        std::string const controlModeField = "AirflowNetwork Control";
+        std::string windPressureType;
+        std::string const windPressureTypeField = "Wind Pressure Coefficient Type";
+        std::string heightOption;
+        std::string const heightOptionField = "Height Selection for Local Wind Pressure Calculation";
+        std::string buildingType;
+        std::string const buildingTypeField = "Building Type";
+        std::string initializationType;
+        std::string const initializationTypeField = "Initialization Type";
+        std::string heightDependence;
+        std::string solverName;
+        std::string const solverNameField = "Solver";
+        std::string allowUnsupported;
+        std::string ductSizingChoice;
+        std::string const controlNameField = "Name";
+        bool heightOptionBlank = true;
+        bool solverBlank = true;
+
         // *** Read AirflowNetwork simulation parameters
         CurrentModuleObject = "AirflowNetwork:SimulationControl";
         NumAirflowNetwork = m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, CurrentModuleObject);
@@ -1973,34 +1995,38 @@ namespace AirflowNetwork {
         }
 
         if (!control_defaulted && !simulation_control.DuctLoss) {
-            m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                       CurrentModuleObject,
-                                                                       NumAirflowNetwork,
-                                                                       Alphas,
-                                                                       NumAlphas,
-                                                                       Numbers,
-                                                                       NumNumbers,
-                                                                       IOStatus,
-                                                                       lNumericBlanks,
-                                                                       lAlphaBlanks,
-                                                                       cAlphaFields,
-                                                                       cNumericFields);
-
-            simulation_control.name = Alphas(1);
-            simulation_control.WPCCntr = Alphas(3);
-            simulation_control.HeightOption = Alphas(4);
-            simulation_control.BldgType = Alphas(5);
+            auto const &controlInstances = inputProcessor->epJSON.at(CurrentModuleObject);
+            auto const controlInstance = controlInstances.begin();
+            controlFields = &controlInstance.value();
+            controlSchema = &inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+            inputProcessor->markObjectAsUsed(CurrentModuleObject, controlInstance.key());
+            simulation_control.name = Util::makeUPPER(controlInstance.key());
+            controlMode = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "airflownetwork_control");
+            windPressureType = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "wind_pressure_coefficient_type");
+            heightOption = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "height_selection_for_local_wind_pressure_calculation");
+            buildingType = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "building_type");
+            initializationType = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "initialization_type");
+            heightDependence = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "height_dependence_of_external_node_temperature");
+            solverName = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "solver");
+            allowUnsupported = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "allow_unsupported_zone_equipment");
+            ductSizingChoice = inputProcessor->getAlphaFieldValue(*controlFields, *controlSchema, "do_distribution_duct_sizing_calculation");
+            heightOptionBlank = !controlFields->contains("height_selection_for_local_wind_pressure_calculation") ||
+                                controlFields->at("height_selection_for_local_wind_pressure_calculation").get<std::string>().empty();
+            solverBlank = !controlFields->contains("solver") || controlFields->at("solver").get<std::string>().empty();
+            simulation_control.WPCCntr = windPressureType;
+            simulation_control.HeightOption = heightOption;
+            simulation_control.BldgType = buildingType;
 
             // Retrieve flag allowing the support of zone equipment
             simulation_control.allow_unsupported_zone_equipment = false;
-            if (Util::SameString(Alphas(9), "Yes")) {
+            if (Util::SameString(allowUnsupported, "Yes")) {
                 simulation_control.allow_unsupported_zone_equipment = true;
             }
 
             // Find a flag for possible combination of vent and distribution system
             // This SELECT_CASE_var will go on input refactor, no need to fix
             {
-                auto const SELECT_CASE_var(Util::makeUPPER(Alphas(2)));
+                auto const SELECT_CASE_var(Util::makeUPPER(controlMode));
                 if (SELECT_CASE_var == "NOMULTIZONEORDISTRIBUTION") {
                     simulation_control.type = ControlType::NoMultizoneOrDistribution;
                     SimAirNetworkKey = "NoMultizoneOrDistribution";
@@ -2046,9 +2072,6 @@ namespace AirflowNetwork {
             print(m_state.files.eio, Format_110);
             print(m_state.files.eio, Format_120, SimAirNetworkKey);
 
-            if (control_defaulted) {
-                cAlphaFields(2) = "AirflowNetwork Control";
-            }
 
             // there are any objects from infiltration, ventilation, mixing and cross mixing
             if (simulation_control.type == ControlType::NoMultizoneOrDistribution ||
@@ -2059,7 +2082,7 @@ namespace AirflowNetwork {
                         m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, "ZoneThermalChimney") +
                         m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, "ZoneCoolTower:Shower") ==
                     0) {
-                    ShowWarningError(m_state, std::format("{}{} = \"{}\"", RoutineName, cAlphaFields(2), SimAirNetworkKey));
+                    ShowWarningError(m_state, std::format("{}{} = \"{}\"", RoutineName, controlModeField, SimAirNetworkKey));
                     ShowContinueError(
                         m_state,
                         "..but there are no Infiltration, Ventilation, Mixing, Cross Mixing or ZoneAirBalance objects. The simulation continues...");
@@ -2075,50 +2098,49 @@ namespace AirflowNetwork {
                 if (m_state.dataHeatBal->TotInfiltration > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(
-                        m_state, "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneInfiltration:* objects are present.");
+                        m_state, std::format("..Specified {} = \"{}\" and ZoneInfiltration:* objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneInfiltration objects will not be simulated.");
                 }
                 if (m_state.dataHeatBal->TotVentilation > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(
-                        m_state, "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneVentilation:* objects are present.");
+                        m_state, std::format("..Specified {} = \"{}\" and ZoneVentilation:* objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneVentilation objects will not be simulated.");
                 }
                 if (m_state.dataHeatBal->TotMixing > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(m_state,
-                                      "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneMixing objects are present.");
+                                      std::format("..Specified {} = \"{}\" and ZoneMixing objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneMixing objects will not be simulated.");
                 }
                 if (m_state.dataHeatBal->TotCrossMixing > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(m_state,
-                                      "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneCrossMixing objects are present.");
+                                      std::format("..Specified {} = \"{}\" and ZoneCrossMixing objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneCrossMixing objects will not be simulated.");
                 }
                 if (m_state.dataHeatBal->TotZoneAirBalance > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(m_state,
-                                      "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey +
-                                          "\" and ZoneAirBalance:OutdoorAir objects are present.");
+                                      std::format("..Specified {} = \"{}\" and ZoneAirBalance:OutdoorAir objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneAirBalance:OutdoorAir objects will not be simulated.");
                 }
                 if (m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, "ZoneEarthtube") > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(m_state,
-                                      "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneEarthtube objects are present.");
+                                      std::format("..Specified {} = \"{}\" and ZoneEarthtube objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneEarthtube objects will not be simulated.");
                 }
                 if (m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, "ZoneThermalChimney") > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(
-                        m_state, "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneThermalChimney objects are present.");
+                        m_state, std::format("..Specified {} = \"{}\" and ZoneThermalChimney objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneThermalChimney objects will not be simulated.");
                 }
                 if (m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, "ZoneCoolTower:Shower") > 0) {
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                     ShowContinueError(
-                        m_state, "..Specified " + cAlphaFields(2) + " = \"" + SimAirNetworkKey + "\" and ZoneCoolTower:Shower objects are present.");
+                        m_state, std::format("..Specified {} = \"{}\" and ZoneCoolTower:Shower objects are present.", controlModeField, SimAirNetworkKey));
                     ShowContinueError(m_state, "..ZoneCoolTower:Shower objects will not be simulated.");
                 }
             }
@@ -2128,20 +2150,18 @@ namespace AirflowNetwork {
                 bool SimObjectError = false;
                 if (Util::SameString(simulation_control.WPCCntr, "Input")) {
                     simulation_control.iWPCCnt = iWPCCntr::Input;
-                    if (lAlphaBlanks(4)) {
-                        ShowSevereError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(3) + " = INPUT.");
-                        ShowContinueError(m_state, ".." + cAlphaFields(4) + " was not entered.");
+                    if (heightOptionBlank) {
+                        ShowSevereError(m_state, std::format("{}{} object, {} = INPUT.", RoutineName, CurrentModuleObject, windPressureTypeField));
+                        ShowContinueError(m_state, std::format("..{} was not entered.", heightOptionField));
                         ErrorsFound = true;
                         SimObjectError = true;
                     } else {
                         if (!(Util::SameString(simulation_control.HeightOption, "ExternalNode") ||
                               Util::SameString(simulation_control.HeightOption, "OpeningHeight"))) {
                             ShowSevereError(m_state,
-                                            std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(4) + " = " + Alphas(4) +
-                                                " is invalid.");
+                                            std::format("{}{} object, {} = {} is invalid.", RoutineName, CurrentModuleObject, heightOptionField, heightOption));
                             ShowContinueError(m_state,
-                                              "Valid choices are ExternalNode or OpeningHeight. " + CurrentModuleObject + ": " + cAlphaFields(1) +
-                                                  " = " + simulation_control.name);
+                                              std::format("Valid choices are ExternalNode or OpeningHeight. {}: {} = {}", CurrentModuleObject, controlNameField, simulation_control.name));
                             ErrorsFound = true;
                             SimObjectError = true;
                         }
@@ -2150,17 +2170,15 @@ namespace AirflowNetwork {
                     simulation_control.iWPCCnt = iWPCCntr::SurfAvg;
                     if (!(Util::SameString(simulation_control.BldgType, "LowRise") || Util::SameString(simulation_control.BldgType, "HighRise"))) {
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(5) + " = " + Alphas(5) +
-                                            " is invalid.");
+                                        std::format("{}{} object, {} = {} is invalid.", RoutineName, CurrentModuleObject, buildingTypeField, buildingType));
                         ShowContinueError(m_state,
-                                          "Valid choices are LowRise or HighRise. " + CurrentModuleObject + ": " + cAlphaFields(1) + " = " +
-                                              simulation_control.name);
+                                          std::format("Valid choices are LowRise or HighRise. {}: {} = {}", CurrentModuleObject, controlNameField, simulation_control.name));
                         ErrorsFound = true;
                         SimObjectError = true;
                     }
                     for (k = 1; k <= m_state.dataLoopNodes->NumOfNodes; ++k) {
                         if (Node(k).IsLocalNode) {
-                            ShowSevereError(m_state, std::format(RoutineName) + "Invalid " + cAlphaFields(3) + "=" + Alphas(3));
+                            ShowSevereError(m_state, std::format("{}Invalid {}={}", RoutineName, windPressureTypeField, windPressureType));
                             ShowContinueError(
                                 m_state,
                                 "A local air node is defined to INPUT the wind pressure coefficient curve, while Wind Pressure Coefficient "
@@ -2173,15 +2191,14 @@ namespace AirflowNetwork {
                     }
                 } else {
                     ShowSevereError(m_state,
-                                    std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(3) + " = " +
-                                        simulation_control.WPCCntr + " is not valid.");
+                                    std::format("{}{} object, {} = {} is not valid.", RoutineName, CurrentModuleObject, windPressureTypeField, simulation_control.WPCCntr));
                     ShowContinueError(
-                        m_state, "Valid choices are Input or SurfaceAverageCalculation. " + CurrentModuleObject + " = " + simulation_control.name);
+                        m_state, std::format("Valid choices are Input or SurfaceAverageCalculation. {} = {}", CurrentModuleObject, simulation_control.name));
                     ErrorsFound = true;
                     SimObjectError = true;
                 }
 
-                simulation_control.InitType = Alphas(6);
+                simulation_control.InitType = initializationType;
                 if (Util::SameString(simulation_control.InitType, "LinearInitializationMethod")) {
                     simulation_control.InitFlag = 0;
                 } else if (Util::SameString(simulation_control.InitType, "ZeroNodePressures")) {
@@ -2193,46 +2210,43 @@ namespace AirflowNetwork {
                 } else {
                     // Code will never be executed, validation will catch invalid input
                     ShowSevereError(
-                        m_state, std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(6) + " = " + Alphas(6) + " is invalid.");
+                        m_state, std::format("{}{} object, {} = {} is invalid.", RoutineName, CurrentModuleObject, initializationTypeField, initializationType));
                     ShowContinueError(m_state,
-                                      "Valid choices are LinearInitializationMethod or ZeroNodePressures. " + CurrentModuleObject + " = " +
-                                          simulation_control.name);
+                                      std::format("Valid choices are LinearInitializationMethod or ZeroNodePressures. {} = {}", CurrentModuleObject, simulation_control.name));
                     ErrorsFound = true;
                     SimObjectError = true;
                 }
 
-                if (!lAlphaBlanks(7) && Util::SameString(Alphas(7), "Yes")) {
+                if (!heightDependence.empty() && Util::SameString(heightDependence, "Yes")) {
                     simulation_control.temperature_height_dependence = true;
                 }
 
-                if (lAlphaBlanks(8)) {
+                if (solverBlank) {
                     simulation_control.solver = SimulationControl::Solver::SkylineLU;
-                } else if (Util::SameString(Alphas(8), "SkylineLU")) {
+                } else if (Util::SameString(solverName, "SkylineLU")) {
                     simulation_control.solver = SimulationControl::Solver::SkylineLU;
-                } else if (Util::SameString(Alphas(8), "ConjugateGradient")) {
+                } else if (Util::SameString(solverName, "ConjugateGradient")) {
                     simulation_control.solver = SimulationControl::Solver::ConjugateGradient;
                 } else {
                     simulation_control.solver = SimulationControl::Solver::SkylineLU;
                     ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
-                    ShowContinueError(m_state, "..Specified " + cAlphaFields(8) + " = \"" + Alphas(8) + "\" is unrecognized.");
+                    ShowContinueError(m_state, std::format("..Specified {} = \"{}\" is unrecognized.", solverNameField, solverName));
                     ShowContinueError(m_state, "..Default value \"SkylineLU\" will be used.");
                 }
 
                 // Get inputs for duct sizing
                 simulation_control.autosize_ducts = false;
-                if (NumAlphas == 10) {
-                    if (Util::SameString(Alphas(10), "YES")) {
-                        simulation_control.autosize_ducts = true;
-                        if (simulation_control.type == ControlType::MultizoneWithDistribution) {
-                            if (NumAPL > 1) {
-                                ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, ");
-                                ShowContinueError(
-                                    m_state,
-                                    std::format("The number of AirLoopHAVC is greater than 1. The current requirement for Duct Sizing requires a "
-                                                "single AirLoopHVAC."));
-                                ShowContinueError(m_state, std::format("..Duct sizing is not performed"));
-                                simulation_control.autosize_ducts = false;
-                            }
+                if (Util::SameString(ductSizingChoice, "YES")) {
+                    simulation_control.autosize_ducts = true;
+                    if (simulation_control.type == ControlType::MultizoneWithDistribution) {
+                        if (NumAPL > 1) {
+                            ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
+                            ShowContinueError(
+                                m_state,
+                                std::format("The number of AirLoopHAVC is greater than 1. The current requirement for Duct Sizing requires a "
+                                            "single AirLoopHVAC."));
+                            ShowContinueError(m_state, std::format("..Duct sizing is not performed"));
+                            simulation_control.autosize_ducts = false;
                         }
                     }
                 }
@@ -2244,12 +2258,12 @@ namespace AirflowNetwork {
                                                CurrentModuleObject));
                 }
 
-                simulation_control.maximum_iterations = static_cast<int>(Numbers(1));
-                simulation_control.relative_convergence_tolerance = Numbers(2);
-                simulation_control.absolute_convergence_tolerance = Numbers(3);
-                simulation_control.convergence_acceleration_limit = Numbers(4);
-                simulation_control.azimuth = Numbers(5);
-                simulation_control.aspect_ratio = Numbers(6);
+                simulation_control.maximum_iterations = static_cast<int>(inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "maximum_number_of_iterations"));
+                simulation_control.relative_convergence_tolerance = inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "relative_airflow_convergence_tolerance");
+                simulation_control.absolute_convergence_tolerance = inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "absolute_airflow_convergence_tolerance");
+                simulation_control.convergence_acceleration_limit = inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "convergence_acceleration_limit");
+                simulation_control.azimuth = inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "azimuth_angle_of_long_axis_of_building");
+                simulation_control.aspect_ratio = inputProcessor->getRealFieldValue(*controlFields, *controlSchema, "ratio_of_building_width_along_short_axis_to_width_along_long_axis");
                 simulation_control.MaxPressure = 500.0; // Maximum pressure difference by default
             }
         }
@@ -2257,7 +2271,7 @@ namespace AirflowNetwork {
         CurrentModuleObject = "AirflowNetwork:Distribution:DuctSizing";
         int NumDuctSizing = m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, CurrentModuleObject);
         if (NumDuctSizing > 1) {
-            ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, ");
+            ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
             ShowContinueError(
                 m_state,
                 std::format(
@@ -2266,7 +2280,7 @@ namespace AirflowNetwork {
             ShowContinueError(m_state, std::format("..Duct sizing is not performed"));
             simulation_control.autosize_ducts = false;
         } else if (simulation_control.autosize_ducts && NumDuctSizing == 0) {
-            ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, ");
+            ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
             ShowContinueError(
                 m_state,
                 std::format(
@@ -2276,52 +2290,48 @@ namespace AirflowNetwork {
             simulation_control.autosize_ducts = false;
         }
         if (simulation_control.autosize_ducts && NumDuctSizing == 1) {
-            m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                       CurrentModuleObject,
-                                                                       NumDuctSizing,
-                                                                       Alphas,
-                                                                       NumAlphas,
-                                                                       Numbers,
-                                                                       NumNumbers,
-                                                                       IOStatus,
-                                                                       lNumericBlanks,
-                                                                       lAlphaBlanks,
-                                                                       cAlphaFields,
-                                                                       cNumericFields);
+            auto const &ductInstances = inputProcessor->epJSON.at(CurrentModuleObject);
+            auto const ductInstance = ductInstances.begin();
+            auto const &ductFields = ductInstance.value();
+            auto const &ductSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+            inputProcessor->markObjectAsUsed(CurrentModuleObject, ductInstance.key());
+            auto const ductName = Util::makeUPPER(ductInstance.key());
+            auto const ductMethod = inputProcessor->getAlphaFieldValue(ductFields, ductSchema, "duct_sizing_method");
+            auto const ductNameField = "Name";
+            auto const ductMethodField = "Duct Sizing Method";
 
-            simulation_control.ductSizing.name = Alphas(1);
-            if (Util::SameString(Alphas(2), Util::makeUPPER("MaximumVelocity"))) {
+            simulation_control.ductSizing.name = ductName;
+            if (Util::SameString(ductMethod, Util::makeUPPER("MaximumVelocity"))) {
                 simulation_control.ductSizing.method = DuctSizingMethod::MaxVelocity;
-            } else if (Util::SameString(Alphas(2), Util::makeUPPER("PressureLoss"))) {
+            } else if (Util::SameString(ductMethod, Util::makeUPPER("PressureLoss"))) {
                 simulation_control.ductSizing.method = DuctSizingMethod::PressureLoss;
-            } else if (Util::SameString(Alphas(2), Util::makeUPPER("PressureLossWithMaximumVelocity"))) {
+            } else if (Util::SameString(ductMethod, Util::makeUPPER("PressureLossWithMaximumVelocity"))) {
                 simulation_control.ductSizing.method = DuctSizingMethod::VelocityAndLoss;
             } else {
                 ShowSevereError(m_state,
-                                std::format("{} {} object, {} = {}  is invalid.", RoutineName, CurrentModuleObject, cAlphaFields(2), Alphas(2)));
+                                std::format("{} {} object, {} = {}  is invalid.", RoutineName, CurrentModuleObject, ductMethodField, ductMethod));
                 ShowContinueError(m_state,
                                   std::format("Valid choices are MaximumVelocity, PressureLoss, and PressureLossWithMaximumVelocity. {}: {} = {}",
                                               CurrentModuleObject,
-                                              cAlphaFields(1),
-                                              Alphas(1)));
+                                              ductNameField,
+                                              ductName));
                 ErrorsFound = true;
             }
             if (simulation_control.type != ControlType::MultizoneWithDistribution) {
-                ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, ");
+                ShowWarningError(m_state, std::format("{}{} object, ", RoutineName, CurrentModuleObject));
                 ShowContinueError(m_state,
-                                  std::format("Although {} = \"{}\" is entered, but {} is not MultizoneWithoutDistribution.",
-                                              cAlphaFields(10),
-                                              Alphas(10),
-                                              cAlphaFields(2)));
+                                  std::format("Do Distribution Duct Sizing Calculation is Yes, but AirflowNetwork Control is {}. "
+                                              "Duct sizing requires MultizoneWithDistribution.",
+                                              SimAirNetworkKey));
                 ShowContinueError(m_state, std::format("..Duct sizing is not performed"));
                 simulation_control.autosize_ducts = false;
             }
-            simulation_control.ductSizing.factor = Numbers(1);
-            simulation_control.ductSizing.max_velocity = Numbers(2);
-            simulation_control.ductSizing.supply_trunk_pressure_loss = Numbers(3);
-            simulation_control.ductSizing.supply_branch_pressure_loss = Numbers(4);
-            simulation_control.ductSizing.return_trunk_pressure_loss = Numbers(5);
-            simulation_control.ductSizing.return_branch_pressure_loss = Numbers(6);
+            simulation_control.ductSizing.factor = inputProcessor->getRealFieldValue(ductFields, ductSchema, "duct_sizing_factor");
+            simulation_control.ductSizing.max_velocity = inputProcessor->getRealFieldValue(ductFields, ductSchema, "maximum_airflow_velocity");
+            simulation_control.ductSizing.supply_trunk_pressure_loss = inputProcessor->getRealFieldValue(ductFields, ductSchema, "total_pressure_loss_across_supply_trunk");
+            simulation_control.ductSizing.supply_branch_pressure_loss = inputProcessor->getRealFieldValue(ductFields, ductSchema, "total_pressure_loss_across_supply_branch");
+            simulation_control.ductSizing.return_trunk_pressure_loss = inputProcessor->getRealFieldValue(ductFields, ductSchema, "total_pressure_loss_across_return_trunk");
+            simulation_control.ductSizing.return_branch_pressure_loss = inputProcessor->getRealFieldValue(ductFields, ductSchema, "total_pressure_loss_across_return_branch");
         }
 
         // *** Read AirflowNetwork simulation zone data
@@ -4021,93 +4031,86 @@ namespace AirflowNetwork {
         DisSysNumOfDuctViewFactors = m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, CurrentModuleObject);
         if (DisSysNumOfDuctViewFactors > 0) {
             AirflowNetworkLinkageViewFactorData.allocate(DisSysNumOfDuctViewFactors);
-            for (int i = 1; i <= DisSysNumOfDuctViewFactors; ++i) {
-                m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                           CurrentModuleObject,
-                                                                           i,
-                                                                           Alphas,
-                                                                           NumAlphas,
-                                                                           Numbers,
-                                                                           NumNumbers,
-                                                                           IOStatus,
-                                                                           lNumericBlanks,
-                                                                           lAlphaBlanks,
-                                                                           cAlphaFields,
-                                                                           cNumericFields);
+            auto const &viewFactorSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+            int i = 0;
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+                ++i;
+                inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
+                auto const linkageName = inputProcessor->getAlphaFieldValue(fields, viewFactorSchema, "linkage_name");
+                Real64 const exposure = inputProcessor->getRealFieldValue(fields, viewFactorSchema, "duct_surface_exposure_fraction");
+                Real64 const emittance = inputProcessor->getRealFieldValue(fields, viewFactorSchema, "duct_surface_emittance");
+                auto const surfaces = fields.find("surfaces");
+                int const numSurfaces = surfaces == fields.end() ? 0 : static_cast<int>(surfaces->size());
 
                 auto &this_VF_object(AirflowNetworkLinkageViewFactorData(i));
 
-                this_VF_object.LinkageName = Alphas(1); // Name of linkage
+                this_VF_object.LinkageName = linkageName; // Name of linkage
 
                 // Surface exposure fraction
-                if (Numbers(2) > 1) {
+                if (emittance > 1) {
                     ShowWarningError(m_state,
-                                     "Duct surface exposure fraction greater than 1. Check input in: " + CurrentModuleObject + " " +
-                                         this_VF_object.LinkageName);
+                                     std::format("Duct surface exposure fraction greater than 1. Check input in: {} {}", CurrentModuleObject, this_VF_object.LinkageName));
                     ShowContinueError(m_state, "Using value of 1 for surface exposure fraction");
                     this_VF_object.DuctExposureFraction = 1;
-                } else if (Numbers(2) < 0) {
+                } else if (emittance < 0) {
                     ShowWarningError(
-                        m_state, "Surface exposure fraction less than 0. Check input in: " + CurrentModuleObject + " " + this_VF_object.LinkageName);
+                        m_state, std::format("Surface exposure fraction less than 0. Check input in: {} {}", CurrentModuleObject, this_VF_object.LinkageName));
                     ShowContinueError(m_state, "Using value of 0 for surface exposure fraction");
                     this_VF_object.DuctExposureFraction = 0;
                 } else {
-                    this_VF_object.DuctExposureFraction = Numbers(1);
+                    this_VF_object.DuctExposureFraction = exposure;
                 }
 
                 // Duct surface emittance
-                if (Numbers(2) > 1) {
+                if (emittance > 1) {
                     ShowWarningError(
-                        m_state, "Duct surface emittance greater than 1. Check input in: " + CurrentModuleObject + " " + this_VF_object.LinkageName);
+                        m_state, std::format("Duct surface emittance greater than 1. Check input in: {} {}", CurrentModuleObject, this_VF_object.LinkageName));
                     ShowContinueError(m_state, "Using value of 1 for surface emittance");
                     this_VF_object.DuctEmittance = 1;
-                } else if (Numbers(2) < 0) {
+                } else if (emittance < 0) {
                     ShowWarningError(
-                        m_state, "Surface exposure fraction less than 0. Check input in: " + CurrentModuleObject + " " + this_VF_object.LinkageName);
+                        m_state, std::format("Surface exposure fraction less than 0. Check input in: {} {}", CurrentModuleObject, this_VF_object.LinkageName));
                     ShowContinueError(m_state, "Using value of 0 for surface exposure fraction");
                     this_VF_object.DuctEmittance = 0;
                 } else {
-                    this_VF_object.DuctEmittance = Numbers(2);
+                    this_VF_object.DuctEmittance = emittance;
                 }
 
                 this_VF_object.ObjectNum = i;
 
-                int numSurfaces = NumAlphas - 1;
-
                 this_VF_object.LinkageSurfaceData.allocate(numSurfaces);
 
-                for (int surfNum = 1; surfNum < NumAlphas; ++surfNum) {
+                for (int surfNum = 1; surfNum <= numSurfaces; ++surfNum) {
                     auto &linkageSurface = this_VF_object.LinkageSurfaceData(surfNum);
-                    linkageSurface.SurfaceName = Alphas(surfNum + 1);
+                    auto const &surfaceFields = surfaces->at(surfNum - 1);
+                    auto const &surfaceSchema = viewFactorSchema.at("surfaces").at("items").at("properties");
+                    linkageSurface.SurfaceName = inputProcessor->getAlphaFieldValue(surfaceFields, surfaceSchema, "surface_name");
+                    Real64 const viewFactor = inputProcessor->getRealFieldValue(surfaceFields, surfaceSchema, "surface_view_factor");
                     linkageSurface.SurfaceNum = Util::FindItemInList(linkageSurface.SurfaceName, m_state.dataSurface->Surface);
 
                     if (linkageSurface.SurfaceNum == 0) {
                         ShowFatalError(m_state,
-                                       "Surface " + linkageSurface.SurfaceName + " not found. See: " + CurrentModuleObject + " " +
-                                           this_VF_object.LinkageName);
+                                       std::format("Surface {} not found. See: {} {}", linkageSurface.SurfaceName, CurrentModuleObject, this_VF_object.LinkageName));
                     }
 
                     // Surface view factor
                     if (!m_state.dataSurface->Surface(linkageSurface.SurfaceNum).HeatTransSurf) {
                         ShowWarningError(m_state,
-                                         "Surface=" + linkageSurface.SurfaceName + " is not a heat transfer surface. Check input in: " +
-                                             CurrentModuleObject + " " + this_VF_object.LinkageName);
+                                         std::format("Surface={} is not a heat transfer surface. Check input in: {} {}", linkageSurface.SurfaceName, CurrentModuleObject, this_VF_object.LinkageName));
                         ShowContinueError(m_state, "Using value of 0 for view factor");
                         linkageSurface.ViewFactor = 0;
-                    } else if (Numbers(surfNum + 2) > 1) {
+                    } else if (viewFactor > 1) {
                         ShowWarningError(m_state,
-                                         "View factor for surface " + linkageSurface.SurfaceName +
-                                             " greater than 1. Check input in: " + CurrentModuleObject + " " + this_VF_object.LinkageName);
+                                         std::format("View factor for surface {} greater than 1. Check input in: {} {}", linkageSurface.SurfaceName, CurrentModuleObject, this_VF_object.LinkageName));
                         ShowContinueError(m_state, "Using value of 1 for view factor");
                         linkageSurface.ViewFactor = 1;
-                    } else if (Numbers(surfNum + 2) < 0) {
+                    } else if (viewFactor < 0) {
                         ShowWarningError(m_state,
-                                         "View factor for surface " + linkageSurface.SurfaceName +
-                                             " less than 0. Check input in: " + CurrentModuleObject + " " + this_VF_object.LinkageName);
+                                         std::format("View factor for surface {} less than 0. Check input in: {} {}", linkageSurface.SurfaceName, CurrentModuleObject, this_VF_object.LinkageName));
                         ShowContinueError(m_state, "Using value of 0 for view factor");
                         linkageSurface.ViewFactor = 0;
                     } else {
-                        linkageSurface.ViewFactor = Numbers(surfNum + 2);
+                        linkageSurface.ViewFactor = viewFactor;
                     }
                 }
             }
