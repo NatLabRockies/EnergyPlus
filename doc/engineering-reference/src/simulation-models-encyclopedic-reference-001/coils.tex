@@ -7843,13 +7843,13 @@ In the \textbf{ConstantFlow} mode the cold plate requests the nominal flow rate:
 \dot{m} = \dot{m}_{nom}
 \end{equation}
 
-In the \textbf{VariableFlow} mode the flow rate is determined so that the capacity of the cold plate equals the load when the case temperature is the target case operating temperature. The flow rate is the solution of the following equation, in the range from zero to the maximum flow rate. The solution is found with a numerical root-finding method.
+In the \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow} modes the flow rate is determined so that the capacity of the cold plate equals the load when the case temperature is the target case operating temperature. The flow rate is the solution of the following equation, in the range from zero to the maximum flow rate. The solution is found with a numerical root-finding method.
 
 \begin{equation}
 \dot{Q}_{cap}\PB{\dot{m}, T_{target}} = \dot{Q}_{load}, \qquad 0 < \dot{m} \le \dot{m}_{max}
 \end{equation}
 
-If the load cannot be met at the target temperature with the maximum flow rate, the equation is solved with the maximum case temperature in place of the target temperature, which allows the case temperature to rise. If the load still cannot be met, the maximum flow rate is used. In that case the heat that cannot be removed with the coolant is added to the zone.
+If the load cannot be met at the target temperature with the maximum flow rate, the \textbf{VariableFlow} mode uses the maximum flow rate. The case temperature then rises above the target, as given in the Outlet Temperature and Case Temperature section below. In the \textbf{VariableFlowMinimumFlow} mode, the equation is instead solved with the maximum case temperature in place of the target temperature, which gives the lowest flow rate that removes the load. This minimizes the flow, but the case temperature jumps from the target to the maximum case temperature when the load can no longer be met at the target. If the load cannot be met at the maximum case temperature with the maximum flow rate, both modes use the maximum flow rate and the heat that cannot be removed with the coolant is added to the zone.
 
 The flow rate is requested from the plant loop. The flow rate that the plant loop can actually provide, which can be lower than the request, is used in the rest of the calculation.
 
@@ -7934,7 +7934,7 @@ The sizing factor applies to this combined load. The design load used to calcula
 \dot{Q}_{d,sized} = \min\PB{F_s \, \dot{Q}_{IT,max}, \; \dot{Q}_{limit}}
 \end{equation}
 
-The sizing check then evaluates how much heat the coolant can carry at the design inlet temperature. It uses the nominal flow for \textbf{ConstantFlow} and the maximum flow for \textbf{VariableFlow}. At that flow, the model evaluates the resistance modifier and the effectiveness \(\varepsilon\) for the selected thermal resistance method, as in the operating calculation above. The attainable capacity and the case temperature required to carry the full IT load are
+The sizing check then evaluates how much heat the coolant can carry at the design inlet temperature. It uses the nominal flow for \textbf{ConstantFlow} and the maximum flow for \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow}. At that flow, the model evaluates the resistance modifier and the effectiveness \(\varepsilon\) for the selected thermal resistance method, as in the operating calculation above. The attainable capacity and the case temperature required to carry the full IT load are
 
 \begin{equation}
 \dot{Q}_{cap} = \varepsilon \, \dot{m} c_p \, \max\PB{0, T_{case,max} - T_{in,d}}, \qquad

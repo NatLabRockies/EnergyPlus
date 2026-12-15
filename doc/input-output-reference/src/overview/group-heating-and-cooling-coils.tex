@@ -9529,7 +9529,7 @@ The cold plate is characterized by a case-to-fluid thermal resistance, \(R\) whi
 
 The heat removed by the coolant is the lesser of the IT load and the heat the cold plate can transfer when the case temperature is at the \emph{Maximum Case Temperature}. Any heat that is not removed by the coolant is added to the zone or space named in the field \emph{Zone or Space Name} as a convective internal gain. This includes all of the load when the cold plate is not available or when there is no flow.
 
-The coolant flow can be operated in one of two modes. In \textbf{ConstantFlow} mode the cold plate requests the nominal flow rate whenever it is available and there is a load. In \textbf{VariableFlow} mode the flow rate is adjusted to the lowest flow that removes the entire load while the case is at the \emph{Target Case Operating Temperature}. If the load cannot be met at the target temperature, the flow is increased until the case temperature reaches the \emph{Maximum Case Temperature}, and if the load still cannot be met, the maximum flow rate is used and the remaining heat is added to the zone.
+The coolant flow can be operated in one of three modes. In \textbf{ConstantFlow} mode the cold plate requests the nominal flow rate whenever it is available and there is a load. In \textbf{VariableFlow} mode the flow rate is adjusted to the lowest flow that removes the entire load while the case is at the \emph{Target Case Operating Temperature}. If the load cannot be met at the target temperature, the maximum flow rate is used and the case temperature rises above the target. If the load cannot be met at the \emph{Maximum Case Temperature}, the remaining heat is added to the zone. \textbf{VariableFlowMinimumFlow} mode is the same as \textbf{VariableFlow}, except that when the load cannot be met at the target temperature, the flow rate is the lowest flow that removes the entire load while the case is at the \emph{Maximum Case Temperature}. This mode minimizes the coolant flow, and the case temperature can jump from the target to the maximum for a small change in the load or inlet temperature.
 
 \subsubsection{Inputs}\label{inputs-coilcoolingitecoldplate}
 
@@ -9563,7 +9563,7 @@ This numeric field contains the maximum allowed chip case temperature, in $^\cir
 
 \paragraph{Field: Target Case Operating Temperature}\label{field-target-case-operating-temperature-coilcoolingitecoldplate}
 
-This numeric field contains the targeted chip case operating temperature, in $^\circ$C. It is used to size the nominal liquid flow rate when that field is autosized and the \emph{Nominal Flow Rate Sizing Basis} is \textbf{ColdPlateCapacity}, and in \textbf{VariableFlow} mode the flow rate is adjusted to maintain the case at this temperature. If this field is blank, the \emph{Maximum Case Temperature} is used. The value cannot exceed the \emph{Maximum Case Temperature}.
+This numeric field contains the targeted chip case operating temperature, in $^\circ$C. It is used to size the nominal liquid flow rate when that field is autosized and the \emph{Nominal Flow Rate Sizing Basis} is \textbf{ColdPlateCapacity}, and in \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow} modes the flow rate is adjusted to maintain the case at this temperature. If this field is blank, the \emph{Maximum Case Temperature} is used. The value cannot exceed the \emph{Maximum Case Temperature}.
 
 \paragraph{Field: Thermal Resistance Modifier Curve Name}\label{field-thermal-resistance-modifier-curve-name-coilcoolingitecoldplate}
 
@@ -9579,7 +9579,7 @@ This numeric field contains the nominal volumetric flow rate of liquid coolant t
 
 \paragraph{Field: Maximum Liquid Flow Rate}\label{field-maximum-liquid-flow-rate-coilcoolingitecoldplate}
 
-This numeric field contains the maximum volumetric flow rate of liquid coolant through the cold plate, in m\(^{3}\)/s. It is the upper limit of the flow rate in \textbf{VariableFlow} mode. The value must be greater than or equal to the \emph{Nominal Liquid Flow Rate}; otherwise a severe error is issued. If this field is blank or autosized, the maximum flow rate is equal to the nominal flow rate. This field is autosizable.
+This numeric field contains the maximum volumetric flow rate of liquid coolant through the cold plate, in m\(^{3}\)/s. It is the upper limit of the flow rate in \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow} modes. The value must be greater than or equal to the \emph{Nominal Liquid Flow Rate}; otherwise a severe error is issued. If this field is blank or autosized, the maximum flow rate is equal to the nominal flow rate. This field is autosizable.
 
 \paragraph{Field: Auxiliary Electric Power}\label{field-auxiliary-electric-power-coilcoolingitecoldplate}
 
@@ -9591,7 +9591,7 @@ This alpha field contains the name of the zone or space to which the heat that i
 
 \paragraph{Field: Flow Mode}\label{field-flow-mode-coilcoolingitecoldplate}
 
-This choice field specifies how the liquid coolant flow rate is controlled. The choices are \textbf{ConstantFlow} and \textbf{VariableFlow}. With \textbf{ConstantFlow}, the cold plate requests the nominal liquid flow rate whenever it is available and the IT load is greater than 0. With \textbf{VariableFlow}, the flow rate is adjusted between 0 and the maximum liquid flow rate to maintain the case at the target case operating temperature. The default is \textbf{ConstantFlow}.
+This choice field specifies how the liquid coolant flow rate is controlled. The choices are \textbf{ConstantFlow}, \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow}. With \textbf{ConstantFlow}, the cold plate requests the nominal liquid flow rate whenever it is available and the IT load is greater than 0. With \textbf{VariableFlow}, the flow rate is adjusted between 0 and the maximum liquid flow rate to maintain the case at the target case operating temperature. When the target cannot be met, the maximum liquid flow rate is used and the case temperature rises above the target. With \textbf{VariableFlowMinimumFlow}, the flow rate is adjusted in the same way, but when the target cannot be met, the flow rate is the lowest that removes the load at the maximum case temperature. The default is \textbf{ConstantFlow}.
 
 \paragraph{Field: End-Use Subcategory}\label{field-end-use-subcategory-coilcoolingitecoldplate}
 

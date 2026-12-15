@@ -47,6 +47,7 @@
 
 // C++ Headers
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
@@ -543,7 +544,7 @@ static Real64 heatTransferConductance(ThermalResistanceMethod method, Real64 cap
 Real64 CoilCoolingITEColdPlateData::getDesignConductance(EnergyPlusData &state, Real64 const inletTemperature) const
 {
     static constexpr std::string_view routineName("getDesignConductance");
-    bool const constantFlow = this->flowMode == DataPlant::FlowMode::Constant;
+    bool const constantFlow = this->flowMode == FlowMode::Constant;
     // An autosized maximum flow rate that is not sized yet is the nominal flow rate
     Real64 const flow = (constantFlow || this->maximumFlowRate <= 0.0) ? this->nominalFlowRate : this->maximumFlowRate;
     if (this->nominalFlowRate <= 0.0 || flow <= 0.0) {
@@ -586,7 +587,7 @@ void CoilCoolingITEColdPlateData::checkDesignLoadCapability(EnergyPlusData &stat
     }
 
     // The flow rates are greater than 0 here: the inputs have a minimum greater than 0 and an autosized nominal flow rate is checked in sizeColdPlate
-    bool const constantFlow = this->flowMode == DataPlant::FlowMode::Constant;
+    bool const constantFlow = this->flowMode == FlowMode::Constant;
     Real64 const conductance = this->getDesignConductance(state, inletTemperature);
     Real64 const requiredCaseTemperature = inletTemperature + maxITELoad / conductance;
     if (requiredCaseTemperature - this->maximumCaseTemperature > DataPlant::DeltaTempTol) {
@@ -702,7 +703,7 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
     Real64 const maximumFlow = this->maximumMassFlowRate;
 
     // Determine the mass flow rate based on the flow mode and the load to be removed
-    if (this->flowMode == DataPlant::FlowMode::Constant) {
+    if (this->flowMode == FlowMode::Constant) {
         coolantFlow = nominalFlow;
     } else { // Variable flow mode
         auto loadCalculated = [&](Real64 const massFlow, Real64 const targetTemp) {
@@ -750,9 +751,11 @@ void CoilCoolingITEColdPlateData::doPhysics(EnergyPlusData &state)
             return true;
         };
 
-        // First meet the target operating temperature, then allow the case to rise to the maximum temperature;
-        // otherwise use the maximum flow rate and the heat that cannot be removed is added to the zone heat gain
-        if (!solveForFlow(this->targetCaseOperatingTemperature) && !solveForFlow(this->maximumCaseTemperature)) {
+        // Meet the target operating temperature, otherwise use the maximum flow rate and let the case temperature rise toward the maximum.
+        // VariableFlowMinimumFlow instead finds the lowest flow that removes the load at the maximum case temperature.
+        // Heat that cannot be removed at the maximum case temperature is added to the zone heat gain.
+        if (!solveForFlow(this->targetCaseOperatingTemperature) &&
+            (this->flowMode != FlowMode::VariableMinimumFlow || !solveForFlow(this->maximumCaseTemperature))) {
             coolantFlow = maximumFlow;
         }
     }
@@ -908,8 +911,9 @@ void CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(EnergyP
         thisColdPlate.thermalResistanceMethod = (ip->getAlphaFieldValue(fields, schemaProps, "thermal_resistance_method") == "LMTD")
                                                     ? ThermalResistanceMethod::LMTD
                                                     : ThermalResistanceMethod::Standard;
-        thisColdPlate.flowMode = (ip->getAlphaFieldValue(fields, schemaProps, "flow_mode") == "VARIABLEFLOW") ? DataPlant::FlowMode::Variable
-                                                                                                              : DataPlant::FlowMode::Constant;
+        static constexpr std::array<std::string_view, static_cast<int>(FlowMode::Num)> flowModeNamesUC = {
+            "CONSTANTFLOW", "VARIABLEFLOW", "VARIABLEFLOWMINIMUMFLOW"};
+        thisColdPlate.flowMode = static_cast<FlowMode>(getEnumValue(flowModeNamesUC, ip->getAlphaFieldValue(fields, schemaProps, "flow_mode")));
         thisColdPlate.nominalFlowSizingBasis = (ip->getAlphaFieldValue(fields, schemaProps, "nominal_flow_rate_sizing_basis") == "MAXIMUMITELOAD")
                                                    ? NominalFlowSizingBasis::MaximumITELoad
                                                    : NominalFlowSizingBasis::ColdPlateCapacity;

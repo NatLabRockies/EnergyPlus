@@ -64141,10 +64141,14 @@ Coil:Cooling:ITE:ColdPlate,
        \object-list SpaceNames
   A8 , \field Flow Mode
        \note ConstantFlow: the cold plate requests nominal flow when available and serving a load.
-       \note VariableFlow: flow rate is adjusted to maintain the target case operating temperature.
+       \note VariableFlow: flow rate is adjusted to maintain the target case operating temperature. When the target
+       \note cannot be met, the maximum flow rate is used and the case temperature rises above the target.
+       \note VariableFlowMinimumFlow: same as VariableFlow, but when the target cannot be met, the flow rate is the lowest
+       \note that removes the load at the maximum case temperature, which minimizes flow.
        \type choice
        \key ConstantFlow
        \key VariableFlow
+       \key VariableFlowMinimumFlow
        \default ConstantFlow
   A9 , \field End-Use Subcategory
        \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.

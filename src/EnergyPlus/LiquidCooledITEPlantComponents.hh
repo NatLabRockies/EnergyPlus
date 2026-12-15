@@ -73,6 +73,15 @@ namespace LiquidCooledITEPlantComponents {
         Num
     };
 
+    enum class FlowMode
+    {
+        Invalid = -1,
+        Constant,
+        Variable,
+        VariableMinimumFlow,
+        Num
+    };
+
     enum class NominalFlowSizingBasis
     {
         Invalid = -1,
@@ -105,7 +114,7 @@ namespace LiquidCooledITEPlantComponents {
         Sched::Schedule *availabilitySchedule = nullptr;
         Sched::Schedule *itLoadSchedule = nullptr; // optional additive IT load [W]
         ThermalResistanceMethod thermalResistanceMethod = ThermalResistanceMethod::Standard;
-        DataPlant::FlowMode flowMode = DataPlant::FlowMode::Constant;
+        FlowMode flowMode = FlowMode::Constant;
         Real64 thermalResistance = 0.0;              // nominal cold-plate thermal resistance [K/W]
         Real64 maximumCaseTemperature = 0.0;         // maximum allowable chip case temperature [C]
         Real64 targetCaseOperatingTemperature = 0.0; // target chip case temperature used for sizing and variable-flow control [C]

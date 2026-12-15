@@ -235,7 +235,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(designFlow * rho, coldPlate.nominalMassFlowRate, 1.0e-8);
 
     // Constant flow: the nominal flow is requested, the case temperature is Tin + q * R
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.loadFromITEquipment = 1500.0;
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(coldPlate.nominalMassFlowRate, coldPlate.massFlowRate, 1.0e-8);
@@ -247,7 +247,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
 
     // Variable flow: the capacity at the target case temperature is min(1/R, mdot*cp) * (Ttarget - Tin),
     // so a load below the design load is met when mdot*cp = load / (Ttarget - Tin) and the coolant leaves at the case temperature
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     coldPlate.loadFromITEquipment = 1000.0;
     coldPlate.doPhysics(*state);
     EXPECT_LT(coldPlate.massFlowRate, constantFlow); // at part load the variable flow is below the constant flow
@@ -257,17 +257,30 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
     EXPECT_NEAR(targetCaseTemp, coldPlate.outletTemp, 1.0e-3);
 
-    // At and just below each capacity limit, request the lowest flow that holds the first attainable case temperature.
-    for (Real64 const load : {1999.0, 2000.0, 2199.0, 2200.0}) {
-        Real64 const caseTemp = (load <= designLoad) ? targetCaseTemp : maxCaseTemp;
-        SCOPED_TRACE(load);
-        coldPlate.loadFromITEquipment = load;
-        coldPlate.doPhysics(*state);
-        EXPECT_NEAR(caseTemp, coldPlate.caseTemperature, 1.0e-3);
-        EXPECT_NEAR(load / (cp * (caseTemp - designInletTemp)), state->dataLoopNodes->Node(coldPlate.inletNode).MassFlowRateRequest, 1.0e-8);
-        EXPECT_NEAR(load, coldPlate.heatRemovedByFluid, 1.0e-3);
-        EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-3);
+    // At and just below each capacity limit. Above the target capacity, VariableFlow requests the maximum flow and the case is at Tin + q * R,
+    // and VariableFlowMinimumFlow requests the lowest flow that holds the maximum case temperature.
+    for (FlowMode const mode : {FlowMode::Variable, FlowMode::VariableMinimumFlow}) {
+        coldPlate.flowMode = mode;
+        for (Real64 const load : {1999.0, 2000.0, 2199.0, 2200.0}) {
+            SCOPED_TRACE(std::format("mode {}, load {}", static_cast<int>(mode), load));
+            coldPlate.loadFromITEquipment = load;
+            coldPlate.doPhysics(*state);
+            Real64 const flowRequest = state->dataLoopNodes->Node(coldPlate.inletNode).MassFlowRateRequest;
+            if (load <= designLoad) {
+                EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
+                EXPECT_NEAR(load / (cp * (targetCaseTemp - designInletTemp)), flowRequest, 1.0e-8);
+            } else if (mode == FlowMode::Variable) {
+                EXPECT_NEAR(designInletTemp + load * nominalResistance, coldPlate.caseTemperature, 1.0e-6);
+                EXPECT_NEAR(coldPlate.maximumMassFlowRate, flowRequest, 1.0e-8);
+            } else {
+                EXPECT_NEAR(maxCaseTemp, coldPlate.caseTemperature, 1.0e-3);
+                EXPECT_NEAR(load / (cp * (maxCaseTemp - designInletTemp)), flowRequest, 1.0e-8);
+            }
+            EXPECT_NEAR(load, coldPlate.heatRemovedByFluid, 1.0e-3);
+            EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-3);
+        }
     }
+    coldPlate.flowMode = FlowMode::Variable;
 
     // Maximum flow: the load cannot be met, so the maximum flow is used and the remainder goes to the zone
     capMaximumFlow(*state, coldPlate, 0.1);
@@ -282,7 +295,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
 
     // Case temperature without a load or without cooling: it cannot be calculated, so the last value is held
     capMaximumFlow(*state, coldPlate, 1.0);
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     coldPlate.loadFromITEquipment = 1000.0;
     coldPlate.doPhysics(*state);
     ASSERT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
@@ -299,7 +312,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
     coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOn(*state);
     // (c) Available again: the case temperature is calculated again, and is then the held value when the load stops
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(designInletTemp + 1500.0 * nominalResistance, coldPlate.caseTemperature, 1.0e-6);
     coldPlate.loadFromITEquipment = 0.0;
@@ -363,6 +376,56 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_TRUE(compare_err_stream_substring("The design flow rate is not calculated for comparison", true));
     EXPECT_EQ(std::string::npos, state->files.eio.get_output().find("Design Size Nominal Liquid Flow Rate"));
     EXPECT_TRUE(compare_eio_stream_substring("User-Specified Nominal Liquid Flow Rate [m3/s]", true));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_VariableFlowAboveTargetCapacity)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+
+    // A 60 C target and an 85 C maximum, with q * R = 25 K. The plate conductance min(mdot * cp, 1/R) reaches 1/R at 40% of the maximum flow.
+    constexpr Real64 target = 60.0;
+    constexpr Real64 load = 1000.0;
+    coldPlate.targetCaseOperatingTemperature = target;
+    coldPlate.loadFromITEquipment = load;
+    auto *glycol = state->dataPlnt->PlantLoop(1).glycol;
+    coldPlate.maximumMassFlowRate = 1.0 / (0.4 * nominalResistance * glycol->getSpecificHeat(*state, 35.0, "UnitTest"));
+    auto &inletNode = state->dataLoopNodes->Node(coldPlate.inletNode);
+
+    for (FlowMode const mode : {FlowMode::Variable, FlowMode::VariableMinimumFlow}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        coldPlate.flowMode = mode;
+
+        // At 35.0 C the target is just met with 40% of the maximum flow
+        inletNode.Temp = 35.0;
+        coldPlate.doPhysics(*state);
+        EXPECT_NEAR(target, coldPlate.caseTemperature, 1.0e-3);
+        EXPECT_NEAR(0.4, coldPlate.massFlowRate / coldPlate.maximumMassFlowRate, 1.0e-4);
+
+        // At 35.1 C the target cannot be met
+        inletNode.Temp = 35.1;
+        coldPlate.doPhysics(*state);
+        Real64 const cp = glycol->getSpecificHeat(*state, inletNode.Temp, "UnitTest");
+        if (mode == FlowMode::Variable) {
+            // The maximum flow is used and the case floats just above the target
+            EXPECT_NEAR(coldPlate.maximumMassFlowRate, coldPlate.massFlowRate, 1.0e-8);
+            EXPECT_NEAR(inletNode.Temp + load * nominalResistance, coldPlate.caseTemperature, 1.0e-6);
+        } else {
+            // The lowest flow that holds the maximum case temperature, about 20% of the maximum flow
+            EXPECT_NEAR(load / (cp * (maxCaseTemp - inletNode.Temp)), coldPlate.massFlowRate, 1.0e-8);
+            EXPECT_NEAR(0.2, coldPlate.massFlowRate / coldPlate.maximumMassFlowRate, 1.0e-3);
+            EXPECT_NEAR(maxCaseTemp, coldPlate.caseTemperature, 1.0e-3);
+        }
+        EXPECT_NEAR(load, coldPlate.heatRemovedByFluid, 1.0e-3);
+        EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-3);
+    }
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardDesignReturnAtMaximumCaseTemperature)
@@ -469,7 +532,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ImposedFlowWithoutRequest)
     )IDF"));
     CoilCoolingITEColdPlateData coldPlate;
     setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
 
     // The branch flow is set by the other component and locked
     constexpr Real64 branchFlow = 0.03; // [kg/s]
@@ -698,7 +761,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
 
     // Constant flow at the design load: the sizing and the operation are consistent, so the case is at the target temperature
     // and the coolant leaves at the design outlet temperature
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.loadFromITEquipment = designLoad;
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(coldPlate.nominalMassFlowRate, coldPlate.massFlowRate, 1.0e-8);
@@ -709,7 +772,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
 
     // Variable flow at the design load: the flow rate that holds the case at the target temperature is the nominal flow rate.
     // The maximum flow is above the nominal flow so that the load is not exactly at the capacity limit.
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     capMaximumFlow(*state, coldPlate, 2.0);
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(coldPlate.nominalMassFlowRate, coldPlate.massFlowRate, 1.0e-5);
@@ -757,7 +820,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     EXPECT_NEAR(3.0 * coldPlate.nominalFlowRate * rho, coldPlate.maximumMassFlowRate, 1.0e-8);
     EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // the flows are still set
 
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.sizeColdPlate(*state);
     EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W) at its nominal liquid flow rate", true));
 
@@ -777,7 +840,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     coldPlate.maximumFlowRate = 7.0 * coldPlate.nominalFlowRate;
     ASSERT_NO_THROW(coldPlate.sizeColdPlate(*state));
 
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     ASSERT_THROW(coldPlate.sizeColdPlate(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("is 0 or negative", true));
     // Operation: the load is above what one plate removes below the negative range, so the flow search reaches it
@@ -919,7 +982,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
     constexpr Real64 plates = 10.0;
 
     // Reference results of one plate (N = 1) in constant flow at 1,500 W and in variable flow at 1,000 W
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.loadFromITEquipment = 1500.0;
     coldPlate.doPhysics(*state);
     Real64 const constantMassFlow = coldPlate.massFlowRate;
@@ -927,7 +990,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
     Real64 const constantCaseTemp = coldPlate.caseTemperature;
     Real64 const constantOutletTemp = coldPlate.outletTemp;
     EXPECT_NEAR(30.0, coldPlate.auxElecPower, 1.0e-9);
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     coldPlate.loadFromITEquipment = 1000.0;
     coldPlate.doPhysics(*state);
     Real64 const variableMassFlow = coldPlate.massFlowRate;
@@ -954,7 +1017,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
 
     // Constant flow: the load of the equipment (7,500 W, includes the 5 racks) is 1,500 W per plate. The plant sees 10 plates,
     // the case and coolant outlet temperatures are those of one plate and nothing is added to the zone
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.loadFromITEquipment = 5.0 * 1500.0;
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(plates * constantMassFlow, coldPlate.massFlowRate, 1.0e-9);
@@ -965,7 +1028,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
     EXPECT_NEAR(plates * 30.0, coldPlate.auxElecPower, 1.0e-9);
 
     // Variable flow: 5,000 W of equipment load is 1,000 W per plate
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     coldPlate.loadFromITEquipment = 5.0 * 1000.0;
     coldPlate.doPhysics(*state);
     EXPECT_NEAR(plates * variableMassFlow, coldPlate.massFlowRate, 1.0e-6);
@@ -1002,7 +1065,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
 
     // Flow-limited loop: the plant delivers only half of the nominal flow of ONE plate (one twentieth per plate): the per-plate
     // physics uses the flow that was delivered, divided by the number of plates
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.maximumFlowRateWasAutoSized = true;
     coldPlate.maximumFlowRate = coldPlate.nominalFlowRate;
     coldPlate.setMassFlowRates(*state);
@@ -1042,7 +1105,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneMultiplierInput)
           Autosize,              !- Maximum Liquid Flow Rate
           0,                     !- Auxiliary Electric Power
           Zone One,              !- Zone or Space Name
-          VariableFlow,          !- Flow Mode
+          VariableFlowMinimumFlow, !- Flow Mode
           General,               !- End-Use Subcategory
           ,                      !- IT Equipment Load Schedule Name
           1,                     !- Sizing Factor
@@ -1062,6 +1125,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneMultiplierInput)
     EXPECT_EQ(6.0, coldPlate.nZone);
     EXPECT_EQ(1.0, coldPlate.nIte);
     EXPECT_EQ(6.0, coldPlate.plateCount());
+    EXPECT_EQ(FlowMode::VariableMinimumFlow, coldPlate.flowMode);
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneOrSpaceNameInput)
@@ -1719,14 +1783,14 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingCapacity)
     // Hard-sized nominal flow rate with ConstantFlow: the capacity rate of the coolant (below 1/R) limits the heat removed
     constexpr Real64 capacityRate = 20.0; // W/K
     coldPlate.loadFromITEquipment = load;
-    coldPlate.flowMode = DataPlant::FlowMode::Constant;
+    coldPlate.flowMode = FlowMode::Constant;
     coldPlate.nominalFlowRateWasAutoSized = false;
     coldPlate.nominalFlowRate = capacityRate / (rho * cp);
     coldPlate.calcZoneSizingGain(*state);
     EXPECT_NEAR(load - capacityRate * temperatureDifference, coldPlate.zoneHeatGainRate, 1.0e-6);
 
     // VariableFlow uses the hard-sized maximum flow rate
-    coldPlate.flowMode = DataPlant::FlowMode::Variable;
+    coldPlate.flowMode = FlowMode::Variable;
     coldPlate.maximumFlowRateWasAutoSized = false;
     coldPlate.maximumFlowRate = 1.5 * coldPlate.nominalFlowRate;
     coldPlate.calcZoneSizingGain(*state);
