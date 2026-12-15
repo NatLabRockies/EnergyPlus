@@ -29250,14 +29250,15 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5,  \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6,  \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -29269,13 +29270,16 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7,  \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8,  \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37594,14 +37598,18 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5 , \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during heating.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6 , \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37613,13 +37621,19 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7 , \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during cooling.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8 , \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37717,7 +37731,9 @@ ZoneHVAC:IdealLoadsAirSystem,
        \maximum 1.0
        \default 0.65
   A17, \field Design Specification ZoneHVAC Sizing Object Name
-       \note Enter the name of a DesignSpecificationZoneHVACSizing object.
+       \note Enter the name of a DesignSpecification:ZoneHVAC:Sizing object.
+       \note To use its heating or cooling design capacity, select a capacity limit for that mode
+       \note and enter Autosize in the corresponding maximum capacity field on this system.
        \type object-list
        \object-list DesignSpecificationZoneHVACSizingName
   A18, \field Heating Fuel Efficiency Schedule Name
@@ -52884,15 +52900,27 @@ Fan:SystemModel,
        \note This field is required if Speed Control Method is set to Continuous or if the Number of Speeds is greater than 1 and Speed Electric Power Fraction fields are not used.
        \type object-list
        \object-list UnivariateFunctions
-  N10, \field Night Ventilation Mode Pressure Rise
+  N10, \field Night Ventilation Mode Fan Total Efficiency
+       \note Fan total efficiency to use when in night mode using AvailabilityManager:NightVentilation
+       \note If left blank, the calculated normal-mode fan efficiency is used, including per-speed efficiencies for multispeed Discrete fans.
+       \type real
+       \minimum> 0.0
+       \maximum 1.0
+  N11, \field Night Ventilation Mode Pressure Rise
        \note Total system fan pressure rise at the fan when in night mode using AvailabilityManager:NightVentilation
        \type real
        \units Pa
        \ip-units inH2O
-  N11, \field Night Ventilation Mode Flow Fraction
-       \note This field currently has no effect on Fan:SystemModel operation.
-       \note Set night-ventilation airflow with the Night Venting Flow Fraction field of
-       \note AvailabilityManager:NightVentilation.
+  N12, \field Night Ventilation Mode Motor Efficiency
+       \note Fan motor efficiency to use when in night mode using AvailabilityManager:NightVentilation
+       \note If left blank the Motor Efficiency field above is used.
+       \type real
+       \minimum> 0.0
+       \maximum 1.0
+  N13, \field Night Ventilation Mode Motor In Air Stream Fraction
+       \note Fraction of motor heat entering the air stream to use when in night mode using AvailabilityManager:NightVentilation
+       \note If left blank the Motor In Air Stream Fraction field above is used.
+       \note 0.0 means fan motor outside of air stream, 1.0 means motor inside of air stream
        \type real
        \minimum 0.0
        \maximum 1.0
@@ -52900,7 +52928,7 @@ Fan:SystemModel,
         \note optional, if used fan motor heat losses that not added to air stream are transferred to zone as internal gains
         \type object-list
         \object-list ZoneNames
-  N12, \field Motor Loss Radiative Fraction
+  N14, \field Motor Loss Radiative Fraction
         \note optional. If zone identified in previous field then this determines
         \note the split between convection and radiation for the fan motor's skin losses
         \type real
@@ -52911,43 +52939,43 @@ Fan:SystemModel,
        \type alpha
        \retaincase
        \default General
-  N13, \field Number of Speeds
+  N15, \field Number of Speeds
        \note number of different speed levels available when Speed Control Method is set to Discrete
        \note Speed need to be arranged in increasing order in remaining field sets.
        \note If set to 1, or omitted, and Speed Control Method is Discrete then constant fan speed is the design maximum.
        \type integer
        \default 1
-  N14, \field Speed 1 Flow Fraction
+  N16, \field Speed 1 Flow Fraction
        \begin-extensible
        \type real
        \minimum 0.0
        \maximum 1.0
-  N15, \field Speed 1 Electric Power Fraction
+  N17, \field Speed 1 Electric Power Fraction
        \note if left blank then use Electric Power Function of Flow Fraction Curve
        \type real
        \minimum 0.0
        \maximum 1.0
-  N16, \field Speed 2 Flow Fraction
+  N18, \field Speed 2 Flow Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
-  N17, \field Speed 2 Electric Power Fraction
+  N19, \field Speed 2 Electric Power Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
-  N18, \field Speed 3 Flow Fraction
+  N20, \field Speed 3 Flow Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
-  N19, \field Speed 3 Electric Power Fraction
+  N21, \field Speed 3 Electric Power Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
-  N20, \field Speed n Flow Fraction
+  N22, \field Speed n Flow Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
-  N21; \field Speed n Electric Power Fraction
+  N23; \field Speed n Electric Power Fraction
        \type real
        \minimum 0.0
        \maximum 1.0
@@ -96349,12 +96377,14 @@ ElectricLoadCenter:Storage:LiIonNMCBattery,
         \default 0.5
         \note The state of charge is evaluated based on the
         \note maximum capacity defined in the next field.
-   N5,  \field DC to DC Charging Efficiency
+   N5,  \field DC to DC Roundtrip Efficiency
         \type real
         \minimum> 0
         \maximum 1
         \default 0.95
-        \note This field is retained for input compatibility but is not currently used.
+        \note DC-to-DC conversion efficiency for a complete charge and discharge cycle.
+        \note The square root of this value is applied to both charging and discharging.
+        \note Conversion losses are reported as electrical storage thermal loss.
    N6,  \field Battery Mass
         \type real
         \minimum> 0

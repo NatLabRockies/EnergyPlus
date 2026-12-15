@@ -106,7 +106,7 @@ namespace EMSManager {
 
     void ReportEMS(EnergyPlusData &state);
 
-    void GetEMSInput(EnergyPlusData &state);
+    void GetEMSInput(EnergyPlusData &state, EMSCallFrom iCalledFrom);
 
     void ProcessEMSInput(EnergyPlusData &state, bool reportErrors); // .  If true, then report out errors ,otherwise setup what we can
 

@@ -398,7 +398,7 @@ namespace EMSManager {
             SetupSurfaceConstructionActuators(state);
             SetupSurfaceOutdoorBoundaryConditionActuators(state);
             SetupZoneOutdoorBoundaryConditionActuators(state);
-            GetEMSInput(state);
+            GetEMSInput(state, iCalledFrom);
             state.dataEMSMgr->GetEMSUserInput = false;
         }
 
@@ -417,7 +417,7 @@ namespace EMSManager {
             state.dataEMSMgr->FinishProcessingUserInput = false;
         }
 
-        RuntimeLanguageProcessor::InitializeRuntimeLanguage(state);
+        RuntimeLanguageProcessor::InitializeRuntimeLanguage(state, iCalledFrom);
 
         if ((state.dataGlobal->BeginEnvrnFlag) || (iCalledFrom == EMSCallFrom::ZoneSizing) || (iCalledFrom == EMSCallFrom::SystemSizing) ||
             (iCalledFrom == EMSCallFrom::UserDefinedComponentModel) || (iCalledFrom == EMSCallFrom::ComponentGetInput)) {
@@ -496,7 +496,7 @@ namespace EMSManager {
         RuntimeLanguageProcessor::ReportRuntimeLanguage(state);
     }
 
-    void GetEMSInput(EnergyPlusData &state)
+    void GetEMSInput(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledFrom)
     {
 
         // SUBROUTINE INFORMATION:
@@ -852,7 +852,7 @@ namespace EMSManager {
         }
 
         RuntimeLanguageProcessor::InitializeRuntimeLanguage(
-            state); // Loads built-in globals and functions, then performs GetInput for runtime language objects
+            state, iCalledFrom); // Loads built-in globals and functions, then performs GetInput for runtime language objects
 
         if (state.dataRuntimeLang->NumProgramCallManagers > 0) {
             cCurrentModuleObject = "EnergyManagementSystem:ProgramCallingManager";

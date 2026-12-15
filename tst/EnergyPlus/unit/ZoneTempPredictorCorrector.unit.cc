@@ -55,6 +55,7 @@
 // EnergyPlus Headers
 #include <AirflowNetwork/Solver.hpp>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataDefineEquip.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalFanSys.hh>
@@ -1123,6 +1124,103 @@ TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcZoneOrSpaceSums_SurfCon
     thisZoneHB.calcZoneOrSpaceSums(*state, true, ZoneNum);
     EXPECT_NEAR(402.67958, thisZoneHB.SumSysMCp, 0.0001);
     EXPECT_NEAR(7328.768356, thisZoneHB.SumSysMCpT, 0.0001);
+}
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_SpaceConvectiveGainReports)
+{
+    state->init_state(*state);
+    state->dataHeatBal->Zone.allocate(1);
+    auto &zone = state->dataHeatBal->Zone(1);
+    state->dataHeatBal->space.allocate(2);
+    state->dataHeatBal->spaceIntGainDevices.allocate(2);
+    state->dataHeatBalFanSys->SumConvHTRadSys.dimension(1, 0.0);
+    state->dataHeatBalFanSys->SumConvPool.dimension(1, 0.0);
+
+    for (int spaceNum : {1, 2}) {
+        zone.spaceIndexes.push_back(spaceNum);
+        auto &gains = state->dataHeatBal->spaceIntGainDevices(spaceNum);
+        gains.numberOfDevices = 1;
+        gains.device.allocate(1);
+    }
+    auto &eastDevice = state->dataHeatBal->spaceIntGainDevices(1).device(1);
+    auto &westDevice = state->dataHeatBal->spaceIntGainDevices(2).device(1);
+    eastDevice.ConvectGainRate = 150.0;
+    westDevice.ConvectGainRate = 450.0;
+    westDevice.ReturnAirConvGainRate = 40.0;
+
+    ZoneHeatBalanceData zoneHB;
+    SpaceHeatBalanceData eastHB, westHB;
+    AirReportVars zoneReport, eastReport, westReport;
+    for (bool redirectReturnAir : {false, true}) {
+        zone.NoHeatToReturnAir = redirectReturnAir;
+        CalcZoneComponentLoadSums(*state, 1, &zoneHB, zoneReport);
+        CalcZoneComponentLoadSums(*state, 1, &eastHB, eastReport, 1);
+        CalcZoneComponentLoadSums(*state, 1, &westHB, westReport, 2);
+        EXPECT_DOUBLE_EQ(150.0, eastReport.SumIntGains);
+        EXPECT_DOUBLE_EQ(redirectReturnAir ? 490.0 : 450.0, westReport.SumIntGains);
+        EXPECT_DOUBLE_EQ(eastReport.SumIntGains + westReport.SumIntGains, zoneReport.SumIntGains);
+    }
+}
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_SpaceSystemAirTransferReport)
+{
+    state->init_state(*state);
+    state->dataHeatBal->Zone.allocate(1);
+    auto &zone = state->dataHeatBal->Zone(1);
+    zone.IsControlled = true;
+    zone.Multiplier = 2;
+    state->dataHeatBalFanSys->SumConvHTRadSys.dimension(1, 0.0);
+    state->dataHeatBalFanSys->SumConvPool.dimension(1, 0.0);
+    state->dataHeatBal->space.allocate(2);
+    state->dataHeatBal->spaceIntGainDevices.allocate(2);
+    zone.spaceIndexes.push_back(1);
+    zone.spaceIndexes.push_back(2);
+    state->dataHeatBal->space(1).fracZoneVolume = 0.25;
+    state->dataHeatBal->space(2).fracZoneVolume = 0.75;
+
+    state->dataZoneEquip->ZoneEquipConfig.allocate(1);
+    auto &zoneConfig = state->dataZoneEquip->ZoneEquipConfig(1);
+    zoneConfig.NumInletNodes = 1;
+    zoneConfig.InletNode.dimension(1, 1);
+    zoneConfig.InletNodeADUNum.dimension(1, 1);
+    state->dataZoneEquip->spaceEquipConfig.allocate(2);
+    auto &spaceConfig = state->dataZoneEquip->spaceEquipConfig(1);
+    spaceConfig.NumInletNodes = 1;
+    spaceConfig.InletNode.dimension(1, 2);
+    state->dataLoopNodes->Node.allocate(2);
+    auto &zoneInlet = state->dataLoopNodes->Node(1);
+    zoneInlet.MassFlowRate = 2.0;
+    zoneInlet.Temp = 30.0;
+    auto &spaceInlet = state->dataLoopNodes->Node(2);
+    spaceInlet.MassFlowRate = 0.4;
+    spaceInlet.Temp = 15.0;
+    state->dataDefineEquipment->AirDistUnit.allocate(1);
+    auto &adu = state->dataDefineEquipment->AirDistUnit(1);
+    adu.OutletNodeNum = 1;
+
+    ZoneHeatBalanceData zoneHB;
+    SpaceHeatBalanceData spaceHB;
+    zoneHB.MAT = 20.0;
+    spaceHB.MAT = 22.0;
+    spaceHB.airHumRat = zoneHB.airHumRat;
+    Real64 const cp = Psychrometrics::PsyCpAirFnW(zoneHB.airHumRat);
+    AirReportVars zoneReport, spaceReport;
+    CalcZoneComponentLoadSums(*state, 1, &zoneHB, zoneReport);
+    EXPECT_NEAR(2.0 * cp * 10.0, zoneReport.SumMCpDTsystem, 1.0e-8);
+    EXPECT_NEAR(2.0 * cp * 10.0, adu.HeatRate, 1.0e-8);
+
+    // A space without its own supply receives its volume fraction of the zone flow at the zone inlet temperature.
+    CalcZoneComponentLoadSums(*state, 1, &spaceHB, spaceReport, 1);
+    EXPECT_NEAR(0.25 * cp * 8.0, spaceReport.SumMCpDTsystem, 1.0e-8);
+    EXPECT_NEAR(2.0 * cp * 10.0, adu.HeatRate, 1.0e-8);
+
+    // A dedicated inlet supplies this space directly, even when its air is cooler than the space.
+    spaceConfig.IsControlled = true;
+    CalcZoneComponentLoadSums(*state, 1, &spaceHB, spaceReport, 1);
+    EXPECT_NEAR(0.2 * cp * (-7.0), spaceReport.SumMCpDTsystem, 1.0e-8);
+    spaceInlet.MassFlowRate = 0.0;
+    CalcZoneComponentLoadSums(*state, 1, &spaceHB, spaceReport, 1);
+    EXPECT_DOUBLE_EQ(0.0, spaceReport.SumMCpDTsystem);
 }
 
 TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_ThirdOrderComponentLoadStorageTest)

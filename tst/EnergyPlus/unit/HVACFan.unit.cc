@@ -61,12 +61,14 @@
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/FaultsManager.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
@@ -123,17 +125,124 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TestGetFunctions1)
     EXPECT_FALSE(fanSystem->speedControl == Fans::SpeedControl::Continuous);
 }
 
+// Verify night performance overrides and motor heat calculations for continuous and discrete fans.
+TEST_F(EnergyPlusFixture, SystemFanObj_NightVentilationPerformance)
+{
+    std::string const idf_objects = delimited_string({
+
+        "  Fan:SystemModel,",
+        "    Test Fan,                    !- Name",
+        "    ,                            !- Availability Schedule Name",
+        "    TestFanAirInletNode,         !- Air Inlet Node Name",
+        "    TestFanOutletNode,           !- Air Outlet Node Name",
+        "    1.0,                         !- Design Maximum Air Flow Rate",
+        "    Continuous,                  !- Speed Control Method",
+        "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
+        "    300.0,                       !- Design Pressure Rise",
+        "    0.8,                         !- Motor Efficiency",
+        "    1.0,                         !- Motor In Air Stream Fraction",
+        "    AUTOSIZE,                    !- Design Electric Power Consumption",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
+        "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
+        "    ,                            !- Fan Total Efficiency",
+        "    simple cubic,                !- Electric Power Function of Flow Fraction Curve Name",
+        "    0.5,                         !- Night Ventilation Mode Fan Total Efficiency",
+        "    100.0,                       !- Night Ventilation Mode Pressure Rise",
+        "    0.6,                         !- Night Ventilation Mode Motor Efficiency",
+        "    0.25;                        !- Night Ventilation Mode Motor In Air Stream Fraction",
+
+        "  Curve:Cubic,",
+        "    simple cubic,                !- Name",
+        "    0.0,                         !- Coefficient1 Constant",
+        "    0.0,                         !- Coefficient2 x",
+        "    0.0,                         !- Coefficient3 x**2",
+        "    1.0,                         !- Coefficient4 x**3",
+        "    0.0,                         !- Minimum Value of x",
+        "    1.0,                         !- Maximum Value of x",
+        "    0.0,                         !- Minimum Curve Output",
+        "    1.0;                         !- Maximum Curve Output",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->init_state(*state);
+    state->dataEnvrn->StdRhoAir = 1.0;
+    state->dataHVACGlobal->TurnFansOn = true;
+    state->dataHVACGlobal->NightVentOn = false;
+
+    Fans::GetFanInput(*state);
+    state->dataSize->CurZoneEqNum = 0;
+    state->dataSize->CurSysNum = 0;
+    state->dataSize->CurOASysNum = 0;
+
+    auto *fanSystem = dynamic_cast<Fans::FanSystem *>(state->dataFans->fans(1));
+    ASSERT_NE(fanSystem, nullptr);
+
+    auto &inletNode = state->dataLoopNodes->Node(fanSystem->inletNodeNum);
+    auto &outletNode = state->dataLoopNodes->Node(fanSystem->outletNodeNum);
+    inletNode.MassFlowRateMaxAvail = 1.0;
+    outletNode.MassFlowRateMax = 1.0;
+    outletNode.MassFlowRateMaxAvail = 1.0;
+    EXPECT_DOUBLE_EQ(0.5, fanSystem->nightVentTotalEff);
+    EXPECT_DOUBLE_EQ(100.0, fanSystem->nightVentPressureDelta);
+    EXPECT_DOUBLE_EQ(0.6, fanSystem->nightVentMotorEff);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem->nightVentMotorInAirFrac);
+    EXPECT_TRUE(fanSystem->nightVentMotorInAirFracSpecified);
+
+    for (auto const speedControl : {Fans::SpeedControl::Continuous, Fans::SpeedControl::Discrete}) {
+        fanSystem->speedControl = speedControl;
+        state->dataHVACGlobal->NightVentOn = false;
+        inletNode.MassFlowRate = 1.0;
+        fanSystem->simulate(*state, false, _, _);
+
+        EXPECT_DOUBLE_EQ(300.0 / 0.7, fanSystem->designElecPower);
+        EXPECT_DOUBLE_EQ(1.0, fanSystem->outletAirMassFlowRate);
+        EXPECT_DOUBLE_EQ(fanSystem->designElecPower, fanSystem->totalPower);
+        EXPECT_DOUBLE_EQ(fanSystem->designElecPower, fanSystem->powerLossToAir);
+
+        state->dataHVACGlobal->NightVentOn = true;
+        inletNode.MassFlowRate = 0.75;
+        fanSystem->simulate(*state, false, _, _);
+
+        EXPECT_DOUBLE_EQ(0.75, fanSystem->outletAirMassFlowRate);
+        EXPECT_DOUBLE_EQ(150.0, fanSystem->totalPower);
+        EXPECT_DOUBLE_EQ(105.0, fanSystem->powerLossToAir);
+
+        fanSystem->nightVentMotorInAirFrac = 0.0;
+        fanSystem->simulate(*state, false, _, _);
+        EXPECT_DOUBLE_EQ(150.0, fanSystem->totalPower);
+        EXPECT_DOUBLE_EQ(90.0, fanSystem->powerLossToAir);
+        fanSystem->nightVentMotorInAirFrac = 0.25;
+
+        inletNode.MassFlowRate = 1.0;
+        fanSystem->simulate(*state, false, _, _);
+        EXPECT_DOUBLE_EQ(1.0, fanSystem->outletAirMassFlowRate);
+        EXPECT_DOUBLE_EQ(200.0, fanSystem->totalPower);
+    }
+
+    fanSystem->numSpeeds = 2;
+    fanSystem->flowFracAtSpeed = {0.5, 1.0};
+    fanSystem->massFlowAtSpeed = {0.5, 1.0};
+    fanSystem->totalEffAtSpeed = {0.9, 0.7};
+    fanSystem->runtimeFracAtSpeed.resize(2, 0.0);
+    for (Real64 const massFlowRate : {0.25, 0.75}) {
+        inletNode.MassFlowRate = massFlowRate;
+        fanSystem->simulate(*state, false, _, _);
+        EXPECT_DOUBLE_EQ(massFlowRate, fanSystem->outletAirMassFlowRate);
+        EXPECT_DOUBLE_EQ(massFlowRate * 100.0 / 0.5, fanSystem->totalPower);
+        EXPECT_NEAR(0.7 * fanSystem->totalPower, fanSystem->powerLossToAir, 0.0001);
+    }
+}
+
 // In night mode, a SystemModel fan without a night pressure override uses design pressure and scales power with actual flow.
 TEST_F(EnergyPlusFixture, SystemFanObj_NightVentPressureFallsBackToDesignPressure)
 {
     state->init_state(*state);
-    state->dataEnvrn->StdRhoAir = 1.2;
     state->dataHVACGlobal->NightVentOn = true;
     state->dataHVACGlobal->TurnFansOn = true;
-    state->dataHVACGlobal->TurnFansOff = false;
 
     Fans::FanSystem fanSystem;
-    fanSystem.speedControl = Fans::SpeedControl::Continuous;
     fanSystem.availSched = Sched::GetScheduleAlwaysOff(*state);
     fanSystem.maxAirFlowRate = 1.0;
     fanSystem.maxAirMassFlowRate = 1.2;
@@ -146,11 +255,16 @@ TEST_F(EnergyPlusFixture, SystemFanObj_NightVentPressureFallsBackToDesignPressur
     fanSystem.inletAirTemp = 20.0;
     fanSystem.inletAirHumRat = 0.008;
     fanSystem.inletAirEnthalpy = 40000.0;
+    fanSystem.numSpeeds = 1;
+    fanSystem.runtimeFracAtSpeed.resize(1, 0.0);
 
-    fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
-
-    EXPECT_DOUBLE_EQ(0.36, fanSystem.outletAirMassFlowRate);
-    EXPECT_NEAR(150.0, fanSystem.totalPower, 0.0001);
+    for (auto const speedControl : {Fans::SpeedControl::Continuous, Fans::SpeedControl::Discrete}) {
+        fanSystem.speedControl = speedControl;
+        fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+        EXPECT_DOUBLE_EQ(0.36, fanSystem.outletAirMassFlowRate);
+        EXPECT_NEAR(150.0, fanSystem.totalPower, 0.0001);
+        EXPECT_NEAR(150.0, fanSystem.powerLossToAir, 0.0001);
+    }
 }
 
 // Verify PLF-corrected runtime is preserved when a discrete fan splits operation across adjacent speeds.
@@ -192,14 +306,277 @@ TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteSpeedRuntimeIncludesPLFCorrection
     EXPECT_DOUBLE_EQ(37.5, fanSystem.totalPower);
 }
 
+// Verify overall discrete runtime sums per-speed runtimes across operating modes, including PLF correction and off-state resets,
+// and is capped at 1.0 when PLF-corrected operating modes would sum to more than one timestep.
+TEST_F(EnergyPlusFixture, SystemFanObj_DiscreteRuntimeFraction)
+{
+    state->init_state(*state);
+    state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
+
+    Fans::FanSystem fanSystem;
+    fanSystem.speedControl = Fans::SpeedControl::Discrete;
+    fanSystem.availSched = Sched::GetScheduleAlwaysOn(*state);
+    fanSystem.maxAirFlowRate = 1.0;
+    fanSystem.maxAirMassFlowRate = 1.0;
+    fanSystem.rhoAirStdInit = 1.0;
+    fanSystem.totalEff = 1.0;
+    fanSystem.motorEff = 1.0;
+    fanSystem.motorInAirFrac = 1.0;
+    fanSystem.inletAirTemp = 20.0;
+    fanSystem.inletAirHumRat = 0.008;
+    fanSystem.inletAirEnthalpy = 40000.0;
+    fanSystem.numSpeeds = 2;
+    fanSystem.flowFracAtSpeed = {0.5, 1.0};
+    fanSystem.massFlowAtSpeed = {0.5, 1.0};
+    fanSystem.totalEffAtSpeed = {1.0, 1.0};
+    fanSystem.runtimeFracAtSpeed = {0.0, 0.0};
+
+    fanSystem.calcSimpleSystemFan(*state, _, 100.0, 0.75, 0.4, 0.0, 0.0, _);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem.runtimeFracAtSpeed[0]);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem.runtimeFracAtSpeed[1]);
+    EXPECT_DOUBLE_EQ(0.5, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(fanSystem.runtimeFracAtSpeed[0] + fanSystem.runtimeFracAtSpeed[1], fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, _, 100.0, 0.25, 0.4, 1.0, 0.3, _);
+    EXPECT_DOUBLE_EQ(0.2, fanSystem.runtimeFracAtSpeed[0]);
+    EXPECT_DOUBLE_EQ(0.3, fanSystem.runtimeFracAtSpeed[1]);
+    EXPECT_DOUBLE_EQ(0.5, fanSystem.runtimeFrac);
+
+    // Two half-timestep modes fill the timestep even when the PLF increases both per-speed runtimes.
+    state->dataHVACGlobal->OnOffFanPartLoadFraction = 0.8;
+    fanSystem.calcSimpleSystemFan(*state, _, 100.0, 0.5, 0.5, 1.0, 0.5, 100.0);
+    EXPECT_DOUBLE_EQ(0.625, fanSystem.runtimeFracAtSpeed[0]);
+    EXPECT_DOUBLE_EQ(0.625, fanSystem.runtimeFracAtSpeed[1]);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, 0.75, 100.0, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(fanSystem.runtimeFracAtSpeed[0] + fanSystem.runtimeFracAtSpeed[1], fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, 0.25, 100.0, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(0.5, fanSystem.runtimeFrac);
+
+    state->dataHVACGlobal->TurnFansOff = true;
+    fanSystem.calcSimpleSystemFan(*state, 0.75, 100.0, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFracAtSpeed[0]);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFracAtSpeed[1]);
+
+    state->dataHVACGlobal->TurnFansOff = false;
+    fanSystem.numSpeeds = 1;
+    fanSystem.runtimeFracAtSpeed.resize(1);
+    fanSystem.totalEff = 1.0;
+    fanSystem.calcSimpleSystemFan(*state, 0.4, 100.0, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(fanSystem.runtimeFracAtSpeed[0], fanSystem.runtimeFrac);
+}
+
+// Verify continuous runtime follows parent on-time rather than airflow: parent-supplied mode runtimes are summed, an average-flow
+// call reports 1.0 unless the parent passes its on-time, EMS airflow overrides and night ventilation are counted once, and the
+// runtime is zero when the fan is off.
+TEST_F(EnergyPlusFixture, SystemFanObj_ContinuousRuntimeFraction)
+{
+    state->init_state(*state);
+
+    Fans::FanSystem fanSystem;
+    fanSystem.speedControl = Fans::SpeedControl::Continuous;
+    fanSystem.availSched = Sched::GetScheduleAlwaysOn(*state);
+    fanSystem.maxAirFlowRate = 1.0;
+    fanSystem.maxAirMassFlowRate = 1.0;
+    fanSystem.rhoAirStdInit = 1.0;
+    fanSystem.deltaPress = 100.0;
+    fanSystem.totalEff = 1.0;
+    fanSystem.motorEff = 1.0;
+    fanSystem.motorInAirFrac = 1.0;
+    fanSystem.inletAirTemp = 20.0;
+    fanSystem.inletAirHumRat = 0.008;
+    fanSystem.inletAirEnthalpy = 40000.0;
+
+    auto *powerCurve = Curve::AddCurve(*state, "Runtime Fraction Power Curve");
+    powerCurve->curveType = Curve::CurveType::Cubic;
+    powerCurve->coeff[3] = 1.0;
+    powerCurve->inputLimits[0].min = 0.0;
+    powerCurve->inputLimits[0].max = 1.0;
+    fanSystem.powerModFuncFlowFracCurveNum = powerCurve->Num;
+
+    fanSystem.calcSimpleSystemFan(*state, 0.25, _, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, 0.25, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(1.5625, fanSystem.totalPower);
+
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.4, 0.0, 0.0, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(5.0, fanSystem.totalPower);
+
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.25, 1.0, 0.5, _);
+    EXPECT_DOUBLE_EQ(0.75, fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.0, 0.25, 0.5, 0.5, _);
+    EXPECT_DOUBLE_EQ(0.5, fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.0, 0.0, 1.0, 0.85, _);
+    EXPECT_DOUBLE_EQ(0.85, fanSystem.runtimeFrac);
+
+    fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
+
+    fanSystem.EMSMaxMassFlowOverrideOn = true;
+    fanSystem.EMSAirMassFlowValue = 0.25;
+    fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, 0.0, _, _, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem.outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(1.5625, fanSystem.totalPower);
+    fanSystem.calcSimpleSystemFan(*state, 0.0, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.4, fanSystem.runtimeFrac);
+    fanSystem.EMSAirMassFlowValue = 0.0;
+    fanSystem.calcSimpleSystemFan(*state, 1.0, _, _, 0.4, _, _, _);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
+    fanSystem.EMSMaxMassFlowOverrideOn = false;
+
+    state->dataHVACGlobal->NightVentOn = true;
+    fanSystem.inletAirMassFlowRate = 0.25;
+    fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+
+    fanSystem.EMSMaxMassFlowOverrideOn = true;
+    fanSystem.EMSAirMassFlowValue = 0.25;
+    fanSystem.calcSimpleSystemFan(*state, _, _, 0.5, 0.5, 1.0, 0.5, _);
+    EXPECT_DOUBLE_EQ(1.0, fanSystem.runtimeFrac);
+    fanSystem.EMSMaxMassFlowOverrideOn = false;
+
+    fanSystem.isSecondaryDriver = true;
+    state->dataHVACGlobal->TurnFansOff = true;
+    fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+    EXPECT_DOUBLE_EQ(0.0, fanSystem.runtimeFrac);
+    EXPECT_DOUBLE_EQ(0.25, fanSystem.outletAirMassFlowRate);
+}
+
+// Verify all SystemModel fans expose overall runtime, with per-speed outputs limited to multispeed discrete fans.
+TEST_F(EnergyPlusFixture, SystemFanObj_RuntimeFractionOutputRegistration)
+{
+    std::string const idf_objects = delimited_string({
+        "  Fan:SystemModel,",
+        "    Single Speed Fan,            !- Name",
+        "    ,                            !- Availability Schedule Name",
+        "    Single Inlet,                !- Air Inlet Node Name",
+        "    Single Outlet,               !- Air Outlet Node Name",
+        "    1.0,                         !- Design Maximum Air Flow Rate",
+        "    Discrete,                    !- Speed Control Method",
+        "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
+        "    100.0,                       !- Design Pressure Rise",
+        "    0.9,                         !- Motor Efficiency",
+        "    1.0,                         !- Motor In Air Stream Fraction",
+        "    100.0;                       !- Design Electric Power Consumption",
+        "",
+        "  Fan:SystemModel,",
+        "    Multi Speed Fan,             !- Name",
+        "    ,                            !- Availability Schedule Name",
+        "    Multi Inlet,                 !- Air Inlet Node Name",
+        "    Multi Outlet,                !- Air Outlet Node Name",
+        "    1.0,                         !- Design Maximum Air Flow Rate",
+        "    Discrete,                    !- Speed Control Method",
+        "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
+        "    100.0,                       !- Design Pressure Rise",
+        "    0.9,                         !- Motor Efficiency",
+        "    1.0,                         !- Motor In Air Stream Fraction",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
+        "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
+        "    0.5,                         !- Fan Total Efficiency",
+        "    ,                            !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                            !- Night Ventilation Mode Fan Total Efficiency",
+        "    ,                            !- Night Ventilation Mode Pressure Rise",
+        "    ,                            !- Night Ventilation Mode Motor Efficiency",
+        "    ,                            !- Night Ventilation Mode Motor In Air Stream Fraction",
+        "    ,                            !- Motor Loss Zone Name",
+        "    ,                            !- Motor Loss Radiative Fraction",
+        "    Fan Energy,                  !- End-Use Subcategory",
+        "    2,                           !- Number of Speeds",
+        "    0.5,                         !- Speed 1 Flow Fraction",
+        "    0.125,                       !- Speed 1 Electric Power Fraction",
+        "    1.0,                         !- Speed 2 Flow Fraction",
+        "    1.0;                         !- Speed 2 Electric Power Fraction",
+        "",
+        "  Fan:SystemModel,",
+        "    Continuous Fan,              !- Name",
+        "    ,                            !- Availability Schedule Name",
+        "    Continuous Inlet,            !- Air Inlet Node Name",
+        "    Continuous Outlet,           !- Air Outlet Node Name",
+        "    1.0,                         !- Design Maximum Air Flow Rate",
+        "    Continuous,                  !- Speed Control Method",
+        "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
+        "    100.0,                       !- Design Pressure Rise",
+        "    0.9,                         !- Motor Efficiency",
+        "    1.0,                         !- Motor In Air Stream Fraction",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    TotalEfficiencyAndPressure,  !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
+        "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
+        "    0.5,                         !- Fan Total Efficiency",
+        "    Runtime Power Curve;         !- Electric Power Function of Flow Fraction Curve Name",
+        "",
+        "  Curve:Cubic,",
+        "    Runtime Power Curve,         !- Name",
+        "    0.0,                         !- Coefficient1 Constant",
+        "    0.0,                         !- Coefficient2 x",
+        "    0.0,                         !- Coefficient3 x**2",
+        "    1.0,                         !- Coefficient4 x**3",
+        "    0.0,                         !- Minimum Value of x",
+        "    1.0;                         !- Maximum Value of x",
+        "",
+        "  Output:Variable,",
+        "    *,                           !- Key Value",
+        "    Fan Runtime Fraction,        !- Variable Name",
+        "    Detailed;                    !- Reporting Frequency",
+        "",
+        "  Output:Variable,",
+        "    *,                           !- Key Value",
+        "    Fan Runtime Fraction Speed 1, !- Variable Name",
+        "    Detailed;                    !- Reporting Frequency",
+        "",
+        "  Output:Variable,",
+        "    *,                           !- Key Value",
+        "    Fan Runtime Fraction Speed 2, !- Variable Name",
+        "    Detailed;                    !- Reporting Frequency",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    Fans::GetFanInput(*state);
+
+    ASSERT_EQ(3u, state->dataFans->fans.size());
+    for (auto *fan : state->dataFans->fans) {
+        auto *fanSystem = dynamic_cast<Fans::FanSystem *>(fan);
+        ASSERT_NE(nullptr, fanSystem);
+        int overallOutputCount = 0;
+        int speedOutputCount = 0;
+        for (auto *output : state->dataOutputProcessor->outVars) {
+            if (output->keyUC != fanSystem->Name) {
+                continue;
+            }
+            if (output->nameUC == "FAN RUNTIME FRACTION") {
+                ++overallOutputCount;
+                auto *realOutput = dynamic_cast<OutputProcessor::OutVarReal *>(output);
+                ASSERT_NE(nullptr, realOutput);
+                EXPECT_EQ(&fanSystem->runtimeFrac, realOutput->Which);
+            } else if (output->nameUC == "FAN RUNTIME FRACTION SPEED 1" || output->nameUC == "FAN RUNTIME FRACTION SPEED 2") {
+                ++speedOutputCount;
+            }
+        }
+        EXPECT_EQ(1, overallOutputCount);
+        EXPECT_EQ(fanSystem->speedControl == Fans::SpeedControl::Discrete && fanSystem->numSpeeds > 1 ? 2 : 0, speedOutputCount);
+    }
+}
+
 // Verify fouled-filter operation preserves night pressure while validating its curve against rated pressure.
 TEST_F(EnergyPlusFixture, SystemFanObj_NightVentFouledFilterUsesNightPressure)
 {
     state->init_state(*state);
-    state->dataEnvrn->StdRhoAir = 1.0;
     state->dataHVACGlobal->NightVentOn = true;
     state->dataHVACGlobal->TurnFansOn = true;
-    state->dataHVACGlobal->TurnFansOff = false;
     state->dataGlobal->DoWeathSim = true;
 
     Fans::FanSystem fanSystem;
@@ -249,10 +626,8 @@ TEST_F(EnergyPlusFixture, SystemFanObj_NightVentFouledFilterUsesNightPressure)
 TEST_F(EnergyPlusFixture, SystemFanObj_NightVentPowerScalesWithLowFlow)
 {
     state->init_state(*state);
-    state->dataEnvrn->StdRhoAir = 1.2;
     state->dataHVACGlobal->NightVentOn = true;
     state->dataHVACGlobal->TurnFansOn = true;
-    state->dataHVACGlobal->TurnFansOff = false;
 
     Fans::FanSystem fanSystem;
     fanSystem.speedControl = Fans::SpeedControl::Continuous;
@@ -276,10 +651,12 @@ TEST_F(EnergyPlusFixture, SystemFanObj_NightVentPowerScalesWithLowFlow)
     powerCurve->inputLimits[0].max = 1.0;
     fanSystem.powerModFuncFlowFracCurveNum = powerCurve->Num;
 
-    fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
-
-    EXPECT_DOUBLE_EQ(0.012, fanSystem.outletAirMassFlowRate);
-    EXPECT_NEAR(333.333333, fanSystem.totalPower, 0.001);
+    for (Real64 const minPowerFlowFrac : {0.0, 0.2}) {
+        fanSystem.minPowerFlowFrac = minPowerFlowFrac;
+        fanSystem.calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+        EXPECT_DOUBLE_EQ(0.012, fanSystem.outletAirMassFlowRate);
+        EXPECT_NEAR(333.333333, fanSystem.totalPower, 0.001);
+    }
 }
 
 TEST_F(EnergyPlusFixture, SystemFanObj_FanSizing1)
@@ -343,23 +720,25 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc1)
         "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
         "    100.0,                       !- Design Pressure Rise",
         "    0.9 ,                        !- Motor Efficiency",
-        "    1.0 ,                        !- Motor In Air Stream Fraction",
-        "    100.0,                    !- Design Electric Power Consumption",
-        "    ,                      !- Design Power Sizing Method",
-        "    ,                      !- Electric Power Per Unit Flow Rate",
+        "    0.25,                        !- Motor In Air Stream Fraction",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    ,                            !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
         "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
-        "    ,                        !- Fan Total Efficiency",
-        "  , !- Electric Power Function of Flow Fraction Curve Name",
-        "  , !- Night Ventilation Mode Pressure Rise",
-        "  , !- Night Ventilation Mode Flow Fraction",
-        "  , !- Motor Loss Zone Name",
-        "  , !- Motor Loss Radiative Fraction ",
-        "  Fan Energy, !- End-Use Subcategory",
-        "  2, !- Number of Speeds",
-        "  0.5, !- Speed 1 Flow Fraction",
-        "  0.125, !- Speed 1 Electric Power Fraction",
-        "  1.0, !- Speed 2 Flow Fraction",
-        "  1.0; !- Speed 2 Electric Power Fraction",
+        "    ,                            !- Fan Total Efficiency",
+        "    ,                            !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                            !- Night Ventilation Mode Fan Total Efficiency",
+        "    ,                            !- Night Ventilation Mode Pressure Rise",
+        "    ,                            !- Night Ventilation Mode Motor Efficiency",
+        "    ,                            !- Night Ventilation Mode Motor In Air Stream Fraction",
+        "    ,                            !- Motor Loss Zone Name",
+        "    ,                            !- Motor Loss Radiative Fraction ",
+        "    Fan Energy,                  !- End-Use Subcategory",
+        "    2,                           !- Number of Speeds",
+        "    0.5,                         !- Speed 1 Flow Fraction",
+        "    0.125,                       !- Speed 1 Electric Power Fraction",
+        "    1.0,                         !- Speed 2 Flow Fraction",
+        "    1.0;                         !- Speed 2 Electric Power Fraction",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -388,6 +767,18 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc1)
     locFanElecPower = fanSystem->totalPower;
     locExpectPower = 0.125 * 100.0;
     EXPECT_NEAR(locFanElecPower, locExpectPower, 0.01);
+
+    EXPECT_DOUBLE_EQ(0.0, fanSystem->nightVentMotorEff);
+    EXPECT_FALSE(fanSystem->nightVentMotorInAirFracSpecified);
+    state->dataHVACGlobal->NightVentOn = true;
+    auto &inletNode = state->dataLoopNodes->Node(fanSystem->inletNodeNum);
+    inletNode.MassFlowRateMaxAvail = fanSystem->maxAirMassFlowRate;
+    inletNode.MassFlowRate = 0.75 * fanSystem->maxAirMassFlowRate;
+    state->dataLoopNodes->Node(fanSystem->outletNodeNum).MassFlowRateMax = fanSystem->maxAirMassFlowRate;
+    fanSystem->simulate(*state, false, _, _);
+    EXPECT_NEAR(0.75 * fanSystem->maxAirMassFlowRate, fanSystem->outletAirMassFlowRate, 0.0001);
+    EXPECT_NEAR(56.25, fanSystem->totalPower, 0.01);
+    EXPECT_NEAR(52.03125, fanSystem->powerLossToAir, 0.01);
 }
 
 TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc2)
@@ -408,29 +799,31 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc2)
         "    100.0,                       !- Design Pressure Rise",
         "    0.9 ,                        !- Motor Efficiency",
         "    1.0 ,                        !- Motor In Air Stream Fraction",
-        "    100.0,                    !- Design Electric Power Consumption",
-        "    ,                      !- Design Power Sizing Method",
-        "    ,                      !- Electric Power Per Unit Flow Rate",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    ,                            !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
         "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
-        "    ,                        !- Fan Total Efficiency",
-        "  simple cubic, !- Electric Power Function of Flow Fraction Curve Name",
-        "  , !- Night Ventilation Mode Pressure Rise",
-        "  , !- Night Ventilation Mode Flow Fraction",
-        "  , !- Motor Loss Zone Name",
-        "  , !- Motor Loss Radiative Fraction ",
-        "  Fan Energy, !- End-Use Subcategory",
-        "  2, !- Number of Speeds",
-        "  0.5, !- Speed 1 Flow Fraction",
-        "  , !- Speed 1 Electric Power Fraction",
-        "  1.0, !- Speed 2 Flow Fraction",
-        "  ; !- Speed 2 Electric Power Fraction",
+        "    ,                            !- Fan Total Efficiency",
+        "    simple cubic,                !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                            !- Night Ventilation Mode Fan Total Efficiency",
+        "    ,                            !- Night Ventilation Mode Pressure Rise",
+        "    ,                            !- Night Ventilation Mode Motor Efficiency",
+        "    ,                            !- Night Ventilation Mode Motor In Air Stream Fraction",
+        "    ,                            !- Motor Loss Zone Name",
+        "    ,                            !- Motor Loss Radiative Fraction ",
+        "    Fan Energy,                  !- End-Use Subcategory",
+        "    2,                           !- Number of Speeds",
+        "    0.5,                         !- Speed 1 Flow Fraction",
+        "    ,                            !- Speed 1 Electric Power Fraction",
+        "    1.0,                         !- Speed 2 Flow Fraction",
+        "    ;                            !- Speed 2 Electric Power Fraction",
 
         "  Curve:Cubic,",
         "    simple cubic,  !- Name",
-        "    0.0,                    !- Coefficient1 Constant",
+        "    0.0,                     !- Coefficient1 Constant",
         "    0.0,                     !- Coefficient2 x",
         "    0.0,                     !- Coefficient3 x**2",
-        "    1.0,                    !- Coefficient4 x**3",
+        "    1.0,                     !- Coefficient4 x**3",
         "    0.0,                     !- Minimum Value of x",
         "    1.0,                     !- Maximum Value of x",
         "    0.0,                     !- Minimum Curve Output",
@@ -485,22 +878,24 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc3)
         "    100.0,                       !- Design Pressure Rise",
         "    0.9 ,                        !- Motor Efficiency",
         "    1.0 ,                        !- Motor In Air Stream Fraction",
-        "    100.0,                    !- Design Electric Power Consumption",
-        "    ,                      !- Design Power Sizing Method",
-        "    ,                      !- Electric Power Per Unit Flow Rate",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    ,                            !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
         "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
-        "    ,                        !- Fan Total Efficiency",
-        "  , !- Electric Power Function of Flow Fraction Curve Name",
-        "  , !- Night Ventilation Mode Pressure Rise",
-        "  , !- Night Ventilation Mode Flow Fraction",
-        "  , !- Motor Loss Zone Name",
-        "  , !- Motor Loss Radiative Fraction ",
-        "  Fan Energy, !- End-Use Subcategory",
-        "  2, !- Number of Speeds",
-        "  0.5, !- Speed 1 Flow Fraction",
-        "  0.125, !- Speed 1 Electric Power Fraction",
-        "  1.0, !- Speed 2 Flow Fraction",
-        "  1.0; !- Speed 2 Electric Power Fraction",
+        "    ,                            !- Fan Total Efficiency",
+        "    ,                            !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                            !- Night Ventilation Mode Fan Total Efficiency",
+        "    ,                            !- Night Ventilation Mode Pressure Rise",
+        "    ,                            !- Night Ventilation Mode Motor Efficiency",
+        "    ,                            !- Night Ventilation Mode Motor In Air Stream Fraction",
+        "    ,                            !- Motor Loss Zone Name",
+        "    ,                            !- Motor Loss Radiative Fraction ",
+        "    Fan Energy,                  !- End-Use Subcategory",
+        "    2,                           !- Number of Speeds",
+        "    0.5,                         !- Speed 1 Flow Fraction",
+        "    0.125,                       !- Speed 1 Electric Power Fraction",
+        "    1.0,                         !- Speed 2 Flow Fraction",
+        "    1.0;                         !- Speed 2 Electric Power Fraction",
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
@@ -581,24 +976,24 @@ TEST_F(EnergyPlusFixture, SystemFanObj_TwoSpeedFanPowerCalc4)
         "    TestFanAirInletNode,         !- Air Inlet Node Name",
         "    TestFanOutletNode,           !- Air Outlet Node Name",
         "    1.0 ,                        !- Design Maximum Air Flow Rate",
-        "    Continuous ,                   !- Speed Control Method",
+        "    Continuous ,                 !- Speed Control Method",
         "    0.0,                         !- Electric Power Minimum Flow Rate Fraction",
         "    100.0,                       !- Design Pressure Rise",
         "    0.9 ,                        !- Motor Efficiency",
         "    1.0 ,                        !- Motor In Air Stream Fraction",
-        "    100.0,                    !- Design Electric Power Consumption",
-        "    ,                      !- Design Power Sizing Method",
-        "    ,                      !- Electric Power Per Unit Flow Rate",
+        "    100.0,                       !- Design Electric Power Consumption",
+        "    ,                            !- Design Power Sizing Method",
+        "    ,                            !- Electric Power Per Unit Flow Rate",
         "    ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure",
-        "    ,                        !- Fan Total Efficiency",
-        "  simple cubic; !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                            !- Fan Total Efficiency",
+        "  simple cubic;                  !- Electric Power Function of Flow Fraction Curve Name",
 
         "  Curve:Cubic,",
         "    simple cubic,  !- Name",
-        "    0.0,                    !- Coefficient1 Constant",
+        "    0.0,                     !- Coefficient1 Constant",
         "    0.0,                     !- Coefficient2 x",
         "    0.0,                     !- Coefficient3 x**2",
-        "    1.0,                    !- Coefficient4 x**3",
+        "    1.0,                     !- Coefficient4 x**3",
         "    0.0,                     !- Minimum Value of x",
         "    1.0,                     !- Maximum Value of x",
         "    0.0,                     !- Minimum Curve Output",
@@ -958,8 +1353,10 @@ TEST_F(EnergyPlusFixture, SystemFanObj_EMSActuators)
         "    ,                               !- Electric Power Per Unit Flow Rate Per Unit Pressure",
         "    ,                               !- Fan Total Efficiency",
         "    ,                               !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                               !- Night Ventilation Mode Fan Total Efficiency",
         "    ,                               !- Night Ventilation Mode Pressure Rise",
-        "    ,                               !- Night Ventilation Mode Flow Fraction",
+        "    ,                               !- Night Ventilation Mode Motor Efficiency",
+        "    ,                               !- Night Ventilation Mode Motor In Air Stream Fraction",
         "    ,                               !- Motor Loss Zone Name",
         "    ,                               !- Motor Loss Radiative Fraction",
         "    Fan Energy,                     !- End-Use Subcategory",
@@ -1091,6 +1488,23 @@ TEST_F(EnergyPlusFixture, SystemFanObj_EMSActuators)
 
         fanSystem->calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
         EXPECT_NEAR(160.0, fanSystem->totalPower, 0.00001);
+
+        // EMS pressure and efficiency overrides take precedence over the alternate night performance.
+        state->dataHVACGlobal->NightVentOn = true;
+        fanSystem->nightVentTotalEff = 0.25;
+        fanSystem->nightVentPressureDelta = 50.0;
+        fanSystem->calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+        EXPECT_NEAR(160.0, fanSystem->totalPower, 0.00001);
+
+        // Releasing those overrides restores night pressure and efficiency while EMS still sets airflow.
+        fanSystem->EMSTotalEffOverrideOn = false;
+        fanSystem->EMSPressureOverrideOn = false;
+        fanSystem->calcSimpleSystemFan(*state, _, _, _, _, _, _, _);
+        EXPECT_NEAR(80.0, fanSystem->totalPower, 0.00001);
+
+        fanSystem->EMSTotalEffOverrideOn = true;
+        fanSystem->EMSPressureOverrideOn = true;
+        state->dataHVACGlobal->NightVentOn = false;
 
         if (fanIndex == 1) {
             // Exercise below-first-speed cycling and power contributions from both speeds.
