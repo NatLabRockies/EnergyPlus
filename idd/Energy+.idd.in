@@ -29250,14 +29250,15 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5,  \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6,  \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -29269,13 +29270,16 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7,  \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8,  \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37594,14 +37598,18 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5 , \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during heating.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6 , \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37613,13 +37621,19 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7 , \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during cooling.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8 , \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37717,7 +37731,9 @@ ZoneHVAC:IdealLoadsAirSystem,
        \maximum 1.0
        \default 0.65
   A17, \field Design Specification ZoneHVAC Sizing Object Name
-       \note Enter the name of a DesignSpecificationZoneHVACSizing object.
+       \note Enter the name of a DesignSpecification:ZoneHVAC:Sizing object.
+       \note To use its heating or cooling design capacity, select a capacity limit for that mode
+       \note and enter Autosize in the corresponding maximum capacity field on this system.
        \type object-list
        \object-list DesignSpecificationZoneHVACSizingName
   A18, \field Heating Fuel Efficiency Schedule Name

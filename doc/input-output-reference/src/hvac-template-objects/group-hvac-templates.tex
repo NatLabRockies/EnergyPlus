@@ -365,11 +365,11 @@ The input must be either \emph{LimitFlowRate, LimitCapacity, LimitFlowRateAndCap
 
 \paragraph{Field: Maximum Heating Air Flow Rate}\label{field-maximum-heating-air-flow-rate-000}
 
-The maximum heating supply air flow rate in cubic meters per second if heating limit is set to \emph{LimitFlowRate or LimitFlowRateAndCapacity} \emph{.} This field may be autosized. This field is ignored if heating limit is set to \emph{NoLimit} or \emph{LimitCapacity}. If blank, there is no limit.
+When Heating Limit is \emph{LimitFlowRate} or \emph{LimitFlowRateAndCapacity}, this field is required. Enter the maximum heating supply air flow rate in cubic meters per second or \emph{Autosize}.
 
 \paragraph{Field: Maximum Sensible Heating Capacity}\label{field-maximum-sensible-heating-capacity}
 
-The maximum allowed sensible heating capacity in Watts if Heating Limit is set to \emph{LimitCapacity} or \emph{LimitFlowRateAndCapacity}. This field may be autosized. If blank, there is no limit. If Heating Limit \emph{is set to NoLimit} or \emph{LimitFlowRate}, this field is ignored.
+When Heating Limit is \emph{LimitCapacity} or \emph{LimitFlowRateAndCapacity}, this field is required. Enter the maximum sensible heating capacity in watts or enter \emph{Autosize} to use the design capacity. Select \emph{NoLimit} or \emph{LimitFlowRate} for Heating Limit to leave capacity unrestricted.
 
 \paragraph{Field: Cooling Limit}\label{field-cooling-limit}
 
@@ -377,11 +377,11 @@ The input must be either \emph{LimitFlowRate, LimitCapacity, LimitFlowRateAndCap
 
 \paragraph{Field: Maximum Cooling Air Flow Rate}\label{field-maximum-cooling-air-flow-rate-000}
 
-The maximum cooling supply air flow rate in cubic meters per second if Cooling Limit is set to \emph{LimitFlowRate} or \emph{LimitFlowRateAndCapacity.} This field may be autosized. This field is ignored if cooling limit is set to \emph{NoLimit} or \emph{LimitCapacity}. If blank, there is no limit. If \emph{Cooling Limit is set to NoLimit,} this field is ignored\emph{.} This field is required if Outdoor Air Control Type is \emph{TemperatureEconomizer} in order to establish an upper limit on outdoor air flow when the economizer is active\emph{.}
+When Cooling Limit is \emph{LimitFlowRate} or \emph{LimitFlowRateAndCapacity}, this field is required. Enter the maximum cooling supply air flow rate in cubic meters per second or \emph{Autosize}. An outdoor air economizer requires a cooling flow limit.
 
 \paragraph{Field: Maximum Total Cooling Capacity}\label{field-maximum-total-cooling-capacity}
 
-The maximum allowed total (sensible plus latent) cooling capacity in Watts if Cooling Limit is set to \emph{LimitCapacity} or \emph{LimitFlowRateAndCapacity}. This field may be autosized. If blank, there is no limit. If Cooling Limit \emph{is set to NoLimit} or \emph{LimitFlowRate,} this field is ignored\emph{.}
+When Cooling Limit is \emph{LimitCapacity} or \emph{LimitFlowRateAndCapacity}, this field is required. Enter the maximum total cooling capacity (sensible plus latent) in watts or enter \emph{Autosize} to use the design capacity. Select \emph{NoLimit} or \emph{LimitFlowRate} for Cooling Limit to leave capacity unrestricted.
 
 \paragraph{Field: Heating Availability Schedule Name}\label{field-heating-availability-schedule-name-000}
 

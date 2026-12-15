@@ -61,11 +61,11 @@ The input must be either \textbf{\emph{LimitFlowRate, LimitCapacity, LimitFlowRa
 
 \paragraph{Field: Maximum Heating Air Flow Rate}\label{field-maximum-heating-air-flow-rate-001}
 
-The maximum heating supply air flow rate in cubic meters per second if heating limit is set to \textbf{\emph{LimitFlowRate}} or \textbf{\emph{LimitFlowRateAndCapacity}}. This field may be autosized. This field is ignored if heating limit is set to \textbf{\emph{NoLimit}} or \textbf{\emph{LimitCapacity}}.~ If blank, there is no limit.
+When Heating Limit is \textbf{\emph{LimitFlowRate}} or \textbf{\emph{LimitFlowRateAndCapacity}}, enter the maximum heating supply air flow rate in cubic meters per second or \textbf{\emph{Autosize}}. With these settings and no zone HVAC sizing object, a blank field leaves the supply airflow uncapped and reduces the minimum outdoor airflow to zero during heating.
 
 \paragraph{Field: Maximum Sensible Heating Capacity}\label{field-maximum-sensible-heating-capacity-000}
 
-The maximum allowed sensible heating capacity in Watts if Heating Limit is set to \textbf{\emph{LimitCapacity}} or \textbf{\emph{LimitFlowRateAndCapacity}}. This field may be autosized. If blank, there is no limit. If Heating Limit \emph{is set to \textbf{NoLimit}} or \textbf{\emph{LimitFlowRate}}, this field is ignored.
+When Heating Limit is \textbf{\emph{LimitCapacity}} or \textbf{\emph{LimitFlowRateAndCapacity}}, enter the maximum sensible heating capacity in watts or enter \textbf{\emph{Autosize}} to use the design capacity. Leaving this field blank sets the capacity limit to 0~W. Select \textbf{\emph{NoLimit}} or \textbf{\emph{LimitFlowRate}} for Heating Limit to leave capacity unrestricted.
 
 \paragraph{Field: Cooling Limit}\label{field-cooling-limit-000}
 
@@ -73,11 +73,11 @@ The input must be either \textbf{\emph{LimitFlowRate, LimitCapacity, LimitFlowRa
 
 \paragraph{Field: Maximum Cooling Air Flow Rate}\label{field-maximum-cooling-air-flow-rate-001}
 
-The maximum cooling supply air flow rate in cubic meters per second if Cooling Limit is set to \textbf{\emph{LimitFlowRate}} or \textbf{\emph{LimitFlowRateAndCapacity}}. This field may be autosized. This field is ignored if cooling limit is set to \textbf{\emph{NoLimit}} or \textbf{\emph{LimitCapacity}}. If blank, there is no limit. If \emph{Cooling Limit is set to \textbf{NoLimit},} this field is ignored. This field is required if Outdoor Air Control Type is \textbf{\emph{TemperatureEconomizer}} in order to establish an upper limit on outdoor air flow when the economizer is active.
+When Cooling Limit is \textbf{\emph{LimitFlowRate}} or \textbf{\emph{LimitFlowRateAndCapacity}}, enter the maximum cooling supply air flow rate in cubic meters per second or \textbf{\emph{Autosize}}. With these settings and no zone HVAC sizing object, a blank field leaves the supply airflow uncapped and reduces the minimum outdoor airflow to zero during cooling. An outdoor air economizer requires a cooling flow limit.
 
 \paragraph{Field: Maximum Total Cooling Capacity}\label{field-maximum-total-cooling-capacity-000}
 
-The maximum allowed total (sensible plus latent) cooling capacity in Watts if Cooling Limit is set to \textbf{\emph{LimitCapacity}} or \textbf{\emph{LimitFlowRateAndCapacity}}. This field may be autosized. If blank, there is no limit. If Cooling Limit \emph{is set to \textbf{NoLimit}} or \emph{\textbf{LimitFlowRate}}, this field is ignored.
+When Cooling Limit is \textbf{\emph{LimitCapacity}} or \textbf{\emph{LimitFlowRateAndCapacity}}, enter the maximum total cooling capacity (sensible plus latent) in watts or enter \textbf{\emph{Autosize}} to use the design capacity. Leaving this field blank sets the capacity limit to 0~W. Select \textbf{\emph{NoLimit}} or \textbf{\emph{LimitFlowRate}} for Cooling Limit to leave capacity unrestricted.
 
 \paragraph{Field: Heating Availability Schedule Name}\label{field-heating-availability-schedule-name-001}
 
@@ -146,7 +146,7 @@ The latent heat recovery effectiveness, where effectiveness is defined as the ch
 
 \paragraph{Field: Design Specification ZoneHVAC Sizing Object Name}\label{field-design-specification-zonehvac-sizing-object-name-000}
 
-This optional input field is the name of a \hyperref[designspecificationzonehvacsizing]{DesignSpecification:ZoneHVAC:Sizing} object. The name must correspond to unique name of a \hyperref[designspecificationzonehvacsizing]{DesignSpecification:ZoneHVAC:Sizing} object. A Design Specification Zone HVAC Sizing object defines scalable sizing methods for sizing input fields such as Maximum Heating Air Flow Rate and Maximum Cooling Air Flow Rate in a Ideal Load Air System zone HVAC object. The scaled maximum heating and cooling air flow rates are used to size the heating and cooling capacities.
+The name of an optional \hyperref[designspecificationzonehvacsizing]{DesignSpecification:ZoneHVAC:Sizing} object that specifies how to size supply air flow rates and capacities. To use its heating or cooling design capacity, select \textbf{\emph{LimitCapacity}} or \textbf{\emph{LimitFlowRateAndCapacity}} for that mode and enter \textbf{\emph{Autosize}} in the corresponding capacity field on the ideal loads system. For example, if the sizing object specifies a Heating Design Capacity of 100~W, entering \textbf{\emph{Autosize}} for Maximum Sensible Heating Capacity applies that 100~W limit.
 
 \paragraph{Field: Heating Fuel Efficiency Schedule Name}\label{field-heating-fuel-efficiency-schedule-name}
 
@@ -172,6 +172,7 @@ ZoneHVAC:IdealLoadsAirSystem,
   AlwaysOn,                   !- Availability Schedule Name
   Zone1 Ideal Loads Supply Node,  !- Zone Supply Air Node Name
   Zone1 Ideal Loads Return Node,  !- Zone Exhaust Air Node Name
+  ,                           !- System Inlet Air Node Name
   50,                         !- Maximum Heating Supply Air Temperature {C}
   13,                         !- Minimum Cooling Supply Air Temperature {C}
   0.0156,                     !- Maximum Heating Supply Air Humidity Ratio {kgWater/kgDryAir}
