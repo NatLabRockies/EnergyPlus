@@ -384,6 +384,13 @@ namespace DataRuntimeLanguage {
         ErlErrorString &operator=(ErlErrorString &&) noexcept = default;
     };
 
+    struct ErlErrorSource
+    {
+        int stackNum = 0;
+        int lineNum = 0;
+        int variableNum = 0; // Variable carrying the error at the current read
+    };
+
     struct ErlValueType
     {
         // Members
@@ -396,8 +403,9 @@ namespace DataRuntimeLanguage {
         bool TrendVariable;   // true if Erl variable is really a trend variable
         int TrendVarPointer;  // index to match in TrendVariable structure
         ErlErrorString Error; // holds error message string for reporting
-        bool initialized;     // true if number value has been SET (ie. has been on LHS in SET expression)
-        bool SetupInit;       // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
+        ErlErrorSource errorSource;
+        bool initialized; // true if number value has been SET (ie. has been on LHS in SET expression)
+        bool SetupInit;   // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
 
         // Default Constructor
         ErlValueType()
