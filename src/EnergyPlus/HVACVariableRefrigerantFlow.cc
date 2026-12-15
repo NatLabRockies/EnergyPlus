@@ -12613,9 +12613,10 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
                 Real64 fanRuntime = 1.0;
                 if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
                     fanRuntime = state.dataHVACGlobal->OnOffFanPartLoadFraction;
-                    if (state.dataHVACVarRefFlow->LoopDXCoolCoilRTF > 0.0 &&
-                        static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
-                        // The cooling coil supplies its corrected runtime through the shared PLF. Apply it only as fan on-time.
+                    if (static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
+                        // The fan runtime is the coil's shared value: its runtime in cooling, its PLF in heating.
+                        // Keep the continuous-speed fan from dividing that value by the same shared value.
+                        // The fan resets the shared value to 1.0 when it reports.
                         state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
                     }
                 }
