@@ -1555,7 +1555,7 @@ This output is the amount of outdoor air entering the zone. This is the average 
 
 \subsection{AirTerminal:SingleDuct:ConstantVolume:FourPipeBeam}\label{airterminalsingleductconstantvolumefourpipebeam}
 
-The four-pipe beam air terminal system is a mixed air-hydronic system. A central, single-duct forced-air system that supplies conditioned air to the zones. Chilled water circulates through ceiling-mounted fin-tube convector units to provide sensible cooling. Hot water circulates through the same convectors to provide heating. Water flow rate through the beam unit is varied to meet the zone sensible cooling or heating load. Any dehumidification is done by the central forced-air system. Thermodynamically, the cooled beam system resembles the four-pipe induction unit (\textbf{\hyperref[airterminalsingleductconstantvolumefourpipeinduction]{AirTerminal:SingleDuct:ConstantVolume:FourPipeInduction}}).
+The four-pipe beam air terminal system is a mixed air-hydronic system. A central, single-duct forced-air system supplies conditioned air to the zones. Chilled water circulates through ceiling-mounted fin-tube convector units to provide sensible cooling. Hot water circulates through the same convectors to provide heating. The controller varies water flow through the active circuit to meet the sensible load remaining after the primary air contribution. Any dehumidification is done by the central forced-air system. Thermodynamically, the cooled beam system resembles the four-pipe induction unit (\textbf{\hyperref[airterminalsingleductconstantvolumefourpipeinduction]{AirTerminal:SingleDuct:ConstantVolume:FourPipeInduction}}).
 
 To model a typical four-pipe beam system the user will need to define a conventional central constant volume forced air system in order to deliver primary air to the beam. This central system (usually) provides outside air for ventilation. Primary air is normally delivered at a fixed temperature but could be reset by a schedule or using an outdoor air reset setpoint manager. On the supply side of this air loop there will be the usual central conditioning equipment: outside air mixer, fan, heating and cooling coil. On the zone equipment (demand) side of the loop, the four-pipe beams will be represented as air terminal units. Because the four-pipe beam can provide heating the system can avoid over-cooling zones during times of low load with cool primary air temperatures, similar to the action of a reheat coil in a VAV terminal. Therefore, it is not necessary to have additional zone equipment (such as baseboard heaters) to handle heating (or reheating) loads.
 
@@ -1577,11 +1577,11 @@ The name of the schedule that denotes whether the terminal unit is operating to 
 
 \paragraph{Field: Cooling Availability Schedule Name}\label{field-cooling-availability-schedule-name}
 
-The name of the schedule that denotes whether the terminal unit is operating to provide cooling during a given time period. A schedule value greater than 0 (usually 1 is used) indicates that the unit is on and available for beam cooling during the time period. A value less than or equal to 0 (usually 0 is used) denotes that the unit must be off for the time period. If this field is blank, the schedule has values of 1 for all time periods. The primary air availability schedule named in the previous input field must have a value that is ``on'' during times that cooling is available.
+A positive schedule value makes beam cooling available when primary air is available. A value of zero or less disables beam cooling. Primary air and beam heating can continue to operate according to their own schedules. If this field is blank, the schedule value is 1 at all times.
 
 \paragraph{Field: Heating Availability Schedule Name}\label{field-heating-availability-schedule-name}
 
-The name of the schedule that denotes whether the terminal unit can operate to provide heating during a given time period. A schedule value greater than 0 (usually 1 is used) indicates that the unit is on and available for beam heating during the time period. A value less than or equal to 0 (usually 0 is used) denotes that the unit must be off for the time period. If this field is blank, the schedule has values of 1 for all time periods. The primary air availability schedule named in the input field above must have a value that is ``on'' during times that heating is available.
+A positive schedule value makes beam heating available when primary air is available. A value of zero or less disables beam heating. Primary air and beam cooling can continue to operate according to their own schedules. If this field is blank, the schedule value is 1 at all times.
 
 \paragraph{Field: Primary Air Inlet Node Name}\label{field-primary-air-inlet-node-name}
 
@@ -1589,7 +1589,7 @@ The name of the HVAC system air node from which the unit draws its primary air.
 
 \paragraph{Field: Primary Air Outlet Node Name}\label{field-primary-air-outlet-node-name}
 
-The name of the HVAC system air node that connects this terminal unit to the zone. The will be the same as one of the zone inlet nodes.
+The terminal's primary air outlet node must be one of the zone inlet nodes.
 
 \paragraph{Field: Chilled Water Inlet Node Name}\label{field-chilled-water-inlet-node-name}
 
@@ -1598,6 +1598,14 @@ The name of the chilled water inlet node. If desired, the chilled water node con
 \paragraph{Field: Chilled Water Outlet Node Name}\label{field-chilled-water-outlet-node-name}
 
 The name of the chilled water outlet node.
+
+\paragraph{Field: Hot Water Inlet Node Name}\label{four-pipe-beam-hot-water-inlet-node-name}
+
+The name of the hot water inlet node. To model a two-pipe cooling-only beam, leave both hot water node fields blank.
+
+\paragraph{Field: Hot Water Outlet Node Name}\label{four-pipe-beam-hot-water-outlet-node-name}
+
+The name of the hot water outlet node.
 
 \paragraph{Field: Design Primary Air Volume Flow Rate}\label{field-design-primary-air-volume-flow-rate}
 
@@ -1645,7 +1653,7 @@ This field is the name of a curve or table object that describes how the beam co
 
 \paragraph{Field: Beam Rated Heating Capacity per Beam Length (W/m)}\label{field-beam-rated-heating-capacity-per-beam-length-wm}
 
-This is the beam heating capacity at rating conditions divided by the length of the beam, in W/m. This is only the heating contributed by the hot water circulating through the convector and is separate from any heating (or cooling) that may also be provided by the primary air. The default is 1.200 W/m.
+This is the beam heating capacity at rating conditions divided by the length of the beam, in W/m. This is only the heating contributed by the hot water circulating through the convector and is separate from any heating (or cooling) that may also be provided by the primary air. The default is 1,500 W/m.
 
 \paragraph{Field: Beam Rated Heating Room Air Hot Water Temperature Difference (Delta C)}\label{field-beam-rated-heating-room-air-hot-water-temperature-difference-delta-c}
 
@@ -1679,6 +1687,8 @@ AirTerminal:SingleDuct:ConstantVolume:FourPipeBeam,
   Zone One 4pipe Beam Outlet Node Name,  !- Primary Air Outlet Node Name
   Zone One 4pipe Beam CW Inlet Node,  !- Chilled Water Inlet Node Name
   Zone One 4pipe Beam CW Outlet Node,  !- Chilled Water Outlet Node Name
+  Zone One 4pipe Beam HW Inlet Node,  !- Hot Water Inlet Node Name
+  Zone One 4pipe Beam HW Outlet Node,  !- Hot Water Outlet Node Name
   AUTOSIZE,                   !- Design Primary Air Volume Flow Rate
   AUTOSIZE,                   !- Design Chilled Water Volume Flow Rate
   AUTOSIZE,                   !- Design Hot Water Volume Flow Rate

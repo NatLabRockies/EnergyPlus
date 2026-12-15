@@ -155,7 +155,7 @@ namespace RuntimeLanguageProcessor {
 
     int NewExpression(EnergyPlusData &state);
 
-    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound);
+    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound, int StackNum = 0, int InstructionNum = 0);
 
     void GetRuntimeLanguageUserInput(EnergyPlusData &state);
 
@@ -163,7 +163,7 @@ namespace RuntimeLanguageProcessor {
 
     ErlValueType SetErlValueNumber(Real64 Number, ObjexxFCL::Optional<ErlValueType const> OrigValue = _);
 
-    std::string ValueToString(ErlValueType const &Value);
+    std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value);
 
     int FindEMSVariable(EnergyPlusData &state,
                         std::string const &VariableName, // variable name in Erl
