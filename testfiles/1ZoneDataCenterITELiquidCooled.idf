@@ -663,6 +663,15 @@
     System Node Mass Flow Rate,  !- Variable Name
     hourly;                  !- Reporting Frequency
 
+  Output:Variable,
+    *,                       !- Key Value
+    Coil Cooling ITE Cold Plate IT Equipment Electricity Rate,  !- Variable Name
+    hourly;                  !- Reporting Frequency
+
+  Output:Meter,
+    InteriorEquipment:Electricity,  !- Key Name
+    hourly;                  !- Reporting Frequency
+
   Output:VariableDictionary,IDF;
 
   Output:Table:SummaryReports,
