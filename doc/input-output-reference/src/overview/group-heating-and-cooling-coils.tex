@@ -9547,6 +9547,8 @@ During zone sizing, an unavailable cold plate releases its assigned rack load an
 
 This alpha field contains the name of the node through which the liquid coolant enters the cold plate from the plant loop.
 
+A cold plate that shares a branch with another component that requests flow, such as another cold plate in series, produces a warning during sizing. The components on the branch share one flow rate, which is limited by the smallest maximum flow rate on the branch. A plate downstream of another component also has an inlet temperature that differs from the Sizing:Plant Design Loop Exit Temperature assumed for sizing. Placing each cold plate on its own branch, in parallel, avoids both.
+
 \paragraph{Field: Outlet Node}\label{field-outlet-node-coilcoolingitecoldplate}
 
 This alpha field contains the name of the node through which the liquid coolant leaves the cold plate and returns to the plant loop.

@@ -60,6 +60,7 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataBranchAirLoopPlant.hh>
 #include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
@@ -575,6 +576,42 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SizingFactor)
     // (c) A schedule that is 0 everywhere is a fatal error when the nominal flow rate is autosized
     ASSERT_THROW(resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "ZERO", sizingFactor), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("requires a maximum IT load greater than 0 W", true));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_SeriesBranchWarning)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+    auto &branch = *coldPlate.plantLoc.branch;
+    branch.Name = "PLATE BRANCH";
+    branch.TotalComponents = 2;
+    branch.Comp.allocate(2);
+    coldPlate.plantLoc.comp = &branch.Comp(1);
+    branch.Comp(1).Type = DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate;
+    for (auto &comp : branch.Comp) {
+        comp.FlowCtrl = DataBranchAirLoopPlant::ControlType::SeriesActive;
+    }
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+
+    // Pumps and pipes do not request flow
+    for (auto const type : {DataPlant::PlantEquipmentType::PumpVariableSpeed, DataPlant::PlantEquipmentType::Pipe}) {
+        branch.Comp(2).Type = type;
+        resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, "");
+        EXPECT_FALSE(compare_err_stream_substring("more than one component that requests flow", true, false));
+    }
+
+    branch.Comp(2).Type = DataPlant::PlantEquipmentType::CoilWaterCooling;
+    resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, "");
+    EXPECT_TRUE(compare_err_stream_substring("Coil:Cooling:ITE:ColdPlate \"COLD PLATE\"", false));
+    EXPECT_TRUE(compare_err_stream_substring("Branch=\"PLATE BRANCH\" has more than one component that requests flow", false));
+    EXPECT_TRUE(compare_err_stream_substring("Place each cold plate on its own branch, in parallel", true));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDDesignOutletAtTarget)

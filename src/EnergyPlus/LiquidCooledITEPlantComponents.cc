@@ -473,6 +473,32 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
         this->checkDesignLoadCapability(state, maxITELoad, designLoad, sizingLoadLimit);
     }
 
+    bool sharesBranchFlow = false;
+    if (state.dataPlnt->PlantFinalSizesOkayToReport && this->plantLoc.comp->FlowCtrl == DataBranchAirLoopPlant::ControlType::SeriesActive) {
+        // Every component of a series active branch is marked series active, including pumps and pipes, which do not request flow
+        for (auto const &comp : this->plantLoc.branch->Comp) {
+            bool const isPipe = comp.Type == DataPlant::PlantEquipmentType::Pipe || comp.Type == DataPlant::PlantEquipmentType::PipeSteam ||
+                                comp.Type == DataPlant::PlantEquipmentType::PipeExterior ||
+                                comp.Type == DataPlant::PlantEquipmentType::PipeInterior ||
+                                comp.Type == DataPlant::PlantEquipmentType::PipeUnderground;
+            if (&comp != this->plantLoc.comp && !isPipe && !DataPlant::PlantEquipmentTypeIsPump[static_cast<int>(comp.Type)]) {
+                sharesBranchFlow = true;
+            }
+        }
+    }
+    if (sharesBranchFlow) {
+        ShowWarningError(state, std::format("{}: {} \"{}\"", routineName, objectType, this->name));
+        ShowContinueError(state,
+                          std::format("Branch=\"{}\" has more than one component that requests flow. The components share one flow rate, "
+                                      "limited by the smallest maximum flow rate on the branch.",
+                                      this->plantLoc.branch->Name));
+        ShowContinueError(state,
+                          "Sizing assumes that the cold plate inlet is at the Sizing:Plant Design Loop Exit Temperature, which is not the case "
+                          "downstream of another component.");
+        ShowContinueError(state,
+                          "Place each cold plate on its own branch, in parallel, to give each plate its own flow at the loop supply temperature.");
+    }
+
     PlantUtilities::RegisterPlantCompDesignFlow(state, this->inletNode, this->plateCount() * this->nominalFlowRate);
     this->setMassFlowRates(state);
 }
