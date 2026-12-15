@@ -50,6 +50,7 @@
 
 // C++ Headers
 #include <string>
+#include <vector>
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Optional.hh>
@@ -67,9 +68,15 @@ struct EnergyPlusData;
 
 namespace PlantUtilities {
 
-    struct WaterToAirHeatPumpPlantFlowRequestShortfall
+    // Retain throttled sides for one SimHVAC call so later coil simulations use the delivered flow.
+    // The convergence warning identifies the first shortfall in that solve.
+    struct WaterToAirHeatPumpFlowReconciliation
     {
-        bool found = false;
+        // A newly throttled side needs another equipment pass, even if the other simulation flags have cleared.
+        bool collectNewLoopSides(EnergyPlusData &state);
+        void lockFlowsAndRequestPlantSimulation() const;
+
+        std::vector<DataPlant::HalfLoopData *> loopSides;
         int loopNum = 0;
         std::string componentType;
         std::string componentName;
@@ -97,8 +104,6 @@ namespace PlantUtilities {
     Real64 RegulateCondenserCompFlowReqOp(EnergyPlusData &state, PlantLocation const &plantLoc, Real64 TentativeFlowRequest);
 
     bool AnyPlantSplitterMixerLacksContinuity(EnergyPlusData &state);
-
-    WaterToAirHeatPumpPlantFlowRequestShortfall FindWaterToAirHeatPumpPlantFlowRequestShortfall(EnergyPlusData &state);
 
     void CheckPlantMixerSplitterConsistency(EnergyPlusData &state,
                                             const int LoopNum,

@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -534,35 +535,56 @@ static bool isSupportedWaterToAirHeatPumpPlantComponent(EnergyPlusData &state, D
     }
 }
 
-WaterToAirHeatPumpPlantFlowRequestShortfall FindWaterToAirHeatPumpPlantFlowRequestShortfall(EnergyPlusData &state)
+static DataPlant::CompData const *firstThrottledWaterToAirHeatPump(EnergyPlusData &state, DataPlant::HalfLoopData const &side)
 {
-    // Water-to-air heat pump coils are simulated outside the plant loop. If the plant reduces the requested branch flow, the coil must be
-    // simulated again with plant flow locked so that its outlet state is based on the delivered flow. This includes zero delivered flow so that
-    // the coil shuts down and resets its outlet state and reported heat transfer.
-    for (int loopNum = 1; loopNum <= state.dataPlnt->TotNumLoops; ++loopNum) {
-        for (DataPlant::LoopSideLocation loopSide : DataPlant::LoopSideKeys) {
-            for (auto const &branch : state.dataPlnt->PlantLoop(loopNum).LoopSide(loopSide).Branch) {
-                for (auto const &comp : branch.Comp) {
-                    if (!isSupportedWaterToAirHeatPumpPlantComponent(state, comp)) {
-                        continue;
-                    }
-                    auto const &inletNode = state.dataLoopNodes->Node(comp.NodeNumIn);
-                    Real64 const shortfall = inletNode.MassFlowRateRequest - inletNode.MassFlowRate;
-                    if (inletNode.MassFlowRateRequest > DataPlant::CriteriaDelta_MassFlowRate && shortfall > DataPlant::CriteriaDelta_MassFlowRate) {
-                        WaterToAirHeatPumpPlantFlowRequestShortfall result;
-                        result.found = true;
-                        result.loopNum = loopNum;
-                        result.componentType = comp.TypeOf;
-                        result.componentName = comp.Name;
-                        result.requestedMassFlowRate = inletNode.MassFlowRateRequest;
-                        result.deliveredMassFlowRate = inletNode.MassFlowRate;
-                        return result;
-                    }
-                }
+    for (auto const &branch : side.Branch) {
+        for (auto const &comp : branch.Comp) {
+            if (!isSupportedWaterToAirHeatPumpPlantComponent(state, comp)) {
+                continue;
+            }
+            auto const &inlet = state.dataLoopNodes->Node(comp.NodeNumIn);
+            if (inlet.MassFlowRateRequest > DataPlant::CriteriaDelta_MassFlowRate &&
+                inlet.MassFlowRateRequest - inlet.MassFlowRate > DataPlant::CriteriaDelta_MassFlowRate) {
+                return &comp;
             }
         }
     }
-    return {};
+    return nullptr;
+}
+
+bool WaterToAirHeatPumpFlowReconciliation::collectNewLoopSides(EnergyPlusData &state)
+{
+    auto const previousSize = loopSides.size();
+    for (int loop = 1; loop <= state.dataPlnt->TotNumLoops; ++loop) {
+        for (auto location : DataPlant::LoopSideKeys) {
+            auto &side = state.dataPlnt->PlantLoop(loop).LoopSide(location);
+            if (std::find(loopSides.begin(), loopSides.end(), &side) != loopSides.end()) {
+                continue;
+            }
+            if (auto const *comp = firstThrottledWaterToAirHeatPump(state, side)) {
+                if (loopSides.empty()) {
+                    auto const &inlet = state.dataLoopNodes->Node(comp->NodeNumIn);
+                    loopNum = loop;
+                    componentType = comp->TypeOf;
+                    componentName = comp->Name;
+                    requestedMassFlowRate = inlet.MassFlowRateRequest;
+                    deliveredMassFlowRate = inlet.MassFlowRate;
+                }
+                loopSides.push_back(&side);
+            }
+        }
+    }
+    return loopSides.size() != previousSize;
+}
+
+void WaterToAirHeatPumpFlowReconciliation::lockFlowsAndRequestPlantSimulation() const
+{
+    for (auto *side : loopSides) {
+        side->FlowLock = DataPlant::FlowLock::Locked;
+        // The coil can change its outlet temperature without changing its flow request.
+        // Run the plant after the air and zone equipment so the mixer sees the corrected outlets.
+        side->SimLoopSideNeeded = true;
+    }
 }
 
 void CheckPlantMixerSplitterConsistency(EnergyPlusData &state,

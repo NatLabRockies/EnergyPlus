@@ -281,19 +281,26 @@ TEST_F(EnergyPlusFixture, TestWaterToAirHeatPumpPlantFlowRequestShortfall)
     state->dataLoopNodes->Node.allocate(2);
     auto &inletNode = state->dataLoopNodes->Node(1);
 
+    auto findWaterToAirHeatPumpFlowShortfalls = [&] {
+        PlantUtilities::WaterToAirHeatPumpFlowReconciliation result;
+        result.collectNewLoopSides(*state);
+        return result;
+    };
+
     // A satisfied request does not require plant-flow reconciliation.
     inletNode.MassFlowRateRequest = 1.0;
     inletNode.MassFlowRate = 1.0;
-    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+    EXPECT_TRUE(findWaterToAirHeatPumpFlowShortfalls().loopSides.empty());
 
     // Differences below the plant mass flow tolerance are ignored.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 0.5 * DataPlant::CriteriaDelta_MassFlowRate;
-    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+    EXPECT_TRUE(findWaterToAirHeatPumpFlowShortfalls().loopSides.empty());
 
     // Supported water-to-air heat pump coils that receive less flow than requested require locked-flow reconciliation.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 2.0 * DataPlant::CriteriaDelta_MassFlowRate;
-    auto shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state);
-    EXPECT_TRUE(shortfall.found);
+    auto shortfall = findWaterToAirHeatPumpFlowShortfalls();
+    ASSERT_EQ(1u, shortfall.loopSides.size());
+    EXPECT_EQ(&loopSide, shortfall.loopSides.front());
     EXPECT_EQ(1, shortfall.loopNum);
     EXPECT_EQ(component.TypeOf, shortfall.componentType);
     EXPECT_EQ(component.Name, shortfall.componentName);
@@ -310,7 +317,8 @@ TEST_F(EnergyPlusFixture, TestWaterToAirHeatPumpPlantFlowRequestShortfall)
     auto &secondInletNode = state->dataLoopNodes->Node(2);
     secondInletNode.MassFlowRateRequest = 1.0;
     secondInletNode.MassFlowRate = 0.25;
-    shortfall = PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state);
+    shortfall = findWaterToAirHeatPumpFlowShortfalls();
+    EXPECT_EQ(1u, shortfall.loopSides.size());
     EXPECT_EQ(component.Name, shortfall.componentName);
     EXPECT_DOUBLE_EQ(inletNode.MassFlowRateRequest, shortfall.requestedMassFlowRate);
     EXPECT_DOUBLE_EQ(inletNode.MassFlowRate, shortfall.deliveredMassFlowRate);
@@ -323,22 +331,71 @@ TEST_F(EnergyPlusFixture, TestWaterToAirHeatPumpPlantFlowRequestShortfall)
                                      DataPlant::PlantEquipmentType::CoilVSWAHPHeatingEquationFit,
                                      DataPlant::PlantEquipmentType::CoilVSWAHPCoolingEquationFit}) {
         component.Type = componentType;
-        EXPECT_TRUE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+        EXPECT_EQ(1u, findWaterToAirHeatPumpFlowShortfalls().loopSides.size());
     }
 
     // Zero delivered flow requires reconciliation so the coil shuts down and resets its outlet state and reported heat transfer.
     inletNode.MassFlowRate = 0.0;
-    EXPECT_TRUE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+    EXPECT_EQ(1u, findWaterToAirHeatPumpFlowShortfalls().loopSides.size());
 
     // Other externally simulated plant components are outside the scope of this correction.
     inletNode.MassFlowRate = inletNode.MassFlowRateRequest - 2.0 * DataPlant::CriteriaDelta_MassFlowRate;
     component.Type = DataPlant::PlantEquipmentType::CoilWaterSimpleHeating;
-    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+    EXPECT_TRUE(findWaterToAirHeatPumpFlowShortfalls().loopSides.empty());
 
     // Components simulated directly by the plant do not need non-plant locked-flow reconciliation.
     component.Type = DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit;
     component.compPtr = nullptr;
-    EXPECT_FALSE(PlantUtilities::FindWaterToAirHeatPumpPlantFlowRequestShortfall(*state).found);
+    EXPECT_TRUE(findWaterToAirHeatPumpFlowShortfalls().loopSides.empty());
+}
+
+TEST_F(EnergyPlusFixture, WaterToAirHeatPumpReconcilesOnlyThrottledLoopSides)
+{
+    using DataPlant::FlowLock;
+    using DataPlant::LoopSideLocation;
+    state->dataPlnt->TotNumLoops = 3;
+    state->dataPlnt->PlantLoop.allocate(3);
+    state->dataLoopNodes->Node.allocate(3);
+
+    auto addCoil = [&](int loop, LoopSideLocation location) -> DataPlant::HalfLoopData & {
+        auto &side = state->dataPlnt->PlantLoop(loop).LoopSide(location);
+        side.Branch.allocate(1);
+        side.Branch(1).Comp.allocate(1);
+        auto &comp = side.Branch(1).Comp(1);
+        comp.compPtr = &state->dataPlantMgr->dummyPlantComponent;
+        comp.Type = DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit;
+        comp.NodeNumIn = loop;
+        state->dataLoopNodes->Node(loop).MassFlowRateRequest = 1.0;
+        return side;
+    };
+    auto &first = addCoil(1, LoopSideLocation::Demand);
+    auto &second = addCoil(2, LoopSideLocation::Supply);
+    auto &later = addCoil(3, LoopSideLocation::Demand);
+    state->dataLoopNodes->Node(3).MassFlowRate = 1.0;
+    PlantUtilities::SetAllPlantSimFlagsToValue(*state, false);
+
+    PlantUtilities::WaterToAirHeatPumpFlowReconciliation flow;
+    EXPECT_TRUE(flow.collectNewLoopSides(*state));
+    ASSERT_EQ(2u, flow.loopSides.size());
+    flow.lockFlowsAndRequestPlantSimulation();
+    for (auto &loop : state->dataPlnt->PlantLoop) {
+        for (auto &side : loop.LoopSide) {
+            bool const affected = &side == &first || &side == &second;
+            EXPECT_EQ(affected ? FlowLock::Locked : FlowLock::Unlocked, side.FlowLock);
+            EXPECT_EQ(affected, side.SimLoopSideNeeded);
+        }
+    }
+
+    state->dataLoopNodes->Node(1).MassFlowRate = 1.0;
+    EXPECT_FALSE(flow.collectNewLoopSides(*state));
+    state->dataLoopNodes->Node(3).MassFlowRate = 0.5;
+    EXPECT_TRUE(flow.collectNewLoopSides(*state));
+    EXPECT_EQ(3u, flow.loopSides.size());
+    EXPECT_EQ(1, flow.loopNum); // Keep the first shortfall for the convergence diagnostic.
+    flow.lockFlowsAndRequestPlantSimulation();
+    EXPECT_EQ(FlowLock::Locked, first.FlowLock);
+    EXPECT_EQ(FlowLock::Locked, later.FlowLock);
+    EXPECT_TRUE(later.SimLoopSideNeeded);
 }
 
 TEST_F(EnergyPlusFixture, TestPullCompInterconnectTrigger)
