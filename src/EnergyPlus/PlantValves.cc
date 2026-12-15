@@ -162,73 +162,75 @@ namespace PlantValves {
         auto &ip = state.dataInputProcessing->inputProcessor;
         auto const objects = ip->epJSON.find(CurrentModuleObject);
         Item = 0;
-        if (objects != ip->epJSON.end()) for (auto const &[key, fields] : objects.value().items()) {
-            ++Item;
-            ip->markObjectAsUsed(CurrentModuleObject, key);
-            auto const &props = ip->getObjectSchemaProps(state, CurrentModuleObject);
-            auto const name = Util::makeUPPER(key);
-            auto const inlet = ip->getAlphaFieldValue(fields, props, "inlet_node_name");
-            auto const outlet = ip->getAlphaFieldValue(fields, props, "outlet_node_name");
-            auto const source = ip->getAlphaFieldValue(fields, props, "stream_2_source_node_name");
-            auto const setpoint = ip->getAlphaFieldValue(fields, props, "temperature_setpoint_node_name");
-            auto const pumpOutlet = ip->getAlphaFieldValue(fields, props, "pump_outlet_node_name");
-            state.dataPlantValves->TemperValve(Item).Name = name;
-            // Get Plant Inlet Node
-            state.dataPlantValves->TemperValve(Item).PltInletNodeNum = GetOnlySingleNode(state,
-                                                                                         inlet,
-                                                                                         ErrorsFound,
-                                                                                         Node::ConnectionObjectType::TemperingValve,
-                                                                                         name,
-                                                                                         Node::FluidType::Water,
-                                                                                         Node::ConnectionType::Inlet,
-                                                                                         Node::CompFluidStream::Primary,
-                                                                                         Node::ObjectIsNotParent);
-            // Get Plant Outlet Node
-            state.dataPlantValves->TemperValve(Item).PltOutletNodeNum = GetOnlySingleNode(state,
-                                                                                          outlet,
-                                                                                          ErrorsFound,
-                                                                                          Node::ConnectionObjectType::TemperingValve,
-                                                                                          name,
-                                                                                          Node::FluidType::Water,
-                                                                                          Node::ConnectionType::Outlet,
-                                                                                          Node::CompFluidStream::Primary,
-                                                                                          Node::ObjectIsNotParent);
-
-            // Get Stream 2 Source Node
-            state.dataPlantValves->TemperValve(Item).PltStream2NodeNum = GetOnlySingleNode(state,
-                                                                                           source,
-                                                                                           ErrorsFound,
-                                                                                           Node::ConnectionObjectType::TemperingValve,
-                                                                                           name,
-                                                                                           Node::FluidType::Water,
-                                                                                           Node::ConnectionType::Sensor,
-                                                                                           Node::CompFluidStream::Primary,
-                                                                                           Node::ObjectIsNotParent);
-            // Get Mixed water Setpoint
-            state.dataPlantValves->TemperValve(Item).PltSetPointNodeNum = GetOnlySingleNode(state,
-                                                                                            setpoint,
-                                                                                            ErrorsFound,
-                                                                                            Node::ConnectionObjectType::TemperingValve,
-                                                                                            name,
-                                                                                            Node::FluidType::Water,
-                                                                                            Node::ConnectionType::SetPoint,
-                                                                                            Node::CompFluidStream::Primary,
-                                                                                            Node::ObjectIsNotParent);
-
-            // Get Pump outlet
-            state.dataPlantValves->TemperValve(Item).PltPumpOutletNodeNum = GetOnlySingleNode(state,
-                                                                                              pumpOutlet,
+        if (objects != ip->epJSON.end()) {
+            for (auto const &[key, fields] : objects.value().items()) {
+                ++Item;
+                ip->markObjectAsUsed(CurrentModuleObject, key);
+                auto const &props = ip->getObjectSchemaProps(state, CurrentModuleObject);
+                auto const name = Util::makeUPPER(key);
+                auto const inlet = ip->getAlphaFieldValue(fields, props, "inlet_node_name");
+                auto const outlet = ip->getAlphaFieldValue(fields, props, "outlet_node_name");
+                auto const source = ip->getAlphaFieldValue(fields, props, "stream_2_source_node_name");
+                auto const setpoint = ip->getAlphaFieldValue(fields, props, "temperature_setpoint_node_name");
+                auto const pumpOutlet = ip->getAlphaFieldValue(fields, props, "pump_outlet_node_name");
+                state.dataPlantValves->TemperValve(Item).Name = name;
+                // Get Plant Inlet Node
+                state.dataPlantValves->TemperValve(Item).PltInletNodeNum = GetOnlySingleNode(state,
+                                                                                             inlet,
+                                                                                             ErrorsFound,
+                                                                                             Node::ConnectionObjectType::TemperingValve,
+                                                                                             name,
+                                                                                             Node::FluidType::Water,
+                                                                                             Node::ConnectionType::Inlet,
+                                                                                             Node::CompFluidStream::Primary,
+                                                                                             Node::ObjectIsNotParent);
+                // Get Plant Outlet Node
+                state.dataPlantValves->TemperValve(Item).PltOutletNodeNum = GetOnlySingleNode(state,
+                                                                                              outlet,
                                                                                               ErrorsFound,
                                                                                               Node::ConnectionObjectType::TemperingValve,
                                                                                               name,
                                                                                               Node::FluidType::Water,
-                                                                                              Node::ConnectionType::Sensor,
+                                                                                              Node::ConnectionType::Outlet,
                                                                                               Node::CompFluidStream::Primary,
                                                                                               Node::ObjectIsNotParent);
 
-            // Note most checks on user input are made in second pass thru init routine
+                // Get Stream 2 Source Node
+                state.dataPlantValves->TemperValve(Item).PltStream2NodeNum = GetOnlySingleNode(state,
+                                                                                               source,
+                                                                                               ErrorsFound,
+                                                                                               Node::ConnectionObjectType::TemperingValve,
+                                                                                               name,
+                                                                                               Node::FluidType::Water,
+                                                                                               Node::ConnectionType::Sensor,
+                                                                                               Node::CompFluidStream::Primary,
+                                                                                               Node::ObjectIsNotParent);
+                // Get Mixed water Setpoint
+                state.dataPlantValves->TemperValve(Item).PltSetPointNodeNum = GetOnlySingleNode(state,
+                                                                                                setpoint,
+                                                                                                ErrorsFound,
+                                                                                                Node::ConnectionObjectType::TemperingValve,
+                                                                                                name,
+                                                                                                Node::FluidType::Water,
+                                                                                                Node::ConnectionType::SetPoint,
+                                                                                                Node::CompFluidStream::Primary,
+                                                                                                Node::ObjectIsNotParent);
 
-            TestCompSet(state, CurrentModuleObject, name, inlet, outlet, "Supply Side Water Nodes");
+                // Get Pump outlet
+                state.dataPlantValves->TemperValve(Item).PltPumpOutletNodeNum = GetOnlySingleNode(state,
+                                                                                                  pumpOutlet,
+                                                                                                  ErrorsFound,
+                                                                                                  Node::ConnectionObjectType::TemperingValve,
+                                                                                                  name,
+                                                                                                  Node::FluidType::Water,
+                                                                                                  Node::ConnectionType::Sensor,
+                                                                                                  Node::CompFluidStream::Primary,
+                                                                                                  Node::ObjectIsNotParent);
+
+                // Note most checks on user input are made in second pass thru init routine
+
+                TestCompSet(state, CurrentModuleObject, name, inlet, outlet, "Supply Side Water Nodes");
+            }
         }
 
         for (Item = 1; Item <= state.dataPlantValves->NumTemperingValves; ++Item) {

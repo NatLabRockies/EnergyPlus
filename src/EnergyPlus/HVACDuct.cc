@@ -197,38 +197,35 @@ namespace HVACDuct {
         auto &ip = state.dataInputProcessing->inputProcessor;
         auto const objects = ip->epJSON.find(cCurrentModuleObject);
         int DuctNum = 0;
-        if (objects != ip->epJSON.end()) for (auto const &[key, fields] : objects.value().items()) {
-            ++DuctNum;
-            ip->markObjectAsUsed(cCurrentModuleObject, key);
-            auto const &props = ip->getObjectSchemaProps(state, cCurrentModuleObject);
-            auto const name = Util::makeUPPER(key);
-            auto const inlet = ip->getAlphaFieldValue(fields, props, "inlet_node_name");
-            auto const outlet = ip->getAlphaFieldValue(fields, props, "outlet_node_name");
-            state.dataHVACDuct->Duct(DuctNum).Name = name;
-            state.dataHVACDuct->Duct(DuctNum).InletNodeNum = GetOnlySingleNode(state,
-                                                                               inlet,
-                                                                               ErrorsFound,
-                                                                               Node::ConnectionObjectType::Duct,
-                                                                               name,
-                                                                               Node::FluidType::Air,
-                                                                               Node::ConnectionType::Inlet,
-                                                                               Node::CompFluidStream::Primary,
-                                                                               Node::ObjectIsNotParent);
-            state.dataHVACDuct->Duct(DuctNum).OutletNodeNum = GetOnlySingleNode(state,
-                                                                                outlet,
-                                                                                ErrorsFound,
-                                                                                Node::ConnectionObjectType::Duct,
-                                                                                name,
-                                                                                Node::FluidType::Air,
-                                                                                Node::ConnectionType::Outlet,
-                                                                                Node::CompFluidStream::Primary,
-                                                                                Node::ObjectIsNotParent);
-            TestCompSet(state,
-                        cCurrentModuleObject,
-                        name,
-                        inlet,
-                        outlet,
-                        "Air Nodes");
+        if (objects != ip->epJSON.end()) {
+            for (auto const &[key, fields] : objects.value().items()) {
+                ++DuctNum;
+                ip->markObjectAsUsed(cCurrentModuleObject, key);
+                auto const &props = ip->getObjectSchemaProps(state, cCurrentModuleObject);
+                auto const name = Util::makeUPPER(key);
+                auto const inlet = ip->getAlphaFieldValue(fields, props, "inlet_node_name");
+                auto const outlet = ip->getAlphaFieldValue(fields, props, "outlet_node_name");
+                state.dataHVACDuct->Duct(DuctNum).Name = name;
+                state.dataHVACDuct->Duct(DuctNum).InletNodeNum = GetOnlySingleNode(state,
+                                                                                   inlet,
+                                                                                   ErrorsFound,
+                                                                                   Node::ConnectionObjectType::Duct,
+                                                                                   name,
+                                                                                   Node::FluidType::Air,
+                                                                                   Node::ConnectionType::Inlet,
+                                                                                   Node::CompFluidStream::Primary,
+                                                                                   Node::ObjectIsNotParent);
+                state.dataHVACDuct->Duct(DuctNum).OutletNodeNum = GetOnlySingleNode(state,
+                                                                                    outlet,
+                                                                                    ErrorsFound,
+                                                                                    Node::ConnectionObjectType::Duct,
+                                                                                    name,
+                                                                                    Node::FluidType::Air,
+                                                                                    Node::ConnectionType::Outlet,
+                                                                                    Node::CompFluidStream::Primary,
+                                                                                    Node::ObjectIsNotParent);
+                TestCompSet(state, cCurrentModuleObject, name, inlet, outlet, "Air Nodes");
+            }
         }
 
         // No output variables
