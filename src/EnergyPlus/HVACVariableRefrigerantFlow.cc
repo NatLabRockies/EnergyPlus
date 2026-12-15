@@ -12604,17 +12604,22 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         state.dataHVACVarRefFlow->LoopDXHeatCoilRTF = 0.0;
     }
 
-    Real64 OnOffFanPartLoadFraction = 1.0;
     auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
-    if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
-        OnOffFanPartLoadFraction = state.dataHVACGlobal->OnOffFanPartLoadFraction;
-    }
     // if draw through, simulate coils then fan
     if (this->fanPlace == HVAC::FanPlace::DrawThru) {
         auto *fan = state.dataFans->fans(vrfTU.FanIndex);
         if (vrfTU.fanType == HVAC::FanType::SystemModel) {
             if (OnOffAirFlowRatio > 0.0) {
-                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, OnOffFanPartLoadFraction, 0, 0, _);
+                Real64 fanRuntime = 1.0;
+                if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
+                    fanRuntime = state.dataHVACGlobal->OnOffFanPartLoadFraction;
+                    if (state.dataHVACVarRefFlow->LoopDXCoolCoilRTF > 0.0 &&
+                        static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
+                        // The cooling coil supplies its corrected runtime through the shared PLF. Apply it only as fan on-time.
+                        state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+                    }
+                }
+                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, fanRuntime, 0, 0, _);
             } else {
                 fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
             }
