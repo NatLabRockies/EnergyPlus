@@ -151,6 +151,8 @@ namespace LiquidCooledITEPlantComponents {
         Real64 effectiveThermalResistance = 0.0; // effective cold-plate thermal resistance at current conditions, per plate [K/W]
         Real64 auxElecPower = 0.0;               // auxiliary electric power, all plates (0 when unavailable) [W]
         Real64 auxElecEnergy = 0.0;              // [J]
+        Real64 itScheduleElecPower = 0.0;        // electricity of the IT equipment load schedule, per copy of the zone [W]
+        Real64 itScheduleElecEnergy = 0.0;       // [J]
 
         virtual ~CoilCoolingITEColdPlateData() = default;
         CoilCoolingITEColdPlateData() = default;

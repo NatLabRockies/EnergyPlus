@@ -1758,6 +1758,71 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingCapacity)
     EXPECT_DOUBLE_EQ(1.0, coldPlate.loadFractionRemoved);
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ScheduleLoadElectricity)
+{
+    // The IT equipment of the load schedule is interior equipment electricity in the zone of the plate, also when the plate is unavailable
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Zone,
+          ZONE ONE,              !- Name
+          0,                     !- Direction of Relative North
+          0,                     !- X Origin
+          0,                     !- Y Origin
+          0,                     !- Z Origin
+          1,                     !- Type
+          2,                     !- Multiplier
+          autocalculate,         !- Ceiling Height
+          autocalculate;         !- Volume
+
+        Schedule:Constant,
+          Plate Load,            !- Name
+          ,                      !- Schedule Type Limits Name
+          400.0;                 !- Hourly Value
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate,                 !- Name
+          ,                      !- Availability Schedule Name
+          Plate Inlet,           !- Inlet Node
+          Plate Outlet,          !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          0.001,                 !- Nominal Liquid Flow Rate
+          0.001,                 !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          ZONE ONE,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          Supplemental ITE,      !- End-Use Subcategory
+          Plate Load;            !- IT Equipment Load Schedule Name
+    )IDF"));
+    getPairedITEquipmentInput(*state);
+    auto &plate = state->dataLiquidCooledITE->coldPlates[0];
+    plate.oneTimeInit_new(*state);
+    int const meter = GetMeterIndex(*state, "SUPPLEMENTAL ITE:INTERIOREQUIPMENT:ELECTRICITY");
+    ASSERT_GE(meter, 0);
+
+    connectToPlantLoop(*state, plate);
+    plate.sizeColdPlate(*state);
+    plate.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);
+    plate.plantLoc.side->FlowLock = DataPlant::FlowLock::Locked;
+    state->dataHVACGlobal->TimeStepSysSec = 300.0;
+    Real64 plantLoad = 0.0;
+    plate.simulate(*state, plate.plantLoc, true, plantLoad, true);
+
+    // Two plates, one in each copy of the zone; the meter applies the zone multiplier
+    EXPECT_DOUBLE_EQ(2.0, plate.plateCount());
+    EXPECT_DOUBLE_EQ(400.0, plate.itScheduleElecPower);
+    EXPECT_DOUBLE_EQ(400.0 * 300.0, plate.itScheduleElecEnergy);
+    EXPECT_DOUBLE_EQ(2.0 * 400.0 * 300.0, GetInstantMeterValue(*state, meter, OutputProcessor::TimeStepType::System));
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
 {
     using DataHeatBalance::LiquidITERptVars;

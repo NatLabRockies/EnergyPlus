@@ -178,6 +178,34 @@ void CoilCoolingITEColdPlateData::setupOutputVariables(EnergyPlusData &state)
                         OutputProcessor::Group::Plant,
                         OutputProcessor::EndUseCat::Cooling,
                         this->endUseSubcategory);
+    if (this->itLoadSchedule != nullptr && !this->spaceGainDevices.empty()) {
+        int const spaceNum = this->spaceGainDevices.front().spaceNum;
+        auto const &zone = state.dataHeatBal->Zone(state.dataHeatBal->space(spaceNum).zoneNum);
+        // A plate assigned to a zone with several spaces has no single space type
+        std::string const spaceType = (this->spaceGainDevices.size() == 1) ? state.dataHeatBal->space(spaceNum).spaceType : std::string();
+        SetupOutputVariable(state,
+                            "Coil Cooling ITE Cold Plate IT Equipment Electricity Rate",
+                            Constant::Units::W,
+                            this->itScheduleElecPower,
+                            OutputProcessor::TimeStepType::System,
+                            OutputProcessor::StoreType::Average,
+                            this->name);
+        SetupOutputVariable(state,
+                            "Coil Cooling ITE Cold Plate IT Equipment Electricity Energy",
+                            Constant::Units::J,
+                            this->itScheduleElecEnergy,
+                            OutputProcessor::TimeStepType::System,
+                            OutputProcessor::StoreType::Sum,
+                            this->name,
+                            Constant::eResource::Electricity,
+                            OutputProcessor::Group::Building,
+                            OutputProcessor::EndUseCat::InteriorEquipment,
+                            this->endUseSubcategory,
+                            zone.Name,
+                            zone.Multiplier,
+                            zone.ListMultiplier,
+                            spaceType);
+    }
     SetupOutputVariable(state,
                         "Coil Cooling ITE Cold Plate Effective Thermal Resistance",
                         Constant::Units::K_W,
@@ -767,6 +795,10 @@ void CoilCoolingITEColdPlateData::report(EnergyPlusData &state)
     this->heatRemovedByFluidEnergy = this->heatRemovedByFluid * reportingInterval;
     this->auxElecEnergy = this->auxElecPower * reportingInterval;
     this->zoneHeatGainEnergy = this->zoneHeatGainRate * reportingInterval;
+    // The scheduled IT equipment uses electricity whether or not the plate is available
+    this->itScheduleElecPower =
+        (this->itLoadSchedule != nullptr) ? (this->plateCount() / this->plateZoneMultiplier) * this->itLoadSchedule->getCurrentVal() : 0.0;
+    this->itScheduleElecEnergy = this->itScheduleElecPower * reportingInterval;
 
     PlantUtilities::SafeCopyPlantNode(state, this->inletNode, this->outletNode);
     state.dataLoopNodes->Node(this->outletNode).Temp = this->outletTemp;

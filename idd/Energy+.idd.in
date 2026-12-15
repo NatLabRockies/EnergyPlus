@@ -64148,6 +64148,8 @@ Coil:Cooling:ITE:ColdPlate,
        \default ConstantFlow
   A9 , \field End-Use Subcategory
        \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.
+       \note Applies to the auxiliary electricity (Cooling end use) and to the electricity of the
+       \note IT Equipment Load Schedule Name (InteriorEquipment end use).
        \type alpha
        \retaincase
        \default General
@@ -64155,6 +64157,7 @@ Coil:Cooling:ITE:ColdPlate,
        \note Optional schedule specifying an IT equipment heat load in watts added to any load set by
        \note a paired ElectricEquipment:ITE:LiquidCooled object. When both are present their
        \note contributions are summed. When no paired object exists this schedule is the sole load source.
+       \note The scheduled load is also metered as interior equipment electricity in the zone of the Zone or Space Name.
        \type object-list
        \object-list ScheduleNames
   N7,  \field Sizing Factor

@@ -9595,11 +9595,13 @@ This choice field specifies how the liquid coolant flow rate is controlled. The 
 
 \paragraph{Field: End-Use Subcategory}\label{field-end-use-subcategory-coilcoolingitecoldplate}
 
-This alpha field allows the auxiliary electric energy to be assigned to a user-defined end-use subcategory, such as ``Coolant Distribution'', that is reported in the End Uses By Subcategory table of the annual building utility performance summary (ABUPS) report. Any text may be used. If this field is blank, the subcategory ``General'' is used.
+This alpha field allows the electric energy of the cold plate to be assigned to a user-defined end-use subcategory that is reported in the End Uses By Subcategory table of the annual building utility performance summary (ABUPS) report. The subcategory applies to the auxiliary electric energy, under the Cooling end use, and to the electric energy of the IT equipment of the \emph{IT Equipment Load Schedule Name}, under the Interior Equipment end use. Any text may be used. If this field is blank, the subcategory ``General'' is used.
 
 \paragraph{Field: IT Equipment Load Schedule Name}\label{field-it-equipment-load-schedule-name-coilcoolingitecoldplate}
 
 This optional alpha field contains the name of a schedule (ref: Schedules) with the IT equipment heat load, in W. The load is added to any load provided by a paired \textbf{ElectricEquipment:ITE:LiquidCooled} object. When there is no paired object, this schedule is the only source of load. A cold plate with a load schedule must be on a demand-side branch of a plant or condenser loop. The schedule is the load of one cold plate: with N cold plates represented by the object (see the field \emph{Follow IT Equipment Multipliers}), the load of the paired object is divided by its multiplier and this schedule is added per cold plate. The schedule values must not be negative. If this field is blank, no load is taken from a schedule.
+
+The scheduled IT equipment converts its electricity use into heat, so its load is also metered as electricity, whether or not the cold plate is available. It is metered on InteriorEquipment:Electricity, Electricity:Building, and Electricity:Facility, in the zone of the \emph{Zone or Space Name}, under the subcategory of the field \emph{End-Use Subcategory}. The load of a paired \textbf{ElectricEquipment:ITE:LiquidCooled} object is metered by that object.
 
 \paragraph{Field: Sizing Factor}\label{field-sizing-factor-coilcoolingitecoldplate}
 
@@ -9682,6 +9684,10 @@ A cold plate object stands for N identical cold plates, as set by the field \emp
 \item
   HVAC,Sum,Coil Cooling ITE Cold Plate Auxiliary Electric Energy {[}J{]}
 \item
+  HVAC,Average,Coil Cooling ITE Cold Plate IT Equipment Electricity Rate {[}W{]}
+\item
+  HVAC,Sum,Coil Cooling ITE Cold Plate IT Equipment Electricity Energy {[}J{]}
+\item
   HVAC,Average,Coil Cooling ITE Cold Plate Effective Thermal Resistance {[}K/W{]}
 \end{itemize}
 
@@ -9716,6 +9722,12 @@ This output is the mass flow rate of liquid coolant through the cold plate, in k
 \paragraph{Coil Cooling ITE Cold Plate Auxiliary Electric Energy {[}J{]}}\label{coil-cooling-ite-cold-plate-auxiliary-electric-energy-j}
 
 These outputs are the auxiliary electric power and energy consumption of the cold plate, in W and J respectively. They are equal to N times the \emph{Auxiliary Electric Power} when the cold plate is available, and 0 otherwise. The energy is metered on Cooling:Electricity, Electricity:Plant, and Electricity:Facility, and appears in the End Uses By Subcategory table of the ABUPS report under the subcategory entered in the field \emph{End-Use Subcategory}.
+
+\paragraph{Coil Cooling ITE Cold Plate IT Equipment Electricity Rate {[}W{]}}\label{coil-cooling-ite-cold-plate-it-equipment-electricity-rate-w}
+
+\paragraph{Coil Cooling ITE Cold Plate IT Equipment Electricity Energy {[}J{]}}\label{coil-cooling-ite-cold-plate-it-equipment-electricity-energy-j}
+
+These outputs are the electric power and energy of the IT equipment of the \emph{IT Equipment Load Schedule Name}, in W and J respectively. They are available only when that field is not blank. They are per copy of the zone: N times the schedule value divided by the multiplier of the zone of the \emph{Zone or Space Name}, as for the zone heat gain. They do not depend on the availability of the cold plate. The energy is metered on InteriorEquipment:Electricity, Electricity:Building, and Electricity:Facility, with the zone multipliers applied, and appears in the End Uses By Subcategory table of the ABUPS report under the subcategory entered in the field \emph{End-Use Subcategory}.
 
 \paragraph{Coil Cooling ITE Cold Plate Effective Thermal Resistance {[}K/W{]}}\label{coil-cooling-ite-cold-plate-effective-thermal-resistance-kw}
 
