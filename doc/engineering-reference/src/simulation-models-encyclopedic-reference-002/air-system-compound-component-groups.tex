@@ -62,7 +62,7 @@ The unitary system operates based on the user-specified (or autosized) design su
 
 \paragraph{Cycling airflow, part-load ratio, and runtime fraction}\label{unitary-system-cycling-airflow}
 
-For load based control with cycling fan operation, the airflow calculation includes supplemental heating. For single-speed on/off operation with no economizer airflow request, the requested fan cycling fraction is:
+For load based control with cycling fan operation, the airflow calculation includes supplemental heating during heating operation without a dehumidification load. For single-speed on/off operation with no economizer airflow request, the requested fan cycling fraction is:
 
 \begin{equation}
 f_{fan,request} = \max\left(PLR_{primary}, PLR_{supplemental}\right)
@@ -84,7 +84,7 @@ Cycling losses introduce a distinction between part-load ratio and runtime fract
 RTF_{coil} = \min\left(1,\frac{PLR_{coil}}{PLF_{coil}(PLR_{coil})}\right)
 \end{equation}
 
-For single-speed DX operation, the coil supplies a part-load fraction correction to Fan:OnOff or the discrete-speed Fan:SystemModel. A blow-through fan is re-simulated after the primary coil to incorporate this correction. A continuous-speed Fan:SystemModel still follows the unitary system's cycling airflow request, but calculates fan power from its flow-power curve and does not use this runtime correction. For a single-speed fan operating at its design on-cycle flow with zero off-cycle airflow, the resulting average fan electric power is:
+For single-speed DX operation, the coil supplies a part-load fraction correction to Fan:OnOff or the discrete-speed Fan:SystemModel. A blow-through fan is re-simulated after the primary coil to incorporate this correction. A continuous-speed Fan:SystemModel follows the same cycling airflow request and applies this correction to its runtime when it cycles off for part of the timestep; its power is calculated from its flow-power curve. For a single-speed fan operating at its design on-cycle flow with zero off-cycle airflow, the resulting average fan electric power is:
 
 \begin{equation}
 \overline{P}_{fan} = P_{fan,on}\min\left(1,\frac{f_{fan,request}}{PLF_{fan}}\right)
@@ -179,7 +179,7 @@ Tolerance = 0.001 \ge \frac{{\left( {UnitarySystemCoolingLoad - {Q_{UnitarySyste
 
 where \({Q_{UnitarySystem}}\) is the unitary system delivered sensible capacity (W).
 
-If the unitary system has been specified with cycling fan/cycling coil (AUTO fan), then for cooling-only operation with zero off-cycle airflow and no economizer airflow request, the average air mass flow rate is the cooling on-cycle air mass flow rate multiplied by the cooling PartLoadRatio. With zero off-cycle airflow, the air conditions at nodes downstream of the cooling coil represent the flowing-air values when the coil is operating. For fan cycling when dehumidification reheat or economizer operation also requests airflow, see \hyperref[unitary-system-cycling-airflow]{Cycling airflow, part-load ratio, and runtime fraction}.
+If the unitary system has been specified with cycling fan/cycling coil (AUTO fan), then for cooling-only operation with zero off-cycle airflow and no economizer airflow request, the average air mass flow rate is the cooling on-cycle air mass flow rate multiplied by the cooling PartLoadRatio. With zero off-cycle airflow, the air conditions at nodes downstream of the cooling coil represent the flowing-air values when the coil is operating. During CoolReheat dehumidification, supplemental reheat does not increase airflow, which continues to follow the cooling PartLoadRatio. For fan cycling when economizer operation also requests airflow, see \hyperref[unitary-system-cycling-airflow]{Cycling airflow, part-load ratio, and runtime fraction}.
 
 If the fan operates continuously (i.e., when the supply air fan operating mode schedule values are NOT equal to 0), the operating air mass flow rate through the unitary system is calculated as the average of the user-specified air flow rate when the cooling coil is ON and the user-specified air flow rate when the cooling coil is OFF (user-specified supply air volumetric flow rates converted to dry air mass flow rates).
 
