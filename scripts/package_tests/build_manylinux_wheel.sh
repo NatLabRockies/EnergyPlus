@@ -12,6 +12,11 @@ outdir=${1:?Usage: build_manylinux_wheel.sh WHEELHOUSE}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+# Third-party diagnostics use __FILE__; keep source and build paths relative in the wheel.
+map_flags="-ffile-prefix-map=\"$PWD\"=. -ffile-prefix-map=\"$work/cmake\"=."
+export CFLAGS="${CFLAGS:+$CFLAGS }$map_flags"
+export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }$map_flags"
+
 /opt/python/cp312-cp312/bin/python -m venv "$work/frontend"
 python="$work/frontend/bin/python"
 "$python" -m pip install build

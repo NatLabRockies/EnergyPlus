@@ -138,12 +138,18 @@ def verify(wheel: Path, manifest: Path) -> None:
 
         install_dir = Path(tmp).resolve()
         archive.extractall(install_dir)
+        source_dir = Path(__file__).resolve().parents[2]
+        build_dir = manifest.resolve().parent
         binaries = set()
         for name in sorted(files):
             binary = install_dir / name
             with binary.open("rb") as stream:
                 if stream.read(4) != b"\x7fELF":
                     continue
+                contents = stream.read()
+            for root in (source_dir, build_dir):
+                if b"\0" + os.fsencode(root) + b"/" in contents:
+                    raise ValueError(f"{name} embeds an absolute path under {root}")
             binaries.add(name)
             binary.chmod(0o755)
             verify_elf(binary, install_dir)
