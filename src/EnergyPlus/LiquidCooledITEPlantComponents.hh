@@ -163,7 +163,7 @@ namespace LiquidCooledITEPlantComponents {
         Real64 itScheduleElecPower = 0.0;        // electricity of the IT equipment load schedule, per copy of the zone [W]
         Real64 itScheduleElecEnergy = 0.0;       // [J]
 
-        virtual ~CoilCoolingITEColdPlateData() = default;
+        ~CoilCoolingITEColdPlateData() override = default;
         CoilCoolingITEColdPlateData() = default;
 
         void
@@ -173,6 +173,14 @@ namespace LiquidCooledITEPlantComponents {
         {
         }
         void oneTimeInit_new(EnergyPlusData &state) override;
+        struct NominalFlowSizing
+        {
+            Real64 flowRate;   // nominal volume flow per plate [m3/s]
+            Real64 designLoad; // load used to size the nominal flow [W]
+            Real64 maxITELoad;
+            Real64 sizingLoadLimit;
+        };
+        NominalFlowSizing calcNominalFlowSizing(EnergyPlusData &state);
         void sizeColdPlate(EnergyPlusData &state);
         Real64 getDesignConductance(EnergyPlusData &state, Real64 inletTemperature) const;
         void checkDesignLoadCapability(EnergyPlusData &state, Real64 maxITELoad, Real64 designLoad, Real64 sizingLoadLimit);

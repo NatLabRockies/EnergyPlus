@@ -2026,10 +2026,23 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneSizingCapacity)
     coldPlate.calcZoneSizingGain(*state);
     EXPECT_NEAR(load - lmtdCapacity, coldPlate.zoneHeatGainRate, 1.0e-6);
 
-    // With an autosized nominal flow rate, LMTD uses the thermal resistance as an upper bound
+    // Before plant sizing, an autosized LMTD plate has the same attainable capacity as one with the equivalent specified flow.
+    coldPlate.nominalFlowSizingBasis = NominalFlowSizingBasis::MaximumITELoad;
+    coldPlate.itLoadSchedule = Sched::AddScheduleConstant(*state, "Plate load", load);
+    coldPlate.loadFromITEquipment = 0.0;
     coldPlate.nominalFlowRateWasAutoSized = true;
+    coldPlate.nominalFlowRate = DataSizing::AutoSize;
+    coldPlate.maximumFlowRateWasAutoSized = true;
+    coldPlate.maximumFlowRate = DataSizing::AutoSize;
+    Real64 const lmtdLoadLimit = loopDeltaT / (nominalResistance * std::log(temperatureDifference / (temperatureDifference - loopDeltaT)));
     coldPlate.calcZoneSizingGain(*state);
-    EXPECT_NEAR(load - resistanceLimit, coldPlate.zoneHeatGainRate, 1.0e-9);
+    EXPECT_NEAR(load - lmtdLoadLimit, coldPlate.zoneHeatGainRate, 1.0e-6);
+    EXPECT_NEAR(lmtdLoadLimit / load, coldPlate.loadFractionRemoved, 1.0e-9);
+
+    coldPlate.nominalFlowRateWasAutoSized = false;
+    coldPlate.nominalFlowRate = lmtdLoadLimit / (loopDeltaT * cp * rho);
+    coldPlate.calcZoneSizingGain(*state);
+    EXPECT_NEAR(load - lmtdLoadLimit, coldPlate.zoneHeatGainRate, 1.0e-6);
 
     // An unavailable plate releases its whole load
     coldPlate.availabilitySchedule = Sched::GetScheduleAlwaysOff(*state);

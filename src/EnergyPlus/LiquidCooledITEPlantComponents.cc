@@ -345,10 +345,9 @@ Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state,
     return logMeanTemperatureDifference / adjustedThermalResistance;
 }
 
-void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
+CoilCoolingITEColdPlateData::NominalFlowSizing CoilCoolingITEColdPlateData::calcNominalFlowSizing(EnergyPlusData &state)
 {
     static constexpr std::string_view routineName("sizeColdPlate");
-    static constexpr std::string_view objectType("Coil:Cooling:ITE:ColdPlate");
 
     int const plantSizingNum = this->plantLoc.loop->PlantSizNum;
 
@@ -410,6 +409,17 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
         }
     }
 
+    return {designFlowRate, designLoad, maxITELoad, sizingLoadLimit};
+}
+
+void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
+{
+    static constexpr std::string_view routineName("sizeColdPlate");
+    static constexpr std::string_view objectType("Coil:Cooling:ITE:ColdPlate");
+
+    int const plantSizingNum = this->plantLoc.loop->PlantSizNum;
+    bool const loadBased = this->nominalFlowSizingBasis == NominalFlowSizingBasis::MaximumITELoad;
+    auto const sizing = this->calcNominalFlowSizing(state);
     if (this->nominalFlowRateWasAutoSized) {
         if (plantSizingNum == 0) {
             ShowFatalError(
@@ -417,12 +427,12 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
                 std::format("sizeColdPlate: A Sizing:Plant object could not be found for the loop that includes this Cold Plate object  =\"{}\"",
                             this->name));
         }
-        if (designFlowRate <= 0.0) {
+        if (sizing.flowRate <= 0.0) {
             ShowSevereError(state, std::format("{}: Coil:Cooling:ITE:ColdPlate \"{}\"", routineName, this->name));
             ShowContinueError(state,
                               std::format("Autosizing the nominal liquid flow rate requires a design load greater than 0 W, but the calculated "
                                           "design load is {:.2f} W.",
-                                          designLoad));
+                                          sizing.designLoad));
             if (loadBased) {
                 ShowContinueError(state,
                                   std::format("Maximum Case Temperature = {:.2f} C; plant loop design supply (cold plate inlet) temperature "
@@ -445,7 +455,7 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
             ShowContinueError(state, "Alternatively, enter a hard-sized Nominal Liquid Flow Rate instead of Autosize.");
             ShowFatalError(state, std::format("{}: Preceding condition causes termination.", routineName));
         }
-        this->nominalFlowRate = designFlowRate;
+        this->nominalFlowRate = sizing.flowRate;
         if (state.dataPlnt->PlantFinalSizesOkayToReport) {
             BaseSizer::reportSizerOutput(state, objectType, this->name, "Design Size Nominal Liquid Flow Rate [m3/s]", this->nominalFlowRate);
         }
@@ -453,19 +463,19 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
             BaseSizer::reportSizerOutput(state, objectType, this->name, "Initial Design Size Nominal Liquid Flow Rate [m3/s]", this->nominalFlowRate);
         }
     } else if (state.dataPlnt->PlantFinalSizesOkayToReport) {
-        if (designFlowRate > 0.0) {
+        if (sizing.flowRate > 0.0) {
             BaseSizer::reportSizerOutput(state,
                                          objectType,
                                          this->name,
                                          "Design Size Nominal Liquid Flow Rate [m3/s]",
-                                         designFlowRate,
+                                         sizing.flowRate,
                                          "User-Specified Nominal Liquid Flow Rate [m3/s]",
                                          this->nominalFlowRate);
             if (state.dataGlobal->DisplayExtraWarnings &&
-                (std::abs(designFlowRate - this->nominalFlowRate) / this->nominalFlowRate) > state.dataSize->AutoVsHardSizingThreshold) {
+                (std::abs(sizing.flowRate - this->nominalFlowRate) / this->nominalFlowRate) > state.dataSize->AutoVsHardSizingThreshold) {
                 ShowMessage(state, std::format("sizeColdPlate: Potential issue with equipment sizing for {}", this->name));
                 ShowContinueError(state, std::format("User-Specified Nominal Liquid Flow Rate of {:.5f} [m3/s]", this->nominalFlowRate));
-                ShowContinueError(state, std::format("differs from Design Size Nominal Liquid Flow Rate of {:.5f} [m3/s]", designFlowRate));
+                ShowContinueError(state, std::format("differs from Design Size Nominal Liquid Flow Rate of {:.5f} [m3/s]", sizing.flowRate));
                 ShowContinueError(state, "This may, or may not, indicate mismatched component sizes.");
                 ShowContinueError(state, "Verify that the value entered is intended and is consistent with other components.");
             }
@@ -498,8 +508,8 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
         }
     }
 
-    if (designLoad > 0.0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
-        BaseSizer::reportSizerOutput(state, objectType, this->name, "Design Size Design Load [W]", designLoad);
+    if (sizing.designLoad > 0.0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
+        BaseSizer::reportSizerOutput(state, objectType, this->name, "Design Size Design Load [W]", sizing.designLoad);
     }
 
     // The sizing results are for one cold plate; N tells how many cold plates the object stands for
@@ -507,8 +517,8 @@ void CoilCoolingITEColdPlateData::sizeColdPlate(EnergyPlusData &state)
         BaseSizer::reportSizerOutput(state, objectType, this->name, "Number of Cold Plates Represented", this->plateCount());
     }
 
-    if (loadBased && maxITELoad > 0.0 && plantSizingNum > 0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
-        this->checkDesignLoadCapability(state, maxITELoad, designLoad, sizingLoadLimit);
+    if (loadBased && sizing.maxITELoad > 0.0 && plantSizingNum > 0 && state.dataPlnt->PlantFinalSizesOkayToReport) {
+        this->checkDesignLoadCapability(state, sizing.maxITELoad, sizing.designLoad, sizing.sizingLoadLimit);
     }
 
     bool sharesBranchFlow = false;
@@ -673,9 +683,11 @@ void CoilCoolingITEColdPlateData::calcZoneSizingGain(EnergyPlusData &state)
         heatRemovedPerPlate = load;
         if (this->plantLoc.loop != nullptr && this->plantLoc.loop->PlantSizNum > 0) {
             Real64 const inletTemperature = state.dataSize->PlantSizData(this->plantLoc.loop->PlantSizNum).ExitTemp;
-            // An autosized flow rate is not sized before the plant: the thermal resistance then bounds the heat transfer at any flow
-            Real64 const conductance =
-                this->nominalFlowRateWasAutoSized ? 1.0 / this->getDesignResistance(state) : this->getDesignConductance(state, inletTemperature);
+            // Zone sizing precedes plant sizing. The design flow can be calculated as soon as the loop sizing data is available.
+            if (this->nominalFlowRate == DataSizing::AutoSize) {
+                this->nominalFlowRate = this->calcNominalFlowSizing(state).flowRate;
+            }
+            Real64 const conductance = this->getDesignConductance(state, inletTemperature);
             heatRemovedPerPlate = std::min(load, conductance * std::max(0.0, this->maximumCaseTemperature - inletTemperature));
         }
     }

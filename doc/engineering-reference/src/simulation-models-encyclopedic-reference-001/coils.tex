@@ -7970,7 +7970,7 @@ Sizing and the capacity check assume that the plate inlet is at \(T_{in,d}\). A 
 
 The nominal and maximum mass flow rates used in the operating calculations are the volume flow rates multiplied by the density. The density is evaluated at the design inlet temperature of the Sizing:Plant object.
 
-Zone sizing runs before the plant is simulated or sized. An unavailable cold plate releases its whole load to its zone or space. An available plate releases the part of its load above \(\dot{Q}_{cap}\), evaluated at \(T_{in,d}\) with the specified flow rates as in the sizing check above. When the nominal flow rate is autosized, it is not known yet, and \(\dot{Q}_{limit}\) is used instead. It bounds the heat transfer at any flow for both methods. Without a Sizing:Plant object, an available plate is assumed to remove its whole load. A plate downstream of another plate in series has a warmer inlet than \(T_{in,d}\), so its shortfall is underestimated.
+Zone sizing runs before the plant is simulated or sized. An unavailable cold plate releases its whole load to its zone or space. An available plate releases the part of its load above \(\dot{Q}_{cap}\), evaluated at \(T_{in,d}\) using the nominal flow for \textbf{ConstantFlow} and the maximum flow for either variable-flow mode. Zone sizing uses the same nominal flow calculation as plant sizing when the nominal flow is autosized. An autosized maximum flow equals the nominal flow. Without a Sizing:Plant object, an available plate is assumed to remove its whole load. A plate downstream of another plate in series has a warmer inlet than \(T_{in,d}\), so its shortfall is underestimated.
 
 \subsubsection{IT Equipment and Zone Multipliers}\label{zone-multipliers-coilcoolingitecoldplate}
 
