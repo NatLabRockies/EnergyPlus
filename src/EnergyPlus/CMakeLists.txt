@@ -940,6 +940,12 @@ add_custom_target(setup_pyapi
 # which will ensure it's run (beforehand, at **build** not configure time)
 add_dependencies(energyplus setup_pyapi)
 
+if(SKBUILD)
+  # Install only the products of the energyplus target during a wheel build.
+  install(TARGETS energyplus energyplusapi DESTINATION pyenergyplus/_runtime COMPONENT PythonWheel)
+  install(DIRECTORY "$<TARGET_FILE_DIR:energyplus>/pyenergyplus" DESTINATION . COMPONENT PythonWheel)
+endif()
+
 if(NOT BUILD_STATIC_ENERGYPLUS_API)
   install(
     TARGETS energyplusapi energyplus

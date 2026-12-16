@@ -1,3 +1,32 @@
+[build-system]
+requires = ["scikit-build-core>=1.0", "packaging"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "energyplus"
+dynamic = ["version"]
+description = "EnergyPlus building energy simulation engine"
+readme = "README.md"
+authors = [{name = "United States Department of Energy"}]
+requires-python = ">=3.12"
+license-files = ["LICENSE.txt"]
+
+[project.urls]
+Source = "https://github.com/NatLabRockies/EnergyPlus"
+
+[[tool.dynamic-metadata]]
+provider = {path = "cmake", module = "wheel_version"}
+
+[tool.scikit-build]
+build.targets = ["energyplus"]
+install.components = ["PythonWheel"]
+wheel.packages = []
+wheel.py-api = "py3"
+
+[tool.scikit-build.cmake.define]
+LINK_WITH_PYTHON = "OFF"
+PYTHON_CLI = "OFF"
+
 [tool.flake8]
 extend-ignore = [
     "E203", # Whitespace before ":" - sometimes this is helpful, as in df.loc[a : b]
