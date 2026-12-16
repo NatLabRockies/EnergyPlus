@@ -920,7 +920,7 @@ endif()
 
 # bring in the Python API layer right next to the executable
 # We call the PythonSetupAPIinBuild.cmake whenever the api/*.py change
-set(PYAPI_MODULES __init__.py api.py common.py datatransfer.py func.py plugin.py runtime.py state.py)
+set(PYAPI_MODULES __init__.py api.py cli.py common.py datatransfer.py func.py plugin.py runtime.py state.py)
 list(TRANSFORM PYAPI_MODULES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/api/" OUTPUT_VARIABLE PYAPI_SOURCES)
 set(PYAPI_STAMP "${CMAKE_CURRENT_BINARY_DIR}/setup_pyapi_done.stamp")
 add_custom_command(
@@ -1221,6 +1221,8 @@ if(BUILD_TESTING)
   add_test(NAME "API.PluginTesterTester" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/src/EnergyPlus/api/plugin_tester.py" "${PROJECT_SOURCE_DIR}/testfiles/PythonPluginCustomTrendVariable.py")
   set_tests_properties("API.PluginTesterTester" PROPERTIES ENVIRONMENT PYTHONPATH=${DIR_WITH_PY_ENERGYPLUS})
 
+  add_test(NAME "API.test_RuntimePaths" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/test_RuntimePaths.py")
+  set_tests_properties("API.test_RuntimePaths" PROPERTIES ENVIRONMENT PYTHONPATH=${DIR_WITH_PY_ENERGYPLUS})
   add_test(NAME "API.test_DataTransferTypes" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/test_DataTransferTypes.py")
   set_tests_properties("API.test_DataTransferTypes" PROPERTIES ENVIRONMENT PYTHONPATH=${DIR_WITH_PY_ENERGYPLUS})
   add_test(NAME "API.test_SysExit" COMMAND "${Python_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tst/EnergyPlus/api/test_SysExit.py")

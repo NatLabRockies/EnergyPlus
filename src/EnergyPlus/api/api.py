@@ -53,10 +53,10 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-import os
 import sys
 from ctypes import c_char_p, c_void_p, cdll
 
+from pyenergyplus.common import energyplus_root_directory
 from pyenergyplus.datatransfer import DataExchange
 from pyenergyplus.func import Functional
 from pyenergyplus.runtime import Runtime
@@ -66,21 +66,14 @@ from pyenergyplus.state import StateManager
 
 
 def api_path() -> str:
-    """
-    This function returns a string to the EnergyPlus dynamic library.  The energyplusapi target in the build system
-    depends on the Python API build script, so you shouldn't be able to generate the EnergyPlus dynamic library without
-    these scripts being successfully set up in the build tree by CMake.
-
-    :return: A string absolute path to the EnergyPlus DLL.
-    """
-    this_script_dir = os.path.dirname(os.path.realpath(__file__))
-    api_dll_dir = os.path.dirname(os.path.normpath(this_script_dir))
+    """Return the absolute path to the EnergyPlus API library."""
     if sys.platform.startswith("linux"):
-        return os.path.join(api_dll_dir, "libenergyplusapi.so")
+        library_name = "libenergyplusapi.so"
     elif sys.platform.startswith("darwin"):
-        return os.path.join(api_dll_dir, "libenergyplusapi.dylib")
-    else:  # assume Windows
-        return os.path.join(api_dll_dir, "EnergyPlusAPI.dll")
+        library_name = "libenergyplusapi.dylib"
+    else:  # Windows
+        library_name = "EnergyPlusAPI.dll"
+    return str(energyplus_root_directory() / library_name)
 
 
 class EnergyPlusAPI:
@@ -96,23 +89,10 @@ class EnergyPlusAPI:
       from within runtime callback methods, during a simulation.  When this class is instantiated for Python Plugin use,
       this also exposes the plugin global data members to allow sharing data between plugins.
 
-    In a makefile-style build, the API library (dll) should be in Products; for example: `/path_to_build/Products`.
-    For Visual Studio, the DLL is inside of a Debug or Release folder inside that Products directory.  At build time,
-    the cmake/PythonSetupAPIinBuild.cmake script is executed (the energyplusapi target depends on it).  At build time, the
-    Python API files are placed inside of the Products directory on Makefile builds, and copied into *both* the Release
-    and Debug folders on Visual Studio builds.  The API scripts are put into a pyenergyplus directory, so in all cases,
-    the dynamic library will simply be in the current script's parent directory. In an installation, the library will be
-    in the installation root, and the Python API files will be in a pyenergyplus directory inside that install root as
-    well, so the binary will again just be in this script's parent directory.
-
-    For either case, utilizing the Python API wrappers is straightforward: if executing from directly from the
-    build or install folder, scripts can be imported as `from pyenergyplus.foo import bar`.  If executing from a totally
-    separate directory, the build or install directory can be inserted into the beginning of sys.path so that the
-    pyenergyplus directory can be found.
-
-    To reference this in an IDE to allow writing scripts using autocomplete, etc., most IDEs allow you to add third-
-    party library directories.  The directory to add would be the build or install folder, as appropriate, so that
-    the `from pyenergyplus` import statements can find a pyenergyplus package inside that third-party directory.
+    After installing the wheel, import this class with `from pyenergyplus.api import EnergyPlusAPI`.
+    The wheel stores the native runtime in `pyenergyplus/_runtime`. In a desktop installation or CMake
+    build, the runtime is alongside the `pyenergyplus` directory. Add that directory's parent to
+    `sys.path` when using those wrappers from another location.
     """
 
     def __init__(self, running_as_python_plugin: bool = False):

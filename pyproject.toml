@@ -11,6 +11,9 @@ authors = [{name = "United States Department of Energy"}]
 requires-python = ">=3.12"
 license-files = ["LICENSE.txt"]
 
+[project.scripts]
+energyplus = "pyenergyplus.cli:main"
+
 [project.urls]
 Source = "https://github.com/NatLabRockies/EnergyPlus"
 
