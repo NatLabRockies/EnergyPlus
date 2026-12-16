@@ -9013,6 +9013,15 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 simulate(1.0);
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
                 EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
+
+                // calcUnitaryHeatingSystem sets a variable-speed coil's compressor PLR to 1 above speed 1 even during lockout;
+                // the locked-out coil must still contribute no fan runtime.
+                thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+                thisSys.m_HeatCompPartLoadRatio = 1.0;
+                simulate(1.0);
+                EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
+                EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
+                thisSys.m_HeatCompPartLoadRatio = 0.0;
                 thisSys.m_DXHeatingCoil = false;
                 thisSys.m_HeatingSpeedNum = 0;
 

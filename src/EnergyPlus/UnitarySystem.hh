@@ -780,6 +780,9 @@ namespace UnitarySystems {
                                   Real64 const PartLoadRatio // coil part-load ratio
         );
 
+        // True when a DX heating coil is scheduled off or its compressor is locked out by outdoor temperature.
+        bool dxHeatingCompressorUnavailable(EnergyPlusData &state) const;
+
         void setAverageAirFlow(EnergyPlusData &state,
                                Real64 const PartLoadRatio, // unit part load ratio
                                Real64 &OnOffAirFlowRatio   // ratio of compressor ON airflow to AVERAGE airflow over timestep

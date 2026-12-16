@@ -11467,6 +11467,24 @@ namespace UnitarySystems {
         this->setAverageAirFlow(state, PartLoadRatio, OnOffAirFlowRatio);
     }
 
+    bool UnitarySys::dxHeatingCompressorUnavailable(EnergyPlusData &state) const
+    {
+        if (!this->m_DXHeatingCoil) {
+            return false;
+        }
+        if (this->m_heatingCoilAvailSched != nullptr && this->m_heatingCoilAvailSched->getCurrentVal() <= 0.0) {
+            return true;
+        }
+        // Use the condenser-node temperature when valid, matching the heating-coil simulation's outdoor-temperature selection.
+        Real64 outdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
+        if (this->m_CondenserNodeNum > 0 &&
+            state.dataLoopNodes->Node(this->m_CondenserNodeNum).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
+            outdoorDryBulb = state.dataLoopNodes->Node(this->m_CondenserNodeNum).Temp;
+        }
+        return outdoorDryBulb < this->m_MinOATCompressorHeating ||
+               (this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed && outdoorDryBulb == this->m_MinOATCompressorHeating);
+    }
+
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,
                                        Real64 const PartLoadRatio, // unit part load ratio
                                        Real64 &OnOffAirFlowRatio   // ratio of compressor ON airflow to AVERAGE airflow over timestep
@@ -11505,16 +11523,8 @@ namespace UnitarySystems {
         if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
             state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0) {
             if (this->m_DXHeatingCoil) {
-                // Use the condenser-node temperature when valid, matching the heating-coil simulation's outdoor-temperature selection.
-                Real64 outdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
-                if (this->m_CondenserNodeNum > 0 &&
-                    state.dataLoopNodes->Node(this->m_CondenserNodeNum).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
-                    outdoorDryBulb = state.dataLoopNodes->Node(this->m_CondenserNodeNum).Temp;
-                }
                 // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
-                if ((this->m_heatingCoilAvailSched != nullptr && this->m_heatingCoilAvailSched->getCurrentVal() <= 0.0) ||
-                    outdoorDryBulb < this->m_MinOATCompressorHeating ||
-                    (this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed && outdoorDryBulb == this->m_MinOATCompressorHeating)) {
+                if (this->dxHeatingCompressorUnavailable(state)) {
                     localFanPartLoadRatio = this->m_EconoPartLoadRatio;
                     // Use full heating airflow only during the on cycle, with zero off-cycle flow; ignore the retained DX speed.
                     SpeedNum = 1;
@@ -11738,8 +11748,9 @@ namespace UnitarySystems {
                 // Other primary-coil models retain the existing request/PLF correction.
                 if (this->m_HeatCoilExists && this->m_heatCoilType == HVAC::CoilType::HeatingDXSingleSpeed) {
                     heatingRuntime = state.dataDXCoils->DXCoil(this->m_HeatingCoilIndex).HeatingCoilRuntimeFraction;
-                } else if (this->m_DXHeatingCoil && this->m_HeatCompPartLoadRatio == 0.0) {
-                    // Multi/variable-speed DX lockout can leave HeatPLR and speed requests nonzero.
+                } else if (this->m_DXHeatingCoil && (this->m_HeatCompPartLoadRatio == 0.0 || this->dxHeatingCompressorUnavailable(state))) {
+                    // Multi/variable-speed DX lockout can leave HeatPLR and speed requests nonzero; calcUnitaryHeatingSystem
+                    // also sets m_HeatCompPartLoadRatio to 1 above speed 1 regardless of lockout.
                     heatingRuntime = 0.0;
                 } else {
                     heatingRuntime = min(1.0, heatingRuntime / primaryPLF);
