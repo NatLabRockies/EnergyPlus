@@ -8446,6 +8446,47 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatingCyclingFanAirFlo
     EXPECT_DOUBLE_EQ(1.0, state->dataUnitarySystems->m_runTimeFraction2);
 }
 
+// Dehumidification reheat must not raise cycling airflow above the DX cooling coil's PLR, which the coil divides average airflow by.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalReheatDoesNotRaiseCoolingCyclingAirFlow)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(1);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+    state->dataUnitarySystems->CompOffMassFlow = 0.0;
+    state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    // CoolReheat: latent control runs the DX cooling coil at PLR 0.4 while the supplemental coil reheats at 0.6.
+    state->dataUnitarySystems->CoolingLoad = true;
+    state->dataUnitarySystems->HeatingLoad = false;
+    state->dataUnitarySystems->MoistureLoad = -100.0;
+    thisSys.m_SuppHeatPartLoadFrac = 0.6;
+    thisSys.setAverageAirFlow(*state, 0.4, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.4, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.4, state->dataUnitarySystems->m_runTimeFraction1);
+
+    // Reheat during a heating call with a dehumidification load likewise follows the primary PLR.
+    state->dataUnitarySystems->CoolingLoad = false;
+    state->dataUnitarySystems->HeatingLoad = true;
+    thisSys.setAverageAirFlow(*state, 0.4, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.4, state->dataLoopNodes->Node(1).MassFlowRate);
+
+    // Without a dehumidification load, supplemental heating still sets the cycling airflow.
+    state->dataUnitarySystems->MoistureLoad = 0.0;
+    thisSys.setAverageAirFlow(*state, 0.4, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.6, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.6, state->dataUnitarySystems->m_runTimeFraction1);
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {
