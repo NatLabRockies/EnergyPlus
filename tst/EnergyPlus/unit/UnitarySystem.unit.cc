@@ -8459,6 +8459,9 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalReheatDoesNotRaiseCooli
     thisSys.m_SuppCoilExists = true;
     thisSys.m_DXHeatingCoil = true;
     thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    // Keep the DX heating compressor available; this test is not about lockout.
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    state->dataEnvrn->OutDryBulbTemp = 10.0;
     state->dataUnitarySystems->CompOnMassFlow = 1.0;
     state->dataUnitarySystems->CompOnFlowRatio = 1.0;
     state->dataUnitarySystems->CompOffMassFlow = 0.0;
@@ -8527,6 +8530,56 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_MultiStageSupplementalCyclingFanAir
     thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
     EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
+}
+
+// At exactly the minimum compressor OAT, DXCoils single- and multi-speed heating coils are off while variable-speed coils still run.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutAtMinimumOutdoorTemperature)
+{
+    state->init_state(*state);
+
+    UnitarySys thisSys;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+
+    state->dataEnvrn->OutDryBulbTemp = -5.0;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXMultiSpeed;
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+    EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+
+    // Just above the minimum every coil type runs; just below it every type is locked out.
+    for (auto const coilType : {HVAC::CoilType::HeatingDXSingleSpeed, HVAC::CoilType::HeatingDXMultiSpeed, HVAC::CoilType::HeatingDXVariableSpeed}) {
+        thisSys.m_heatCoilType = coilType;
+        state->dataEnvrn->OutDryBulbTemp = -4.9;
+        EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+        state->dataEnvrn->OutDryBulbTemp = -5.1;
+        EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    }
+
+    // The single-speed edge case drives the cycling airflow: supplemental heat, not the retained DX request, sets it.
+    state->dataLoopNodes->Node.allocate(1);
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+    state->dataUnitarySystems->HeatingLoad = true;
+    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+    state->dataUnitarySystems->CompOffMassFlow = 0.0;
+    state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    state->dataEnvrn->OutDryBulbTemp = -5.0;
+    Real64 OnOffAirFlowRatio = 0.0;
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
 // Zero-flow shutdown may only be skipped when an unavailable DX coil, not an unavailable unit or fan, explains the zero flow.
