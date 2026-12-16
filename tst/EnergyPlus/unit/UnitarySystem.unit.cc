@@ -8601,8 +8601,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
         "  ,                           !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                        !- Fan Total Efficiency",
         "  ,                           !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                           !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                           !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                           !- Night Ventilation Mode Flow Fraction",
+        "  ,                           !- Night Ventilation Mode Motor Efficiency",
+        "  ,                           !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                           !- Motor Loss Zone Name",
         "  ,                           !- Motor Loss Radiative Fraction",
         "  ,                           !- End-Use Subcategory",
@@ -8629,8 +8631,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
         "  ,                           !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                        !- Fan Total Efficiency",
         "  Constant Modifier,          !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                           !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                           !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                           !- Night Ventilation Mode Flow Fraction",
+        "  ,                           !- Night Ventilation Mode Motor Efficiency",
+        "  ,                           !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                           !- Motor Loss Zone Name",
         "  ,                           !- Motor Loss Radiative Fraction",
         "  ,                           !- End-Use Subcategory",
@@ -8799,8 +8803,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 ASSERT_NE(nullptr, fan);
                 ASSERT_GT(coil.PLFCurveIndex, 0);
                 auto *systemFan = dynamic_cast<Fans::FanSystem *>(fan);
-                bool const continuousSpeedSystemModel =
-                  systemFan != nullptr && systemFan->speedControl == Fans::SpeedControl::Continuous;
+                bool const continuousSpeedSystemModel = systemFan != nullptr && systemFan->speedControl == Fans::SpeedControl::Continuous;
                 // Bypass the primary coil for this scenario; the same fan now feeds the supplemental inlet directly.
                 fan->outletNodeNum = coil.AirInletNodeNum;
 
@@ -8814,8 +8817,8 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 Real64 const fullLoadFanPower = fan->totalPower;
                 ASSERT_NEAR(600.0, fullLoadFanPower, 0.001);
                 auto expectedFanPower = [&](Real64 const coilRuntime) {
-                  Real64 const runtime = continuousSpeedSystemModel ? 0.25 : max(0.25, coilRuntime);
-                  return fullLoadFanPower * runtime;
+                    Real64 const runtime = continuousSpeedSystemModel ? 0.25 : max(0.25, coilRuntime);
+                    return fullLoadFanPower * runtime;
                 };
 
                 UnitarySys thisSys;
