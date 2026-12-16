@@ -243,6 +243,8 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-6);
     EXPECT_NEAR(designInletTemp + 1500.0 / (coldPlate.massFlowRate * cp), coldPlate.outletTemp, 1.0e-6);
     EXPECT_NEAR(designInletTemp + 1500.0 * nominalResistance, coldPlate.caseTemperature, 1.0e-6);
+    // mdot * cp is above 1/R: the effective resistance is the resistance
+    EXPECT_NEAR(nominalResistance, coldPlate.effectiveThermalResistance, 1.0e-9);
     Real64 const constantFlow = coldPlate.massFlowRate;
 
     // Variable flow: the capacity at the target case temperature is min(1/R, mdot*cp) * (Ttarget - Tin),
@@ -256,6 +258,10 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_StandardMethod)
     EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-6);
     EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-3);
     EXPECT_NEAR(targetCaseTemp, coldPlate.outletTemp, 1.0e-3);
+    // mdot * cp is below 1/R: the effective resistance is (Tcase - Tin) / q = 1 / (mdot * cp), above the resistance
+    EXPECT_NEAR(1.0 / (coldPlate.massFlowRate * cp), coldPlate.effectiveThermalResistance, 1.0e-9);
+    EXPECT_NEAR((coldPlate.caseTemperature - designInletTemp) / 1000.0, coldPlate.effectiveThermalResistance, 1.0e-9);
+    EXPECT_GT(coldPlate.effectiveThermalResistance, nominalResistance);
 
     // At and just below each capacity limit. Above the target capacity, VariableFlow requests the maximum flow and the case is at Tin + q * R,
     // and VariableFlowMinimumFlow requests the lowest flow that holds the maximum case temperature.
@@ -734,6 +740,14 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
           Until: 24:00,          !- Field 7
           1000;                  !- Field 8
 
+        Schedule:Compact,
+          Peak1900,              !- Name
+          ,                      !- Schedule Type Limits Name
+          Through: 12/31,        !- Field 1
+          For: AllDays,          !- Field 2
+          Until: 24:00,          !- Field 3
+          1900;                  !- Field 4
+
         Curve:Linear,
           NegativeAboveSix,      !- Name
           1.2,                   !- Coefficient1 Constant
@@ -769,6 +783,9 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     EXPECT_NEAR(0.0, coldPlate.zoneHeatGainRate, 1.0e-6);
     EXPECT_NEAR(designOutletTemp, coldPlate.outletTemp, 1.0e-6);
     EXPECT_NEAR(targetCaseTemp, coldPlate.caseTemperature, 1.0e-6);
+    // The effective resistance is (Tcase - Tin) / q, above the LMTD resistance
+    EXPECT_NEAR((targetCaseTemp - designInletTemp) / designLoad, coldPlate.effectiveThermalResistance, 1.0e-9);
+    EXPECT_GT(coldPlate.effectiveThermalResistance, nominalResistance);
 
     // Variable flow at the design load: the flow rate that holds the case at the target temperature is the nominal flow rate.
     // The maximum flow is above the nominal flow so that the load is not exactly at the capacity limit.
@@ -800,17 +817,27 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     EXPECT_NEAR(designLoad - maxCapacity, coldPlate.zoneHeatGainRate, 1.0e-6);
     EXPECT_NEAR(maxCaseTemp, coldPlate.caseTemperature, 1.0e-6);
 
-    // MaximumITELoad with a 2,100 W schedule maximum, below the 2,200 W limit
+    // MaximumITELoad with a 2,100 W schedule maximum. The most the plate carries at the maximum case temperature with the flow sized for that
+    // heat is LMTD / R with the maximum case temperature, 1,993 W, below the 2,200 W Standard limit (Tmax - Tin) / R
     (void)has_err_output(true);
     state->dataPlnt->PlantFinalSizesOkayToReport = true;
+    Real64 const lmtdLoadLimit = loopDeltaT / (nominalResistance * std::log((maxCaseTemp - designInletTemp) / (maxCaseTemp - designOutletTemp)));
+    ASSERT_NEAR(1993.31, lmtdLoadLimit, 0.01);
 
-    // (a) At the autosized maximum flow rate the LMTD effectiveness is low: Tcase = Tin + dT / eps = 87.7 C, above the maximum case temperature
+    // (a) The design load is limited to the LMTD limit, and the plate carries it at the maximum case temperature with the nominal flow rate
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
-    EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
+    EXPECT_NEAR(lmtdLoadLimit / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
     EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W)", false));
-    EXPECT_TRUE(compare_err_stream_substring("the plate can transfer 2003.17 W at the Maximum Case Temperature", false));
-    EXPECT_TRUE(
-        compare_err_stream_substring("Calculated design load = 2100.00 W. Thermal-resistance upper bound for nominal flow sizing = 2200.00 W", true));
+    EXPECT_TRUE(compare_err_stream_substring(std::format("the plate can transfer {:.2f} W at the Maximum Case Temperature", lmtdLoadLimit), false));
+    EXPECT_TRUE(compare_err_stream_substring(
+        std::format("Calculated design load = {0:.2f} W. Thermal-resistance upper bound for nominal flow sizing = {0:.2f} W", lmtdLoadLimit), true));
+
+    // A schedule maximum below the limit is not limited, and the plate carries it at the nominal flow rate without a warning
+    resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK1900");
+    EXPECT_NEAR(1900.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10);
+    EXPECT_FALSE(has_err_output(true));
+    resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK2100");
+    (void)has_err_output(true);
 
     // (b) Only variable flow can use a higher maximum to carry 2100 W below the case temperature limit.
     coldPlate.maximumFlowRateWasAutoSized = false;
@@ -818,7 +845,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     coldPlate.sizeColdPlate(*state);
     EXPECT_FALSE(has_err_output(true));
     EXPECT_NEAR(3.0 * coldPlate.nominalFlowRate * rho, coldPlate.maximumMassFlowRate, 1.0e-8);
-    EXPECT_NEAR(2100.0 / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // the flows are still set
+    EXPECT_NEAR(lmtdLoadLimit / (rho * cp * loopDeltaT), coldPlate.nominalFlowRate, 1.0e-10); // the flows are still set
 
     coldPlate.flowMode = FlowMode::Constant;
     coldPlate.sizeColdPlate(*state);
@@ -848,6 +875,50 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     coldPlate.loadFromITEquipment = 2100.0;
     ASSERT_THROW(coldPlate.doPhysics(*state), std::runtime_error);
     EXPECT_TRUE(compare_err_stream_substring("is 0 or negative", true));
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ResistanceCheckedOverFlowRange)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Curve:Linear,
+          NegativeBelowOneThird, !- Name
+          -0.5,                  !- Coefficient1 Constant
+          1.5,                   !- Coefficient2 x
+          0.0,                   !- Minimum Value of x
+          10.0;                  !- Maximum Value of x
+
+        Curve:Linear,
+          LimitedBelowOneHalf,   !- Name
+          -0.5,                  !- Coefficient1 Constant
+          1.5,                   !- Coefficient2 x
+          0.5,                   !- Minimum Value of x
+          10.0;                  !- Maximum Value of x
+    )IDF"));
+    CoilCoolingITEColdPlateData coldPlate;
+    setupColdPlate(*state, coldPlate, ThermalResistanceMethod::Standard);
+    state->dataPlnt->PlantFinalSizesOkayToReport = true;
+
+    // The modifier is 1 at nominal flow and negative below a flow ratio of 1/3: the final sizing stops before the simulation
+    coldPlate.thermalResistanceModifierCurveIndex = Curve::GetCurveIndex(*state, "NEGATIVEBELOWONETHIRD");
+    ASSERT_GT(coldPlate.thermalResistanceModifierCurveIndex, 0);
+    for (FlowMode const mode : {FlowMode::Constant, FlowMode::Variable, FlowMode::VariableMinimumFlow}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        coldPlate.flowMode = mode;
+        ASSERT_THROW(coldPlate.sizeColdPlate(*state), std::runtime_error);
+        EXPECT_TRUE(compare_err_stream_substring("is 0 or negative (-0.01250 K/W) for a flow ratio of 0.000", true));
+    }
+
+    // The minimum value of x of the curve limits the flow ratio, so the same coefficients are accepted
+    coldPlate.thermalResistanceModifierCurveIndex = Curve::GetCurveIndex(*state, "LIMITEDBELOWONEHALF");
+    ASSERT_GT(coldPlate.thermalResistanceModifierCurveIndex, 0);
+    EXPECT_NO_THROW(coldPlate.sizeColdPlate(*state));
+    EXPECT_FALSE(has_err_output(true));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_InputChecks)
@@ -1007,13 +1078,26 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_Multipliers)
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, "");
     EXPECT_NEAR(nominalFlowPerPlate, coldPlate.nominalFlowRate, 1.0e-12);
     EXPECT_NEAR(coldPlate.nominalFlowRate, coldPlate.maximumFlowRate, 1.0e-12);
-    Real64 registeredFlow = 0.0;
-    for (int i = 1; i <= state->dataSize->SaveNumPlantComps; ++i) {
-        if (state->dataSize->CompDesWaterFlow(i).SupNode == coldPlate.inletNode) {
-            registeredFlow = state->dataSize->CompDesWaterFlow(i).DesVolFlowRate;
+    auto registeredFlow = [&]() {
+        for (int i = 1; i <= state->dataSize->SaveNumPlantComps; ++i) {
+            if (state->dataSize->CompDesWaterFlow(i).SupNode == coldPlate.inletNode) {
+                return state->dataSize->CompDesWaterFlow(i).DesVolFlowRate;
+            }
         }
+        return 0.0;
+    };
+    EXPECT_NEAR(plates * nominalFlowPerPlate, registeredFlow(), 1.0e-12);
+
+    // A hard-sized maximum flow rate above the nominal flow rate is registered in the variable flow modes only
+    coldPlate.maximumFlowRateWasAutoSized = false;
+    coldPlate.maximumFlowRate = 2.0 * nominalFlowPerPlate;
+    for (FlowMode const mode : {FlowMode::Variable, FlowMode::VariableMinimumFlow, FlowMode::Constant}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        coldPlate.flowMode = mode;
+        coldPlate.sizeColdPlate(*state);
+        EXPECT_NEAR(plates * ((mode == FlowMode::Constant) ? nominalFlowPerPlate : coldPlate.maximumFlowRate), registeredFlow(), 1.0e-12);
     }
-    EXPECT_NEAR(plates * nominalFlowPerPlate, registeredFlow, 1.0e-12);
+    resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::ColdPlateCapacity, "");
 
     // Constant flow: the load of the equipment (7,500 W, includes the 5 racks) is 1,500 W per plate. The plant sees 10 plates,
     // the case and coolant outlet temperatures are those of one plate and nothing is added to the zone
@@ -1126,6 +1210,143 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneMultiplierInput)
     EXPECT_EQ(1.0, coldPlate.nIte);
     EXPECT_EQ(6.0, coldPlate.plateCount());
     EXPECT_EQ(FlowMode::VariableMinimumFlow, coldPlate.flowMode);
+}
+
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ConstantResistanceVariableFlowWarning)
+{
+    // Only the Standard method with a variable flow mode and no modifier curve has a flow set by an energy balance only
+    ASSERT_TRUE(process_idf(R"IDF(
+        FluidProperties:GlycolConcentration,
+          PG25,                  !- Name
+          PropyleneGlycol,       !- Glycol Type
+          ,                      !- User Defined Glycol Name
+          0.25;                  !- Glycol Concentration
+
+        Curve:Exponent,
+          Modifier,              !- Name
+          0,                     !- Coefficient1 Constant
+          1,                     !- Coefficient2 Constant
+          -0.452,                !- Coefficient3 Constant
+          0.2,                   !- Minimum Value of x
+          999;                   !- Maximum Value of x
+
+        Coil:Cooling:ITE:ColdPlate,
+          StandardVariable,      !- Name
+          ,                      !- Availability Schedule Name
+          StandardVariable Inlet,!- Inlet Node
+          StandardVariable Outlet,!- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          StandardMinimum,       !- Name
+          ,                      !- Availability Schedule Name
+          StandardMinimum Inlet, !- Inlet Node
+          StandardMinimum Outlet,!- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlowMinimumFlow,!- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          StandardConstant,      !- Name
+          ,                      !- Availability Schedule Name
+          StandardConstant Inlet,!- Inlet Node
+          StandardConstant Outlet,!- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          LMTDVariable,          !- Name
+          ,                      !- Availability Schedule Name
+          LMTDVariable Inlet,    !- Inlet Node
+          LMTDVariable Outlet,   !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          LMTD,                  !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+
+        Coil:Cooling:ITE:ColdPlate,
+          CurveVariable,         !- Name
+          ,                      !- Availability Schedule Name
+          CurveVariable Inlet,   !- Inlet Node
+          CurveVariable Outlet,  !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          Modifier,              !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          Autosize,              !- Nominal Liquid Flow Rate
+          Autosize,              !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          VariableFlow,          !- Flow Mode
+          General,               !- End-Use Subcategory
+          ,                      !- IT Equipment Load Schedule Name
+          1,                     !- Sizing Factor
+          ColdPlateCapacity;     !- Nominal Flow Rate Sizing Basis
+    )IDF"));
+    state->init_state(*state);
+    state->dataGlobal->NumOfZones = 1;
+    state->dataHeatBal->Zone.allocate(1);
+    state->dataHeatBal->Zone(1).Name = "ZONE ONE";
+
+    CoilCoolingITEColdPlateData::processInputForCoilCoolingITEColdPlate(*state);
+    ASSERT_EQ(5u, state->dataLiquidCooledITE->coldPlates.size());
+    // Search the warnings without resetting the error stream and without an expectation
+    auto warned = [this](std::string const &name) {
+        return compare_err_stream_substring(std::format("Coil:Cooling:ITE:ColdPlate = {}\n", name), false, false);
+    };
+    EXPECT_TRUE(warned("STANDARDVARIABLE"));
+    EXPECT_TRUE(warned("STANDARDMINIMUM"));
+    EXPECT_FALSE(warned("STANDARDCONSTANT"));
+    EXPECT_FALSE(warned("LMTDVARIABLE"));
+    EXPECT_FALSE(warned("CURVEVARIABLE"));
+    EXPECT_TRUE(compare_err_stream_substring("the coolant leaves at the case temperature", true));
 }
 
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneOrSpaceNameInput)

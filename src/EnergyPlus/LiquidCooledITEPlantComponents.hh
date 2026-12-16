@@ -157,7 +157,7 @@ namespace LiquidCooledITEPlantComponents {
         Real64 inletTemp = 0.0;                  // coolant inlet temperature [C]
         Real64 outletTemp = 0.0;                 // coolant outlet temperature [C]
         Real64 massFlowRate = 0.0;               // coolant mass flow rate, all plates [kg/s]
-        Real64 effectiveThermalResistance = 0.0; // effective cold-plate thermal resistance at current conditions, per plate [K/W]
+        Real64 effectiveThermalResistance = 0.0; // (case - inlet temperature) / heat removed, per plate [K/W]
         Real64 auxElecPower = 0.0;               // auxiliary electric power, all plates (0 when unavailable) [W]
         Real64 auxElecEnergy = 0.0;              // [J]
         Real64 itScheduleElecPower = 0.0;        // electricity of the IT equipment load schedule, per copy of the zone [W]
@@ -184,7 +184,7 @@ namespace LiquidCooledITEPlantComponents {
         static void processInputForCoilCoolingITEColdPlate(EnergyPlusData &state);
         static PlantComponent *factory(EnergyPlusData &state, const std::string &objectName, const PlantLocation &location);
         Real64 getDesignResistance(EnergyPlusData &state) const;
-        Real64 getDesignLoad(EnergyPlusData &state, Real64 inletFluidTemperature, Real64 outletFluidTemperature);
+        Real64 getDesignLoad(EnergyPlusData &state, Real64 caseTemperature, Real64 inletFluidTemperature, Real64 outletFluidTemperature);
         Real64 getAdjustedThermalResistance(EnergyPlusData &state, Real64 flowRatio) const;
         void checkThermalResistance(EnergyPlusData &state, Real64 resistance, Real64 flowRatio) const;
         Real64 getReferenceTemperature(EnergyPlusData &state) const;
