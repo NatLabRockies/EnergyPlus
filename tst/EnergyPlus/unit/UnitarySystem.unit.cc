@@ -8487,6 +8487,48 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalReheatDoesNotRaiseCooli
     EXPECT_DOUBLE_EQ(0.6, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
+// Above stage 1, a multistage supplemental coil's fraction is a speed ratio between stages, not an on/off cycling fraction.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_MultiStageSupplementalCyclingFanAirFlow)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(1);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectricMultiStage;
+    thisSys.m_NumOfSpeedSuppHeating = 3;
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataUnitarySystems->HeatingLoad = true;
+    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+    state->dataUnitarySystems->CompOffMassFlow = 0.0;
+    state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    // Stage 1 cycles: its fraction is the cycling ratio.
+    thisSys.m_SuppHeatingSpeedNum = 1;
+    thisSys.m_SuppHeatPartLoadFrac = 0.3;
+    thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.3, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.3, state->dataUnitarySystems->m_runTimeFraction1);
+
+    // Stage 2 at speed ratio 0.1 delivers all of stage 1 plus part of stage 2, so the fan runs continuously.
+    thisSys.m_SuppHeatingSpeedNum = 2;
+    thisSys.m_SuppHeatPartLoadFrac = 0.1;
+    thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(1.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(1.0, state->dataUnitarySystems->m_runTimeFraction1);
+
+    // A stage number retained after supplemental demand ends must not keep the fan on.
+    thisSys.m_SuppHeatPartLoadFrac = 0.0;
+    thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {
