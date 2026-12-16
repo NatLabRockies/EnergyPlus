@@ -847,7 +847,7 @@ namespace FourPipeBeam {
                             PlantUtilities::InitComponentNodes(state, 0.0, this->mDotHW, this->hWInNodeNum, this->hWOutNodeNum);
                         }
                     }
-                    this->calc(state);
+                    this->calc(state, this->mDotCW, 0.0);
                     if (this->qDotZoneReq != 0.0) {
                         return ((this->qDotZoneReq - this->qDotTotalDelivered) / this->qDotZoneReq);
                     }
@@ -918,7 +918,7 @@ namespace FourPipeBeam {
                             PlantUtilities::InitComponentNodes(state, 0.0, this->mDotHW, this->hWInNodeNum, this->hWOutNodeNum);
                         }
                     }
-                    this->calc(state);
+                    this->calc(state, 0.0, this->mDotHW);
                     if (this->qDotZoneReq != 0.0) {
                         return ((this->qDotZoneReq - this->qDotTotalDelivered) / this->qDotZoneReq);
                     }
@@ -1071,20 +1071,7 @@ namespace FourPipeBeam {
         }
 
         if (this->airAvailable && this->mDotSystemAir > HVAC::VerySmallMassFlow && !this->coolingAvailable && !this->heatingAvailable) {
-            this->mDotHW = 0.0;
-            if (this->beamHeatingPresent) {
-                SetComponentFlowRate(state, this->mDotHW, this->hWInNodeNum, this->hWOutNodeNum, this->hWplantLoc);
-            }
-            // assume if there is still flow that unit has an internal bypass and convector does not still heat
-            this->hWTempOut = this->hWTempIn;
-            this->mDotCW = 0.0;
-            if (this->beamCoolingPresent) {
-                SetComponentFlowRate(state, this->mDotCW, this->cWInNodeNum, this->cWOutNodeNum, this->cWplantLoc);
-            }
-            // assume if there is still flow that unit has an internal bypass and convector does not still cool
-            this->cWTempOut = this->cWTempIn;
-            this->calc(state);
-
+            this->calc(state, 0.0, 0.0);
             return;
         }
 
@@ -1100,22 +1087,13 @@ namespace FourPipeBeam {
         this->qDotBeamReq = this->qDotZoneReq - this->qDotSystemAir;
 
         if (this->qDotBeamReq < -HVAC::SmallLoad && this->coolingAvailable) { // beam cooling needed
-            // first calc with max chilled water flow
-            this->mDotHW = 0.0;
-            if (this->beamHeatingPresent) {
-                SetComponentFlowRate(state, this->mDotHW, this->hWInNodeNum, this->hWOutNodeNum, this->hWplantLoc);
-            }
-            this->hWTempOut = this->hWTempIn;
-            this->mDotCW = this->mDotDesignCW;
-            this->calc(state);
+            this->calc(state, this->mDotDesignCW, 0.0);
             if (this->qDotBeamCooling < (qDotBeamReq - HVAC::SmallLoad)) {
                 // can overcool, modulate chilled water flow rate to meet load
                 this->qDotBeamCoolingMax = this->qDotBeamCooling;
                 ErrTolerance = 0.01;
                 auto f = [&state, this](Real64 const cWFlow) {
-                    this->mDotHW = 0.0;
-                    this->mDotCW = cWFlow;
-                    this->calc(state);
+                    this->calc(state, cWFlow, 0.0);
                     if (this->qDotBeamCoolingMax != 0.0) {
                         return (((this->qDotZoneToCoolSetPt - this->qDotSystemAir) - this->qDotBeamCooling) / this->qDotBeamCoolingMax);
                     }
@@ -1129,7 +1107,7 @@ namespace FourPipeBeam {
                     // ShowWarningError( "Cold water control failed in four pipe beam unit called " + this->name );
                     // ShowContinueError(state,  "  Bad cold water flow limits" );
                 }
-                this->calc(state);
+                this->calc(state, this->mDotCW, 0.0);
                 NonAirSysOutput = this->qDotBeamCooling;
                 return;
             } // can run flat out without overcooling, which we just did
@@ -1137,22 +1115,13 @@ namespace FourPipeBeam {
             return;
         }
         if (qDotBeamReq > HVAC::SmallLoad && this->heatingAvailable) { // beam heating needed
-            // first calc with max hot water flow
-            this->mDotCW = 0.0;
-            if (this->beamCoolingPresent) {
-                SetComponentFlowRate(state, this->mDotCW, this->cWInNodeNum, this->cWOutNodeNum, this->cWplantLoc);
-            }
-            this->cWTempOut = this->cWTempIn;
-            this->mDotHW = this->mDotDesignHW;
-            this->calc(state);
+            this->calc(state, 0.0, this->mDotDesignHW);
             if (this->qDotBeamHeating > (qDotBeamReq + HVAC::SmallLoad)) {
                 this->qDotBeamHeatingMax = this->qDotBeamHeating;
                 // can overheat, modulate hot water flow to meet load
                 ErrTolerance = 0.01;
                 auto f = [&state, this](Real64 const hWFlow) {
-                    this->mDotHW = hWFlow;
-                    this->mDotCW = 0.0;
-                    this->calc(state);
+                    this->calc(state, 0.0, hWFlow);
                     if (this->qDotBeamHeatingMax != 0.0) {
                         return (((this->qDotZoneToHeatSetPt - this->qDotSystemAir) - this->qDotBeamHeating) / this->qDotBeamHeatingMax);
                     }
@@ -1166,7 +1135,7 @@ namespace FourPipeBeam {
                     // ShowWarningError( "Hot water control failed in four pipe beam called " + this->name );
                     // ShowContinueError(state,  "  Bad hot water flow limits" );
                 }
-                this->calc(state);
+                this->calc(state, 0.0, this->mDotHW);
                 NonAirSysOutput = this->qDotBeamHeating;
                 return;
 
@@ -1190,7 +1159,7 @@ namespace FourPipeBeam {
         return;
     }
 
-    void HVACFourPipeBeam::calc(EnergyPlusData &state)
+    void HVACFourPipeBeam::calc(EnergyPlusData &state, Real64 const requestedCWFlow, Real64 const requestedHWFlow)
     {
 
         // Using/Aliasing
@@ -1221,7 +1190,9 @@ namespace FourPipeBeam {
         this->qDotBeamCooling = 0.0;
         this->qDotSystemAir = this->mDotSystemAir * ((this->cpSystemAir * this->tDBSystemAir) - (this->cpZoneAir * this->tDBZoneAirTemp));
 
-        if (this->coolingAvailable && this->mDotCW > HVAC::VerySmallMassFlow) {
+        // Water forced through a circuit with a closed valve bypasses the beam.
+        if (this->coolingAvailable && requestedCWFlow > HVAC::VerySmallMassFlow) {
+            this->mDotCW = requestedCWFlow;
             // test chilled water flow against plant, it might not all be available
             SetComponentFlowRate(state, this->mDotCW, this->cWInNodeNum, this->cWOutNodeNum, this->cWplantLoc);
             fModCoolCWMdot =
@@ -1258,7 +1229,8 @@ namespace FourPipeBeam {
             this->cWTempOut = this->cWTempIn;
             this->qDotBeamCooling = 0.0;
         }
-        if (this->heatingAvailable && this->mDotHW > HVAC::VerySmallMassFlow) {
+        if (this->heatingAvailable && requestedHWFlow > HVAC::VerySmallMassFlow) {
+            this->mDotHW = requestedHWFlow;
             // test hot water flow against plant, it might not all be available
             SetComponentFlowRate(state, this->mDotHW, this->hWInNodeNum, this->hWOutNodeNum, this->hWplantLoc);
             fModHeatHWMdot =
