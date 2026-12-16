@@ -4784,6 +4784,7 @@ namespace InternalHeatGains {
             "Heat\n");
 
         print(state.files.eio, Format_721);
+        auto const liquidITEPower = liquidITEPlugPowerBySpace(state);
 
         for (int Loop = 1; Loop <= state.dataGlobal->NumOfZones; ++Loop) {
             auto &zone = state.dataHeatBal->Zone(Loop);
@@ -4801,10 +4802,8 @@ namespace InternalHeatGains {
                     ElecTot += ite.DesignTotalPower;
                 }
             }
-            for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
-                if (rack.ZonePtr == Loop) {
-                    ElecTot += rack.DesignTotalPower * rack.Multiplier;
-                }
+            for (int spaceNum : zone.spaceIndexes) {
+                ElecTot += liquidITEPower(spaceNum);
             }
             Real64 const GasTot = sumDesignLevel(state.dataHeatBal->ZoneGas);
             Real64 const OthTot = sumDesignLevel(state.dataHeatBal->ZoneOtherEq);
@@ -10545,6 +10544,25 @@ namespace InternalHeatGains {
                 addPlateGain(state.dataHeatBal->ZoneRpt(state.dataHeatBal->space(spaceNum).zoneNum));
             }
         }
+    }
+
+    // Design plug power per copy of each space, including only the plate load supplied by its own IT schedule.
+    Array1D<Real64> liquidITEPlugPowerBySpace(EnergyPlusData &state)
+    {
+        Array1D<Real64> power(state.dataGlobal->numSpaces, 0.0);
+        for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
+            power(rack.spaceIndex) += rack.DesignTotalPower * rack.Multiplier;
+        }
+        for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+            if (plate.itLoadSchedule == nullptr) {
+                continue;
+            }
+            Real64 const scheduledPower = plate.itLoadSchedule->getMaxVal(state) * plate.plateCount() / plate.plateZoneMultiplier;
+            for (auto const &[spaceNum, deviceIndex] : plate.spaceGainDevices) {
+                power(spaceNum) += scheduledPower * state.dataHeatBal->spaceIntGainDevices(spaceNum).device(deviceIndex).spaceGainFrac;
+            }
+        }
+        return power;
     }
 
     Real64 GetITEColdPlateDesignLoadPerPlate(EnergyPlusData &state, std::string const &coilName)

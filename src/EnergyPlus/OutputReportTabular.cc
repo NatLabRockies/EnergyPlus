@@ -11103,25 +11103,6 @@ void writeRowReportPeriodInputVeri(const std::string &reportType,
     tableBody(6, rowid) = RealToStr(true, ReportPeriodInputData(periodIdx).totalElectricityUse / 3600000.0, 2);
 }
 
-// Design plug power per copy of each space, including only the plate load supplied by its own IT schedule.
-static Array1D<Real64> liquidITEPlugPowerBySpace(EnergyPlusData &state)
-{
-    Array1D<Real64> power(state.dataGlobal->numSpaces, 0.0);
-    for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
-        power(rack.spaceIndex) += rack.DesignTotalPower * rack.Multiplier;
-    }
-    for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
-        if (plate.itLoadSchedule == nullptr) {
-            continue;
-        }
-        Real64 const scheduledPower = plate.itLoadSchedule->getMaxVal(state) * plate.plateCount() / plate.plateZoneMultiplier;
-        for (auto const &[spaceNum, deviceIndex] : plate.spaceGainDevices) {
-            power(spaceNum) += scheduledPower * state.dataHeatBal->spaceIntGainDevices(spaceNum).device(deviceIndex).spaceGainFrac;
-        }
-    }
-    return power;
-}
-
 void WriteVeriSumTable(EnergyPlusData &state)
 {
     // SUBROUTINE INFORMATION:
@@ -11183,7 +11164,7 @@ void WriteVeriSumTable(EnergyPlusData &state)
     zoneGlassArea.allocate(state.dataGlobal->NumOfZones);
     // zoneGlassArea = 0.0;
 
-    auto const liquidITEPower = liquidITEPlugPowerBySpace(state);
+    auto const liquidITEPower = InternalHeatGains::liquidITEPlugPowerBySpace(state);
     for (const auto &currentStyle : ort->tabularReportPasses) {
 
         // show the headers of the report
@@ -12170,7 +12151,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
         spaceTypeTotPlugProcess(state.dataHeatBal->space(spaceNum).spaceTypeNum) += itEquip;
     }
 
-    auto const liquidITEPower = liquidITEPlugPowerBySpace(state);
+    auto const liquidITEPower = InternalHeatGains::liquidITEPlugPowerBySpace(state);
 
     // reuse existing zone total variables
     for (int iTotal = 1; iTotal <= 4; ++iTotal) {

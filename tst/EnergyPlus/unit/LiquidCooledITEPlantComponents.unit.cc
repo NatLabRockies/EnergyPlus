@@ -1823,6 +1823,10 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_PairedITEquipment)
     EXPECT_EQ(2.0, plateA.plateZoneMultiplier);
     EXPECT_EQ(1.0, plateB.plateZoneMultiplier);
 
+    // Nominal electric load per zone copy includes the rack at its location and the plate schedule at its location.
+    EXPECT_DOUBLE_EQ(5.0 * 1500.0, state->dataHeatBal->Zone(1).InternalHeatGains);
+    EXPECT_DOUBLE_EQ(10.0 * 400.0, state->dataHeatBal->Zone(2).InternalHeatGains);
+
     // Each time step the rack passes its share to each cold plate: 5 x 1500 W x 0.8 = 6000 W, split 4500 W / 1500 W
     InternalHeatGains::CalcZoneITEqLiquidCooled(*state);
     constexpr Real64 tol = 1.0e-6;
@@ -2117,6 +2121,7 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ScheduleLoadElectricity)
     plate.simulate(*state, plate.plantLoc, true, plantLoad, true);
 
     // Two plates, one in each copy of the zone; the meter applies the zone multiplier
+    EXPECT_DOUBLE_EQ(400.0, state->dataHeatBal->Zone(1).InternalHeatGains);
     EXPECT_DOUBLE_EQ(2.0, plate.plateCount());
     EXPECT_DOUBLE_EQ(400.0, plate.itScheduleElecPower);
     EXPECT_DOUBLE_EQ(400.0 * 300.0, plate.itScheduleElecEnergy);
