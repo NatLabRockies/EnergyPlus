@@ -8993,7 +8993,6 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 ASSERT_NE(nullptr, fan);
                 ASSERT_GT(coil.PLFCurveIndex, 0);
                 auto *systemFan = dynamic_cast<Fans::FanSystem *>(fan);
-                bool const continuousSpeedSystemModel = systemFan != nullptr && systemFan->speedControl == Fans::SpeedControl::Continuous;
                 // Bypass the primary coil for this scenario; the same fan now feeds the supplemental inlet directly.
                 fan->outletNodeNum = coil.AirInletNodeNum;
 
@@ -9007,8 +9006,8 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 Real64 const fullLoadFanPower = fan->totalPower;
                 ASSERT_NEAR(600.0, fullLoadFanPower, 0.001);
                 auto expectedFanPower = [&](Real64 const coilRuntime) {
-                    Real64 const runtime = continuousSpeedSystemModel ? 0.25 : max(0.25, coilRuntime);
-                    return fullLoadFanPower * runtime;
+                    // Every cycling power model, including continuous-speed Fan:SystemModel, receives the supplemental runtime correction.
+                    return fullLoadFanPower * max(0.25, coilRuntime);
                 };
 
                 UnitarySys thisSys;
@@ -9072,7 +9071,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 // to update fan power and downstream temperatures, while preserving the original PLR-based airflow.
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
                 EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
-                EXPECT_DOUBLE_EQ(continuousSpeedSystemModel ? 0.8 : 1.0, state->dataHVACGlobal->OnOffFanPartLoadFraction);
+                EXPECT_DOUBLE_EQ(1.0, state->dataHVACGlobal->OnOffFanPartLoadFraction);
                 // Repeating the call must not apply the same PLF a second time.
                 simulate();
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);

@@ -11739,11 +11739,11 @@ namespace UnitarySystems {
             this->setAverageAirFlow(state, max(CoolPLR, HeatPLR), OnOffAirFlowRatio);
         }
 
-        auto const *systemFan = this->m_FanExists ? dynamic_cast<Fans::FanSystem const *>(state.dataFans->fans(this->m_FanIndex)) : nullptr;
+        // Fan:OnOff and Fan:SystemModel (either speed control method) apply a parent-supplied PLF to their cycling runtime.
         bool const cyclingPowerModel = this->m_FanExists && (state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::OnOff ||
-                                                             (systemFan != nullptr && systemFan->speedControl == Fans::SpeedControl::Discrete));
-        // Only on/off power models with zero off-cycle airflow can use this capacity-fraction-to-runtime correction.
-        // Leave continuous-fan, ASHRAE control, and continuous-speed fan power calculations on their existing paths.
+                                                             state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::SystemModel);
+        // Only cycling power models with zero off-cycle airflow can use this capacity-fraction-to-runtime correction.
+        // Leave continuous-fan and ASHRAE control on their existing paths.
         bool const correctSupplementalFanRuntime = this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling &&
                                                    this->m_FanExists && this->m_SuppCoilExists && !this->m_SimASHRAEModel &&
                                                    this->m_suppHeatCoilType == HVAC::CoilType::HeatingGasOrOtherFuel &&
