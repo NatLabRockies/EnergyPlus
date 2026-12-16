@@ -7833,7 +7833,7 @@ The thermal resistance is normally not constant, but depends on the coolant flow
 R = R_{nom} \; f\PB{\frac{\dot{m}}{\dot{m}_{nom}}}
 \end{equation}
 
-The resistance must be positive at every flow rate the plate can receive. At the end of sizing, the modifier is evaluated at 101 evenly spaced flow rate ratios over the range that the plate can receive, from 0 to 1 for \textbf{ConstantFlow} and from 0 to \(\dot{m}_{max}/\dot{m}_{nom}\) for \textbf{VariableFlow} and \textbf{VariableFlowMinimumFlow}, narrowed to the minimum and maximum values of x of the curve, which limit the ratio at which the curve is evaluated. The minimum and maximum curve outputs also apply. The simulation stops with a fatal error if the lowest resistance is 0 or negative, and the error reports the flow rate ratio at which it occurs. The same check is applied at every flow rate during the simulation.
+The resistance must be positive at every flow rate the plate can receive. The simulation stops with a fatal error if the lowest resistance is 0 or negative, and the error reports the flow rate ratio at which it occurs. The same check is applied at every flow rate during the simulation.
 
 \paragraph{Coolant Flow Rate}\label{coolant-flow-rate-coilcoolingitecoldplate}
 

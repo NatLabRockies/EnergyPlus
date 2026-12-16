@@ -830,7 +830,9 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_LMTDMethod)
     EXPECT_TRUE(compare_err_stream_substring("cannot transfer the maximum IT load (2100.00 W)", false));
     EXPECT_TRUE(compare_err_stream_substring(std::format("the plate can transfer {:.2f} W at the Maximum Case Temperature", lmtdLoadLimit), false));
     EXPECT_TRUE(compare_err_stream_substring(
-        std::format("Calculated design load = {0:.2f} W. Thermal-resistance upper bound for nominal flow sizing = {0:.2f} W", lmtdLoadLimit), true));
+        std::format(
+            "Calculated design load = {:.2f} W. Thermal-resistance upper bound for nominal flow sizing = {:.2f} W", lmtdLoadLimit, lmtdLoadLimit),
+        true));
 
     // A schedule maximum below the limit is not limited, and the plate carries it at the nominal flow rate without a warning
     resizeColdPlate(*state, coldPlate, NominalFlowSizingBasis::MaximumITELoad, "PEAK1900");
