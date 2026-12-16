@@ -309,7 +309,7 @@ static bool canReachDesignOutlet(ThermalResistanceMethod method, Real64 caseTemp
 }
 
 Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state,
-                                                  Real64 const caseTemperature,
+                                                  Real64 const designCaseTemperature,
                                                   Real64 const inletFluidTemperature,
                                                   Real64 const outletFluidTemperature)
 {
@@ -318,11 +318,11 @@ Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state,
         ShowFatalError(state, std::format("CoilCoolingITEColdPlateData: Unknown thermal resistance method for object \"{}\"", this->name));
     }
     Real64 const adjustedThermalResistance = this->getDesignResistance(state);
-    if (!canReachDesignOutlet(this->thermalResistanceMethod, caseTemperature, outletFluidTemperature)) {
+    if (!canReachDesignOutlet(this->thermalResistanceMethod, designCaseTemperature, outletFluidTemperature)) {
         auto const message = std::format("Coil:Cooling:ITE:ColdPlate \"{}\": Target Case Operating Temperature ({:.2f} C) must be {} "
                                          "the design coolant outlet temperature ({:.2f} C) for {} sizing.",
                                          this->name,
-                                         caseTemperature,
+                                         designCaseTemperature,
                                          lmtd ? "greater than" : "at least",
                                          outletFluidTemperature,
                                          lmtd ? "LMTD" : "Standard");
@@ -336,11 +336,11 @@ Real64 CoilCoolingITEColdPlateData::getDesignLoad(EnergyPlusData &state,
         return 0.0;
     }
 
-    Real64 const caseToInlet = caseTemperature - inletFluidTemperature;
+    Real64 const caseToInlet = designCaseTemperature - inletFluidTemperature;
     if (!lmtd) {
         return caseToInlet / adjustedThermalResistance;
     }
-    Real64 const caseToOutlet = caseTemperature - outletFluidTemperature;
+    Real64 const caseToOutlet = designCaseTemperature - outletFluidTemperature;
     Real64 const logMeanTemperatureDifference = (caseToOutlet - caseToInlet) / std::log(caseToOutlet / caseToInlet);
     return logMeanTemperatureDifference / adjustedThermalResistance;
 }

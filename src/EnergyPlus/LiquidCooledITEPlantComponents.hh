@@ -184,7 +184,7 @@ namespace LiquidCooledITEPlantComponents {
         static void processInputForCoilCoolingITEColdPlate(EnergyPlusData &state);
         static PlantComponent *factory(EnergyPlusData &state, const std::string &objectName, const PlantLocation &location);
         Real64 getDesignResistance(EnergyPlusData &state) const;
-        Real64 getDesignLoad(EnergyPlusData &state, Real64 caseTemperature, Real64 inletFluidTemperature, Real64 outletFluidTemperature);
+        Real64 getDesignLoad(EnergyPlusData &state, Real64 designCaseTemperature, Real64 inletFluidTemperature, Real64 outletFluidTemperature);
         Real64 getAdjustedThermalResistance(EnergyPlusData &state, Real64 flowRatio) const;
         void checkThermalResistance(EnergyPlusData &state, Real64 resistance, Real64 flowRatio) const;
         Real64 getReferenceTemperature(EnergyPlusData &state) const;
