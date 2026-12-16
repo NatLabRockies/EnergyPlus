@@ -2128,6 +2128,68 @@ TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ScheduleLoadElectricity)
     EXPECT_DOUBLE_EQ(2.0 * 400.0 * 300.0, GetInstantMeterValue(*state, meter, OutputProcessor::TimeStepType::System));
 }
 
+TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_ZoneWithSharedSpaceType)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        Zone,
+          Zone One,              !- Name
+          0, 0, 0, 0,            !- Rotation and origin
+          1,                     !- Type
+          2;                     !- Multiplier
+
+        Space, Server A, Zone One, 3, 60, 20, Server;
+        Space, Server B, Zone One, 3, 120, 40, Server;
+
+        Schedule:Constant, IT Load, , 400;
+
+        Coil:Cooling:ITE:ColdPlate,
+          Plate,                 !- Name
+          ,                      !- Availability Schedule Name
+          Plate Inlet,           !- Inlet Node
+          Plate Outlet,          !- Outlet Node
+          0.025,                 !- Nominal Thermal Resistance
+          85,                    !- Maximum Case Temperature
+          80,                    !- Target Case Operating Temperature
+          ,                      !- Thermal Resistance Modifier Curve Name
+          Standard,              !- Thermal Resistance Method
+          0.001,                 !- Nominal Liquid Flow Rate
+          0.001,                 !- Maximum Liquid Flow Rate
+          0,                     !- Auxiliary Electric Power
+          Zone One,              !- Zone or Space Name
+          ConstantFlow,          !- Flow Mode
+          Supplemental ITE,      !- End-Use Subcategory
+          IT Load;               !- IT Equipment Load Schedule Name
+    )IDF"));
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    SurfaceGeometry::SetupZoneGeometry(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    InternalHeatGains::GetInternalHeatGainsInput(*state);
+    ASSERT_EQ(1u, state->dataLiquidCooledITE->coldPlates.size());
+    auto &plate = state->dataLiquidCooledITE->coldPlates.front();
+    plate.oneTimeInit_new(*state);
+    ASSERT_EQ(2u, plate.spaceGainDevices.size());
+    state->dataHVACGlobal->TimeStepSysSec = 300.0;
+    plate.report(*state);
+
+    Real64 const reportedEnergy = 400.0 * 300.0;
+    Real64 const totalEnergy = 2.0 * reportedEnergy;
+    EXPECT_DOUBLE_EQ(reportedEnergy, plate.itScheduleElecEnergy);
+    auto checkMeter = [&](std::string const &name, Real64 energy) {
+        int const meter = GetMeterIndex(*state, name);
+        ASSERT_GE(meter, 0) << name;
+        EXPECT_DOUBLE_EQ(energy, GetInstantMeterValue(*state, meter, OutputProcessor::TimeStepType::System)) << name;
+    };
+    checkMeter("ELECTRICITY:FACILITY", totalEnergy);
+    checkMeter("INTERIOREQUIPMENT:ELECTRICITY:ZONE:ZONE ONE", totalEnergy);
+    checkMeter("ELECTRICITY:SPACETYPE:SERVER", totalEnergy);
+    checkMeter("INTERIOREQUIPMENT:ELECTRICITY:SPACETYPE:SERVER", totalEnergy);
+    checkMeter("SUPPLEMENTAL ITE:INTERIOREQUIPMENT:ELECTRICITY:SPACETYPE:SERVER", totalEnergy);
+}
+
 TEST_F(EnergyPlusFixture, CoilCoolingITEColdPlate_RackReportsDeliveredCooling)
 {
     using DataHeatBalance::LiquidITERptVars;

@@ -9727,7 +9727,9 @@ These outputs are the auxiliary electric power and energy consumption of the col
 
 \paragraph{Coil Cooling ITE Cold Plate IT Equipment Electricity Energy {[}J{]}}\label{coil-cooling-ite-cold-plate-it-equipment-electricity-energy-j}
 
-These outputs are the electric power and energy of the IT equipment of the \emph{IT Equipment Load Schedule Name}, in W and J respectively. They are available only when that field is not blank. They are per copy of the zone: N times the schedule value divided by the multiplier of the zone of the \emph{Zone or Space Name}, as for the zone heat gain. They do not depend on the availability of the cold plate. The energy is metered on InteriorEquipment:Electricity, Electricity:Building, and Electricity:Facility, with the zone multipliers applied, and appears in the End Uses By Subcategory table of the ABUPS report under the subcategory entered in the field \emph{End-Use Subcategory}.
+These outputs are the electric power and energy of the IT equipment of the \emph{IT Equipment Load Schedule Name}, in W and J respectively. They are available only when that field is not blank. The reported power equals the scheduled IT load multiplied by the number of cold plates represented and divided by the product of the zone and zone-list multipliers. The reported energy is this power integrated over the reporting interval. They do not depend on the availability of the cold plate. The energy is metered on InteriorEquipment:Electricity, Electricity:Building, and Electricity:Facility, with the zone multipliers applied, and appears in the End Uses By Subcategory table of the ABUPS report under the subcategory entered in the field \emph{End-Use Subcategory}.
+
+If all spaces receiving a share of a zone-assigned plate's IT load have the same space type, the plate's entire scheduled IT electricity is also included on the meters for that space type.
 
 \paragraph{Coil Cooling ITE Cold Plate Effective Thermal Resistance {[}K/W{]}}\label{coil-cooling-ite-cold-plate-effective-thermal-resistance-kw}
 

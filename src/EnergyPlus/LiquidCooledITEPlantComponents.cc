@@ -182,8 +182,20 @@ void CoilCoolingITEColdPlateData::setupOutputVariables(EnergyPlusData &state)
     if (this->itLoadSchedule != nullptr && !this->spaceGainDevices.empty()) {
         int const spaceNum = this->spaceGainDevices.front().spaceNum;
         auto const &zone = state.dataHeatBal->Zone(state.dataHeatBal->space(spaceNum).zoneNum);
-        // A plate assigned to a zone with several spaces has no single space type
-        std::string const spaceType = (this->spaceGainDevices.size() == 1) ? state.dataHeatBal->space(spaceNum).spaceType : std::string();
+        // The whole-plate energy can be metered to a space type when all spaces receiving a share have that type.
+        std::string spaceType;
+        for (auto const &[receivingSpace, deviceIndex] : this->spaceGainDevices) {
+            if (state.dataHeatBal->spaceIntGainDevices(receivingSpace).device(deviceIndex).spaceGainFrac <= 0.0) {
+                continue;
+            }
+            auto const &type = state.dataHeatBal->space(receivingSpace).spaceType;
+            if (spaceType.empty()) {
+                spaceType = type;
+            } else if (spaceType != type) {
+                spaceType.clear();
+                break;
+            }
+        }
         SetupOutputVariable(state,
                             "Coil Cooling ITE Cold Plate IT Equipment Electricity Rate",
                             Constant::Units::W,
