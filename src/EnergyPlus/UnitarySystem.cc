@@ -8143,8 +8143,7 @@ namespace UnitarySystems {
         }
         // Zero flow with the DX coil off must not clear the heating demand before supplemental heat can start the cycling fan.
         if (state.dataLoopNodes->Node(this->AirOutNode).MassFlowRate < HVAC::SmallMassFlow && this->m_sysType != SysType::PackagedAC &&
-            this->m_sysType != SysType::PackagedHP && this->m_sysType != SysType::PackagedWSHP &&
-            !this->supplementalHeatNeedsZeroFlowDemand(state)) {
+            this->m_sysType != SysType::PackagedHP && this->m_sysType != SysType::PackagedWSHP && !this->supplementalHeatNeedsZeroFlowDemand(state)) {
             state.dataUnitarySystems->CoolingLoad = false;
             state.dataUnitarySystems->HeatingLoad = false;
             state.dataUnitarySystems->MoistureLoad = 0.0;
