@@ -8144,8 +8144,7 @@ namespace UnitarySystems {
         // Zero flow with the DX coil off must not clear the heating demand before supplemental heat can start the cycling fan.
         if (state.dataLoopNodes->Node(this->AirOutNode).MassFlowRate < HVAC::SmallMassFlow && this->m_sysType != SysType::PackagedAC &&
             this->m_sysType != SysType::PackagedHP && this->m_sysType != SysType::PackagedWSHP &&
-            !(this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling &&
-              this->m_DXHeatingCoil)) {
+            !this->supplementalHeatNeedsZeroFlowDemand(state)) {
             state.dataUnitarySystems->CoolingLoad = false;
             state.dataUnitarySystems->HeatingLoad = false;
             state.dataUnitarySystems->MoistureLoad = 0.0;
@@ -11483,6 +11482,16 @@ namespace UnitarySystems {
         }
         return outdoorDryBulb < this->m_MinOATCompressorHeating ||
                (this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed && outdoorDryBulb == this->m_MinOATCompressorHeating);
+    }
+
+    bool UnitarySys::supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const
+    {
+        // Only an unavailable DX coil explains zero flow under a heating load; a scheduled-off unit or fan must still shut down.
+        bool const fanCanRun = this->m_sysAvailSched->getCurrentVal() > 0.0 &&
+                               ((this->m_FanExists ? this->m_fanAvailSched->getCurrentVal() > 0.0 : true) || state.dataHVACGlobal->TurnFansOn) &&
+                               !state.dataHVACGlobal->TurnFansOff;
+        return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
+               this->dxHeatingCompressorUnavailable(state);
     }
 
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,

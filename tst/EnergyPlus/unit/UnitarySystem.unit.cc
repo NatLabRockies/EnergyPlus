@@ -8529,6 +8529,60 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_MultiStageSupplementalCyclingFanAir
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
+// Zero-flow shutdown may only be skipped when an unavailable DX coil, not an unavailable unit or fan, explains the zero flow.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatZeroFlowShutdownException)
+{
+    state->init_state(*state);
+
+    UnitarySys thisSys;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_FanExists = true;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataUnitarySystems->HeatingLoad = true;
+
+    // An available DX coil does not explain zero flow under a heating load.
+    state->dataEnvrn->OutDryBulbTemp = 10.0;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+
+    // DX compressor lockout and a scheduled-off DX coil keep the heating demand for supplemental heat.
+    state->dataEnvrn->OutDryBulbTemp = -10.0;
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataEnvrn->OutDryBulbTemp = 10.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOff(*state);
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+
+    // A scheduled-off unit or fan, or a forced fan shutdown, must still shut the unit down.
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOff(*state);
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOff(*state);
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataHVACGlobal->TurnFansOn = true; // availability manager cycling the fan on overrides its schedule
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataHVACGlobal->TurnFansOn = false;
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataHVACGlobal->TurnFansOff = true;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataHVACGlobal->TurnFansOff = false;
+
+    // No heating load, no supplemental coil, or continuous fan operation never needs the exception.
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataUnitarySystems->HeatingLoad = false;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    state->dataUnitarySystems->HeatingLoad = true;
+    thisSys.m_SuppCoilExists = false;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_FanOpMode = HVAC::FanOp::Continuous;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {
