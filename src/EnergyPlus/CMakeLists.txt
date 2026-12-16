@@ -912,24 +912,29 @@ if(NOT BUILD_STATIC_ENERGYPLUS_API)
   set_target_properties(energyplus PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 endif()
 
-set_target_properties(energyplus PROPERTIES VERSION ${ENERGYPLUS_VERSION})
-set_target_properties(energyplusapi PROPERTIES VERSION ${ENERGYPLUS_VERSION})
+# The private wheel runtime uses one filename for both the ELF SONAME and ctypes.
+# Wheel archives store versioned symlinks as duplicate copies of the binaries.
+if(NOT SKBUILD)
+  set_target_properties(energyplus energyplusapi PROPERTIES VERSION ${ENERGYPLUS_VERSION})
+endif()
 
 # bring in the Python API layer right next to the executable
 # We call the PythonSetupAPIinBuild.cmake whenever the api/*.py change
-file(GLOB PYAPI_SOURCES "api/*.py")
+set(PYAPI_MODULES __init__.py api.py common.py datatransfer.py func.py plugin.py runtime.py state.py)
+list(TRANSFORM PYAPI_MODULES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/api/" OUTPUT_VARIABLE PYAPI_SOURCES)
 set(PYAPI_STAMP "${CMAKE_CURRENT_BINARY_DIR}/setup_pyapi_done.stamp")
 add_custom_command(
   OUTPUT "${PYAPI_STAMP}"
   DEPENDS
-    ${PYAPI_SOURCES}
+    ${PYAPI_SOURCES} "${PROJECT_SOURCE_DIR}/cmake/PythonSetupAPIinBuild.cmake"
   COMMAND
-    ${CMAKE_COMMAND} -DREPO_ROOT=${PROJECT_SOURCE_DIR} -DEPLUS_EXE_DIR=$<TARGET_FILE_DIR:energyplusapi> -DCMAKE_VERSION_MAJOR="${CMAKE_VERSION_MAJOR}"
-    -DCMAKE_VERSION_MINOR="${CMAKE_VERSION_MINOR}" -DCMAKE_VERSION_PATCH="${CMAKE_VERSION_PATCH}" -DCMAKE_VERSION_BUILD="${CMAKE_VERSION_BUILD}"
-    -DPYTHON_API_VERSION_MAJOR="${PYTHON_API_VERSION_MAJOR}" -DPYTHON_API_VERSION_MINOR="${PYTHON_API_VERSION_MINOR}" -P
-    "${PROJECT_SOURCE_DIR}/cmake/PythonSetupAPIinBuild.cmake"
+    ${CMAKE_COMMAND} "-DREPO_ROOT=${PROJECT_SOURCE_DIR}" "-DEPLUS_EXE_DIR=$<TARGET_FILE_DIR:energyplusapi>" "-DPYAPI_MODULES=${PYAPI_MODULES}"
+    "-DCMAKE_VERSION_MAJOR=${CMAKE_VERSION_MAJOR}" "-DCMAKE_VERSION_MINOR=${CMAKE_VERSION_MINOR}" "-DCMAKE_VERSION_PATCH=${CMAKE_VERSION_PATCH}"
+    "-DCMAKE_VERSION_BUILD=${CMAKE_VERSION_BUILD}" "-DPYTHON_API_VERSION_MAJOR=${PYTHON_API_VERSION_MAJOR}"
+    "-DPYTHON_API_VERSION_MINOR=${PYTHON_API_VERSION_MINOR}" -P "${PROJECT_SOURCE_DIR}/cmake/PythonSetupAPIinBuild.cmake"
   COMMAND ${CMAKE_COMMAND} -E touch "${PYAPI_STAMP}"
   COMMENT "Generating Python API files next to energyplusapi"
+  VERBATIM
 )
 
 # And a target that calls the above command. It is NOT called by default
@@ -941,9 +946,7 @@ add_custom_target(setup_pyapi
 add_dependencies(energyplus setup_pyapi)
 
 if(SKBUILD)
-  # Install only the products of the energyplus target during a wheel build.
-  install(TARGETS energyplus energyplusapi DESTINATION pyenergyplus/_runtime COMPONENT PythonWheel)
-  install(DIRECTORY "$<TARGET_FILE_DIR:energyplus>/pyenergyplus" DESTINATION . COMPONENT PythonWheel)
+  include("${PROJECT_SOURCE_DIR}/cmake/PythonWheel.cmake")
 endif()
 
 if(NOT BUILD_STATIC_ENERGYPLUS_API)
