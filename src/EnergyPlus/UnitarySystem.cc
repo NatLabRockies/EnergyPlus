@@ -11922,6 +11922,10 @@ namespace UnitarySystems {
                 }
             }
         } else {
+            if (this->m_SuppCoilExists) {
+                // The supplemental coil runs after the last fan call, so its PLF would otherwise leak into the next fan simulation.
+                state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+            }
             simulateComponents();
         }
 
