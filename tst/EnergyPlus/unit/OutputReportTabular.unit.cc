@@ -82,6 +82,7 @@
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/Material.hh>
 #include <EnergyPlus/MixedAir.hh>
 #include <EnergyPlus/OutputProcessor.hh>
@@ -4085,14 +4086,15 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
 
     // zone
     state->dataGlobal->NumOfZones = 3;
-    state->dataGlobal->numSpaces = 3;
+    state->dataGlobal->numSpaces = 4;
     state->dataViewFactor->NumOfSolarEnclosures = 3;
     state->dataViewFactor->EnclSolInfo.allocate(state->dataViewFactor->NumOfSolarEnclosures);
-    state->dataGlobal->numSpaceTypes = 1;
+    state->dataGlobal->numSpaceTypes = 2;
     state->dataHeatBal->spaceTypes.allocate(state->dataGlobal->numSpaceTypes);
     state->dataHeatBal->spaceTypes(1) = "General";
+    state->dataHeatBal->spaceTypes(2) = "Server room";
     state->dataHeatBal->Zone.allocate(state->dataGlobal->NumOfZones);
-    state->dataHeatBal->space.allocate(state->dataGlobal->NumOfZones);
+    state->dataHeatBal->space.allocate(state->dataGlobal->numSpaces);
     state->dataHeatBal->Zone(1).Name = "PartofTot Conditioned Zone";
     state->dataHeatBal->space(1).Name = "PartofTot Conditioned Zone";
     state->dataHeatBal->space(1).spaceTypeNum = 1;
@@ -4118,8 +4120,14 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->Zone(2).isPartOfTotalArea = true;
     state->dataHeatBal->Zone(2).Multiplier = 1.;
     state->dataHeatBal->Zone(2).ListMultiplier = 1.;
-    state->dataHeatBal->Zone(2).spaceIndexes.allocate(1);
+    state->dataHeatBal->Zone(2).spaceIndexes.allocate(2);
     state->dataHeatBal->Zone(2).spaceIndexes(1) = 2;
+    state->dataHeatBal->Zone(2).spaceIndexes(2) = 4;
+    state->dataHeatBal->space(2).FloorArea = 25.;
+    state->dataHeatBal->space(4).Name = "Second unconditioned space";
+    state->dataHeatBal->space(4).spaceTypeNum = 2;
+    state->dataHeatBal->space(4).solarEnclosureNum = 2;
+    state->dataHeatBal->space(4).FloorArea = 75.;
     // 10x10x2
     state->dataHeatBal->Zone(2).FloorArea = 100.;
     state->dataHeatBal->Zone(2).Volume = 200.;
@@ -4143,6 +4151,20 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->Zone(3).ExtGrossWallArea = 8.;
     state->dataHeatBal->Zone(3).ExteriorTotalGroundSurfArea = 0;
     state->dataHeatBal->Zone(3).ExtWindowArea = 0.0;
+
+    // The rack is in zone 3. Its two plate copies share their supplemental IT power between the spaces in zone 2.
+    auto &plate = state->dataLiquidCooledITE->coldPlates.emplace_back();
+    plate.pairedITEquipmentNum = 1;
+    plate.nIte = rack.Multiplier;
+    plate.itLoadSchedule = Sched::AddScheduleConstant(*state, "Plate supplemental load", 100.0);
+    plate.spaceGainDevices = {{2, 1}, {4, 1}};
+    state->dataHeatBal->spaceIntGainDevices.allocate(state->dataGlobal->numSpaces);
+    for (int spaceNum : state->dataHeatBal->Zone(2).spaceIndexes) {
+        auto &gains = state->dataHeatBal->spaceIntGainDevices(spaceNum);
+        gains.numberOfDevices = 1;
+        gains.device.allocate(1);
+        gains.device(1).spaceGainFrac = state->dataHeatBal->space(spaceNum).FloorArea / state->dataHeatBal->Zone(2).FloorArea;
+    }
 
     OutputReportTabular::setTabularReportStyles(*state);
     WriteVeriSumTable(*state);
@@ -4231,7 +4253,7 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(1).FloorArea},
         {state->dataHeatBal->Zone(2).Name,
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(2).FloorArea},
         {state->dataHeatBal->Zone(3).Name,
          "Plug and Process",
@@ -4240,7 +4262,7 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
         {"Total",
          "Plug and Process",
          (state->dataHeatBal->ZoneElectric(1).DesignLevel + state->dataHeatBal->ZoneElectric(2).DesignLevel +
-          +state->dataHeatBal->ZoneITEq(1).DesignTotalPower + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+          state->dataHeatBal->ZoneITEq(1).DesignTotalPower + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              (state->dataHeatBal->Zone(1).FloorArea + state->dataHeatBal->Zone(2).FloorArea)},
         {"Conditioned Total",
          "Plug and Process",
@@ -4248,7 +4270,7 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(1).FloorArea},
         {"Unconditioned Total",
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(2).FloorArea},
         {"Not Part of Total",
          "Plug and Process",
@@ -4272,6 +4294,17 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
 
         // Add informative message if failed
         EXPECT_NEAR(std::get<2>(v), return_val, 0.01) << "Failed for RowName=" << rowName << "; ColumnName=" << columnName;
+    }
+
+    for (auto const &[table, row, density] :
+         std::vector<std::tuple<std::string, std::string, Real64>>{{"Space Summary", "PartofTot Unconditioned Zone", (50.0 + 300.0 + 50.0) / 25.0},
+                                                                   {"Space Summary", "Second unconditioned space", 150.0 / 75.0},
+                                                                   {"Space Type Summary", "Server room", 150.0 / 75.0}}) {
+        auto const query = std::format("SELECT Value FROM TabularDataWithStrings WHERE ReportName = 'InputVerificationandResultsSummary' "
+                                       "AND TableName = '{}' AND RowName = '{}' AND ColumnName = 'Plug and Process'",
+                                       table,
+                                       row);
+        EXPECT_DOUBLE_EQ(density, execAndReturnFirstDouble(query)) << table << ", " << row;
     }
 }
 

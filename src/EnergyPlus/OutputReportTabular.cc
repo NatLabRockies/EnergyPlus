@@ -11103,6 +11103,25 @@ void writeRowReportPeriodInputVeri(const std::string &reportType,
     tableBody(6, rowid) = RealToStr(true, ReportPeriodInputData(periodIdx).totalElectricityUse / 3600000.0, 2);
 }
 
+// Design plug power per copy of each space, including only the plate load supplied by its own IT schedule.
+static Array1D<Real64> liquidITEPlugPowerBySpace(EnergyPlusData &state)
+{
+    Array1D<Real64> power(state.dataGlobal->numSpaces, 0.0);
+    for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
+        power(rack.spaceIndex) += rack.DesignTotalPower * rack.Multiplier;
+    }
+    for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+        if (plate.itLoadSchedule == nullptr) {
+            continue;
+        }
+        Real64 const scheduledPower = plate.itLoadSchedule->getMaxVal(state) * plate.plateCount() / plate.plateZoneMultiplier;
+        for (auto const &[spaceNum, deviceIndex] : plate.spaceGainDevices) {
+            power(spaceNum) += scheduledPower * state.dataHeatBal->spaceIntGainDevices(spaceNum).device(deviceIndex).spaceGainFrac;
+        }
+    }
+    return power;
+}
+
 void WriteVeriSumTable(EnergyPlusData &state)
 {
     // SUBROUTINE INFORMATION:
@@ -11164,6 +11183,7 @@ void WriteVeriSumTable(EnergyPlusData &state)
     zoneGlassArea.allocate(state.dataGlobal->NumOfZones);
     // zoneGlassArea = 0.0;
 
+    auto const liquidITEPower = liquidITEPlugPowerBySpace(state);
     for (const auto &currentStyle : ort->tabularReportPasses) {
 
         // show the headers of the report
@@ -11873,10 +11893,8 @@ void WriteVeriSumTable(EnergyPlusData &state)
                     totPlugProcess += state.dataHeatBal->ZoneITEq(iPlugProc).DesignTotalPower;
                 }
             }
-            for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
-                if (rack.ZonePtr == iZone) {
-                    totPlugProcess += rack.DesignTotalPower * rack.Multiplier;
-                }
+            for (int spaceNum : thisZone.spaceIndexes) {
+                totPlugProcess += liquidITEPower(spaceNum);
             }
             if (thisZone.FloorArea > 0) {
                 tableBody(12, iZone) =
@@ -12152,15 +12170,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
         spaceTypeTotPlugProcess(state.dataHeatBal->space(spaceNum).spaceTypeNum) += itEquip;
     }
 
-    for (auto const &rack : state.dataHeatBal->ZoneITELiquidCooled) {
-        Real64 const power = rack.DesignTotalPower * rack.Multiplier;
-        spaceTotPlugProcess(rack.spaceIndex) += power;
-        auto const &zone = state.dataHeatBal->Zone(rack.ZonePtr);
-        if (zone.isPartOfTotalArea) {
-            int const spaceType = state.dataHeatBal->space(rack.spaceIndex).spaceTypeNum;
-            spaceTypeTotPlugProcess(spaceType) += power * zone.Multiplier * zone.ListMultiplier;
-        }
-    }
+    auto const liquidITEPower = liquidITEPlugPowerBySpace(state);
 
     // reuse existing zone total variables
     for (int iTotal = 1; iTotal <= 4; ++iTotal) {
@@ -12176,6 +12186,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
         Real64 const mult = Real64(curZone.Multiplier) * Real64(curZone.ListMultiplier);
         for (int const spaceNum : curZone.spaceIndexes) {
             auto &curSpace = state.dataHeatBal->space(spaceNum);
+            spaceTotPlugProcess(spaceNum) += liquidITEPower(spaceNum);
             bool spaceIsCond = false;
             bool useSpaceFloorArea = false;
             ++spaceTableRowNum;
@@ -12236,6 +12247,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
             } else {
                 // Add it to the 'Total'
                 spaceTypeTotArea(curSpace.spaceTypeNum) += curSpace.FloorArea * mult;
+                spaceTypeTotPlugProcess(curSpace.spaceTypeNum) += liquidITEPower(spaceNum) * mult;
                 state.dataOutRptTab->zstArea(state.dataOutRptTab->grandTotal) += mult * curSpace.FloorArea;
                 state.dataOutRptTab->zstLight(state.dataOutRptTab->grandTotal) += mult * spaceTotLighting(spaceNum);
                 state.dataOutRptTab->zstPeople(state.dataOutRptTab->grandTotal) += mult * spaceTotPeople(spaceNum);
