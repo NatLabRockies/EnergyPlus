@@ -53,6 +53,7 @@
 #include <ObjexxFCL/Array1D.hh>
 
 // EnergyPlus Headers
+#include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
@@ -3045,6 +3046,13 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
         "	1.0,                      !- Upper Limit Value",
         "	CONTINUOUS;               !- Numeric Type",
 
+        "    Curve:Linear,",
+        "      Cycling Fan Power,       !- Name",
+        "      0,                       !- Coefficient1 Constant",
+        "      1,                       !- Coefficient2 x",
+        "      0,                       !- Minimum Value of x",
+        "      1;                       !- Maximum Value of x",
+
         "    Fan:SystemModel,",
         "      Zone1FanCoilFan,         !- Name",
         "      FanAndCoilAvailSched,    !- Availability Schedule Name",
@@ -3368,9 +3376,25 @@ TEST_F(EnergyPlusFixture, FanCoil_FanSystemModelCyclingFanMode)
     EXPECT_NEAR(state->dataFanCoilUnits->FanCoil(1).PLR, 0.756, 0.001);
     EXPECT_NEAR(QZnReq, QUnitOut, 5.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, thisFanCoil.PLR * thisFanCoil.MaxAirMassFlow * thisFanCoil.MedSpeedRatio, 0.0000000001);
+
+    // repeat with continuous speed control: the fan runs for the fan coil part-load ratio
+    auto &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(thisFanCoil.FanIndex));
+    fan.speedControl = Fans::SpeedControl::Continuous;
+    fan.powerModFuncFlowFracCurveNum = Curve::GetCurveIndex(*state, "CYCLING FAN POWER");
+    Sim4PipeFanCoil(*state, FanCoilNum, ZoneNum, FirstHVACIteration, QUnitOut, QLatOut);
+    ASSERT_GT(thisFanCoil.PLR, 0.0);
+    ASSERT_LT(thisFanCoil.PLR, 1.0);
+    EXPECT_DOUBLE_EQ(thisFanCoil.PLR, fan.runtimeFrac);
 }
 
-TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
+class MultiSpeedFanCoilTest : public EnergyPlusFixture, public ::testing::WithParamInterface<std::string>
+{
+};
+
+// Verify a multispeed cycling fan coil with an electric heating coil, using discrete or continuous fan speed control.
+// With continuous speed control, the fan runtime equals the fan coil part-load ratio while cycling at low speed,
+// and is 1.0 when the fan coil runs for the whole timestep.
+TEST_P(MultiSpeedFanCoilTest, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
 {
     int FanCoilNum(1);
     int ZoneNum(1);
@@ -3448,13 +3472,20 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
         "  1.0,                      !- Upper Limit Value",
         "  CONTINUOUS;               !- Numeric Type",
 
+        " Curve:Linear,",
+        "  Fan Power,               !- Name",
+        "  0,                       !- Coefficient1 Constant",
+        "  1,                       !- Coefficient2 x",
+        "  0,                       !- Minimum Value of x",
+        "  1;                       !- Maximum Value of x",
+
         " Fan:SystemModel,",
         "  Zone1FanCoilFan,         !- Name",
         "  FanAndCoilAvailSched,    !- Availability Schedule Name",
         "  Zone1FanCoilOAMixerOutletNode,  !- Air Inlet Node Name",
         "  Zone1FanCoilFanOutletNode,  !- Air Outlet Node Name",
         "  0.5,                     !- Design Maximum Air Flow Rate {m3/s}",
-        "  Discrete,                !- Speed Control Method",
+        "  " + GetParam() + ",  !- Speed Control Method",
         "  0.0,                     !- Electric Power Minimum Flow Rate Fraction",
         "  75,                      !- Design Pressure Rise {Pa}",
         "  0.9,                     !- Motor Efficiency",
@@ -3464,7 +3495,7 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
         "  ,                        !- Electric Power Per Unit Flow Rate {W/(m3/s)}",
         "  ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.5,                     !- Fan Total Efficiency",
-        "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  Fan Power,               !- Electric Power Function of Flow Fraction Curve Name",
         "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
         "  ,                        !- Night Ventilation Mode Motor Efficiency",
@@ -3680,6 +3711,10 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
     EXPECT_EQ(thisFanCoil.SpeedFanSel, 1);
     EXPECT_EQ(thisFanCoil.SpeedRatio, 0.0);
     EXPECT_NEAR(thisFanCoil.PLR, 0.662, 0.001);
+    auto const &fan = *static_cast<Fans::FanSystem *>(state->dataFans->fans(thisFanCoil.FanIndex));
+    if (fan.speedControl == Fans::SpeedControl::Continuous) {
+        EXPECT_DOUBLE_EQ(thisFanCoil.PLR, fan.runtimeFrac);
+    }
     EXPECT_NEAR(QZnReq, QUnitOut, 1.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, expectedAirFlowRate, 0.000001);
 
@@ -3698,6 +3733,9 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
     EXPECT_EQ(thisFanCoil.SpeedFanSel, 2);
     EXPECT_NEAR(thisFanCoil.PLR, 1.0, 0.001);
     EXPECT_NEAR(thisFanCoil.SpeedRatio, 0.323, 0.001);
+    if (fan.speedControl == Fans::SpeedControl::Continuous) {
+        EXPECT_DOUBLE_EQ(1.0, fan.runtimeFrac);
+    }
     EXPECT_NEAR(QZnReq, QUnitOut, 1.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, expectedAirFlowRate, 0.000001);
 
@@ -3736,6 +3774,8 @@ TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanCyclingFanMode)
     EXPECT_NEAR(10075.0, QUnitOut, 1.0);
     EXPECT_NEAR(state->dataLoopNodes->Node(1).MassFlowRate, expectedAirFlowRate, 0.000001);
 }
+
+INSTANTIATE_TEST_SUITE_P(SpeedControl, MultiSpeedFanCoilTest, ::testing::Values("Discrete", "Continuous"));
 
 TEST_F(EnergyPlusFixture, FanCoil_ElecHeatCoilMultiSpeedFanContFanMode)
 {

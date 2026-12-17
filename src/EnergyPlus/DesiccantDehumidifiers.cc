@@ -2681,8 +2681,9 @@ namespace DesiccantDehumidifiers {
             }
 
             // Call regen fan, balanced desiccant HX and heating coil
+            Real64 const regenFanRuntime = desicDehum.RegenInletIsOutsideAirNode ? DDPartLoadRatio : 1.0;
             if (desicDehum.regenFanPlace == HVAC::FanPlace::BlowThru) {
-                state.dataFans->fans(desicDehum.RegenFanIndex)->simulate(state, FirstHVACIteration, _, _);
+                state.dataFans->fans(desicDehum.RegenFanIndex)->simulate(state, FirstHVACIteration, _, _, _, _, regenFanRuntime);
             }
 
             if (RegenCoilIndex > 0) {
@@ -2718,7 +2719,7 @@ namespace DesiccantDehumidifiers {
                                           desicDehum.coolCoilType);
 
             if (desicDehum.regenFanPlace == HVAC::FanPlace::DrawThru) {
-                state.dataFans->fans(desicDehum.RegenFanIndex)->simulate(state, FirstHVACIteration, _, _);
+                state.dataFans->fans(desicDehum.RegenFanIndex)->simulate(state, FirstHVACIteration, _, _, _, _, regenFanRuntime);
             }
 
             // Calculate water removal

@@ -1600,7 +1600,8 @@ namespace UnitHeater {
             if (QCoilReq < 0.0) {
                 QCoilReq = 0.0; // a heating coil can only heat, not cool
             }
-            state.dataFans->fans(state.dataUnitHeaters->UnitHeat(UnitHeatNum).Fan_Index)->simulate(state, FirstHVACIteration, _, _);
+            state.dataFans->fans(state.dataUnitHeaters->UnitHeat(UnitHeatNum).Fan_Index)
+                ->simulate(state, FirstHVACIteration, _, _, _, _, PartLoadRatio);
 
             switch (state.dataUnitHeaters->UnitHeat(UnitHeatNum).heatCoilType) {
 
