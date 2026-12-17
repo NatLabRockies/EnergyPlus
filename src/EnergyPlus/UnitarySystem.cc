@@ -11742,9 +11742,9 @@ namespace UnitarySystems {
         bool const cyclingPowerModel = this->m_FanExists && (state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::OnOff ||
                                                              state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::SystemModel);
         // Only cycling power models with zero off-cycle airflow can use this capacity-fraction-to-runtime correction.
-        // Leave continuous-fan and ASHRAE control on their existing paths.
+        // Leave continuous-fan and ASHRAE control on their existing paths, and skip reconciliation when the supplemental coil has no load.
         bool const correctSupplementalFanRuntime = this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling &&
-                                                   this->m_FanExists && this->m_SuppCoilExists && !this->m_SimASHRAEModel &&
+                                                   this->m_FanExists && this->m_SuppCoilExists && SuppCoilLoad > 0.0 && !this->m_SimASHRAEModel &&
                                                    this->m_suppHeatCoilType == HVAC::CoilType::HeatingGasOrOtherFuel &&
                                                    state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).PLFCurveIndex > 0 &&
                                                    state.dataUnitarySystems->CompOffMassFlow == 0.0 && cyclingPowerModel;
