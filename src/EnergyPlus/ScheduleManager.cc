@@ -223,6 +223,18 @@ namespace Sched {
                     begMin = endMin + 1;
                     endMin += s_glob->MinutesInTimeStep;
                 }
+                begMin = 0;
+                int const sizingMinutesInTimeStep = Constant::iMinutesInHour / s_glob->SizingTimeStepsInHour;
+                endMin = sizingMinutesInTimeStep - 1;
+                for (int ts = 0; ts < sizingMinutesInTimeStep; ++ts) {
+                    Real64 accum = 0.0;
+                    for (int iMin = begMin; iMin <= endMin; ++iMin) {
+                        accum += minuteVals[hr * Constant::iMinutesInHour + iMin];
+                    }
+                    this->tsVals2[hr * s_glob->SizingTimeStepsInHour + ts] = accum / double(sizingMinutesInTimeStep);
+                    begMin = endMin + 1;
+                    endMin += sizingMinutesInTimeStep;
+                }
             }
         } else {
             for (int hr = 0; hr < Constant::iHoursInDay; ++hr) {
@@ -231,6 +243,12 @@ namespace Sched {
                     this->tsVals[hr * s_glob->TimeStepsInHour + ts] = minuteVals[hr * Constant::iMinutesInHour + endMinute];
                     this->sumTsVals += this->tsVals[hr * s_glob->TimeStepsInHour + ts];
                     endMinute += s_glob->MinutesInTimeStep;
+                }
+                int const sizingMinutesInTimeStep = Constant::iMinutesInHour / s_glob->SizingTimeStepsInHour;
+                endMinute = sizingMinutesInTimeStep - 1;
+                for (int ts = 0; ts < s_glob->SizingTimeStepsInHour; ++ts) {
+                    this->tsVals2[hr * s_glob->SizingTimeStepsInHour + ts] = minuteVals[hr * Constant::iMinutesInHour + endMinute];
+                    endMinute += sizingMinutesInTimeStep;
                 }
             }
         }
@@ -284,6 +302,7 @@ namespace Sched {
 
         // When InitConstantScheduleData is called, TimeStepsInHour is 0, so we ensure 24
         daySched->tsVals.assign(Constant::iHoursInDay * max(1, s_glob->TimeStepsInHour), 0.0);
+        daySched->tsVals2.assign(Constant::iHoursInDay * max(1, s_glob->SizingTimeStepsInHour), 0.0);
 
         return daySched;
     } // AddDaySchedule()
@@ -888,6 +907,7 @@ namespace Sched {
                 for (int ts = 0; ts < s_glob->TimeStepsInHour; ++ts) {
                     daySched->tsVals[hr * s_glob->TimeStepsInHour + ts] = Numbers(hr + 1);
                     daySched->sumTsVals += daySched->tsVals[hr * s_glob->TimeStepsInHour + ts];
+                    daySched->tsVals2[hr * s_glob->SizingTimeStepsInHour + ts] = Numbers(hr + 1);
                 }
             }
 
@@ -2378,7 +2398,11 @@ namespace Sched {
         }
         // When InitConstantScheduleData is called, TimeStepsInHour is 0, so we delay it here
         static_cast<ScheduleConstant *>(s_sched->schedules[SchedNum_AlwaysOff])->tsVals.assign(Constant::iHoursInDay * s_glob->TimeStepsInHour, 0.0);
+        static_cast<ScheduleConstant *>(s_sched->schedules[SchedNum_AlwaysOff])
+            ->tsVals2.assign(Constant::iHoursInDay * s_glob->SizingTimeStepsInHour, 0.0);
         static_cast<ScheduleConstant *>(s_sched->schedules[SchedNum_AlwaysOn])->tsVals.assign(Constant::iHoursInDay * s_glob->TimeStepsInHour, 1.0);
+        static_cast<ScheduleConstant *>(s_sched->schedules[SchedNum_AlwaysOn])
+            ->tsVals2.assign(Constant::iHoursInDay * s_glob->SizingTimeStepsInHour, 1.0);
 
         CurrentModuleObject = "ExternalInterface:Schedule";
         for (int Loop = 1; Loop <= NumExternalInterfaceSchedules; ++Loop) {
