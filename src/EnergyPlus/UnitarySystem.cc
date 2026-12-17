@@ -8222,6 +8222,38 @@ namespace UnitarySystems {
                                       HeatCoilLoad,
                                       SupHeaterLoad,
                                       CompressorOn);
+        // With the DX compressor unavailable, the primary-only trial had no airflow, so SupHeaterLoad excludes what the cycling fan's
+        // airflow adds once supplemental heat starts it: fan heat, and inlet air that may be colder than the zone.
+        // Rescale the supplemental load until the delivered output meets the load.
+        if (this->m_SuppCoilExists && SupHeaterLoad > 0.0 && !this->m_SimASHRAEModel && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
+            this->supplementalHeatNeedsZeroFlowDemand(state)) {
+            Real64 const requiredOutput = state.dataUnitarySystems->QToHeatSetPt - FullSensibleOutput;
+            constexpr int maxIterations = 10;
+            for (int iteration = 0; iteration < maxIterations; ++iteration) {
+                Real64 const suppOutput = sysOutputProvided - FullSensibleOutput;
+                bool const coilAtCapacity = suppOutput < requiredOutput && this->m_SuppHeatPartLoadFrac >= 1.0;
+                if (std::abs(suppOutput - requiredOutput) <= HVAC::SmallLoad || suppOutput <= 0.0 || coilAtCapacity) {
+                    break;
+                }
+                // Supplemental heat and the airflow's contribution both scale with the shared on-cycle runtime.
+                SupHeaterLoad *= requiredOutput / suppOutput;
+                if (this->m_DesignSuppHeatingCapacity > 0.0) {
+                    this->m_SuppHeatPartLoadFrac = min(1.0, SupHeaterLoad / this->m_DesignSuppHeatingCapacity);
+                }
+                this->calcUnitarySystemToLoad(state,
+                                              AirLoopNum,
+                                              FirstHVACIteration,
+                                              CoolPLR,
+                                              HeatPLR,
+                                              OnOffAirFlowRatio,
+                                              sysOutputProvided,
+                                              latOutputProvided,
+                                              HXUnitOn,
+                                              HeatCoilLoad,
+                                              SupHeaterLoad,
+                                              CompressorOn);
+            }
+        }
         // Why need this second run?
         // check supplemental heating coil outlet temp based on maximum allowed
         if (this->m_SuppCoilExists) {
