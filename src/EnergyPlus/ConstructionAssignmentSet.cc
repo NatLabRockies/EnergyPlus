@@ -228,7 +228,8 @@ namespace ConstructionAssignments {
             const auto &thisConstruct = state.dataConstruction->Construct(thisCWSD.constructionNum);
             const auto &adjacentConstruct = state.dataConstruction->Construct(adjacentCWSD.constructionNum);
             bool is_reversed_equal_layers = true;
-            if (thisConstruct.TotLayers != adjacentConstruct.TotLayers) {
+            // Air boundaries have no layers, so two distinct ones would always match: let search distance decide
+            if (thisConstruct.TypeIsAirBoundary || adjacentConstruct.TypeIsAirBoundary || (thisConstruct.TotLayers != adjacentConstruct.TotLayers)) {
                 is_reversed_equal_layers = false;
             } else {
                 int adjacentLayerNum = 0;

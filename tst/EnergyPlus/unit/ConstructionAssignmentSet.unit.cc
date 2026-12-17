@@ -4360,3 +4360,195 @@ TEST_F(EnergyPlusFixture, ConstructionResolution_UnenteredZoneSurfaceKeepsAirBou
         EXPECT_TRUE(surf.IsAirBoundarySurf) << surf.Name;
     }
 }
+
+TEST_F(EnergyPlusFixture, ConstructionResolution_BlankSideDefersToExplicitAirBoundaryOverInheritedOne)
+{
+    // One side of an interspace wall is an explicit Construction:AirBoundary (None), the other side is blank and inherits a different air
+    // boundary (SimpleMixing) from the building ConstructionAssignmentSet. Two air boundaries have no layers, so they must not be taken as
+    // reverse-equal constructions: the explicit one wins on search distance, and both sides get it (no cross mixing).
+    std::string const idf_objects = std::string(idf_constructions) + R"(
+  Construction:AirBoundary,
+    AAA Mixing Air Wall,                    !- Name
+    SimpleMixing;                           !- Air Exchange Method
+
+  Construction:AirBoundary,
+    Air Wall,                               !- Name
+    None;                                   !- Air Exchange Method
+
+  SurfaceConstructionAssignments,
+    Interior Surface Constrs,               !- Name
+    Constr Floor,                           !- Floor Construction Name
+    AAA Mixing Air Wall,                    !- Wall Construction Name
+    Constr Roof;                            !- Roof Ceiling Construction Name
+
+  ConstructionAssignmentSet,
+    My DCS,                                 !- Name
+    ,                                       !- Exterior Surface Construction Assignments Name
+    Interior Surface Constrs;               !- Interior Surface Construction Assignments Name
+
+  Building,
+    Building1,                              !- Name
+    ,                                       !- North Axis {deg}
+    ,                                       !- Terrain
+    ,                                       !- Loads Convergence Tolerance Value {W}
+    ,                                       !- Temperature Convergence Tolerance Value {deltaC}
+    ,                                       !- Solar Distribution
+    ,                                       !- Maximum Number of Warmup Days
+    ,                                       !- Minimum Number of Warmup Days
+    My DCS;                                 !- Construction Assignment Set Name
+
+  Zone,
+    Zone1;                                  !- Name
+
+  Space,
+    Space1,                                 !- Name
+    Zone1;                                  !- Zone Name
+
+  Space,
+    Space2,                                 !- Name
+    Zone1;                                  !- Zone Name
+
+  BuildingSurface:Detailed,
+    Floor1,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    0, 10, 0,                               !- X,Y,Z Vertex 1 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    0, 0, 0;                                !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall1To2,                               !- Name
+    Wall,                                   !- Surface Type
+    Air Wall,                               !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Surface,                                !- Outside Boundary Condition
+    Wall2To1,                               !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 0, 3,                               !- X,Y,Z Vertex 1 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 2 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 3 {m}
+    10, 10, 3;                              !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall1Ext,                               !- Name
+    Wall,                                   !- Surface Type
+    Constr Wall,                            !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Outdoors,                               !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    SunExposed,                             !- Sun Exposure
+    WindExposed,                            !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    0, 10, 3,                               !- X,Y,Z Vertex 1 {m}
+    0, 10, 0,                               !- X,Y,Z Vertex 2 {m}
+    0, 0, 0,                                !- X,Y,Z Vertex 3 {m}
+    0, 0, 3;                                !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Floor2,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 10, 0,                              !- X,Y,Z Vertex 1 {m}
+    20, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    20, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    10, 0, 0;                               !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall2To1,                               !- Name
+    Wall,                                   !- Surface Type
+    ,                                       !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Surface,                                !- Outside Boundary Condition
+    Wall1To2,                               !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 10, 3,                              !- X,Y,Z Vertex 1 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    10, 0, 3;                               !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall2Ext,                               !- Name
+    Wall,                                   !- Surface Type
+    Constr Wall,                            !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Outdoors,                               !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    SunExposed,                             !- Sun Exposure
+    WindExposed,                            !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    20, 0, 3,                               !- X,Y,Z Vertex 1 {m}
+    20, 0, 0,                               !- X,Y,Z Vertex 2 {m}
+    20, 10, 0,                              !- X,Y,Z Vertex 3 {m}
+    20, 10, 3;                              !- X,Y,Z Vertex 4 {m}
+)";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    loadConstructions(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetProjectControlData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    ConstructionAssignments::GetConstructionAssignmentSetData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    state->dataSurfaceGeometry->CosZoneRelNorth.allocate(1);
+    state->dataSurfaceGeometry->SinZoneRelNorth.allocate(1);
+    state->dataSurfaceGeometry->CosZoneRelNorth(1) = 1.0;
+    state->dataSurfaceGeometry->SinZoneRelNorth(1) = 0.0;
+    state->dataSurfaceGeometry->CosBldgRelNorth = 1.0;
+    state->dataSurfaceGeometry->SinBldgRelNorth = 0.0;
+
+    SurfaceGeometry::GetSurfaceData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    int const airWallConstrNum = Util::FindItemInList("AIR WALL", state->dataConstruction->Construct);
+    ASSERT_GT(airWallConstrNum, 0);
+    int const mixingAirWallConstrNum = Util::FindItemInList("AAA MIXING AIR WALL", state->dataConstruction->Construct);
+    ASSERT_GT(mixingAirWallConstrNum, 0);
+
+    int const wall1To2Num = Util::FindItemInList("WALL1TO2", state->dataSurface->Surface);
+    int const wall2To1Num = Util::FindItemInList("WALL2TO1", state->dataSurface->Surface);
+    ASSERT_GT(wall1To2Num, 0);
+    ASSERT_GT(wall2To1Num, 0);
+
+    for (int const surfNum : {wall1To2Num, wall2To1Num}) {
+        auto const &surf = state->dataSurface->Surface(surfNum);
+        EXPECT_EQ(airWallConstrNum, surf.Construction) << surf.Name;
+        EXPECT_TRUE(surf.IsAirBoundarySurf) << surf.Name;
+    }
+    EXPECT_ENUM_EQ(ConstructionAssignments::SearchDistanceType::Explicit, state->dataSurface->Surface(wall2To1Num).ConstructionAssignmentSource);
+}
