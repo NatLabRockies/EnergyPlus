@@ -358,7 +358,9 @@ namespace WaterUse {
         state.dataIPShortCut->cCurrentModuleObject = "WaterUse:Equipment";
         int const numLegacyWaterEquipment =
             state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, state.dataIPShortCut->cCurrentModuleObject);
-        int const numWaterEquipmentInstances = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, "WaterUse:Equipment:Instance");
+        static std::string const instanceType = "WaterUse:Equipment:Instance";
+        auto &ip = state.dataInputProcessing->inputProcessor;
+        int const numWaterEquipmentInstances = ip->getNumObjectsFound(state, instanceType);
         // Legacy objects first, then instances
         state.dataWaterUse->numWaterEquipment = numLegacyWaterEquipment + numWaterEquipmentInstances;
 
@@ -442,75 +444,72 @@ namespace WaterUse {
             // WaterUse:Equipment:Definition, with the peak flow rate scaled by the instance's Multiplier.
             std::vector<WaterEquipmentDefinitionData> const waterEquipDefs = getWaterEquipmentDefinitions(state, ErrorsFound);
 
-            auto &ipsc = state.dataIPShortCut;
-            ipsc->cCurrentModuleObject = "WaterUse:Equipment:Instance";
-            for (int instanceNum = 1; instanceNum <= numWaterEquipmentInstances; ++instanceNum) {
-                state.dataInputProcessing->inputProcessor->getObjectItem(state,
-                                                                         ipsc->cCurrentModuleObject,
-                                                                         instanceNum,
-                                                                         ipsc->cAlphaArgs,
-                                                                         NumAlphas,
-                                                                         ipsc->rNumericArgs,
-                                                                         NumNumbers,
-                                                                         IOStatus,
-                                                                         _,
-                                                                         ipsc->lAlphaFieldBlanks,
-                                                                         ipsc->cAlphaFieldNames,
-                                                                         ipsc->cNumericFieldNames);
+            auto const &instances = ip->getObjectInstances(instanceType);
+            auto const &schemaProps = ip->getObjectSchemaProps(state, instanceType);
+            bool const isEpJSON = state.dataGlobal->isEpJSON;
+            int waterEquipNum = numLegacyWaterEquipment;
+            for (auto const &name : ip->getIDFOrderedKeys(state, instanceType)) {
+                auto const &fields = instances.at(name);
+                ip->markObjectAsUsed(instanceType, name);
 
-                ErrorObjectHeader const eoh{routineName, ipsc->cCurrentModuleObject, ipsc->cAlphaArgs(1)};
-
-                auto &thisWEq = state.dataWaterUse->WaterEquipment(numLegacyWaterEquipment + instanceNum);
-
-                thisWEq.Name = ipsc->cAlphaArgs(1);
-                if (Util::FindItemInList(thisWEq.Name, state.dataWaterUse->WaterEquipment, numLegacyWaterEquipment + instanceNum - 1) > 0) {
+                auto &thisWEq = state.dataWaterUse->WaterEquipment(++waterEquipNum);
+                thisWEq.Name = Util::makeUPPER(name);
+                ErrorObjectHeader const eoh{routineName, instanceType, thisWEq.Name};
+                if (Util::FindItemInList(thisWEq.Name, state.dataWaterUse->WaterEquipment, waterEquipNum - 1) > 0) {
                     ShowSevereDuplicateName(state, eoh);
                     ErrorsFound = true;
                 }
 
-                std::string const &defName = ipsc->cAlphaArgs(2);
+                std::string const defName = ip->getAlphaFieldValue(fields, schemaProps, "water_use_equipment_definition_name");
                 auto const itDef = std::find_if(waterEquipDefs.begin(), waterEquipDefs.end(), [&defName](WaterEquipmentDefinitionData const &def) {
                     return def.Name == defName;
                 });
                 if (itDef == waterEquipDefs.end()) {
-                    ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(2), defName);
+                    ShowSevereItemNotFound(
+                        state, eoh, isEpJSON ? "water_use_equipment_definition_name" : "Water Use Equipment Definition Name", defName);
                     ErrorsFound = true;
                     continue;
                 }
 
                 // Zone takes precedence over a Space with the same name
-                thisWEq.Zone = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->Zone);
+                std::string const zoneOrSpaceName = ip->getAlphaFieldValue(fields, schemaProps, "zone_or_space_name");
+                thisWEq.Zone = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->Zone);
                 if (thisWEq.Zone == 0) {
-                    thisWEq.spaceIndex = Util::FindItemInList(ipsc->cAlphaArgs(3), state.dataHeatBal->space);
+                    thisWEq.spaceIndex = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->space);
                     if (thisWEq.spaceIndex > 0) {
                         thisWEq.Zone = state.dataHeatBal->space(thisWEq.spaceIndex).zoneNum;
                     } else {
-                        ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(3), ipsc->cAlphaArgs(3));
+                        ShowSevereItemNotFound(state, eoh, isEpJSON ? "zone_or_space_name" : "Zone or Space Name", zoneOrSpaceName);
                         ErrorsFound = true;
                     }
                 }
 
-                if (!ipsc->lAlphaFieldBlanks(4)) {
-                    thisWEq.flowRateFracSched = Sched::GetSchedule(state, ipsc->cAlphaArgs(4));
+                std::string const flowSchedName = ip->getAlphaFieldValue(fields, schemaProps, "flow_rate_fraction_schedule_name");
+                if (!flowSchedName.empty()) {
+                    thisWEq.flowRateFracSched = Sched::GetSchedule(state, flowSchedName);
                     if (thisWEq.flowRateFracSched == nullptr) {
-                        ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(4), ipsc->cAlphaArgs(4));
+                        ShowSevereItemNotFound(
+                            state, eoh, isEpJSON ? "flow_rate_fraction_schedule_name" : "Flow Rate Fraction Schedule Name", flowSchedName);
                         ErrorsFound = true;
                     }
                 }
 
-                Real64 const multiplier = ipsc->rNumericArgs(1);
-                thisWEq.EndUseSubcatName = ipsc->cAlphaArgs(5);
+                thisWEq.EndUseSubcatName = ip->getAlphaFieldValue(fields, schemaProps, "end_use_subcategory");
+                if (thisWEq.EndUseSubcatName.empty()) {
+                    ip->getDefaultValue(state, instanceType, "end_use_subcategory", thisWEq.EndUseSubcatName);
+                }
 
+                Real64 const multiplier = ip->getRealFieldValue(fields, schemaProps, "multiplier");
                 thisWEq.PeakVolFlowRate = itDef->PeakVolFlowRate * multiplier;
                 thisWEq.targetTempSched = itDef->targetTempSched;
                 thisWEq.hotTempSched = itDef->hotTempSched;
                 thisWEq.coldTempSched = itDef->coldTempSched;
                 thisWEq.sensibleFracSched = itDef->sensibleFracSched;
                 thisWEq.latentFracSched = itDef->latentFracSched;
-            } // instanceNum
+            }
 
             if (ErrorsFound) {
-                ShowFatalError(state, std::format("Errors found in processing input for {}", ipsc->cCurrentModuleObject));
+                ShowFatalError(state, std::format("Errors found in processing input for {}", instanceType));
             }
         }
 

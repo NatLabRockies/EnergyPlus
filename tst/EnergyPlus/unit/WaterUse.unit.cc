@@ -2168,6 +2168,10 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance)
     ASSERT_EQ(state->dataWaterUse->WaterEquipment.size(), 4u);
     EXPECT_EQ(state->dataWaterUse->numWaterEquipment, 4);
 
+    // Instances follow the legacy equipment in IDF order, even when their names sort differently.
+    EXPECT_EQ(state->dataWaterUse->WaterEquipment(3).Name, "ZONE2 SHOWER");
+    EXPECT_EQ(state->dataWaterUse->WaterEquipment(4).Name, "ZONE2 BATHROOM SHOWER");
+
     for (auto const &equip : state->dataWaterUse->WaterEquipment) {
         std::string const zoneName = (equip.Zone > 0) ? state->dataHeatBal->Zone(equip.Zone).Name : "";
         std::string const flowFracSchedName = (equip.flowRateFracSched != nullptr) ? equip.flowRateFracSched->Name : "";
