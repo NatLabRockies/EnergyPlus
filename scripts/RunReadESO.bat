@@ -1,11 +1,10 @@
-set rvpath=
-if EXIST eplusout.inp goto :inp
-rem produces all variables in .eso file to .csv
-%rvpath%readvarseso.exe
-goto :done
-:inp
-rem reads variable specifications from input file
-%rvpath%ReadVarsESO.exe eplusout.inp
-:done
-set rvpath=
-
+@echo off
+setlocal
+set "readvars=%~dp0ReadVarsESO.exe"
+if not exist "%readvars%" set "readvars=%~dp0PostProcess\ReadVarsESO.exe"
+if exist eplusout.inp (
+  "%readvars%" eplusout.inp
+) else (
+  "%readvars%"
+)
+exit /b %errorlevel%
