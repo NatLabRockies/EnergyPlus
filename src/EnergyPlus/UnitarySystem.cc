@@ -11596,6 +11596,8 @@ namespace UnitarySystems {
                     state.dataUnitarySystems->CompOnFlowRatio = this->m_HeatingFanSpeedRatio;
                     state.dataUnitarySystems->CompOffMassFlow = 0.0;
                     state.dataUnitarySystems->CompOffFlowRatio = 0.0;
+                    // Outdoor air must stop with the supply air, or the OA mixer would draw more outdoor air than the unit supplies.
+                    state.dataUnitarySystems->OACompOffMassFlow = 0.0;
                     state.dataUnitarySystems->m_massFlow1 = state.dataUnitarySystems->CompOnMassFlow;
                     state.dataUnitarySystems->m_massFlow2 = 0.0;
                 }
