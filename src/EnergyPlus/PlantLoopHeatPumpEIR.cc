@@ -75,7 +75,7 @@
 
 namespace EnergyPlus::EIRPlantLoopHeatPumps {
 
-constexpr Real64 Fahrenheit2Celsius(Real64 F)
+static constexpr Real64 Fahrenheit2Celsius(Real64 F)
 {
     return (F - 32.0) * 5.0 / 9.0;
 }
@@ -667,11 +667,7 @@ void HeatPumpAirToWater::setOperatingFlowRatesASHP(EnergyPlusData &state, bool F
 
     // modulate the load side flow so that the leaving water temperature meets the setpoint
     bool const isCooling = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling;
-    auto const &setPointNode = state.dataLoopNodes->Node(this->setPointNodeNum);
-    Real64 leavingSetpoint = setPointNode.TempSetPoint;
-    if (this->loadSidePlantLoc.loop->LoopDemandCalcScheme == DataPlant::LoopDemandCalcScheme::DualSetPointDeadBand) {
-        leavingSetpoint = isCooling ? setPointNode.TempSetPointHi : setPointNode.TempSetPointLo;
-    }
+    Real64 const leavingSetpoint = this->getLoadSideOutletSetPointTemp(state);
     Real64 const deltaTemp = isCooling ? this->loadSideInletTemp - leavingSetpoint : leavingSetpoint - this->loadSideInletTemp;
 
     if (deltaTemp > 0.0 && std::abs(currentLoad) > 0.0) {

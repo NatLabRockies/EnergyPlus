@@ -895,6 +895,27 @@ TEST_F(EnergyPlusFixture, HeatingSimulate_AirSource_AWHP_AutosizedCapacity)
     }
 }
 
+static void setupCoolingComponentSetpoint(EIRPlantLoopHeatPump const &hp)
+{
+    auto &component = *hp.loadSidePlantLoc.comp;
+    auto &loop = *hp.loadSidePlantLoc.loop;
+    component.NumOpSchemes = 1;
+    component.CurCompLevelOpNum = 1;
+    component.OpScheme.allocate(1);
+    component.OpScheme(1).OpSchemePtr = 1;
+    component.OpScheme(1).NumEquipLists = 1;
+    component.OpScheme(1).EquipList.allocate(1);
+    component.OpScheme(1).EquipList(1).ListPtr = 1;
+    component.OpScheme(1).EquipList(1).CompPtr = 1;
+    loop.NumOpSchemes = 1;
+    loop.OpScheme.allocate(1);
+    loop.OpScheme(1).EquipList.allocate(1);
+    loop.OpScheme(1).EquipList(1).Comp.allocate(1);
+    loop.OpScheme(1).EquipList(1).Comp(1).SetPointNodeNum = hp.loadSideNodes.outlet;
+    loop.OpScheme(1).EquipList(1).Comp(1).CtrlType = DataPlant::CtrlType::CoolingOp;
+    component.CurOpSchemeType = DataPlant::OpScheme::CompSetPtBased;
+}
+
 TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
 {
     std::string const idf_objects = delimited_string({"HeatPump:AirToWater,",
@@ -1055,12 +1076,14 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
     PLHPPlantLoadSideCompCooling.Name = thisAWHPCooling->name;
     PLHPPlantLoadSideCompCooling.NodeNumIn = thisAWHPCooling->loadSideNodes.inlet;
 
+    auto &coolingLoop = state->dataPlnt->PlantLoop(2);
+    coolingLoop.TempSetPointNodeNum = thisAWHPCooling->loadSideNodes.inlet;
     state->dataGlobal->BeginEnvrnFlag = true;
     state->dataPlnt->PlantFirstSizesOkayToFinalize = true;
     thisAWHPHeating->onInitLoopEquip(*state, myHeatingLocation);
     thisAWHPCooling->onInitLoopEquip(*state, myCoolingLocation);
     thisAWHPHeating->setPointNodeNum = thisAWHPHeating->loadSideNodes.outlet;
-    thisAWHPCooling->setPointNodeNum = thisAWHPCooling->loadSideNodes.outlet;
+    setupCoolingComponentSetpoint(*thisAWHPCooling);
 
     Real64 const heatingDesignMassFlowRate = thisAWHPHeating->loadSideDesignMassFlowRate;
     Real64 const coolingDesignMassFlowRate = thisAWHPCooling->loadSideDesignMassFlowRate;
@@ -1110,13 +1133,15 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_NEAR(heatingDesignMassFlowRate, thisAWHPHeating->loadSideMassFlowRate, 1e-6);
     }
 
-    // cooling on a dual setpoint loop: modulate to the high setpoint
+    // Cooling uses the active component high setpoint, which differs from the loop high setpoint.
     {
         Real64 curLoad = -2000;
         Real64 constexpr loadInletTemp = 14;
         Real64 constexpr specifiedLoadSetpointHi = 12;
-        state->dataLoopNodes->Node(thisAWHPCooling->setPointNodeNum).TempSetPointHi = specifiedLoadSetpointHi;
-        state->dataLoopNodes->Node(thisAWHPCooling->setPointNodeNum).TempSetPointLo = 5;
+        Real64 constexpr loopSetpointHi = 7;
+        state->dataLoopNodes->Node(coolingLoop.TempSetPointNodeNum).TempSetPointHi = loopSetpointHi;
+        state->dataLoopNodes->Node(thisAWHPCooling->loadSideNodes.outlet).TempSetPointHi = specifiedLoadSetpointHi;
+        state->dataLoopNodes->Node(thisAWHPCooling->loadSideNodes.outlet).TempSetPointLo = 5;
         state->dataLoopNodes->Node(thisAWHPCooling->loadSideNodes.inlet).Temp = loadInletTemp;
         state->dataLoopNodes->Node(thisAWHPCooling->sourceSideNodes.inlet).Temp = 30;
         thisAWHPCooling->simulate(*state, myCoolingLocation, false, curLoad, runFlag);
@@ -1125,6 +1150,13 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_LT(expectedMassFlowRate, coolingDesignMassFlowRate);
         EXPECT_NEAR(expectedMassFlowRate, thisAWHPCooling->loadSideMassFlowRate, 1e-6);
         EXPECT_NEAR(specifiedLoadSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
+
+        // Switching to load-based operation restores the loop setpoint.
+        PLHPPlantLoadSideCompCooling.CurOpSchemeType = DataPlant::OpScheme::CoolingRB;
+        thisAWHPCooling->simulate(*state, myCoolingLocation, false, curLoad, runFlag);
+        EXPECT_NEAR(std::abs(curLoad) / (cp * (loadInletTemp - loopSetpointHi)), thisAWHPCooling->loadSideMassFlowRate, 1e-6);
+        EXPECT_NEAR(loopSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
+        PLHPPlantLoadSideCompCooling.CurOpSchemeType = DataPlant::OpScheme::CompSetPtBased;
 
         // A 200 W cooling request is below the 1900 W minimum on-cycle capacity.
         thisAWHPCooling->minimumPLR = 0.1;
@@ -3427,21 +3459,7 @@ TEST_F(EnergyPlusFixture, CoolingOutletSetpointWorker)
     // AWHP objects use load control, so their base initialization leaves setPointNodeNum pointing at the loop setpoint node.
     // Configure the active component-setpoint operation scheme with a distinct setpoint node to verify the helper follows it.
     thisCoolingPLHP->setPointNodeNum = PLHPPlantLoadSideLoop.TempSetPointNodeNum;
-    PLHPPlantLoadSideComp.NumOpSchemes = 1;
-    PLHPPlantLoadSideComp.CurCompLevelOpNum = 1;
-    PLHPPlantLoadSideComp.OpScheme.allocate(1);
-    PLHPPlantLoadSideComp.OpScheme(1).OpSchemePtr = 1;
-    PLHPPlantLoadSideComp.OpScheme(1).NumEquipLists = 1;
-    PLHPPlantLoadSideComp.OpScheme(1).EquipList.allocate(1);
-    PLHPPlantLoadSideComp.OpScheme(1).EquipList(1).ListPtr = 1;
-    PLHPPlantLoadSideComp.OpScheme(1).EquipList(1).CompPtr = 1;
-    PLHPPlantLoadSideLoop.NumOpSchemes = 1;
-    PLHPPlantLoadSideLoop.OpScheme.allocate(1);
-    PLHPPlantLoadSideLoop.OpScheme(1).EquipList.allocate(1);
-    PLHPPlantLoadSideLoop.OpScheme(1).EquipList(1).Comp.allocate(1);
-    PLHPPlantLoadSideLoop.OpScheme(1).EquipList(1).Comp(1).SetPointNodeNum = thisCoolingPLHP->loadSideNodes.outlet;
-    PLHPPlantLoadSideLoop.OpScheme(1).EquipList(1).Comp(1).CtrlType = DataPlant::CtrlType::CoolingOp;
-    PLHPPlantLoadSideComp.CurOpSchemeType = DataPlant::OpScheme::CompSetPtBased;
+    setupCoolingComponentSetpoint(*thisCoolingPLHP);
     PLHPPlantLoadSideLoop.LoopDemandCalcScheme = DataPlant::LoopDemandCalcScheme::SingleSetPoint;
     EXPECT_NEAR(3.141, thisCoolingPLHP->getLoadSideOutletSetPointTemp(*state), 0.001);
     PLHPPlantLoadSideLoop.LoopDemandCalcScheme = DataPlant::LoopDemandCalcScheme::DualSetPointDeadBand;
