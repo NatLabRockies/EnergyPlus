@@ -646,9 +646,10 @@ void HeatPumpAirToWater::calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 
 
     // note loadSideHeatTransfer is non-negative, currentLoad is negative for cooling
     this->loadSideHeatTransfer = min(availableCapacity, std::fabs(currentLoad));
-    auto minLoad = this->minimumPLR * availableCapacity;
-    if (fabs(currentLoad) < minLoad) {
-        this->loadSideHeatTransfer = minLoad;
+    // Modulated flow is based on the timestep-average load. Below the minimum PLR the compressor
+    // cycles, so use that same average load for the water temperature calculation.
+    if (this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
+        this->loadSideHeatTransfer = std::max(this->loadSideHeatTransfer, this->minimumPLR * availableCapacity);
     }
 
     // calculate load side outlet conditions

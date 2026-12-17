@@ -1090,6 +1090,15 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_NEAR(expectedMassFlowRate, thisAWHPHeating->loadSideMassFlowRate, 1e-6);
         EXPECT_NEAR(curLoad, thisAWHPHeating->loadSideHeatTransfer, 0.001);
         EXPECT_NEAR(specifiedLoadSetpoint, thisAWHPHeating->loadSideOutletTemp, 0.001);
+
+        // Below the minimum PLR, cycling should meet the requested average heating load.
+        thisAWHPHeating->minimumPLR = 0.1;
+        curLoad = 50;
+        thisAWHPHeating->simulate(*state, myHeatingLocation, false, curLoad, runFlag);
+        EXPECT_DOUBLE_EQ(thisAWHPHeating->minimumPLR, thisAWHPHeating->partLoadRatio);
+        EXPECT_NEAR(curLoad, thisAWHPHeating->loadSideHeatTransfer, 0.001);
+        EXPECT_NEAR(specifiedLoadSetpoint, thisAWHPHeating->loadSideOutletTemp, 0.001);
+        thisAWHPHeating->minimumPLR = 0.0;
     }
 
     // heating, small temperature rise: flow is capped at the rated flow
@@ -1115,6 +1124,15 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         Real64 const expectedMassFlowRate = std::abs(curLoad) / (cp * (loadInletTemp - specifiedLoadSetpointHi));
         EXPECT_LT(expectedMassFlowRate, coolingDesignMassFlowRate);
         EXPECT_NEAR(expectedMassFlowRate, thisAWHPCooling->loadSideMassFlowRate, 1e-6);
+        EXPECT_NEAR(specifiedLoadSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
+
+        // A 200 W cooling request is below the 1900 W minimum on-cycle capacity.
+        thisAWHPCooling->minimumPLR = 0.1;
+        curLoad = -200;
+        thisAWHPCooling->simulate(*state, myCoolingLocation, false, curLoad, runFlag);
+        EXPECT_DOUBLE_EQ(thisAWHPCooling->minimumPLR, thisAWHPCooling->partLoadRatio);
+        EXPECT_NEAR(std::abs(curLoad) / (cp * (loadInletTemp - specifiedLoadSetpointHi)), thisAWHPCooling->loadSideMassFlowRate, 1e-6);
+        EXPECT_NEAR(std::abs(curLoad), thisAWHPCooling->loadSideHeatTransfer, 0.001);
         EXPECT_NEAR(specifiedLoadSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
     }
 }
@@ -1705,9 +1723,10 @@ TEST_F(EnergyPlusFixture, calcLoadSideHeatTransfer_AWHP)
     EXPECT_NEAR(
         CpLoad * (thisAWHP.loadSideOutletTemp - thisAWHP.loadSideInletTemp) * thisAWHP.loadSideMassFlowRate, thisAWHP.loadSideHeatTransfer, 1e-6);
 
-    // if load is smaller than minimum load (minimumPLR * availableCapacity), heat transfer is minimum load
+    // Constant flow retains the minimum heat transfer below the minimum PLR.
     capacity = 120;
     load = 10;
+    thisAWHP.flowMode = DataPlant::FlowMode::Constant;
     thisAWHP.minimumPLR = 0.1;
     thisAWHP.referenceCapacity = capacity;
     thisAWHP.EIRHPType = EnergyPlus::DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling;
