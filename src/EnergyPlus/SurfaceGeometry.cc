@@ -1512,27 +1512,36 @@ namespace SurfaceGeometry {
             }
         }
 
-        // A base surface with an air boundary cannot hold subsurfaces. Stop now: reordering only lists the subsurfaces of non air boundary base
-        // surfaces, so it would leave AllSurfaceListReportOrder short
+        // Reject air boundaries on internal mass and on base surfaces with subsurfaces before reordering.
+        // Otherwise the internal mass or subsurfaces would be missing from AllSurfaceListReportOrder.
         {
             auto const &surfacesTmp = state.dataSurfaceGeometry->SurfaceTmp;
-            bool airBoundaryBaseErrors = false;
+            bool airBoundaryErrors = false;
             for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
                 auto const &surfTemp = surfacesTmp(SurfNum);
-                if (surfTemp.BaseSurf <= 0 || surfTemp.BaseSurf == SurfNum) {
+                bool const isInternalMass = surfTemp.Class == SurfaceClass::IntMass;
+                if (surfTemp.BaseSurf <= 0 || (surfTemp.BaseSurf == SurfNum && !isInternalMass)) {
                     continue;
                 }
                 auto const &baseSurf = surfacesTmp(surfTemp.BaseSurf);
                 if (baseSurf.Construction <= 0 || !state.dataConstruction->Construct(baseSurf.Construction).TypeIsAirBoundary) {
                     continue;
                 }
-                airBoundaryBaseErrors = true;
-                ShowSevereError(state,
-                                std::format(R"({}Subsurface="{}" is on base surface="{}", which has Construction:AirBoundary="{}".)",
-                                            RoutineName,
-                                            surfTemp.Name,
-                                            baseSurf.Name,
-                                            state.dataConstruction->Construct(baseSurf.Construction).Name));
+                airBoundaryErrors = true;
+                auto const &constructionName = state.dataConstruction->Construct(baseSurf.Construction).Name;
+                if (isInternalMass) {
+                    ShowSevereError(
+                        state,
+                        std::format(
+                            R"({}InternalMass="{}" cannot use Construction:AirBoundary="{}".)", RoutineName, surfTemp.Name, constructionName));
+                } else {
+                    ShowSevereError(state,
+                                    std::format(R"({}Subsurface="{}" is on base surface="{}", which has Construction:AirBoundary="{}".)",
+                                                RoutineName,
+                                                surfTemp.Name,
+                                                baseSurf.Name,
+                                                constructionName));
+                }
                 // Inherited constructions have a source, input ones are still Invalid here
                 switch (baseSurf.ConstructionAssignmentSource) {
                 case ConstructionAssignments::SearchDistanceType::Space:
@@ -1548,9 +1557,11 @@ namespace SurfaceGeometry {
                 default:
                     break;
                 }
-                ShowContinueError(state, "A base surface with Construction:AirBoundary cannot hold subsurfaces.");
+                if (!isInternalMass) {
+                    ShowContinueError(state, "A base surface with Construction:AirBoundary cannot hold subsurfaces.");
+                }
             }
-            if (airBoundaryBaseErrors) {
+            if (airBoundaryErrors) {
                 ShowFatalError(state, std::format("{}Errors discovered, program terminates.", RoutineName));
             }
         }

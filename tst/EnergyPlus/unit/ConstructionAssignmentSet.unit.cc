@@ -4553,6 +4553,35 @@ TEST_F(EnergyPlusFixture, ConstructionResolution_BlankSideDefersToExplicitAirBou
     EXPECT_ENUM_EQ(ConstructionAssignments::SearchDistanceType::Explicit, state->dataSurface->Surface(wall2To1Num).ConstructionAssignmentSource);
 }
 
+TEST_F(EnergyPlusFixture, ConstructionResolution_InternalMassWithAirBoundaryIsFatal)
+{
+    std::string const idf_objects = std::string(idf_constructions) + R"(
+  Construction:AirBoundary, Air Wall, None;
+  ConstructionAssignmentSet, Default Set, , , , , , Air Wall;
+  Building, Building1, , , , , , , , Default Set;
+  Zone, Zone1;
+  InternalMass, Explicit Mass, Air Wall, Zone1, , 10;
+  InternalMass, Inherited Mass, , Zone1, , 10;
+)";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    loadConstructions(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetProjectControlData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    ConstructionAssignments::GetConstructionAssignmentSetData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    EXPECT_THROW(SurfaceGeometry::GetSurfaceData(*state, ErrorsFound), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring(R"(InternalMass="EXPLICIT MASS" cannot use Construction:AirBoundary="AIR WALL".)", false));
+    EXPECT_TRUE(compare_err_stream_substring(R"(InternalMass="INHERITED MASS" cannot use Construction:AirBoundary="AIR WALL".)", false));
+    EXPECT_TRUE(compare_err_stream_substring("The air boundary is inherited from the Building ConstructionAssignmentSet."));
+}
+
 TEST_F(EnergyPlusFixture, ConstructionResolution_AirBoundaryBaseSurfaceWithSubsurfaceIsFatal)
 {
     // A base surface with a Construction:AirBoundary cannot hold subsurfaces, whether the air boundary is explicit (Wall1To2) or inherited from
