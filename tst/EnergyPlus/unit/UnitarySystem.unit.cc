@@ -8695,6 +8695,58 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatZeroFlowShutdownExc
     EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
 }
 
+// During DX heating lockout, outdoor air must stop with the supply air; a retained heating speed above 1 leaves a nonzero off-cycle OA flow.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutStopsOffCycleOutdoorAir)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(3);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.OAMixerExists = true;
+    thisSys.m_OAMixerNodes[0] = 2; // outdoor air inlet
+    thisSys.m_OAMixerNodes[1] = 3; // relief
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataVariableSpeedCoils->VarSpeedCoil.allocate(1);
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_HeatingSpeedNum = 3;
+    thisSys.m_MultiOrVarSpeedHeatCoil = true;
+    state->dataEnvrn->OutDryBulbTemp = -10.0; // compressor locked out
+    state->dataUnitarySystems->HeatingLoad = true;
+    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+    // A PTHP at a retained speed above 1 keeps its heating OA flow during the off cycle.
+    state->dataUnitarySystems->CompOffMassFlow = 0.5;
+    state->dataUnitarySystems->CompOffFlowRatio = 0.5;
+    state->dataUnitarySystems->OACompOnMassFlow = 0.2;
+    state->dataUnitarySystems->OACompOffMassFlow = 0.2;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    // With supplemental heat off there is no supply air, so there must be no outdoor air.
+    thisSys.m_SuppHeatPartLoadFrac = 0.0;
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(2).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(3).MassFlowRate);
+
+    // Outdoor air cycles with the supplemental fan fraction and never exceeds the supply flow.
+    state->dataUnitarySystems->OACompOffMassFlow = 0.2;
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.05, state->dataLoopNodes->Node(2).MassFlowRate);
+    EXPECT_LE(state->dataLoopNodes->Node(2).MassFlowRate, state->dataLoopNodes->Node(1).MassFlowRate);
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {
