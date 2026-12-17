@@ -786,6 +786,9 @@ namespace UnitarySystems {
         // True when the supplemental heating coil exists and its availability schedule is on.
         bool supplementalCoilAvailable(EnergyPlusData &state) const;
 
+        // True when the supplemental heating coil is at full output: full part-load fraction, and for a multistage coil its top stage.
+        bool supplementalCoilAtFullCapacity() const;
+
         // True when zero airflow under a heating load comes from an unavailable DX coil while supplemental heat can still run the fan.
         bool supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const;
 

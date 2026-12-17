@@ -8799,6 +8799,34 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_ScheduledOffSupplementalCoilDoesNot
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
+// The supplemental load rescale stops at coil capacity; for a multistage coil a fraction of 1 on a lower stage is not capacity.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilAtFullCapacity)
+{
+    UnitarySys thisSys;
+
+    // Single-stage coil: capacity is a full part-load fraction.
+    thisSys.m_NumOfSpeedSuppHeating = 0;
+    thisSys.m_SuppHeatPartLoadFrac = 0.6;
+    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
+    thisSys.m_SuppHeatPartLoadFrac = 1.0;
+    EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
+
+    // Multistage coil: stage 1 running fully still has stages 2 and 3 available.
+    thisSys.m_NumOfSpeedSuppHeating = 3;
+    thisSys.m_SuppHeatingSpeedNum = 1;
+    thisSys.m_SuppHeatPartLoadFrac = 1.0;
+    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
+    thisSys.m_SuppHeatingSpeedNum = 2;
+    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
+
+    // Only the top stage at full output is capacity.
+    thisSys.m_SuppHeatingSpeedNum = 3;
+    thisSys.m_SuppHeatPartLoadFrac = 0.5;
+    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
+    thisSys.m_SuppHeatPartLoadFrac = 1.0;
+    EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {

@@ -8231,7 +8231,7 @@ namespace UnitarySystems {
             constexpr int maxIterations = 10;
             for (int iteration = 0; iteration < maxIterations; ++iteration) {
                 Real64 const suppOutput = sysOutputProvided - FullSensibleOutput;
-                bool const coilAtCapacity = suppOutput < requiredOutput && this->m_SuppHeatPartLoadFrac >= 1.0;
+                bool const coilAtCapacity = suppOutput < requiredOutput && this->supplementalCoilAtFullCapacity();
                 if (std::abs(suppOutput - requiredOutput) <= HVAC::SmallLoad || suppOutput <= 0.0 || coilAtCapacity) {
                     break;
                 }
@@ -11568,6 +11568,14 @@ namespace UnitarySystems {
         }
         // A supplemental coil scheduled off delivers no heat, so it must not hold the cycling fan on.
         return availSched == nullptr || availSched->getCurrentVal() > 0.0;
+    }
+
+    bool UnitarySys::supplementalCoilAtFullCapacity() const
+    {
+        // A multistage coil's fraction is the cycling or speed ratio of its current stage, which is 1 whenever that stage runs fully;
+        // only its top stage at full output is the coil's capacity.
+        return this->m_SuppHeatPartLoadFrac >= 1.0 &&
+               (this->m_NumOfSpeedSuppHeating <= 1 || this->m_SuppHeatingSpeedNum >= this->m_NumOfSpeedSuppHeating);
     }
 
     bool UnitarySys::supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const
