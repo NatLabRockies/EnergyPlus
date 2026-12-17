@@ -97,7 +97,6 @@ PlantComponent *CoilCoolingITEColdPlateData::factory(EnergyPlusData &state, cons
         }
     }
     ShowFatalError(state, std::format("Coil:Cooling:ITE:ColdPlate factory: could not find object named: {}", objectName));
-    return nullptr;
 }
 
 void CoilCoolingITEColdPlateData::setupOutputVariables(EnergyPlusData &state)
