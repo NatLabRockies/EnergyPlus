@@ -2539,3 +2539,40 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_WithLegacyAndConnections)
     EXPECT_DOUBLE_EQ(4.0e-5, sinks.PeakVolFlowRate);
     EXPECT_DOUBLE_EQ(4.0e-5 * calcH2ODensity(*state), sinks.PeakMassFlowRate);
 }
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentDefinition_DuplicateNameCaseInsensitive)
+{
+    // #11614 - Definition names differing only by case are duplicates
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Zone1;                   !- Name",
+
+        "WaterUse:Equipment:Definition,",
+        "  Shower Head,             !- Name",
+        "  1e-04;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Definition,",
+        "  SHOWER HEAD,             !- Name",
+        "  1e-03;                   !- Peak Flow Rate {m3/s}",
+
+        "WaterUse:Equipment:Instance,",
+        "  Shower,                  !- Name",
+        "  Shower Head,             !- Water Use Equipment Definition Name",
+        "  Zone1;                   !- Zone or Space Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    EXPECT_THROW(GetWaterUseInput(*state), EnergyPlus::FatalError);
+
+    EXPECT_TRUE(compare_err_stream_substring("WaterUse:Equipment:Definition = SHOWER HEAD, duplicate name.", false));
+    EXPECT_TRUE(compare_err_stream_substring("Errors found in processing input for WaterUse:Equipment:Instance"));
+}

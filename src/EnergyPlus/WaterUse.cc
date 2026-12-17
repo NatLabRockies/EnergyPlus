@@ -298,10 +298,18 @@ namespace WaterUse {
             auto const &objectFields = instance.value();
             ip->markObjectAsUsed(objectType, instance.key());
 
-            auto &def = defs.emplace_back();
-            def.Name = Util::makeUPPER(instance.key());
+            std::string const defName = Util::makeUPPER(instance.key());
+            ErrorObjectHeader const eoh{routineName, objectType, defName};
 
-            ErrorObjectHeader const eoh{routineName, objectType, def.Name};
+            // epJSON keys are case-sensitive, names are not
+            if (std::any_of(defs.begin(), defs.end(), [&defName](WaterEquipmentDefinitionData const &d) { return d.Name == defName; })) {
+                ShowSevereDuplicateName(state, eoh);
+                ErrorsFound = true;
+                continue;
+            }
+
+            auto &def = defs.emplace_back();
+            def.Name = defName;
 
             // Optional schedule field: blank is OK, missing schedule is an error
             auto getOptionalSchedule = [&](std::string const &fieldName, std::string_view const fieldDisplayName) -> Sched::Schedule * {
