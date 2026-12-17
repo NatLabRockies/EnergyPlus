@@ -8237,7 +8237,8 @@ namespace UnitarySystems {
                 }
                 // Supplemental heat and the airflow's contribution both scale with the shared on-cycle runtime.
                 SupHeaterLoad *= requiredOutput / suppOutput;
-                if (this->m_DesignSuppHeatingCapacity > 0.0) {
+                // A multistage coil's fraction is its stage ratio, set by calcUnitarySystemToLoad; load over total capacity would misstate airflow.
+                if (this->m_DesignSuppHeatingCapacity > 0.0 && this->m_NumOfSpeedSuppHeating <= 1) {
                     this->m_SuppHeatPartLoadFrac = min(1.0, SupHeaterLoad / this->m_DesignSuppHeatingCapacity);
                 }
                 this->calcUnitarySystemToLoad(state,
