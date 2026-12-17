@@ -5594,11 +5594,11 @@ This optional numeric field specifies the maximum entering air or water temperat
 
 \paragraph{Field: Minimum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_minimum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature.
+This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. When the leaving water setpoint is below this value, the heat pump operates at part load with its leaving water temperature held at the minimum. If the entering water temperature is already at or below the minimum, the heat pump is off.
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_maximum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature.
+This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. When the leaving water setpoint is above this value, the setpoint is outside the operating range of the heat pump and the heat pump is off.
 
 \paragraph{Field: Maximum Heat Recovery Outlet Temperature}\label{plhp_eir_cooling_inputs_maximum_heat_recovery_outlet_temperature}
 
@@ -5739,11 +5739,11 @@ This optional numeric field specifies the maximum entering air or water temperat
 
 \paragraph{Field: Minimum Supply Water Temperature Curve Name}\label{plhp_eir_heating_inputs_minimum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature.
+This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. When the leaving water setpoint is below this value, the setpoint is outside the operating range of the heat pump and the heat pump is off.
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_heating_inputs_maximum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature.
+This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. When the leaving water setpoint is above this value, the heat pump operates at part load with its leaving water temperature held at the maximum. If the entering water temperature is already at or above the maximum, the heat pump is off.
 
 \paragraph{Field: Dry Outdoor Correction Factor Curve Name}\label{plhp_eir_heating_inputs_dry_outdoor_correction_factor_curve_name}
 

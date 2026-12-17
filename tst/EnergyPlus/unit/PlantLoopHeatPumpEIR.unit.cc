@@ -5049,6 +5049,169 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics)
     EXPECT_NEAR(thisCoolingPLHP->sourceSideOutletTemp, 47.90, 0.1);
 }
 
+TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
+{
+    // #11908
+    std::string const idf_objects = delimited_string({"HeatPump:PlantLoop:EIR:Cooling,",
+                                                      "  hp cooling side,",
+                                                      "  node 1,",
+                                                      "  node 2,",
+                                                      "  WaterSource,",
+                                                      "  node 3,",
+                                                      "  node 4,",
+                                                      "  ,",
+                                                      "  ,",
+                                                      "  hp heating side,",
+                                                      "  0.005,",
+                                                      "  0.002,",
+                                                      "  ,",
+                                                      "  20000,",
+                                                      "  3.0,",
+                                                      "  1,",
+                                                      "  CapCurveFuncTemp,",
+                                                      "  EIRCurveFuncTemp,",
+                                                      "  EIRCurveFuncPLR;",
+                                                      "HeatPump:PlantLoop:EIR:Heating,",
+                                                      "  hp heating side,",
+                                                      "  node 5,",
+                                                      "  node 6,",
+                                                      "  WaterSource,",
+                                                      "  node 7,",
+                                                      "  node 8,",
+                                                      "  ,",
+                                                      "  ,",
+                                                      "  hp cooling side,",
+                                                      "  0.005,",
+                                                      "  0.002,",
+                                                      "  ,",
+                                                      "  20000,",
+                                                      "  3.0,",
+                                                      "  1,",
+                                                      "  CapCurveFuncTemp,",
+                                                      "  EIRCurveFuncTemp,",
+                                                      "  EIRCurveFuncPLR;",
+                                                      "Curve:Biquadratic,",
+                                                      "  CapCurveFuncTemp,",
+                                                      "  1.0, 0.0, 0.0, 0.0, 0.0, 0.0,",
+                                                      "  0.0, 100.0, 0.0, 100.0,",
+                                                      "  , , Temperature, Temperature, Dimensionless;",
+                                                      "Curve:Biquadratic,",
+                                                      "  EIRCurveFuncTemp,",
+                                                      "  1.0, 0.0, 0.0, 0.0, 0.0, 0.0,",
+                                                      "  0.0, 100.0, 0.0, 100.0,",
+                                                      "  , , Temperature, Temperature, Dimensionless;",
+                                                      "Curve:Quadratic,",
+                                                      "  EIRCurveFuncPLR,",
+                                                      "  1.0, 0.0, 0.0, 0.0, 1.0;",
+                                                      "Curve:Linear, SupplyWaterTemp4, 4.0, 0.0, -100.0, 100.0;",
+                                                      "Curve:Linear, SupplyWaterTemp7, 7.0, 0.0, -100.0, 100.0;",
+                                                      "Curve:Linear, SupplyWaterTemp55, 55.0, 0.0, -100.0, 100.0;",
+                                                      "Curve:Linear, SupplyWaterTemp75, 75.0, 0.0, -100.0, 100.0;"});
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+
+    // both heat pumps can share these loops since we call doPhysics directly
+    state->dataPlnt->TotNumLoops = 2;
+    state->dataPlnt->PlantLoop.allocate(2);
+    auto &loadLoop = state->dataPlnt->PlantLoop(1);
+    loadLoop.FluidName = "WATER";
+    loadLoop.glycol = Fluid::GetWater(*state);
+    loadLoop.LoopSide(DataPlant::LoopSideLocation::Supply).TotalBranches = 1;
+    loadLoop.LoopSide(DataPlant::LoopSideLocation::Supply).Branch.allocate(1);
+    loadLoop.LoopSide(DataPlant::LoopSideLocation::Supply).Branch(1).TotalComponents = 1;
+    loadLoop.LoopSide(DataPlant::LoopSideLocation::Supply).Branch(1).Comp.allocate(1);
+    auto &sourceLoop = state->dataPlnt->PlantLoop(2);
+    sourceLoop.FluidName = "WATER";
+    sourceLoop.glycol = Fluid::GetWater(*state);
+    sourceLoop.LoopSide(DataPlant::LoopSideLocation::Demand).TotalBranches = 1;
+    sourceLoop.LoopSide(DataPlant::LoopSideLocation::Demand).Branch.allocate(1);
+    sourceLoop.LoopSide(DataPlant::LoopSideLocation::Demand).Branch(1).TotalComponents = 1;
+    sourceLoop.LoopSide(DataPlant::LoopSideLocation::Demand).Branch(1).Comp.allocate(1);
+
+    EIRPlantLoopHeatPump::factory(*state, DataPlant::PlantEquipmentType::HeatPumpEIRCooling, "HP COOLING SIDE");
+    ASSERT_EQ(2u, state->dataEIRPlantLoopHeatPump->heatPumps.size());
+    EIRPlantLoopHeatPump *coolingHP = &state->dataEIRPlantLoopHeatPump->heatPumps[0];
+    EIRPlantLoopHeatPump *heatingHP = &state->dataEIRPlantLoopHeatPump->heatPumps[1];
+    ASSERT_EQ(DataPlant::PlantEquipmentType::HeatPumpEIRCooling, coolingHP->EIRHPType);
+    ASSERT_EQ(DataPlant::PlantEquipmentType::HeatPumpEIRHeating, heatingHP->EIRHPType);
+
+    state->dataLoopNodes->Node.allocate(10);
+    loadLoop.TempSetPointNodeNum = 10;
+    loadLoop.LoopDemandCalcScheme = DataPlant::LoopDemandCalcScheme::SingleSetPoint;
+    for (EIRPlantLoopHeatPump *hp : {coolingHP, heatingHP}) {
+        hp->loadSidePlantLoc.loopNum = 1;
+        hp->loadSidePlantLoc.loopSideNum = DataPlant::LoopSideLocation::Supply;
+        hp->loadSidePlantLoc.branchNum = 1;
+        hp->loadSidePlantLoc.compNum = 1;
+        PlantUtilities::SetPlantLocationLinks(*state, hp->loadSidePlantLoc);
+        hp->sourceSidePlantLoc.loopNum = 2;
+        hp->sourceSidePlantLoc.loopSideNum = DataPlant::LoopSideLocation::Demand;
+        hp->sourceSidePlantLoc.branchNum = 1;
+        hp->sourceSidePlantLoc.compNum = 1;
+        PlantUtilities::SetPlantLocationLinks(*state, hp->sourceSidePlantLoc);
+    }
+    loadLoop.LoopSide(DataPlant::LoopSideLocation::Supply).Branch(1).Comp(1).CurOpSchemeType = DataPlant::OpScheme::HeatingRB;
+
+    Real64 constexpr loadMassFlow = 0.3;
+    Real64 constexpr capacity = 20000.0;
+    auto runHP = [&](EIRPlantLoopHeatPump *hp, int minCurve, int maxCurve, Real64 setpoint, Real64 inletTemp, Real64 load) {
+        hp->minSupplyWaterTempCurveIndex = minCurve;
+        hp->maxSupplyWaterTempCurveIndex = maxCurve;
+        state->dataLoopNodes->Node(10).TempSetPoint = setpoint;
+        state->dataLoopNodes->Node(hp->loadSideNodes.inlet).Temp = inletTemp;
+        hp->loadSideInletTemp = inletTemp;
+        hp->loadSideMassFlowRate = loadMassFlow;
+        hp->sourceSideInletTemp = 20.0;
+        hp->sourceSideMassFlowRate = 0.8;
+        hp->doPhysics(*state, load);
+    };
+    int const swt4 = Curve::GetCurveIndex(*state, "SUPPLYWATERTEMP4");
+    int const swt7 = Curve::GetCurveIndex(*state, "SUPPLYWATERTEMP7");
+    int const swt55 = Curve::GetCurveIndex(*state, "SUPPLYWATERTEMP55");
+    int const swt75 = Curve::GetCurveIndex(*state, "SUPPLYWATERTEMP75");
+    Real64 const cp45 = loadLoop.glycol->getSpecificHeat(*state, 45.0, "Test_DoPhysics_SupplyWaterTempLimits");
+    Real64 const cp12 = loadLoop.glycol->getSpecificHeat(*state, 12.0, "Test_DoPhysics_SupplyWaterTempLimits");
+
+    // heating: 65C setpoint, 45C in, 15 kW would come out around 57C
+    // max 75C isn't reached, so the load is met
+    runHP(heatingHP, 0, swt75, 65.0, 45.0, 15000.0);
+    EXPECT_NEAR(heatingHP->loadSideHeatTransfer, 15000.0, 0.01);
+    EXPECT_NEAR(heatingHP->loadSideOutletTemp, 45.0 + 15000.0 / (loadMassFlow * cp45), 0.001);
+
+    // max 55C: held at 55C
+    runHP(heatingHP, 0, swt55, 65.0, 45.0, 15000.0);
+    EXPECT_NEAR(heatingHP->loadSideOutletTemp, 55.0, 0.001);
+    EXPECT_NEAR(heatingHP->loadSideHeatTransfer, loadMassFlow * cp45 * 10.0, 0.01);
+    EXPECT_NEAR(heatingHP->partLoadRatio * heatingHP->cyclingRatio, loadMassFlow * cp45 * 10.0 / capacity, 1.0e-6);
+    EXPECT_GT(heatingHP->powerUsage, 0.0);
+
+    // already 56C coming in, so nothing to do
+    runHP(heatingHP, 0, swt55, 65.0, 56.0, 15000.0);
+    EXPECT_DOUBLE_EQ(heatingHP->loadSideHeatTransfer, 0.0);
+    EXPECT_DOUBLE_EQ(heatingHP->powerUsage, 0.0);
+    EXPECT_DOUBLE_EQ(heatingHP->loadSideOutletTemp, 56.0);
+
+    // min 75C is above the setpoint, so it's off
+    runHP(heatingHP, swt75, 0, 65.0, 45.0, 15000.0);
+    EXPECT_DOUBLE_EQ(heatingHP->loadSideHeatTransfer, 0.0);
+    EXPECT_DOUBLE_EQ(heatingHP->powerUsage, 0.0);
+    EXPECT_DOUBLE_EQ(heatingHP->loadSideOutletTemp, 45.0);
+
+    // cooling: 5C setpoint, 12C in, 10 kW would come out around 4C
+    // min 7C: held at 7C
+    runHP(coolingHP, swt7, 0, 5.0, 12.0, -10000.0);
+    EXPECT_NEAR(coolingHP->loadSideOutletTemp, 7.0, 0.001);
+    EXPECT_NEAR(coolingHP->loadSideHeatTransfer, loadMassFlow * cp12 * 5.0, 0.01);
+    EXPECT_GT(coolingHP->powerUsage, 0.0);
+
+    // max 4C is below the setpoint, so it's off
+    runHP(coolingHP, 0, swt4, 5.0, 12.0, -10000.0);
+    EXPECT_DOUBLE_EQ(coolingHP->loadSideHeatTransfer, 0.0);
+    EXPECT_DOUBLE_EQ(coolingHP->powerUsage, 0.0);
+    EXPECT_DOUBLE_EQ(coolingHP->loadSideOutletTemp, 12.0);
+}
+
 TEST_F(EnergyPlusFixture, Test_DoPhysics_AWHP)
 {
 
