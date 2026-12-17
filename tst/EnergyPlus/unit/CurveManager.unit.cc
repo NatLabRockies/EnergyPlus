@@ -979,6 +979,103 @@ TEST_F(EnergyPlusFixture, QuadraticCurve_CheckCurveMinMaxValues)
     EXPECT_TRUE(compare_err_stream_substring(expected_error));
 }
 
+TEST_F(EnergyPlusFixture, QuadraticCurve_GetCurveOutputRange)
+{
+    // x^2 - 2x + 0.5 is lowest at x = 1 (-0.5) and highest at x = 3 (3.5) between 0 and 3
+    std::string const idf_objects = delimited_string({
+        "Curve:Quadratic,",
+        "  Unbounded,                          !- Name",
+        "  0.5,                                !- Coefficient1 Constant",
+        "  -2,                                 !- Coefficient2 x",
+        "  1,                                  !- Coefficient3 x**2",
+        "  0,                                  !- Minimum Value of x",
+        "  3,                                  !- Maximum Value of x",
+        "  ,                                   !- Minimum Curve Output",
+        "  ;                                   !- Maximum Curve Output",
+        "Curve:Quadratic,",
+        "  NonNegative,                        !- Name",
+        "  0.5,                                !- Coefficient1 Constant",
+        "  -2,                                 !- Coefficient2 x",
+        "  1,                                  !- Coefficient3 x**2",
+        "  0,                                  !- Minimum Value of x",
+        "  3,                                  !- Maximum Value of x",
+        "  0,                                  !- Minimum Curve Output",
+        "  ;                                   !- Maximum Curve Output",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    Curve::GetCurveInput(*state);
+    int const unbounded = Curve::GetCurveIndex(*state, "UNBOUNDED");
+    int const nonNegative = Curve::GetCurveIndex(*state, "NONNEGATIVE");
+    ASSERT_GT(unbounded, 0);
+    ASSERT_GT(nonNegative, 0);
+
+    // Over the limits of x of the curve, sampled every 0.5
+    auto range = Curve::GetCurveOutputRange(*state, unbounded, 7);
+    EXPECT_NEAR(-0.5, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(1.0, range.inputsAtMinOutput[0], 1.0e-12);
+    EXPECT_NEAR(3.5, range.maxOutput, 1.0e-12);
+    EXPECT_NEAR(3.0, range.inputsAtMaxOutput[0], 1.0e-12);
+
+    // Narrowed by the caller, within the limits of x of the curve
+    range = Curve::GetCurveOutputRange(*state, unbounded, 4, {{1.5, 10.0}});
+    EXPECT_NEAR(-0.25, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(1.5, range.inputsAtMinOutput[0], 1.0e-12);
+    EXPECT_NEAR(3.5, range.maxOutput, 1.0e-12);
+    EXPECT_NEAR(3.0, range.inputsAtMaxOutput[0], 1.0e-12);
+
+    // The minimum curve output applies to the sampled values
+    range = Curve::GetCurveOutputRange(*state, nonNegative, 7);
+    EXPECT_NEAR(0.0, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(3.5, range.maxOutput, 1.0e-12);
+}
+
+TEST_F(EnergyPlusFixture, BiQuadraticCurve_GetCurveOutputRange)
+{
+    // x^2 + y^2 - 1 is lowest at (0, 0) (-1) and highest at (1, 2) (4) for x between 0 and 1 and y between 0 and 2
+    std::string const idf_objects = delimited_string({
+        "Curve:Biquadratic,",
+        "  Paraboloid,                         !- Name",
+        "  -1,                                 !- Coefficient1 Constant",
+        "  0,                                  !- Coefficient2 x",
+        "  1,                                  !- Coefficient3 x**2",
+        "  0,                                  !- Coefficient4 y",
+        "  1,                                  !- Coefficient5 y**2",
+        "  0,                                  !- Coefficient6 x*y",
+        "  0,                                  !- Minimum Value of x",
+        "  1,                                  !- Maximum Value of x",
+        "  0,                                  !- Minimum Value of y",
+        "  2;                                  !- Maximum Value of y",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    Curve::GetCurveInput(*state);
+    int const paraboloid = Curve::GetCurveIndex(*state, "PARABOLOID");
+    ASSERT_GT(paraboloid, 0);
+
+    // Over the limits of x and y of the curve, on a 5 x 5 grid
+    auto range = Curve::GetCurveOutputRange(*state, paraboloid, 5);
+    EXPECT_NEAR(-1.0, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(0.0, range.inputsAtMinOutput[0], 1.0e-12);
+    EXPECT_NEAR(0.0, range.inputsAtMinOutput[1], 1.0e-12);
+    EXPECT_NEAR(4.0, range.maxOutput, 1.0e-12);
+    EXPECT_NEAR(1.0, range.inputsAtMaxOutput[0], 1.0e-12);
+    EXPECT_NEAR(2.0, range.inputsAtMaxOutput[1], 1.0e-12);
+
+    // Bounds for x only: y keeps the limits of the curve
+    range = Curve::GetCurveOutputRange(*state, paraboloid, 5, {{0.5, 10.0}});
+    EXPECT_NEAR(-0.75, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(0.5, range.inputsAtMinOutput[0], 1.0e-12);
+    EXPECT_NEAR(0.0, range.inputsAtMinOutput[1], 1.0e-12);
+
+    // Bounds for both variables
+    range = Curve::GetCurveOutputRange(*state, paraboloid, 5, {{0.5, 10.0}, {1.0, 1.5}});
+    EXPECT_NEAR(0.25, range.minOutput, 1.0e-12);
+    EXPECT_NEAR(0.5, range.inputsAtMinOutput[0], 1.0e-12);
+    EXPECT_NEAR(1.0, range.inputsAtMinOutput[1], 1.0e-12);
+    EXPECT_NEAR(2.25, range.maxOutput, 1.0e-12);
+    EXPECT_NEAR(1.0, range.inputsAtMaxOutput[0], 1.0e-12);
+    EXPECT_NEAR(1.5, range.inputsAtMaxOutput[1], 1.0e-12);
+}
+
 struct CurveTestParam
 {
     std::string object_name;

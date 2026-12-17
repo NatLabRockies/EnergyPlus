@@ -277,6 +277,7 @@ namespace DataHeatBalance {
         AirTerminalUserDefined,
         PackagedTESCoilTank,
         ElectricEquipmentITEAirCooled,
+        ElectricEquipmentITELiquidCooled,
         SecCoolingDXCoilSingleSpeed,
         SecHeatingDXCoilSingleSpeed,
         SecCoolingDXCoilTwoSpeed,
@@ -285,6 +286,7 @@ namespace DataHeatBalance {
         ElectricLoadCenterConverter,
         FanSystemModel,
         IndoorGreen,
+        CoilCoolingITEColdPlate,
         FanZoneExhaust,
         Num
     };
@@ -361,6 +363,7 @@ namespace DataHeatBalance {
         "AIRTERMINAL:SINGLEDUCT:USERDEFINED",
         "COIL:COOLING:DX:SINGLESPEED:THERMALSTORAGE",
         "ELECTRICEQUIPMENT:ITE:AIRCOOLED",
+        "ELECTRICEQUIPMENT:ITE:LIQUIDCOOLED",
         "COIL:COOLING:DX:SINGLESPEED",
         "COIL:HEATING:DX:SINGLESPEED",
         "COIL:COOLING:DX:TWOSPEED",
@@ -369,6 +372,7 @@ namespace DataHeatBalance {
         "ELECTRICLOADCENTER:STORAGE:CONVERTER",
         "FAN:SYSTEMMODEL",
         "INDOORGREEN",
+        "COIL:COOLING:ITE:COLDPLATE",
         "FAN:ZONEEXHAUST"};
 
     static constexpr std::array<std::string_view, static_cast<int>(DataHeatBalance::IntGainType::Num)> IntGainTypeNamesCC = {
@@ -420,6 +424,7 @@ namespace DataHeatBalance {
         "AirTerminal:SingleDuct:UserDefined",
         "Coil:Cooling:DX:SingleSpeed:ThermalStorage",
         "ElectricEquipment:ITE:AirCooled",
+        "ElectricEquipment:ITE:LiquidCooled",
         "Coil:Cooling:DX:SingleSpeed",
         "Coil:Heating:DX:SingleSpeed",
         "Coil:Cooling:DX:TwoSpeed",
@@ -428,6 +433,7 @@ namespace DataHeatBalance {
         "ElectricLoadCenter:Storage:Converter",
         "Fan:SystemModel",
         "IndoorGreen",
+        "Coil:Cooling:ITE:ColdPlate",
         "Fan:ZoneExhaust"};
 
     // Parameters for checking surface heat transfer models
@@ -534,27 +540,27 @@ namespace DataHeatBalance {
         bool CrossedColdThresh;
         bool CrossedHeatThresh;
 
-        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexOccuHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexOccupiedHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHumidexHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHumidexOccuHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHumidexOccupiedHourBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneLowSETHours = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHighSETHours = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneColdHourOfSafetyBins = {0.0};
-        std::array<Real64, numColumnThermalTbl> ZoneHeatHourOfSafetyBins = {0.0};
-        std::array<Real64, numColumnUnmetDegreeHourTbl> ZoneUnmetDegreeHourBins = {0.0};
-        std::array<Real64, numColumnDiscomfortWtExceedHourTbl> ZoneDiscomfortWtExceedOccuHourBins = {0.0};
-        std::array<Real64, numColumnDiscomfortWtExceedHourTbl> ZoneDiscomfortWtExceedOccupiedHourBins = {0.0};
+        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexOccuHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHeatIndexOccupiedHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHumidexHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHumidexOccuHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHumidexOccupiedHourBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneLowSETHours{};
+        std::array<Real64, numColumnThermalTbl> ZoneHighSETHours{};
+        std::array<Real64, numColumnThermalTbl> ZoneColdHourOfSafetyBins{};
+        std::array<Real64, numColumnThermalTbl> ZoneHeatHourOfSafetyBins{};
+        std::array<Real64, numColumnUnmetDegreeHourTbl> ZoneUnmetDegreeHourBins{};
+        std::array<Real64, numColumnDiscomfortWtExceedHourTbl> ZoneDiscomfortWtExceedOccuHourBins{};
+        std::array<Real64, numColumnDiscomfortWtExceedHourTbl> ZoneDiscomfortWtExceedOccupiedHourBins{};
 
-        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelHourBins = {0.0};
-        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelOccuHourBins = {0.0};
-        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelOccupiedHourBins = {0.0};
+        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelHourBins{};
+        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelOccuHourBins{};
+        std::array<Real64, numColumnCO2Tbl> ZoneCO2LevelOccupiedHourBins{};
 
-        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelHourBins = {0.0};
-        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelOccuHourBins = {0.0};
-        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelOccupiedHourBins = {0.0};
+        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelHourBins{};
+        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelOccuHourBins{};
+        std::array<Real64, numColumnVisualTbl> ZoneLightingLevelOccupiedHourBins{};
 
         // Default Constructor
         ZoneResilience()
@@ -996,7 +1002,8 @@ namespace DataHeatBalance {
 
     enum class PERptVars
     {
-        CPU = 0,       // ITE CPU Electric Power/Energy
+        Invalid = -1,
+        CPU,           // ITE CPU Electric Power/Energy
         Fan,           // ITE Fan Electric Power/Energy
         UPS,           // ITE UPS Electric Power/Energy
         CPUAtDesign,   // ITE CPU Electric Power/Energy at Design Inlet Conditions
@@ -1004,6 +1011,29 @@ namespace DataHeatBalance {
         UPSGainToZone, // ITE UPS Heat Gain to Zone Power(Rate)/Energy - convective gain
         ConGainToZone, // ITE Total Heat Gain to Zone Power(Rate)/Energy - convective gain - includes heat gain from UPS, plus CPU and Fans if
                        // room air model not used
+        Num
+    };
+
+    // Liquid-cooled ITE Equipment cooling coil type (Cooling Coil N Object Type field)
+    enum class ITECoolingCoilType
+    {
+        Invalid = -1,
+        ColdPlate,
+        UserDefined,
+        Num
+    };
+    static constexpr std::array<std::string_view, static_cast<int>(ITECoolingCoilType::Num)> ITECoolingCoilTypeNamesUC = {
+        "COIL:COOLING:ITE:COLDPLATE", "COIL:COOLING:ITE:USERDEFINED"};
+
+    enum class LiquidITERptVars
+    {
+        Invalid = -1,
+        CPU,            // ITE CPU Electric Power/Energy
+        Fan,            // ITE Fan Electric Power/Energy
+        TotalElectric,  // ITE Total Electric Power/Energy
+        TotalHeatGen,   // ITE Liquid Cooled Total Heat Generation Power(Rate)/Energy
+        LiquidHeatGain, // ITE Liquid Cooled Heat Transfer to Liquid Loop Power(Rate)/Energy
+        AirHeatGain,    // ITE Liquid Cooled Air Heat Gain to Zone Power(Rate)/Energy - convective gain
         Num
     };
 
@@ -1071,6 +1101,45 @@ namespace DataHeatBalance {
         Real64 DewpointTBelowDeltaT = 0.0; // ITE Air Inlet Dewpoint Temperature Difference Below Operating Range [deltaC]
         Real64 RHAboveDeltaRH = 0.0;       // ITE Air Inlet Relative Humidity Difference Above Operating Range [%]
         Real64 RHBelowDeltaRH = 0.0;       // ITE Air Inlet Relative Humidity Difference Below Operating Range [%]
+    };
+
+    // One entry in the extensible cooling coil list of ElectricEquipment:ITE:LiquidCooled
+    struct ITELiquidCoolingCoilSpec
+    {
+        ITECoolingCoilType CoilType = ITECoolingCoilType::Invalid; // Cooling Coil Object Type
+        std::string CoilName;                                      // Cooling Coil Name
+        Real64 LoadFraction = 0.0;                                 // Cooling Coil Load Fraction (static)
+        Sched::Schedule *LoadFractionSched = nullptr;              // Cooling Coil Load Fraction Schedule Name
+        Real64 designLoadFraction = 0.0;                           // Peak share of the rack's liquid load after normalizing coincident fractions
+        Real64 assignedLoad = 0.0;                                 // Heat assigned by this rack instance to this cold plate [W]
+        int coldPlateIndex = -1; // Zero-based index of the paired Coil:Cooling:ITE:ColdPlate in dataLiquidCooledITE->coldPlates, -1 if none
+    };
+
+    struct ITEquipDataLiquidCooled // Liquid-Cooled IT Equipment
+    {
+        // Members
+        std::string Name;                             // EQUIPMENT object name
+        int ZonePtr = 0;                              // Which zone internal gain is in
+        int spaceIndex = 0;                           // Space index for this equipment instance
+        Sched::Schedule *availSched = nullptr;        // Availability schedule
+        Sched::Schedule *computeLoadSched = nullptr;  // Compute Load Schedule (0.0-1.0 total rack loading fraction)
+        Real64 DesignTotalPower = 0.0;                // Design Power Input [W]
+        Real64 Multiplier = 1.0;                      // Scales power and heat to represent multiple identical racks
+        Real64 DesignFanPowerInputFraction = 0.0;     // Fraction of design power input that is for auxiliary fans
+        int PowerModifierCurve = 0;                   // Index for power modifier function of compute loading (x) and zone air temperature (y) curve
+        Real64 LiquidHeatCaptureFractionDesign = 0.8; // Design (nominal) fraction of total heat generation captured by the liquid loop
+        Sched::Schedule *liquidHeatCaptureFracSched = nullptr; // Optional schedule multiplying the design liquid heat capture fraction
+
+        std::vector<ITELiquidCoolingCoilSpec> CoolingCoils;
+        Real64 directConvectiveGainRate = 0.0; // Heat released at the rack, before any cold plate shortfall [W]
+        std::string EndUseSubcategoryCPU;      // User defined name for the end use category for the CPU
+        std::string EndUseSubcategoryFan;      // User defined name for the end use category for the Fans
+
+        // Report variables
+        std::array<Real64, (int)LiquidITERptVars::Num> PowerRpt{};
+        std::array<Real64, (int)LiquidITERptVars::Num> EnergyRpt{};
+        Real64 LiquidHeatCaptureFraction = 0.0; // Current achieved liquid heat capture fraction []
+        int LoadFractionSumWarnIndex = 0;       // Recurring warning index for scheduled Load Fractions summing above 1.0
     };
 
     struct BBHeatData
@@ -1728,6 +1797,10 @@ namespace DataHeatBalance {
         Real64 ITEqTimeAboveRH = 0.0;          // Zone ITE Air Inlet Relative Humidity Above Operating Range Time [hr]
         Real64 ITEqTimeBelowRH = 0.0;          // Zone ITE Air Inlet Relative Humidity Below Operating Range Time [hr]
         Real64 ITEAdjReturnTemp = 0.0;         // Zone ITE Adjusted Return Air Temperature
+        // Liquid-Cooled IT Equipment
+        std::array<Real64, (int)LiquidITERptVars::Num> LiquidITEPowerRpt{};
+        std::array<Real64, (int)LiquidITERptVars::Num> LiquidITEEnergyRpt{};
+        Real64 LiquidITEHeatCaptureFraction = 0.0; // Zone/space achieved ITE Liquid Cooled Heat Capture Fraction []
         // Overall Zone Variables
         Real64 TotRadiantGain = 0.0;
         Real64 TotVisHeatGain = 0.0;
@@ -1904,26 +1977,27 @@ struct HeatBalanceData : BaseGlobalStruct
     Real64 SysTotalHVACReliefHeatLoss = 0.0;       // Building total heat emission through HVAC system relief air;
     Real64 SysTotalHVACRejectHeatLoss = 0.0;       // Building total heat emission through HVAC system heat rejection;
     // END SiteData
-    int NumOfZoneLists = 0;    // Total number of zone lists
-    int NumOfZoneGroups = 0;   // Total number of zone groups
-    int TotPeople = 0;         // Total People instances after expansion to spaces
-    int totZoneMRT = 0;        // Total ZoneMRTCalculation instances
-    int TotLights = 0;         // Total Lights instances after expansion to spaces
-    int TotElecEquip = 0;      // Total Electric Equipment instances after expansion to spaces
-    int TotGasEquip = 0;       // Total Gas Equipment instances after expansion to spaces
-    int TotOthEquip = 0;       // Total Other Equipment instances after expansion to spaces
-    int TotHWEquip = 0;        // Total Hot Water Equipment instances after expansion to spaces
-    int TotStmEquip = 0;       // Total Steam Equipment instances after expansion to spaces
-    int TotITEquip = 0;        // Total IT Equipment instances after expansion to spaces
-    int TotInfiltration = 0;   // Total Infiltration (all types) instances after expansion to spaces
-    int TotVentilation = 0;    // Total Ventilation (all types) instances after expansion to spaces
-    int TotMixing = 0;         // Total Mixing Statementsn instances after expansion to spaces
-    int TotCrossMixing = 0;    // Total Cross Mixing Statementsn instances after expansion to spaces
-    int TotRefDoorMixing = 0;  // Total RefrigerationDoor Mixing Statements in input
-    int TotBBHeat = 0;         // Total BBHeat Statements instances after expansion to spaces
-    int TotConstructs = 0;     // Total number of unique constructions in this simulation
-    int TotZoneAirBalance = 0; // Total Zone Air Balance Statements in input
-    int TotFrameDivider = 0;   // Total number of window frame/divider objects
+    int NumOfZoneLists = 0;          // Total number of zone lists
+    int NumOfZoneGroups = 0;         // Total number of zone groups
+    int TotPeople = 0;               // Total People instances after expansion to spaces
+    int totZoneMRT = 0;              // Total ZoneMRTCalculation instances
+    int TotLights = 0;               // Total Lights instances after expansion to spaces
+    int TotElecEquip = 0;            // Total Electric Equipment instances after expansion to spaces
+    int TotGasEquip = 0;             // Total Gas Equipment instances after expansion to spaces
+    int TotOthEquip = 0;             // Total Other Equipment instances after expansion to spaces
+    int TotHWEquip = 0;              // Total Hot Water Equipment instances after expansion to spaces
+    int TotStmEquip = 0;             // Total Steam Equipment instances after expansion to spaces
+    int TotITEquip = 0;              // Total IT Equipment instances after expansion to spaces
+    int TotITELiquidCooledEquip = 0; // Total Liquid-Cooled IT Equipment instances after expansion to spaces
+    int TotInfiltration = 0;         // Total Infiltration (all types) instances after expansion to spaces
+    int TotVentilation = 0;          // Total Ventilation (all types) instances after expansion to spaces
+    int TotMixing = 0;               // Total Mixing Statementsn instances after expansion to spaces
+    int TotCrossMixing = 0;          // Total Cross Mixing Statementsn instances after expansion to spaces
+    int TotRefDoorMixing = 0;        // Total RefrigerationDoor Mixing Statements in input
+    int TotBBHeat = 0;               // Total BBHeat Statements instances after expansion to spaces
+    int TotConstructs = 0;           // Total number of unique constructions in this simulation
+    int TotZoneAirBalance = 0;       // Total Zone Air Balance Statements in input
+    int TotFrameDivider = 0;         // Total number of window frame/divider objects
     bool AirFlowFlag = false;
     int TotCO2Gen = 0;                       // Total CO2 source and sink statements in input
     bool CalcWindowRevealReflection = false; // True if window reveal reflection is to be calculated for at least one exterior window
@@ -2074,6 +2148,7 @@ struct HeatBalanceData : BaseGlobalStruct
     EPVector<DataHeatBalance::ZoneEquipData> ZoneHWEq;
     EPVector<DataHeatBalance::ZoneEquipData> ZoneSteamEq;
     EPVector<DataHeatBalance::ITEquipData> ZoneITEq;
+    EPVector<DataHeatBalance::ITEquipDataLiquidCooled> ZoneITELiquidCooled;
     EPVector<DataHeatBalance::BBHeatData> ZoneBBHeat;
     EPVector<DataHeatBalance::InfiltrationData> Infiltration;
     EPVector<DataHeatBalance::VentilationData> Ventilation;

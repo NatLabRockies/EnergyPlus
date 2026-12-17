@@ -328,6 +328,63 @@ namespace FileSystem {
 #endif
     }
 
+    int runProcess(fs::path const &executable, std::vector<std::string> const &arguments)
+    {
+        fs::path const program = fs::absolute(executable);
+#ifdef _WIN32
+        // CreateProcess takes one command line. Escape quotes and trailing backslashes for the C runtime's argv parser.
+        std::wstring command = L"\"" + program.native() + L"\"";
+        for (auto const &argument : arguments) {
+            command += L" \"";
+            std::size_t backslashes = 0;
+            for (wchar_t const c : CLI::widen(argument)) {
+                if (c == L'\\') {
+                    ++backslashes;
+                    continue;
+                }
+                command.append(c == L'"' ? 2 * backslashes + 1 : backslashes, L'\\');
+                command += c;
+                backslashes = 0;
+            }
+            command.append(2 * backslashes, L'\\');
+            command += L'"';
+        }
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &process)) {
+            return -1;
+        }
+        CloseHandle(process.hThread);
+        DWORD status = 0;
+        bool const completed = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &status);
+        CloseHandle(process.hProcess);
+        return completed ? static_cast<int>(status) : -1;
+#else
+        std::vector<char *> argv{const_cast<char *>(program.c_str())};
+        for (auto const &argument : arguments) {
+            argv.push_back(const_cast<char *>(argument.c_str()));
+        }
+        argv.push_back(nullptr);
+        char **const childArgs = argv.data();
+        pid_t const child = fork();
+        if (child == 0) {
+            execv(childArgs[0], childArgs);
+            _exit(127);
+        }
+        if (child < 0) {
+            return -1;
+        }
+        int status;
+        while (waitpid(child, &status, 0) == -1) {
+            if (errno != EINTR) {
+                return -1;
+            }
+        }
+        return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+    }
+
     bool removeFile(fs::path const &filePath)
     {
         if (!fileExists(filePath)) {

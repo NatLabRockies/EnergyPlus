@@ -5950,10 +5950,31 @@ Curve:Biquadratic,
     EXPECT_EQ(result2_expected_NoLoadAirVolFlow, thisSys->m_MaxNoCoolHeatAirVolFlow);
 }
 
-TEST_F(ZoneUnitarySysTest, UnitarySystemModel_MultispeedPerformance_SystemFan)
+class SetpointSystemFanTest : public ZoneUnitarySysTest, public ::testing::WithParamInterface<std::string>
 {
+};
 
-    std::string_view constexpr idf_objects = R"IDF(
+// Verify setpoint-controlled multispeed unitary system performance with a discrete or continuous-speed system fan. Setpoint control
+// always runs the fan continuously while the coils cycle, so a continuous-speed fan reports full runtime whenever air flows.
+TEST_P(SetpointSystemFanTest, UnitarySystemModel_MultispeedPerformance_SystemFan)
+{
+    bool const continuousFan = GetParam() == "Continuous";
+    // A continuous-speed fan needs a power curve; the discrete case keeps its original single-speed input.
+    std::string const fanEnd = continuousFan ? R"IDF(,
+  Setpoint Fan Power Curve;       !- Electric Power Function of Flow Fraction Curve Name
+
+Curve:Cubic,
+  Setpoint Fan Power Curve,       !- Name
+  0,                              !- Coefficient1 Constant
+  0,                              !- Coefficient2 x
+  0,                              !- Coefficient3 x**2
+  1,                              !- Coefficient4 x**3
+  0,                              !- Minimum Value of x
+  1;                              !- Maximum Value of x
+)IDF"
+                                             : ";\n";
+
+    std::string const idf_objects = std::string(R"IDF(
 
 AirLoopHVAC:UnitarySystem,
   Unitary System Model,           !- Name
@@ -6040,7 +6061,7 @@ Fan:SystemModel,
   Zone Exhaust Node,              !- Air Inlet Node Name
   Cooling Coil Air Inlet Node,    !- Air Outlet Node Name
   autosize,                       !- Maximum Flow Rate{ m3 / s }
-  Discrete,                       !- Speed Control Method
+  )IDF") + GetParam() + R"IDF(,                       !- Speed Control Method
   0.0,                            !- Electric Power Minimum Flow Rate Fraction
   600.0,                          !- Pressure Rise{ Pa }
   0.9,                            !- Motor Efficiency
@@ -6049,8 +6070,8 @@ Fan:SystemModel,
   TotalEfficiencyAndPressure,     !- Design Power Sizing Method
   ,                               !- Electric Power Per Unit Flow Rate {W/(m3/s)}
   ,                               !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}
-  0.5;                            !- Fan Total Efficiency
-
+  0.5)IDF" + fanEnd +
+                                    R"IDF(
 
 Coil:Cooling:DX:VariableSpeed,
   DX Cooling Coil,                !- Name
@@ -6164,7 +6185,7 @@ Coil:Cooling:DX:VariableSpeed,
   Biquadratic,                    !- Speed 7 Energy Input Ratio Function of Temperature Curve Name
   Quadratic,                      !- Speed 7 Energy Input Ratio Function of Air Flow Fraction Curve Name
 )IDF"
-                                             R"IDF(
+                                    R"IDF(
   5520.7,                         !- Speed 8 Reference Unit Gross Rated Total Cooling Capacity{ w }
   0.75,                           !- Speed 8 Reference Unit Gross Rated Sensible Heat Ratio{ dimensionless }
   4.0,                            !- Speed 8 Reference Unit Gross Rated Cooling COP{ dimensionless }
@@ -6175,7 +6196,7 @@ Coil:Cooling:DX:VariableSpeed,
   ,                               !- Speed 8 Reference Unit Rated Pad Effectiveness of Evap Precooling{ dimensionless }
   Biquadratic,                    !- Speed 8 Total Cooling Capacity Function of Temperature Curve Name
 )IDF"
-                                             R"IDF(
+                                    R"IDF(
   Quadratic,                      !- Speed 8 Total Cooling Capacity Function of Air Flow Fraction Curve Name
   Biquadratic,                    !- Speed 8 Energy Input Ratio Function of Temperature Curve Name
   Quadratic,                      !- Speed 8 Energy Input Ratio Function of Air Flow Fraction Curve Name
@@ -6205,7 +6226,7 @@ Coil:Cooling:DX:VariableSpeed,
   Quadratic;                      !- Speed 10 Energy Input Ratio Function of Air Flow Fraction Curve Name
 )IDF"
 
-                                             R"IDF(
+                                    R"IDF(
 Coil:Heating:DX:VariableSpeed,
   DX Heating Coil,                !- Name
   ,                               !- Availability Schedule Name
@@ -6318,7 +6339,7 @@ Coil:Heating:DX:VariableSpeed,
   Biquadratic,                    !- Speed 10 Energy Input Ratio Function of Temperature Curve Name
   Quadratic;                      !- Speed 10 Energy Input Ratio Function of Air Flow Fraction Curve Name
 )IDF"
-                                             R"IDF(
+                                    R"IDF(
 ScheduleTypeLimits,
   Any Number;                     !- Name
 
@@ -6478,6 +6499,15 @@ Curve:Biquadratic,
     // expect heating coil outlet air temp to be greater than heating coil outlet air temp set point
     EXPECT_GT(state->dataLoopNodes->Node(2).Temp, state->dataLoopNodes->Node(2).TempSetPoint);
 
+    auto const *fanSystem = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(thisSys->m_FanIndex));
+    ASSERT_NE(nullptr, fanSystem);
+    if (continuousFan) {
+        // the coil cycles to hold its set point, but the fan runs for the entire timestep
+        ASSERT_GT(fanSystem->outletAirMassFlowRate, 0.0);
+        EXPECT_LT(thisSys->m_CoolingPartLoadFrac, 1.0);
+        EXPECT_DOUBLE_EQ(1.0, fanSystem->runtimeFrac);
+    }
+
     // HEATING mode
     // Unitary system air inlet node = 1
     state->dataLoopNodes->Node(1).Temp = 14.0;      // 14C db
@@ -6502,7 +6532,14 @@ Curve:Biquadratic,
     // check that heating coil outlet node is at set point
     EXPECT_NEAR(state->dataLoopNodes->Node(2).Temp, state->dataLoopNodes->Node(2).TempSetPoint, 0.001);
     EXPECT_NEAR(state->dataLoopNodes->Node(2).Temp, 16.0, 0.001);
+
+    if (continuousFan) {
+        ASSERT_GT(fanSystem->outletAirMassFlowRate, 0.0);
+        EXPECT_DOUBLE_EQ(1.0, fanSystem->runtimeFrac);
+    }
 }
+
+INSTANTIATE_TEST_SUITE_P(SpeedControl, SetpointSystemFanTest, ::testing::Values("Discrete", "Continuous"));
 
 TEST_F(ZoneUnitarySysTest, UnitarySystemModel_WaterCoilSPControl)
 {
@@ -8457,6 +8494,8 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_CalcUnitaryHeatingSystem)
     thisSys.m_HeatingCoilName = state->dataWaterCoils->WaterCoil(1).Name;
     thisSys.HeatCoilFluidInletNode = state->dataWaterCoils->WaterCoil(1).WaterInletNodeNum;
     thisSys.HeatCoilFluidOutletNodeNum = state->dataWaterCoils->WaterCoil(1).WaterOutletNodeNum;
+    thisSys.HeatCoilPlantLoc = state->dataWaterCoils->WaterCoil(1).WaterPlantLoc;
+    PlantUtilities::InitComponentNodes(*state, 0.0, HotWaterMassFlowRate, thisSys.HeatCoilFluidInletNode, thisSys.HeatCoilFluidOutletNodeNum);
     state->dataGlobal->DoingSizing = true;
     state->dataWaterCoils->WaterCoil(1).TotWaterHeatingCoilRate = 0.0;
 
@@ -10015,8 +10054,56 @@ Curve:Biquadratic,
     EXPECT_DOUBLE_EQ(state->dataLoopNodes->Node(InletNode).MassFlowRate, state->dataLoopNodes->Node(OutletNode).MassFlowRate);
 }
 
-TEST_F(EnergyPlusFixture, UnitarySystemModel_VarSpeedCoils_CyclingFan)
+class LoadCyclingFanTest : public EnergyPlusFixture, public ::testing::WithParamInterface<std::string>
 {
+};
+
+// Verify a load-controlled unitary system with variable-speed coils and an on/off fan or a continuous-speed system fan. Load control
+// passes compressor-on and compressor-off airflows and runtimes to the fan, so the system fan reports the parent cycling ratio in
+// heating and cooling, full runtime in continuous fan mode, and zero when the unit is off.
+TEST_P(LoadCyclingFanTest, UnitarySystemModel_VarSpeedCoils_CyclingFan)
+{
+    bool const useSystemFan = GetParam() == "Fan:SystemModel";
+    std::string const fanObject = useSystemFan ? R"IDF(
+Fan:SystemModel,
+  Supply Fan 1,           !- Name
+  FanAndCoilAvailSched,   !- Availability Schedule Name
+  Zone Exhaust Node,      !- Air Inlet Node Name
+  DX Cooling Coil Air Inlet Node,  !- Air Outlet Node Name
+  1.6,                    !- Design Maximum Air Flow Rate {m3/s}
+  Continuous,             !- Speed Control Method
+  0.0,                    !- Electric Power Minimum Flow Rate Fraction
+  600.0,                  !- Design Pressure Rise {Pa}
+  0.9,                    !- Motor Efficiency
+  1.0,                    !- Motor In Air Stream Fraction
+  1371.4,                 !- Design Electric Power Consumption {W}
+  TotalEfficiencyAndPressure,  !- Design Power Sizing Method
+  ,                       !- Electric Power Per Unit Flow Rate {W/(m3/s)}
+  ,                       !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}
+  0.7,                    !- Fan Total Efficiency
+  System Fan Power Curve; !- Electric Power Function of Flow Fraction Curve Name
+
+Curve:Cubic,
+  System Fan Power Curve, !- Name
+  0,                      !- Coefficient1 Constant
+  0,                      !- Coefficient2 x
+  0,                      !- Coefficient3 x**2
+  1,                      !- Coefficient4 x**3
+  0,                      !- Minimum Value of x
+  1;                      !- Maximum Value of x
+)IDF"
+                                               : R"IDF(
+Fan:OnOff,
+  Supply Fan 1,           !- Name
+  FanAndCoilAvailSched,   !- Availability Schedule Name
+  0.7,                    !- Fan Total Efficiency
+  600.0,                  !- Pressure Rise{ Pa }
+  1.6,                    !- Maximum Flow Rate{ m3 / s }
+  0.9,                    !- Motor Efficiency
+  1.0,                    !- Motor In Airstream Fraction
+  Zone Exhaust Node,      !- Air Inlet Node Name
+  DX Cooling Coil Air Inlet Node;  !- Air Outlet Node Name
+)IDF";
 
     bool ErrorsFound(false);
     bool FirstHVACIteration(false);
@@ -10026,7 +10113,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_VarSpeedCoils_CyclingFan)
     int OutletNode(0);     // UnitarySystem outlet node number
     int ControlZoneNum(0); // index to control zone
 
-    std::string_view constexpr idf_objects = R"IDF(
+    std::string const idf_objects = std::string(R"IDF(
 
 Zone,
   EAST ZONE,              !- Name
@@ -10065,7 +10152,7 @@ AirLoopHVAC:UnitarySystem,
   FanAndCoilAvailSched,   !- Availability Schedule Name
   Zone Exhaust Node,      !- Air Inlet Node Name
   Zone 2 Inlet Node,      !- Air Outlet Node Name
-  Fan:OnOff,              !- Supply Fan Object Type
+  )IDF") + GetParam() + R"IDF(,              !- Supply Fan Object Type
   Supply Fan 1,           !- Supply Fan Name
   BlowThrough,            !- Fan Placement
   CyclingFanSchedule,     !- Supply Air Fan Operating Mode Schedule Name
@@ -10099,16 +10186,8 @@ AirLoopHVAC:UnitarySystem,
   ,                       !- No Load Supply Air Flow Rate Control Set To Low Speed",
   80;                     !- Maximum Supply Air Temperature{ C }
 
-Fan:OnOff,
-  Supply Fan 1,           !- Name
-  FanAndCoilAvailSched,   !- Availability Schedule Name
-  0.7,                    !- Fan Total Efficiency
-  600.0,                  !- Pressure Rise{ Pa }
-  1.6,                    !- Maximum Flow Rate{ m3 / s }
-  0.9,                    !- Motor Efficiency
-  1.0,                    !- Motor In Airstream Fraction
-  Zone Exhaust Node,      !- Air Inlet Node Name
-  DX Cooling Coil Air Inlet Node;  !- Air Outlet Node Name
+)IDF" + fanObject +
+                                    R"IDF(
 
 Coil:Cooling:DX:VariableSpeed,
   Furnace ACDXCoil 1, !- Name
@@ -10317,7 +10396,7 @@ Curve:Quadratic,
   0.0,                    !- Minimum Value of x
   1.0;                    !- Maximum Value of x
 )IDF"
-                                             R"IDF(
+                                    R"IDF(
 
 Curve:Biquadratic,
   CoolCapFT,              !- Name
@@ -10467,11 +10546,22 @@ Curve:Biquadratic,
     // compare fan RTF with fan PLR and global PLF
 
     Real64 FanPLR = state->dataLoopNodes->Node(InletNode).MassFlowRate / state->dataFans->fans(1)->maxAirMassFlowRate;
-    Real64 FanRTF = FanPLR / state->dataHVACGlobal->OnOffFanPartLoadFraction;
-    EXPECT_DOUBLE_EQ(FanRTF, FanPLR);
-    auto *fan1 = dynamic_cast<Fans::FanComponent *>(state->dataFans->fans(1));
-    assert(fan1 != nullptr);
-    EXPECT_DOUBLE_EQ(FanRTF, fan1->runtimeFrac);
+    Fans::FanComponent const *fan1 = nullptr;
+    Fans::FanSystem const *systemFan = nullptr;
+    if (useSystemFan) {
+        systemFan = dynamic_cast<Fans::FanSystem const *>(state->dataFans->fans(1));
+        ASSERT_NE(nullptr, systemFan);
+        // the fan cycles with the heating coil, so it runs for the heating part-load ratio
+        ASSERT_GT(thisSys->m_PartLoadFrac, 0.0);
+        ASSERT_LT(thisSys->m_PartLoadFrac, 1.0);
+        EXPECT_NEAR(thisSys->m_PartLoadFrac, systemFan->runtimeFrac, 1.0e-9);
+    } else {
+        Real64 FanRTF = FanPLR / state->dataHVACGlobal->OnOffFanPartLoadFraction;
+        EXPECT_DOUBLE_EQ(FanRTF, FanPLR);
+        fan1 = dynamic_cast<Fans::FanComponent const *>(state->dataFans->fans(1));
+        ASSERT_NE(nullptr, fan1);
+        EXPECT_DOUBLE_EQ(FanRTF, fan1->runtimeFrac);
+    }
     EXPECT_DOUBLE_EQ(state->dataHVACGlobal->OnOffFanPartLoadFraction, 1.0);
 
     state->dataZoneEnergyDemand->ZoneSysEnergyDemand(ControlZoneNum).RemainingOutputRequired = -1000.0; // cooling load
@@ -10520,15 +10610,17 @@ Curve:Biquadratic,
     // check UnitarySystem report variables
     EXPECT_EQ(1, thisSys->m_CoolingSpeedNum);
     EXPECT_NEAR(0.0000, thisSys->m_HeatingPartLoadFrac, 0.0001);
-    EXPECT_NEAR(0.3391, thisSys->m_PartLoadFrac, 0.0001);
-    EXPECT_NEAR(0.3391, thisSys->m_CoolingPartLoadFrac, 0.0001);
-    EXPECT_NEAR(0.3391, thisSys->FanPartLoadRatio, 0.0001);
-    EXPECT_NEAR(0.3391, thisSys->m_CompPartLoadRatio, 0.0001);
-    EXPECT_NEAR(0.3391, thisSys->m_CoolingCycRatio, 0.0001);
+    if (!useSystemFan) { // fan heat, and therefore the part-load ratio, depends on the fan model
+        EXPECT_NEAR(0.3391, thisSys->m_PartLoadFrac, 0.0001);
+        EXPECT_NEAR(0.3391, thisSys->m_CoolingPartLoadFrac, 0.0001);
+        EXPECT_NEAR(0.3391, thisSys->FanPartLoadRatio, 0.0001);
+        EXPECT_NEAR(0.3391, thisSys->m_CompPartLoadRatio, 0.0001);
+        EXPECT_NEAR(0.3391, thisSys->m_CoolingCycRatio, 0.0001);
+        EXPECT_NEAR(0.3391, state->dataVariableSpeedCoils->VarSpeedCoil(1).PartLoadRatio, 0.0001); // reports 0 to 1 for speed = 1
+    }
     // report variables reported at the coil level
     EXPECT_NEAR(0.0, thisSys->m_CycRatio, 0.0001);
     EXPECT_NEAR(0.0, thisSys->m_SpeedRatio, 0.0001);
-    EXPECT_NEAR(0.3391, state->dataVariableSpeedCoils->VarSpeedCoil(1).PartLoadRatio, 0.0001); // reports 0 to 1 for speed = 1
     EXPECT_NEAR(1.0, state->dataVariableSpeedCoils->VarSpeedCoil(1).SpeedNumReport, 0.0001);
     EXPECT_NEAR(0.0, state->dataVariableSpeedCoils->VarSpeedCoil(1).SpeedRatioReport, 0.0001); // is 0 unless speed > 1
 
@@ -10537,10 +10629,58 @@ Curve:Biquadratic,
     // blow thru fan resets OnOffFanPartLoadFraction = 1 so other equipment not using PLF are not affected. OnOffFanPartLoadFraction = 1 here.
     // Unitary System also sets OnOffFanPartLoadFraction = 1 (see end of ReportUnitarySystem) so this variable will = 1
     EXPECT_EQ(1.0, state->dataHVACGlobal->OnOffFanPartLoadFraction);
-    [[maybe_unused]] auto *fan2 = dynamic_cast<Fans::FanComponent *>(state->dataFans->fans(1));
-    assert(fan2 != nullptr);
-    EXPECT_GT(fan1->runtimeFrac, FanPLR);
+    if (!useSystemFan) {
+        // the on/off fan applies the coil's part-load fraction, so it runs longer than its flow fraction
+        EXPECT_GT(fan1->runtimeFrac, FanPLR);
+        return;
+    }
+
+    // like the on/off fan, the continuous-speed fan applies the coil's part-load fraction to the parent's cycling ratio,
+    // so it runs as long as the coil
+    ASSERT_GT(thisSys->m_CoolingCycRatio, 0.0);
+    ASSERT_LT(thisSys->m_CoolingCycRatio, 1.0);
+    EXPECT_GT(systemFan->runtimeFrac, thisSys->m_PartLoadFrac);
+    EXPECT_NEAR(state->dataVariableSpeedCoils->VarSpeedCoil(thisSys->m_CoolingCoilIndex).RunFrac, systemFan->runtimeFrac, 1.0e-9);
+
+    // continuous fan operation: the compressor still cycles, but the fan supplies air for the whole timestep
+    Sched::GetSchedule(*state, "CYCLINGFANSCHEDULE")->currentVal = 1.0;
+    thisSys->simulate(*state,
+                      thisSys->Name,
+                      FirstHVACIteration,
+                      AirLoopNum,
+                      CompIndex,
+                      HeatActive,
+                      CoolActive,
+                      ZoneOAUnitNum,
+                      OAUCoilOutTemp,
+                      ZoneEquipment,
+                      sensOut,
+                      latOut);
+    EXPECT_EQ(HVAC::FanOp::Continuous, thisSys->m_FanOpMode);
+    ASSERT_GT(state->dataLoopNodes->Node(InletNode).MassFlowRate, 0.0);
+    ASSERT_GT(thisSys->m_CoolingPartLoadFrac, 0.0);
+    ASSERT_LT(thisSys->m_CoolingPartLoadFrac, 1.0);
+    EXPECT_NEAR(1.0, systemFan->runtimeFrac, 1.0e-9);
+
+    // unit off: no airflow, no runtime
+    Sched::GetSchedule(*state, "FANANDCOILAVAILSCHED")->currentVal = 0.0;
+    thisSys->simulate(*state,
+                      thisSys->Name,
+                      FirstHVACIteration,
+                      AirLoopNum,
+                      CompIndex,
+                      HeatActive,
+                      CoolActive,
+                      ZoneOAUnitNum,
+                      OAUCoilOutTemp,
+                      ZoneEquipment,
+                      sensOut,
+                      latOut);
+    EXPECT_DOUBLE_EQ(0.0, systemFan->outletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, systemFan->runtimeFrac);
 }
+
+INSTANTIATE_TEST_SUITE_P(FanTypes, LoadCyclingFanTest, ::testing::Values("Fan:OnOff", "Fan:SystemModel"));
 
 TEST_F(EnergyPlusFixture, UnitarySystemModel_GetBadSupplyAirMethodInput)
 {
@@ -16123,8 +16263,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SizingWithFans)
     ,                            !- Electric Power Per Unit Flow Rate Per Unit Pressure
     0.50,                        !- Fan Total Efficiency
     ,                        !- Electric Power Function of Flow Fraction Curve Name
+    ,                        !- Night Ventilation Mode Fan Total Efficiency
     ,                        !- Night Ventilation Mode Pressure Rise {Pa}
-    ,                        !- Night Ventilation Mode Flow Fraction
+    ,                        !- Night Ventilation Mode Motor Efficiency
+    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction
     ,                        !- Motor Loss Zone Name
     ,                        !- Motor Loss Radiative Fraction
     General,                 !- End-Use Subcategory
@@ -17102,6 +17244,470 @@ TEST_F(ZoneUnitarySysTest, UnitarySystemModel_FlowPerCoolingCapacityTest)
     EXPECT_EQ(thisSys->m_MaxHeatAirVolFlow, 1.5);
     // check autosized no cooling and no heating flow rates
     EXPECT_NEAR(thisSys->m_MaxNoCoolHeatAirVolFlow, userspecifiedFlowPerCoolingCapacityValue * thisSys->m_DesignCoolingCapacity, 0.0000001);
+}
+
+// Verify blank-schedule defaults and compare airflow and power for cycling and continuous operation
+// with Fan:VariableVolume and Fan:ComponentModel on separate unitary systems.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_VariableVolumeAndComponentModelFanOperatingMode)
+{
+    std::string_view constexpr idf_objects = R"IDF(
+  AirLoopHVAC:UnitarySystem,
+    Unitary System VAV,         !- Name
+    Load,                       !- Control Type
+    EAST ZONE,                  !- Controlling Zone or Thermostat Location
+    None,                       !- Dehumidification Control Type
+    ,                           !- Availability Schedule Name
+    Node 29,                    !- Air Inlet Node Name
+    Node 30,                    !- Air Outlet Node Name
+    Fan:VariableVolume,         !- Supply Fan Object Type
+    VAV Supply Fan,             !- Supply Fan Name
+    BlowThrough,                !- Fan Placement
+    ,                           !- Supply Air Fan Operating Mode Schedule Name
+    Coil:Heating:Water,         !- Heating Coil Object Type
+    VAV Water Heating Coil,     !- Heating Coil Name
+    1,                          !- DX Heating Coil Sizing Ratio
+    ,                           !- Cooling Coil Object Type
+    ,                           !- Cooling Coil Name
+    No,                         !- Use DOAS DX Cooling Coil
+    7.0,                        !- Minimum Supply Air Temperature
+    SensibleOnlyLoadControl,    !- Latent Load Control
+    ,                           !- Supplemental Heating Coil Object Type
+    ,                           !- Supplemental Heating Coil Name
+    None,                       !- Cooling Supply Air Flow Rate Method
+    ,                           !- Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Floor Area
+    ,                           !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- Heating Supply Air Flow Rate Method
+    1.5,                        !- Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Floor Area
+    ,                           !- Heating Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- No Load Supply Air Flow Rate Method
+    0.5,                        !- No Load Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Floor Area
+    ,                           !- No Load Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- No Load Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Cooling Operation
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Heating Operation
+    ,                           !- No Load Supply Air Flow Rate Control Set To Low Speed
+    40;                         !- Maximum Supply Air Temperature
+
+  Fan:VariableVolume,
+    VAV Supply Fan,             !- Name
+    ,                           !- Availability Schedule Name
+    0.7,                        !- Fan Total Efficiency
+    600,                        !- Pressure Rise
+    1.5,                        !- Maximum Flow Rate
+    Fraction,                   !- Fan Power Minimum Flow Rate Input Method
+    0,                          !- Fan Power Minimum Flow Fraction
+    ,                           !- Fan Power Minimum Air Flow Rate
+    0.9,                        !- Motor Efficiency
+    1,                          !- Motor In Airstream Fraction
+    0,                          !- Fan Power Coefficient 1
+    0,                          !- Fan Power Coefficient 2
+    0,                          !- Fan Power Coefficient 3
+    1,                          !- Fan Power Coefficient 4
+    0,                          !- Fan Power Coefficient 5
+    Node 29,                    !- Air Inlet Node Name
+    VAV Heating Coil Outlet;    !- Air Outlet Node Name
+
+  Coil:Heating:Water,
+    VAV Water Heating Coil,     !- Name
+    ,                           !- Availability Schedule Name
+    Autosize,                   !- U-Factor Times Area Value
+    Autosize,                   !- Maximum Water Flow Rate
+    Node 31,                    !- Water Inlet Node Name
+    Node 32,                    !- Water Outlet Node Name
+    VAV Heating Coil Outlet,    !- Air Inlet Node Name
+    Node 30;                    !- Air Outlet Node Name
+
+  AirLoopHVAC:UnitarySystem,
+    Unitary System Component Model,       !- Name
+    Load,                       !- Control Type
+    EAST ZONE,                  !- Controlling Zone or Thermostat Location
+    None,                       !- Dehumidification Control Type
+    ,                           !- Availability Schedule Name
+    Node 39,                    !- Air Inlet Node Name
+    Node 40,                    !- Air Outlet Node Name
+    Fan:ComponentModel,         !- Supply Fan Object Type
+    ComponentModel Supply Fan,  !- Supply Fan Name
+    BlowThrough,                !- Fan Placement
+    ,                           !- Supply Air Fan Operating Mode Schedule Name
+    Coil:Heating:Water,         !- Heating Coil Object Type
+    ComponentModel Heating Coil, !- Heating Coil Name
+    1,                          !- DX Heating Coil Sizing Ratio
+    ,                           !- Cooling Coil Object Type
+    ,                           !- Cooling Coil Name
+    No,                         !- Use DOAS DX Cooling Coil
+    7.0,                        !- Minimum Supply Air Temperature
+    SensibleOnlyLoadControl,    !- Latent Load Control
+    ,                           !- Supplemental Heating Coil Object Type
+    ,                           !- Supplemental Heating Coil Name
+    None,                       !- Cooling Supply Air Flow Rate Method
+    ,                           !- Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Floor Area
+    ,                           !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- Heating Supply Air Flow Rate Method
+    1.5,                        !- Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Floor Area
+    ,                           !- Heating Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- No Load Supply Air Flow Rate Method
+    0.5,                        !- No Load Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Floor Area
+    ,                           !- No Load Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- No Load Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Cooling Operation
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Heating Operation
+    ,                           !- No Load Supply Air Flow Rate Control Set To Low Speed
+    40;                         !- Maximum Supply Air Temperature
+
+  Fan:ComponentModel,
+    ComponentModel Supply Fan,  !- Name
+    Node 39,                    !- Air Inlet Node Name
+    ComponentModel Heating Coil Outlet, !- Air Outlet Node Name
+    ,                           !- Availability Schedule Name
+    1.5,                        !- Maximum Flow Rate
+    0,                          !- Minimum Flow Rate
+    1.0,                        !- Fan Sizing Factor
+    0.3048,                     !- Fan Wheel Diameter
+    0.0873,                     !- Fan Outlet Area
+    0.514,                      !- Maximum Fan Static Efficiency
+    9.76,                       !- Euler Number at Maximum Fan Static Efficiency
+    0.1603,                     !- Maximum Dimensionless Fan Airflow
+    1.0,                        !- Motor Fan Pulley Ratio
+    1.0,                        !- Belt Maximum Torque
+    1.0,                        !- Belt Sizing Factor
+    0.167,                      !- Belt Fractional Torque Transition
+    1800,                       !- Motor Maximum Speed
+    1000,                       !- Maximum Motor Output Power
+    1.0,                        !- Motor Sizing Factor
+    1.0,                        !- Motor In Airstream Fraction
+    Power,                      !- VFD Efficiency Type
+    1000,                       !- Maximum VFD Output Power
+    1.0,                        !- VFD Sizing Factor
+    Fan Pressure Rise,          !- Fan Pressure Rise Curve Name
+    Duct Static Pressure Reset, !- Duct Static Pressure Reset Curve Name
+    Fan Efficiency Curve,       !- Normalized Fan Static Efficiency Curve Name-Non-Stall Region
+    Fan Efficiency Curve,       !- Normalized Fan Static Efficiency Curve Name-Stall Region
+    Fan Dimensionless Flow Curve, !- Normalized Dimensionless Airflow Curve Name-Non-Stall Region
+    Fan Dimensionless Flow Curve, !- Normalized Dimensionless Airflow Curve Name-Stall Region
+    ,                           !- Maximum Belt Efficiency Curve Name
+    ,                           !- Normalized Belt Efficiency Curve Name - Region 1
+    ,                           !- Normalized Belt Efficiency Curve Name - Region 2
+    ,                           !- Normalized Belt Efficiency Curve Name - Region 3
+    ,                           !- Maximum Motor Efficiency Curve Name
+    ,                           !- Normalized Motor Efficiency Curve Name
+    ;                           !- VFD Efficiency Curve Name
+
+  Coil:Heating:Water,
+    ComponentModel Heating Coil, !- Name
+    ,                           !- Availability Schedule Name
+    Autosize,                   !- U-Factor Times Area Value
+    Autosize,                   !- Maximum Water Flow Rate
+    Node 41,                    !- Water Inlet Node Name
+    Node 42,                    !- Water Outlet Node Name
+    ComponentModel Heating Coil Outlet, !- Air Inlet Node Name
+    Node 40;                    !- Air Outlet Node Name
+
+  ScheduleTypeLimits,
+    Fraction,                   !- Name
+    0,                          !- Lower Limit Value
+    1,                          !- Upper Limit Value
+    Continuous;                 !- Numeric Type
+
+  Schedule:Constant,
+    Cycling Fan Mode,           !- Name
+    Fraction,                   !- Schedule Type Limits Name
+    0;                          !- Hourly Value
+
+  Curve:FanPressureRise,
+    Fan Pressure Rise,
+    1446.7583,
+    0,
+    0,
+    1,
+    0,
+    100,
+    62.5,
+    300,
+    0,
+    5000;
+
+  Curve:Linear,
+    Duct Static Pressure Reset,
+    248.84,
+    0,
+    0,
+    100,
+    62.5,
+    248.84;
+
+  Curve:ExponentialSkewNormal,
+    Fan Efficiency Curve,
+    0.072613,
+    0.833213,
+    0,
+    0.013911,
+    -4,
+    5,
+    0.1,
+    1;
+
+  Curve:Sigmoid,
+    Fan Dimensionless Flow Curve,
+    0,
+    1.001423,
+    0.123935,
+    -0.476026,
+    1,
+    -4,
+    5,
+    0.05,
+    1;
+)IDF";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+
+    bool const zoneEquipment = true;
+    UnitarySys::factory(*state, HVAC::UnitarySysType::Unitary_AnyCoilType, "UNITARY SYSTEM VAV", zoneEquipment, 0);
+    UnitarySys::factory(*state, HVAC::UnitarySysType::Unitary_AnyCoilType, "UNITARY SYSTEM COMPONENT MODEL", zoneEquipment, 0);
+    auto &unitarySystems = state->dataUnitarySystems->unitarySys;
+    ASSERT_EQ(2u, unitarySystems.size());
+    auto &zoneEquipConfig = state->dataZoneEquip->ZoneEquipConfig(1);
+    zoneEquipConfig.NumInletNodes = static_cast<int>(unitarySystems.size());
+    zoneEquipConfig.InletNode.dimension(zoneEquipConfig.NumInletNodes);
+    zoneEquipConfig.NumExhaustNodes = static_cast<int>(unitarySystems.size());
+    zoneEquipConfig.ExhaustNode.dimension(zoneEquipConfig.NumExhaustNodes);
+    for (size_t systemIndex = 0; systemIndex < unitarySystems.size(); ++systemIndex) {
+        int const zoneNodeIndex = static_cast<int>(systemIndex + 1);
+        zoneEquipConfig.InletNode(zoneNodeIndex) = unitarySystems[systemIndex].AirOutNode;
+        zoneEquipConfig.ExhaustNode(zoneNodeIndex) = unitarySystems[systemIndex].AirInNode;
+    }
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+
+    for (auto &thisSys : unitarySystems) {
+        bool const isComponentModel = thisSys.Name == "UNITARY SYSTEM COMPONENT MODEL";
+        EXPECT_TRUE(isComponentModel || thisSys.Name == "UNITARY SYSTEM VAV");
+        HVAC::FanType const expectedFanType = isComponentModel ? HVAC::FanType::ComponentModel : HVAC::FanType::VAV;
+        SCOPED_TRACE(thisSys.Name);
+
+        for (std::string_view const controlType : {"Load", "SingleZoneVAV", "Setpoint"}) {
+            SCOPED_TRACE(controlType);
+            thisSys.input_specs.control_type = controlType;
+            thisSys.input_specs.supply_air_fan_operating_mode_schedule_name = "";
+            thisSys.m_fanOpModeSched = nullptr;
+            thisSys.m_FanOpMode = controlType == "Setpoint" ? HVAC::FanOp::Cycling : HVAC::FanOp::Continuous;
+            bool errorsFound = false;
+            thisSys.processInputSpec(*state, thisSys.input_specs, 0, errorsFound, zoneEquipment, 0);
+
+            EXPECT_FALSE(errorsFound);
+            EXPECT_TRUE(compare_err_stream(""));
+            EXPECT_ENUM_EQ(expectedFanType, thisSys.m_FanType);
+            EXPECT_EQ(nullptr, thisSys.m_fanOpModeSched);
+            HVAC::FanOp const expectedFanOp = controlType == "Setpoint" ? HVAC::FanOp::Continuous : HVAC::FanOp::Cycling;
+            EXPECT_ENUM_EQ(expectedFanOp, thisSys.m_FanOpMode);
+        }
+
+        if (isComponentModel) {
+            thisSys.input_specs.control_type = "Load";
+            thisSys.input_specs.supply_air_fan_operating_mode_schedule_name = "CYCLING FAN MODE";
+            thisSys.m_fanOpModeSched = nullptr;
+            thisSys.m_FanOpMode = HVAC::FanOp::Continuous;
+            bool errorsFound = false;
+            thisSys.processInputSpec(*state, thisSys.input_specs, 0, errorsFound, zoneEquipment, 0);
+            EXPECT_FALSE(errorsFound);
+            EXPECT_TRUE(compare_err_stream(""));
+            EXPECT_ENUM_EQ(expectedFanType, thisSys.m_FanType);
+            ASSERT_NE(nullptr, thisSys.m_fanOpModeSched);
+            EXPECT_EQ(0.0, thisSys.m_fanOpModeSched->getCurrentVal());
+        }
+
+        thisSys.input_specs.control_type = "Load";
+        thisSys.input_specs.supply_air_fan_operating_mode_schedule_name = "";
+        thisSys.m_fanOpModeSched = nullptr;
+        thisSys.m_FanOpMode = HVAC::FanOp::Continuous;
+        bool errorsFound = false;
+        thisSys.processInputSpec(*state, thisSys.input_specs, 0, errorsFound, zoneEquipment, 0);
+        ASSERT_FALSE(errorsFound);
+        EXPECT_TRUE(compare_err_stream(""));
+        EXPECT_ENUM_EQ(HVAC::FanOp::Cycling, thisSys.m_FanOpMode);
+
+        auto *fan = state->dataFans->fans(thisSys.m_FanIndex);
+        fan->sizingFlag = false;
+        fan->envrnFlag = false;
+        fan->rhoAirStdInit = 1.2;
+        fan->maxAirMassFlowRate = 1.8;
+        state->dataLoopNodes->Node(fan->outletNodeNum).MassFlowRateMax = 1.8;
+
+        state->dataUnitarySystems->HeatingLoad = true;
+        thisSys.m_AirFlowControl = UnitarySys::UseCompFlow::Off;
+        thisSys.MaxHeatAirMassFlow = 1.5;
+        thisSys.MaxNoCoolHeatAirMassFlow = 0.5;
+        thisSys.m_HeatingFanSpeedRatio = 1.0;
+        thisSys.m_NoLoadAirFlowRateRatio = 1.0;
+
+        struct FanResults
+        {
+            Real64 averageMassFlow;
+            Real64 fanMassFlow;
+            Real64 power;
+        };
+        auto simulateFanAtMode = [&](HVAC::FanOp fanOpMode) {
+            thisSys.m_FanOpMode = fanOpMode;
+            Real64 onOffAirFlowRatio = 0.0;
+            thisSys.setOnOffMassFlowRate(*state, onOffAirFlowRatio, 0.5);
+            Real64 const averageMassFlow = state->dataLoopNodes->Node(thisSys.AirInNode).MassFlowRate;
+            state->dataLoopNodes->Node(fan->inletNodeNum).MassFlowRate = averageMassFlow;
+            fan->simulate(*state, true);
+            return FanResults{averageMassFlow, fan->outletAirMassFlowRate, fan->totalPower};
+        };
+
+        FanResults const cycling = simulateFanAtMode(HVAC::FanOp::Cycling);
+        FanResults const continuous = simulateFanAtMode(HVAC::FanOp::Continuous);
+        EXPECT_NEAR(0.75, cycling.averageMassFlow, 1e-9);
+        EXPECT_NEAR(1.0, continuous.averageMassFlow, 1e-9);
+        EXPECT_NEAR(cycling.averageMassFlow, cycling.fanMassFlow, 1e-9);
+        EXPECT_NEAR(continuous.averageMassFlow, continuous.fanMassFlow, 1e-9);
+        EXPECT_GT(cycling.power, 0.0);
+        EXPECT_GT(continuous.power, cycling.power);
+    }
+}
+
+// Verify Fan:ConstantVolume accepts only continuous operation: blank schedules are valid only for Setpoint,
+// and schedules containing zero are rejected for all control types.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_ConstantVolumeFanRequiresContinuousOperation)
+{
+    std::string_view constexpr idf_objects = R"IDF(
+  AirLoopHVAC:UnitarySystem,
+    Unitary System Model,       !- Name
+    Load,                       !- Control Type
+    EAST ZONE,                  !- Controlling Zone or Thermostat Location
+    None,                       !- Dehumidification Control Type
+    ,                           !- Availability Schedule Name
+    Node 29,                    !- Air Inlet Node Name
+    Node 30,                    !- Air Outlet Node Name
+    Fan:ConstantVolume,         !- Supply Fan Object Type
+    Supply Fan,                 !- Supply Fan Name
+    DrawThrough,                !- Fan Placement
+    ,                           !- Supply Air Fan Operating Mode Schedule Name
+    Coil:Heating:Water,         !- Heating Coil Object Type
+    Water Heating Coil,         !- Heating Coil Name
+    1,                          !- DX Heating Coil Sizing Ratio
+    ,                           !- Cooling Coil Object Type
+    ,                           !- Cooling Coil Name
+    No,                         !- Use DOAS DX Cooling Coil
+    7.0,                        !- Minimum Supply Air Temperature
+    SensibleOnlyLoadControl,    !- Latent Load Control
+    ,                           !- Supplemental Heating Coil Object Type
+    ,                           !- Supplemental Heating Coil Name
+    None,                       !- Cooling Supply Air Flow Rate Method
+    ,                           !- Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Floor Area
+    ,                           !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- Cooling Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- Heating Supply Air Flow Rate Method
+    1.5,                        !- Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Floor Area
+    ,                           !- Heating Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- Heating Supply Air Flow Rate Per Unit of Capacity
+    SupplyAirFlowRate,          !- No Load Supply Air Flow Rate Method
+    0.5,                        !- No Load Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Floor Area
+    ,                           !- No Load Fraction of Autosized Cooling Supply Air Flow Rate
+    ,                           !- No Load Fraction of Autosized Heating Supply Air Flow Rate
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Cooling Operation
+    ,                           !- No Load Supply Air Flow Rate Per Unit of Capacity During Heating Operation
+    ,                           !- No Load Supply Air Flow Rate Control Set To Low Speed
+    40;                         !- Maximum Supply Air Temperature
+
+  Fan:ConstantVolume,
+    Supply Fan,                 !- Name
+    ,                           !- Availability Schedule Name
+    0.7,                        !- Fan Total Efficiency
+    600,                        !- Pressure Rise
+    1.5,                        !- Maximum Flow Rate
+    0.9,                        !- Motor Efficiency
+    1,                          !- Motor In Airstream Fraction
+    Heating Coil Outlet,        !- Air Inlet Node Name
+    Node 30;                    !- Air Outlet Node Name
+
+  Coil:Heating:Water,
+    Water Heating Coil,         !- Name
+    ,                           !- Availability Schedule Name
+    Autosize,                   !- U-Factor Times Area Value
+    Autosize,                   !- Maximum Water Flow Rate
+    Node 31,                    !- Water Inlet Node Name
+    Node 32,                    !- Water Outlet Node Name
+    Node 29,                    !- Air Inlet Node Name
+    Heating Coil Outlet;        !- Air Outlet Node Name
+
+  ScheduleTypeLimits,
+    Fraction,                   !- Name
+    0,                          !- Lower Limit Value
+    1,                          !- Upper Limit Value
+    Continuous;                 !- Numeric Type
+
+  Schedule:Constant,
+    Cycling Fan Mode,           !- Name
+    Fraction,                   !- Schedule Type Limits Name
+    0;                          !- Hourly Value
+
+  Schedule:Constant,
+    Continuous Fan Mode,        !- Name
+    Fraction,                   !- Schedule Type Limits Name
+    1;                          !- Hourly Value
+
+  Schedule:Compact,
+    Mixed Fan Mode,             !- Name
+    Fraction,                   !- Schedule Type Limits Name
+    Through: 12/31,             !- Field 1
+    For: AllDays,               !- Field 2
+    Until: 12:00,               !- Field 3
+    0,                          !- Field 4
+    Until: 24:00,               !- Field 5
+    1;                          !- Field 6
+)IDF";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+
+    bool const zoneEquipment = true;
+    std::string const compName = "UNITARY SYSTEM MODEL";
+    UnitarySys::factory(*state, HVAC::UnitarySysType::Unitary_AnyCoilType, compName, zoneEquipment, 0);
+    auto &thisSys = state->dataUnitarySystems->unitarySys[0];
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+
+    for (std::string_view const controlType : {"Load", "SingleZoneVAV", "Setpoint"}) {
+        SCOPED_TRACE(controlType);
+        thisSys.input_specs.control_type = controlType;
+
+        for (std::string_view const scheduleName : {"", "CYCLING FAN MODE", "MIXED FAN MODE", "CONTINUOUS FAN MODE"}) {
+            SCOPED_TRACE(scheduleName);
+            thisSys.input_specs.supply_air_fan_operating_mode_schedule_name = scheduleName;
+            thisSys.m_fanOpModeSched = nullptr;
+            thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+            bool errorsFound = false;
+            thisSys.processInputSpec(*state, thisSys.input_specs, 0, errorsFound, zoneEquipment, 0);
+
+            EXPECT_ENUM_EQ(HVAC::FanType::Constant, thisSys.m_FanType);
+            if (scheduleName == "CONTINUOUS FAN MODE" || (scheduleName.empty() && controlType == "Setpoint")) {
+                EXPECT_FALSE(errorsFound);
+                EXPECT_TRUE(compare_err_stream(""));
+                EXPECT_ENUM_EQ(HVAC::FanOp::Continuous, thisSys.m_FanOpMode);
+            } else {
+                EXPECT_TRUE(errorsFound);
+                if (scheduleName.empty()) {
+                    EXPECT_TRUE(compare_err_stream_substring("when Supply Air Fan Operating Mode Schedule Name is blank."));
+                } else {
+                    EXPECT_TRUE(compare_err_stream_substring("schedule contains values that are <= 0 and/or > 1"));
+                }
+            }
+        }
+    }
 }
 
 TEST_F(ZoneUnitarySysTest, UnitarySystemModel_getUnitarySystemInputDataTest)

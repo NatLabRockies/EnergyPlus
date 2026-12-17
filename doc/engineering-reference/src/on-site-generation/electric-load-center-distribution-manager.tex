@@ -411,7 +411,7 @@ Manwell J. F. and McGowan J. G. 1993. A lead acid battery storage model for hybr
 
 \subsection{Electrical Storage – Lithium-Ion NMC Model with Capacity Degradation Estimation}
 
-The Lithium-Ion NMC Model (object: ElectricLoadCenter:Storage:LithiumIonNMC) comprises a performance model and a capacity degradation model. The performance model captures the dynamics of the voltage, charging and discharging power of the battery, and battery temperature, and the capacity degradation model  estimates the loss in maximum available capacity with calendar age, and use. The performance and capacity degradation models are imported from the shared library of the System Advisory Model (SAM). The models are intended to represent Lithium-ion batteries with NMC chemistry. A detailed description of the performance model can be obtained from (DiOrio, 2015), and the capacity degradation model from (Smith 2017). A brief description of the performance, and capacity degradation models are provided below.
+The Lithium-Ion NMC Model (object: ElectricLoadCenter:Storage:LiIonNMCBattery) comprises a performance model and a capacity degradation model. The performance model captures the dynamics of the voltage, charging and discharging power of the battery, and battery temperature, and the capacity degradation model  estimates the loss in maximum available capacity with calendar age, and use. The performance and capacity degradation models are imported from the shared library of the System Advisory Model (SAM). The models are intended to represent Lithium-ion batteries with NMC chemistry. A detailed description of the performance model can be obtained from (DiOrio, 2015), and the capacity degradation model from (Smith 2017). A brief description of the performance, and capacity degradation models are provided below.
 
 \subsubsection{Voltage Model}
  The SAM model strikes a balance between complexity and the computational requirements that would enable real-time control. The battery terminal voltage V is expressed as a function of the open circuit voltage $V_o$, the internal resistance $R_{int}$, the current $I$, the state of charge, and the battery capacity ($q_{max}$) as shown in the equation below.
@@ -465,6 +465,43 @@ The power is related to battery energy and voltage as follows.
 P = IV = \frac{\Delta E}{\Delta t} = \frac{V \Delta q}{\Delta t}
 \label{Equation: power_nmc}
 \end{equation}
+
+\subsubsection{DC-to-DC Conversion Efficiency}
+
+The voltage, current, capacity, and power described above are on the battery-cell side of the DC-to-DC converter. The power exchanged with the electric load center is on the DC-bus side of the converter. The user input round-trip conversion efficiency $\eta_{rt}$ is split equally on a multiplicative basis between charging and discharging by applying the following one-way efficiency in each direction:
+
+\begin{equation}
+\eta_{dc} = \sqrt{\eta_{rt}}
+\label{Equation: li_ion_dc_efficiency}
+\end{equation}
+
+During charging, the cell-side power $P_{cell,ch}$ is the bus-side power $P_{bus,ch}$ reduced by the one-way conversion efficiency:
+
+\begin{equation}
+P_{cell,ch} = \eta_{dc} P_{bus,ch}
+\label{Equation: li_ion_dc_charge_power}
+\end{equation}
+
+During discharging, the bus-side power $P_{bus,dis}$ is the cell-side power $P_{cell,dis}$ reduced by the same efficiency:
+
+\begin{equation}
+P_{bus,dis} = \eta_{dc} P_{cell,dis}
+\label{Equation: li_ion_dc_discharge_power}
+\end{equation}
+
+The corresponding DC-to-DC conversion losses are calculated as follows:
+
+\begin{equation}
+P_{loss,ch} = P_{bus,ch} - P_{cell,ch}
+\label{Equation: li_ion_dc_charge_loss}
+\end{equation}
+
+\begin{equation}
+P_{loss,dis} = P_{cell,dis} - P_{bus,dis}
+\label{Equation: li_ion_dc_discharge_loss}
+\end{equation}
+
+EnergyPlus charge and discharge power and energy outputs are on the DC-bus side. The active DC-to-DC conversion loss is added to the internal electrothermal loss calculated by the SAM battery-cell model and reported as Electric Storage Thermal Loss Rate. When the battery is associated with a thermal zone, this total loss becomes zone heat gain and is divided into radiative and convective portions according to the user input radiative fraction. Because the battery-cell model calculates additional internal losses, the total modeled battery-system round-trip efficiency can be lower than the user input DC-to-DC round-trip efficiency.
 
 \subsubsection{Capacity degradation}
 The  model  developed by Smith et.al in (Smith 2017) for the LithiumIon NMC battery is used to estimate capacity degradation.

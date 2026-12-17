@@ -360,15 +360,6 @@ namespace RoomAir {
         Real64 HumRatIn = 0.0; // humidity ratio of air into control volume
     };
 
-    struct AFNNodeInternalGains // becomes IntGain
-    {
-        // Members
-        // user variables
-        DataHeatBalance::IntGainType type = DataHeatBalance::IntGainType::Invalid; // Internal type
-        std::string Name;                                                          // Intenral gain name
-        bool FractionCheck = false;                                                // TRUE if a fraction of internal gain for each object is checked
-    };
-
     struct AFNHVAC // becomes HVAC
     {
         // Members
@@ -389,27 +380,25 @@ namespace RoomAir {
     {
         // Members
         // user variables
-        std::string Name;                      // name of the node itself
-        Real64 ZoneVolumeFraction = 0.0;       // Zone volume fraction applied to this specific node
-        std::string NodeSurfListName;          // name of nodes' adjacent surface list
-        bool HasSurfacesAssigned = false;      // True if this node has surfaces assigned
-        Array1D<bool> SurfMask;                // Sized to num of surfs in Zone, true if surface is associated with this node
-        std::string NodeIntGainsListName;      // name of node's internal gains list
-        int NumIntGains = 0;                   // Number of matching internal gain objects for all spaces in the zone
-        Array1D<int> intGainsDeviceSpaces;     // index pointers to space struct
-        Array1D<int> IntGainsDeviceIndices;    // index pointers to internal gains struct
-        Array1D<Real64> IntGainsFractions;     // gain fractions to this node
-        Array1D<AFNNodeInternalGains> IntGain; // Internal gain struct
-        std::string NodeHVACListName;          // name of node's HVAC list
-        bool HasHVACAssigned = false;          // True if HVAC systems are assigned to this node
-        int NumHVACs = 0;                      // Number of HVAC systems
-        Array1D<AFNHVAC> HVAC;                 // HVAC struct
-        int AFNNodeID = 0;                     // pointer to AirflowNetworkNodeData structure
-        int NumOfAirflowLinks = 0;             // Number of intra zone links
-        Array1D<AFNLinkInfoNested> Link;       // Linkage struct
-        Real64 AirVolume = 0.0;                // air volume in control volume associated with this node(m3 / s)
-        Real64 RhoAir = 0.0;                   // current density of air for nodal control volume
-        Real64 CpAir = 0.0;                    // current heat capacity of air for nodal control volume
+        std::string Name;                   // name of the node itself
+        Real64 ZoneVolumeFraction = 0.0;    // Zone volume fraction applied to this specific node
+        std::string NodeSurfListName;       // name of nodes' adjacent surface list
+        bool HasSurfacesAssigned = false;   // True if this node has surfaces assigned
+        Array1D<bool> SurfMask;             // Sized to num of surfs in Zone, true if surface is associated with this node
+        int NumIntGains = 0;                // Number of matching internal gain objects for all spaces in the zone
+        Array1D<int> intGainsDeviceSpaces;  // index pointers to space struct
+        Array1D<int> IntGainsDeviceIndices; // index pointers to internal gains struct
+        Array1D<Real64> IntGainsFractions;  // gain fractions to this node
+        std::string NodeHVACListName;       // name of node's HVAC list
+        bool HasHVACAssigned = false;       // True if HVAC systems are assigned to this node
+        int NumHVACs = 0;                   // Number of HVAC systems
+        Array1D<AFNHVAC> HVAC;              // HVAC struct
+        int AFNNodeID = 0;                  // pointer to AirflowNetworkNodeData structure
+        int NumOfAirflowLinks = 0;          // Number of intra zone links
+        Array1D<AFNLinkInfoNested> Link;    // Linkage struct
+        Real64 AirVolume = 0.0;             // air volume in control volume associated with this node(m3 / s)
+        Real64 RhoAir = 0.0;                // current density of air for nodal control volume
+        Real64 CpAir = 0.0;                 // current heat capacity of air for nodal control volume
 
         Real64 AirTemp = 0.0;                                    // node air temperature
         std::array<Real64, 4> AirTempX = {0.0, 0.0, 0.0, 0.0};   // node air temperature at t minus X zone timestep

@@ -2296,10 +2296,7 @@ void GetVRFInputData(EnergyPlusData &state, bool &ErrorsFound)
         // Get Water System tank connections
         // A37, \field Supply Water Storage Tank Name
         thisVrfSys.EvapWaterSupplyName = cAlphaArgs(37);
-        if (lAlphaFieldBlanks(37)) {
-            thisVrfSys.EvapWaterSupplyMode = EvapWaterSupply::FromMains;
-        } else {
-            thisVrfSys.EvapWaterSupplyMode = EvapWaterSupply::FromTank;
+        if (!lAlphaFieldBlanks(37)) {
             SetupTankDemandComponent(state,
                                      thisVrfSys.Name,
                                      cCurrentModuleObject,
@@ -2345,45 +2342,42 @@ void GetVRFInputData(EnergyPlusData &state, bool &ErrorsFound)
         }
 
         if (thisVrfSys.HeatRecoveryUsed) {
-            if (lAlphaFieldBlanks(29)) {
+            // Heat recovery operating limits are independent of the cooling-only and heating-only limits
+            // Equipment can often operate in heat recovery mode outside the heat pump mode limits
+            if (lNumericFieldBlanks(29)) {
                 thisVrfSys.MinOATHeatRecovery = max(thisVrfSys.MinOATCooling, thisVrfSys.MinOATHeating);
             } else {
                 thisVrfSys.MinOATHeatRecovery = rNumericArgs(29);
-                if (thisVrfSys.MinOATHeatRecovery < thisVrfSys.MinOATCooling || thisVrfSys.MinOATHeatRecovery < thisVrfSys.MinOATHeating) {
-                    ShowWarningError(state,
-                                     std::format("{} = \"{}\", {} is less than the minimum temperature in heat pump mode.",
-                                                 cCurrentModuleObject,
-                                                 thisVrfSys.Name,
-                                                 cNumericFieldNames(29)));
-                    ShowContinueError(state, std::format("...{} = {:.2f} C", cNumericFieldNames(29), thisVrfSys.MinOATHeatRecovery));
-                    ShowContinueError(state, std::format("...Minimum Outdoor Temperature in Cooling Mode = {:.2f} C", thisVrfSys.MinOATCooling));
-                    ShowContinueError(state, std::format("...Minimum Outdoor Temperature in Heating Mode = {:.2f} C", thisVrfSys.MinOATHeating));
-                    ShowContinueError(state,
-                                      "...Minimum Outdoor Temperature in Heat Recovery Mode reset to greater of cooling or heating minimum "
-                                      "temperature and simulation continues.");
-                    thisVrfSys.MinOATHeatRecovery = max(thisVrfSys.MinOATCooling, thisVrfSys.MinOATHeating);
-                    ShowContinueError(state, std::format("... adjusted {} = {:.2f} C", cNumericFieldNames(29), thisVrfSys.MinOATHeatRecovery));
-                }
             }
-            if (lAlphaFieldBlanks(30)) {
+            if (lNumericFieldBlanks(30)) {
                 thisVrfSys.MaxOATHeatRecovery = min(thisVrfSys.MaxOATCooling, thisVrfSys.MaxOATHeating);
             } else {
                 thisVrfSys.MaxOATHeatRecovery = rNumericArgs(30);
-                if (thisVrfSys.MaxOATHeatRecovery > thisVrfSys.MaxOATCooling || thisVrfSys.MaxOATHeatRecovery > thisVrfSys.MaxOATHeating) {
-                    ShowWarningError(state,
-                                     std::format("{} = \"{}\", {} is greater than the maximum temperature in heat pump mode.",
-                                                 cCurrentModuleObject,
-                                                 thisVrfSys.Name,
-                                                 cNumericFieldNames(30)));
-                    ShowContinueError(state, std::format("...{} = {:.2f} C", cNumericFieldNames(30), thisVrfSys.MaxOATHeatRecovery));
-                    ShowContinueError(state, std::format("...Maximum Outdoor Temperature in Cooling Mode = {:.2f} C", thisVrfSys.MaxOATCooling));
-                    ShowContinueError(state, std::format("...Maximum Outdoor Temperature in Heating Mode = {:.2f} C", thisVrfSys.MaxOATHeating));
+            }
+            if ((!lNumericFieldBlanks(29) || !lNumericFieldBlanks(30)) && thisVrfSys.MinOATHeatRecovery >= thisVrfSys.MaxOATHeatRecovery) {
+                ShowSevereError(state,
+                                std::format("{} = \"{}\" has invalid heat recovery temperature limits.", cCurrentModuleObject, thisVrfSys.Name));
+                if (lNumericFieldBlanks(29)) {
                     ShowContinueError(state,
-                                      "...Maximum Outdoor Temperature in Heat Recovery Mode reset to lesser of cooling or heating minimum "
-                                      "temperature and simulation continues.");
-                    thisVrfSys.MaxOATHeatRecovery = min(thisVrfSys.MaxOATCooling, thisVrfSys.MaxOATHeating);
-                    ShowContinueError(state, std::format("... adjusted {} = {:.2f} C", cNumericFieldNames(30), thisVrfSys.MaxOATHeatRecovery));
+                                      std::format("... {} is blank. Its default is {:.2f} C, the greater of the cooling-mode and heating-mode "
+                                                  "minimum temperatures.",
+                                                  cNumericFieldNames(29),
+                                                  thisVrfSys.MinOATHeatRecovery));
                 }
+                if (lNumericFieldBlanks(30)) {
+                    ShowContinueError(state,
+                                      std::format("... {} is blank. Its default is {:.2f} C, the lesser of the cooling-mode and heating-mode "
+                                                  "maximum temperatures.",
+                                                  cNumericFieldNames(30),
+                                                  thisVrfSys.MaxOATHeatRecovery));
+                }
+                ShowContinueError(state,
+                                  std::format("... The resulting {} ({:.2f} C) must be less than {} ({:.2f} C).",
+                                              cNumericFieldNames(29),
+                                              thisVrfSys.MinOATHeatRecovery,
+                                              cNumericFieldNames(30),
+                                              thisVrfSys.MaxOATHeatRecovery));
+                ErrorsFound = true;
             }
 
             thisVrfSys.HRCAPFTCool = GetCurveIndex(state, cAlphaArgs(40));
@@ -4280,8 +4274,6 @@ void GetVRFInputData(EnergyPlusData &state, bool &ErrorsFound)
 
         auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
         if (!lAlphaFieldBlanks(20) && !lAlphaFieldBlanks(21)) {
-            vrfTU.DesignSpecMultispeedHPType = cAlphaArgs(20);
-            vrfTU.DesignSpecMultispeedHPName = cAlphaArgs(21);
             vrfTU.DesignSpecMSHPIndex = UnitarySystems::getDesignSpecMSHPIndex(state, cAlphaArgs(21));
             auto const &designSpecFan = state.dataUnitarySystems->designSpecMSHP[vrfTU.DesignSpecMSHPIndex];
             if (vrfTU.coolCoilType == HVAC::CoilType::CoolingVRF) {
@@ -6240,12 +6232,10 @@ void InitVRF(EnergyPlusData &state, int const VRFTUNum, int const ZoneNum, bool 
         if (state.dataHVACVarRefFlow->LastModeHeating(VRFCond) && state.dataHVACVarRefFlow->CoolingLoad(VRFCond)) {
             state.dataHVACVarRefFlow->LastModeCooling(VRFCond) = true;
             state.dataHVACVarRefFlow->LastModeHeating(VRFCond) = false;
-            //        SwitchedMode(VRFCond)    = .TRUE.
         }
         if (state.dataHVACVarRefFlow->LastModeCooling(VRFCond) && state.dataHVACVarRefFlow->HeatingLoad(VRFCond)) {
             state.dataHVACVarRefFlow->LastModeHeating(VRFCond) = true;
             state.dataHVACVarRefFlow->LastModeCooling(VRFCond) = false;
-            //        SwitchedMode(VRFCond)    = .TRUE.
         }
     } // IF(ALL(TerminalUnitList(VRFTU(VRFTUNum)%TUListIndex)%IsSimulated))THEN
 
@@ -6611,7 +6601,7 @@ void InitVRF(EnergyPlusData &state, int const VRFTUNum, int const ZoneNum, bool 
                         any(state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).CoolingCoilPresent)) {
                         state.dataHVACVarRefFlow->CoolingLoad(VRFCond) = true;
                     } else {
-                        if (any(state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HeatingCoilAvailable)) {
+                        if (!state.dataGlobal->WarmupFlag && any(state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HeatingCoilAvailable)) {
                             if (state.dataHVACVarRefFlow->VRF(VRFCond).HeatingMaxTempLimitIndex == 0) {
                                 ShowWarningMessage(state,
                                                    std::format("{} \"{}\".",
@@ -6645,7 +6635,7 @@ void InitVRF(EnergyPlusData &state, int const VRFTUNum, int const ZoneNum, bool 
                         }
                     }
                 } else {
-                    if (any(state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HeatingCoilAvailable)) {
+                    if (!state.dataGlobal->WarmupFlag && any(state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HeatingCoilAvailable)) {
                         if (state.dataHVACVarRefFlow->VRF(VRFCond).HeatingMaxTempLimitIndex == 0) {
                             ShowWarningMessage(state,
                                                std::format("{} \"{}\".",
@@ -8132,6 +8122,9 @@ void SizeVRF(EnergyPlusData &state, int const VRFTUNum)
             EqSizing.OAVolFlow = 0.0;
         }
 
+        // The terminal-unit ratio takes precedence over the condenser ratio, matching the input-field documentation.
+        state.dataSize->DataHeatSizeRatio =
+            vrfTU.HeatingCapacitySizeRatio > 1.0 ? vrfTU.HeatingCapacitySizeRatio : state.dataHVACVarRefFlow->VRF(VRFCond).HeatingCapacitySizeRatio;
         Real64 SuppHeatCoilLoad = 0.0;
         // simulate the TU to size the coils
         if (state.dataHVACVarRefFlow->VRF(VRFCond).VRFAlgorithmType == AlgorithmType::FluidTCtrl) {
@@ -8897,7 +8890,6 @@ void VRFTerminalUnitEquipment::ControlVRFToLoad(EnergyPlusData &state,
                 Real64 Win = thisSuppHeatCoilAirInletNode.HumRat;
                 Real64 CpAirIn = Psychrometrics::PsyCpAirFnW(Win);
                 SuppHeatCoilLoad = mDot * CpAirIn * (this->suppTempSetPoint - Tin);
-                this->SuppHeatingCoilLoad = SuppHeatCoilLoad;
             } else {
                 SuppHeatCoilLoad = 0.0;
             }
@@ -11029,7 +11021,6 @@ void VRFCondenserEquipment::CalcVRFCondenser_FluidTCtrl(EnergyPlusData &state, c
         (this->HeatRecoveryUsed && !HRHeatRequestFlag && HRCoolRequestFlag)) {
 
         this->OperatingMode = ModeCoolingOnly;
-        this->VRFOperationSimPath = 10;
 
         // Initialization of VRF-FluidTCtrl Model
         Q_c_TU_PL = TU_CoolingLoad;
@@ -11246,7 +11237,6 @@ void VRFCondenserEquipment::CalcVRFCondenser_FluidTCtrl(EnergyPlusData &state, c
                (this->HeatRecoveryUsed && !HRCoolRequestFlag && HRHeatRequestFlag)) {
 
         this->OperatingMode = ModeHeatingOnly;
-        this->VRFOperationSimPath = 60;
 
         // Initialization of VRF-FluidTCtrl Model
         Q_h_TU_PL = TU_HeatingLoad;
@@ -11699,7 +11689,6 @@ void VRFCondenserEquipment::CalcVRFCondenser_FluidTCtrl(EnergyPlusData &state, c
     } else {
 
         this->OperatingMode = 0;
-        this->VRFOperationSimPath = 0;
 
         this->Ncomp = 0.0;
         this->CompActSpeed = 0.0;
@@ -12254,7 +12243,6 @@ void VRFTerminalUnitEquipment::ControlVRF_FluidTCtrl(EnergyPlusData &state,
                 Real64 Win = thisSuppHeatCoilAirInletNode.HumRat;
                 Real64 CpAirIn = Psychrometrics::PsyCpAirFnW(Win);
                 SuppHeatCoilLoad = mDot * CpAirIn * (this->suppTempSetPoint - Tin);
-                this->SuppHeatingCoilLoad = SuppHeatCoilLoad;
                 if (this->DesignSuppHeatingCapacity > 0.0) {
                     this->SuppHeatPartLoadRatio = min(1.0, SuppHeatCoilLoad / this->DesignSuppHeatingCapacity);
                 }
@@ -12275,7 +12263,6 @@ void VRFTerminalUnitEquipment::ControlVRF_FluidTCtrl(EnergyPlusData &state,
                             SuppHeatCoilLoad = max(0.0, LoadToHeatingSP - FullOutput);
                         }
                     }
-                    this->SuppHeatingCoilLoad = SuppHeatCoilLoad;
                     if (this->DesignSuppHeatingCapacity > 0.0) {
                         this->SuppHeatPartLoadRatio = min(1.0, SuppHeatCoilLoad / this->DesignSuppHeatingCapacity);
                     }
@@ -12617,17 +12604,23 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         state.dataHVACVarRefFlow->LoopDXHeatCoilRTF = 0.0;
     }
 
-    Real64 OnOffFanPartLoadFraction = 1.0;
     auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
-    if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
-        OnOffFanPartLoadFraction = state.dataHVACGlobal->OnOffFanPartLoadFraction;
-    }
     // if draw through, simulate coils then fan
     if (this->fanPlace == HVAC::FanPlace::DrawThru) {
         auto *fan = state.dataFans->fans(vrfTU.FanIndex);
         if (vrfTU.fanType == HVAC::FanType::SystemModel) {
             if (OnOffAirFlowRatio > 0.0) {
-                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, OnOffFanPartLoadFraction, 0, 0, _);
+                Real64 fanRuntime = 1.0;
+                if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
+                    fanRuntime = state.dataHVACGlobal->OnOffFanPartLoadFraction;
+                    if (static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
+                        // The fan runtime is the coil's shared value: its runtime in cooling, its PLF in heating.
+                        // Keep the continuous-speed fan from dividing that value by the same shared value.
+                        // The fan resets the shared value to 1.0 when it reports.
+                        state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+                    }
+                }
+                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, fanRuntime, 0, 0, _);
             } else {
                 fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
             }
@@ -14452,8 +14445,6 @@ void VRFCondenserEquipment::VRFHR_OU_HR_Mode(EnergyPlusData &state,
                 HRMode = 2;
             }
         }
-
-        this->VRFOperationSimPath = HRMode * 10 + HRMode_sub;
     }
 
     // **Simulate outdoor unit and compressor performance, including

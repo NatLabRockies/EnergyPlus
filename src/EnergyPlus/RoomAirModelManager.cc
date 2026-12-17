@@ -50,6 +50,8 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <map>
+#include <vector>
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array.functions.hh>
@@ -1273,7 +1275,6 @@ namespace RoomAir {
         int NumNumbers;
         int status;
         int TotNumOfRAFNNodeSurfLists;
-        int TotNumOfRAFNNodeGainsLists;
         int TotNumOfRAFNNodeHVACLists;
         int TotNumEquip;
         bool IntEquipFound;
@@ -1356,6 +1357,8 @@ namespace RoomAir {
             }
         } // for (Loop)
 
+        constexpr std::string_view gainsListObject = "RoomAir:Node:AirflowNetwork:InternalGains";
+        std::map<std::string, std::vector<std::pair<int, int>>> nodesByGainsList;
         ipsc->cCurrentModuleObject = "RoomAir:Node:AirflowNetwork";
         state.dataRoomAir->TotNumOfRoomAFNNodes = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, ipsc->cCurrentModuleObject);
         for (int Loop = 1; Loop <= state.dataRoomAir->TotNumOfRoomAFNNodes; ++Loop) {
@@ -1396,7 +1399,13 @@ namespace RoomAir {
                 roomAFNZoneNode.HasSurfacesAssigned = false;
             }
             if (!ipsc->lAlphaFieldBlanks(4)) {
-                roomAFNZoneNode.NodeIntGainsListName = ipsc->cAlphaArgs(4);
+                auto const &listName = ipsc->cAlphaArgs(4);
+                if (state.dataInputProcessing->inputProcessor->getObjectItemNum(state, gainsListObject, listName) > 0) {
+                    nodesByGainsList[listName].emplace_back(ZoneNum, RAFNNodeNum);
+                } else {
+                    ShowSevereItemNotFound(state, eoh, ipsc->cAlphaFieldNames(4), listName);
+                    ErrorsFound = true;
+                }
             }
             if (!ipsc->lAlphaFieldBlanks(5)) {
                 roomAFNZoneNode.NodeHVACListName = ipsc->cAlphaArgs(5);
@@ -1493,12 +1502,28 @@ namespace RoomAir {
             }
         } // loop thru TotNumOfRAFNNodeSurfLists
 
-        ipsc->cCurrentModuleObject = "RoomAir:Node:AirflowNetwork:InternalGains";
-        TotNumOfRAFNNodeGainsLists = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, ipsc->cCurrentModuleObject);
-        for (int Loop = 1; Loop <= TotNumOfRAFNNodeGainsLists; ++Loop) {
+        std::vector<std::map<std::pair<DataHeatBalance::IntGainType, std::string>, Real64>> gainFractionSums(state.dataGlobal->NumOfZones + 1);
+        // An omitted rack or cold plate has zero allocation, even when it has gain devices in several spaces.
+        for (int spaceNum = 1; spaceNum <= state.dataHeatBal->spaceIntGainDevices.isize(); ++spaceNum) {
+            int const zoneNum = state.dataHeatBal->space(spaceNum).zoneNum;
+            if (!state.dataRoomAir->AFNZoneInfo(zoneNum).IsUsed) {
+                continue;
+            }
+            auto const &spaceGains = state.dataHeatBal->spaceIntGainDevices(spaceNum);
+            for (int i = 1; i <= spaceGains.numberOfDevices; ++i) {
+                auto const &device = spaceGains.device(i);
+                if (device.CompType == DataHeatBalance::IntGainType::ElectricEquipmentITELiquidCooled ||
+                    device.CompType == DataHeatBalance::IntGainType::CoilCoolingITEColdPlate) {
+                    gainFractionSums[zoneNum][{device.CompType, device.CompObjectName}] = 0.0;
+                }
+            }
+        }
+        ipsc->cCurrentModuleObject = gainsListObject;
+        int const numGainsLists = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, gainsListObject);
+        for (int listNum = 1; listNum <= numGainsLists; ++listNum) {
             state.dataInputProcessing->inputProcessor->getObjectItem(state,
                                                                      ipsc->cCurrentModuleObject,
-                                                                     Loop,
+                                                                     listNum,
                                                                      ipsc->cAlphaArgs,
                                                                      NumAlphas,
                                                                      ipsc->rNumericArgs,
@@ -1520,24 +1545,12 @@ namespace RoomAir {
                 break;
             }
 
-            for (int iZone = 1; iZone <= state.dataGlobal->NumOfZones; ++iZone) {
-                auto &roomAFNZoneInfo = state.dataRoomAir->AFNZoneInfo(iZone);
-                // find surface list
-                int RAFNNodeNum = 0;
-                if (roomAFNZoneInfo.NumOfAirNodes > 0) {
-                    RAFNNodeNum = Util::FindItemInList(
-                        ipsc->cAlphaArgs(1), roomAFNZoneInfo.Node, &AFNAirNodeNested::NodeIntGainsListName, roomAFNZoneInfo.NumOfAirNodes);
-                }
-                if (RAFNNodeNum == 0) {
-                    continue;
-                }
-
-                // found it
+            for (auto const &[iZone, nodeNum] : nodesByGainsList[ipsc->cAlphaArgs(1)]) {
                 int numInputGains = (NumAlphas + NumNumbers - 1) / 3;
                 int numSpacesInZone = state.dataHeatBal->Zone(iZone).numSpaces;
                 int maxNumGains = numInputGains * numSpacesInZone;
-                auto &roomAFNZoneNode = roomAFNZoneInfo.Node(RAFNNodeNum);
-                if (allocated(roomAFNZoneNode.IntGain)) {
+                auto &roomAFNZoneNode = state.dataRoomAir->AFNZoneInfo(iZone).Node(nodeNum);
+                if (allocated(roomAFNZoneNode.IntGainsDeviceIndices)) {
                     ShowSevereError(state, std::format("GetRoomAirflowNetworkData: Invalid {} = {}", ipsc->cAlphaFieldNames(1), ipsc->cAlphaArgs(1)));
                     ShowContinueError(state, std::format("Entered in {} = {}", ipsc->cCurrentModuleObject, ipsc->cAlphaArgs(1)));
                     ShowContinueError(state, std::format("Duplicate {} name.", ipsc->cCurrentModuleObject));
@@ -1545,37 +1558,38 @@ namespace RoomAir {
                     continue;
                 }
 
-                roomAFNZoneNode.IntGain.allocate(maxNumGains);
                 roomAFNZoneNode.IntGainsDeviceIndices.allocate(maxNumGains);
                 roomAFNZoneNode.intGainsDeviceSpaces.allocate(maxNumGains);
                 roomAFNZoneNode.IntGainsFractions.allocate(maxNumGains);
                 int numGainsFound = 0;
                 for (int gainsLoop = 1; gainsLoop <= numInputGains; ++gainsLoop) {
-                    auto &intGain = roomAFNZoneNode.IntGain(gainsLoop);
-                    intGain.type = static_cast<DataHeatBalance::IntGainType>(
+                    auto const gainType = static_cast<DataHeatBalance::IntGainType>(
                         getEnumValue(DataHeatBalance::IntGainTypeNamesUC, Util::makeUPPER(ipsc->cAlphaArgs(gainsLoop * 2))));
 
-                    if (intGain.type == DataHeatBalance::IntGainType::Invalid) {
+                    if (gainType == DataHeatBalance::IntGainType::Invalid) {
                         ShowSevereInvalidKey(state, eoh, ipsc->cAlphaFieldNames(gainsLoop * 2), ipsc->cAlphaArgs(gainsLoop * 2));
                         ErrorsFound = true;
                         continue;
                     }
-                    intGain.Name = ipsc->cAlphaArgs(gainsLoop * 2 + 1);
+                    auto const &gainName = ipsc->cAlphaArgs(gainsLoop * 2 + 1);
+                    Real64 const fraction = ipsc->rNumericArgs(gainsLoop);
 
                     bool gainFound = false;
                     // check all spaces in this zone for matching gains
                     for (int spaceNum : state.dataHeatBal->Zone(iZone).spaceIndexes) {
                         // verify type and name and get pointer to device in internal gains structure array
-                        int intGainIndex = GetInternalGainDeviceIndex(state, spaceNum, intGain.type, intGain.Name);
+                        int intGainIndex = GetInternalGainDeviceIndex(state, spaceNum, gainType, gainName);
                         if (intGainIndex >= 0) {
                             gainFound = true;
                             ++numGainsFound;
                             roomAFNZoneNode.intGainsDeviceSpaces(numGainsFound) = spaceNum;
                             roomAFNZoneNode.IntGainsDeviceIndices(numGainsFound) = intGainIndex;
-                            roomAFNZoneNode.IntGainsFractions(numGainsFound) = ipsc->rNumericArgs(gainsLoop);
+                            roomAFNZoneNode.IntGainsFractions(numGainsFound) = fraction;
                         }
                     }
                     if (gainFound) {
+                        // A single input allocation can match a gain device in each space.
+                        gainFractionSums[iZone][{gainType, gainName}] += fraction;
                         roomAFNZoneNode.NumIntGains = numGainsFound;
                     } else {
                         ShowSevereError(state,
@@ -1587,8 +1601,8 @@ namespace RoomAir {
                         ErrorsFound = true;
                     }
                 } // for (gainsLoop)
-            } // for (iZone)
-        } // loop thru TotNumOfRAFNNodeGainsLists
+            }
+        }
 
         // Get data of HVAC equipment
         std::string const cCurrentModuleObject = "RoomAir:Node:AirflowNetwork:HVACEquipment";
@@ -1712,42 +1726,19 @@ namespace RoomAir {
                 ErrorsFound = true;
             }
 
-            // Check internal gain fraction
-            for (int iRoomAFNNode = 1; iRoomAFNNode <= roomAFNZoneInfo.NumOfAirNodes; ++iRoomAFNNode) {
-                auto &roomAFNNode = roomAFNZoneInfo.Node(iRoomAFNNode);
-                for (int iGain = 1; iGain <= roomAFNNode.NumIntGains; ++iGain) {
-                    auto &intGain = roomAFNNode.IntGain(iGain);
-                    if (intGain.FractionCheck) {
-                        continue;
-                    }
-                    SumFraction = roomAFNNode.IntGainsFractions(iGain);
-                    intGain.FractionCheck = true;
-
-                    for (int iRoomAFNNode2 = 1; iRoomAFNNode2 <= roomAFNZoneInfo.NumOfAirNodes; ++iRoomAFNNode2) {
-                        auto &roomAFNNode2 = roomAFNZoneInfo.Node(iRoomAFNNode2);
-                        for (int iGain2 = 1; iGain2 <= roomAFNNode2.NumIntGains; ++iGain2) {
-                            auto &intGain2 = roomAFNNode2.IntGain(iGain2);
-                            if (intGain2.FractionCheck) {
-                                continue;
-                            }
-                            if (intGain.type == intGain2.type && Util::SameString(intGain.Name, intGain2.Name)) {
-                                SumFraction += roomAFNNode2.IntGainsFractions(iGain2);
-                                intGain2.FractionCheck = true;
-                            }
-                        }
-                    }
-                    if (std::abs(SumFraction - 1.0) > 0.001) {
-                        ShowSevereError(state, "GetRoomAirflowNetworkData: Invalid, internal gain fractions do not sum to 1.0");
-                        ShowContinueError(state,
-                                          std::format("Entered in RoomAir:Node:AirflowNetwork with Zone Name = {}, Intrnal gain name = {}",
-                                                      state.dataHeatBal->Zone(iZone).Name,
-                                                      intGain.Name));
-                        ShowContinueError(state, "The Fraction of internal gain across all the nodes needs to sum to 1.0.");
-                        ShowContinueError(state, std::format("The sum of fractions entered = {:.3f}", SumFraction));
-                        ErrorsFound = true;
-                    }
-                } // for (iGain)
-            } // for (iRoomAFNNode)
+            for (auto const &[gain, fraction] : gainFractionSums[iZone]) {
+                if (std::abs(fraction - 1.0) > 0.001) {
+                    ShowSevereError(state, "GetRoomAirflowNetworkData: Invalid, internal gain fractions do not sum to 1.0");
+                    ShowContinueError(state,
+                                      std::format("Assign {}=\"{}\" to one or more {} lists in Zone=\"{}\" with fractions totaling 1.0.",
+                                                  DataHeatBalance::IntGainTypeNamesCC[(int)gain.first],
+                                                  gain.second,
+                                                  gainsListObject,
+                                                  state.dataHeatBal->Zone(iZone).Name));
+                    ShowContinueError(state, std::format("The sum of fractions entered = {:.3f}", fraction));
+                    ErrorsFound = true;
+                }
+            }
         } // for (iZone)
 
         if (ErrorsFound) {
