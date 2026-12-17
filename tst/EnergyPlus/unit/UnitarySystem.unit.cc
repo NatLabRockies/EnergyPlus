@@ -8747,6 +8747,58 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutStopsOffCycleOutdoo
     EXPECT_LE(state->dataLoopNodes->Node(2).MassFlowRate, state->dataLoopNodes->Node(1).MassFlowRate);
 }
 
+// A supplemental coil that is scheduled off cannot heat, so it must neither run the cycling fan nor keep a locked-out unit's heating demand.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_ScheduledOffSupplementalCoilDoesNotRunCyclingFan)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(1);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_FanExists = true;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectric;
+    thisSys.m_SuppHeatCoilIndex = 1;
+    state->dataHeatingCoils->HeatingCoil.allocate(1);
+    state->dataHeatingCoils->HeatingCoil(1).availSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_MaxOATSuppHeat = 20.0;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataEnvrn->OutDryBulbTemp = -10.0; // compressor locked out
+    state->dataUnitarySystems->HeatingLoad = true;
+    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+    state->dataUnitarySystems->CompOffMassFlow = 0.0;
+    state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    // Available supplemental coil: it keeps the heating demand and cycles the fan at its fraction.
+    EXPECT_TRUE(thisSys.supplementalCoilAvailable(*state));
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
+
+    // Scheduled off: the unit shuts down at zero flow and the retained fraction does not run the fan.
+    state->dataHeatingCoils->HeatingCoil(1).availSched = Sched::GetScheduleAlwaysOff(*state);
+    EXPECT_FALSE(thisSys.supplementalCoilAvailable(*state));
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {

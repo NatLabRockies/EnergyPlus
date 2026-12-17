@@ -11538,6 +11538,38 @@ namespace UnitarySystems {
         return false;
     }
 
+    bool UnitarySys::supplementalCoilAvailable(EnergyPlusData &state) const
+    {
+        if (!this->m_SuppCoilExists) {
+            return false;
+        }
+        Sched::Schedule const *availSched = nullptr;
+        switch (this->m_suppHeatCoilType) {
+        case HVAC::CoilType::HeatingGasOrOtherFuel:
+        case HVAC::CoilType::HeatingElectric:
+        case HVAC::CoilType::HeatingElectricMultiStage:
+        case HVAC::CoilType::HeatingDesuperheater: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        case HVAC::CoilType::HeatingWater: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataWaterCoils->WaterCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        case HVAC::CoilType::HeatingSteam: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataSteamCoils->SteamCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        default:
+            break;
+        }
+        // A supplemental coil scheduled off delivers no heat, so it must not hold the cycling fan on.
+        return availSched == nullptr || availSched->getCurrentVal() > 0.0;
+    }
+
     bool UnitarySys::supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const
     {
         // Only an unavailable DX coil explains zero flow under a heating load; a scheduled-off unit or fan must still shut down.
@@ -11546,7 +11578,8 @@ namespace UnitarySystems {
                                !state.dataHVACGlobal->TurnFansOff;
         // Above its outdoor limit the supplemental coil cannot run either, so the unit must shut down and clear its heating state.
         return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
-               state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->dxHeatingCompressorUnavailable(state);
+               state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->supplementalCoilAvailable(state) &&
+               this->dxHeatingCompressorUnavailable(state);
     }
 
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,
@@ -11602,7 +11635,7 @@ namespace UnitarySystems {
                     state.dataUnitarySystems->m_massFlow2 = 0.0;
                 }
             }
-            if (this->m_SuppCoilExists) {
+            if (this->m_SuppCoilExists && this->supplementalCoilAvailable(state)) {
                 // Supplemental heat still needs the shared fan while the primary DX compressor is unavailable.
                 // Above stage 1 a multistage coil's fraction is the speed ratio between stages; the fan then runs for the whole step.
                 Real64 suppFanPartLoadRatio = this->m_SuppHeatPartLoadFrac;
