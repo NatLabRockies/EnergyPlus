@@ -11646,7 +11646,8 @@ namespace UnitarySystems {
             if (this->m_SuppCoilExists && this->supplementalCoilAvailable(state)) {
                 // Supplemental heat still needs the shared fan while the primary DX compressor is unavailable.
                 // Above stage 1 a multistage coil's fraction is the speed ratio between stages; the fan then runs for the whole step.
-                Real64 suppFanPartLoadRatio = this->m_SuppHeatPartLoadFrac;
+                // The fraction is load over design capacity and can exceed 1 for an undersized coil; the fan cannot run longer than the step.
+                Real64 suppFanPartLoadRatio = min(1.0, max(0.0, this->m_SuppHeatPartLoadFrac));
                 if (this->m_NumOfSpeedSuppHeating > 1 && this->m_SuppHeatingSpeedNum > 1 && suppFanPartLoadRatio > 0.0) {
                     suppFanPartLoadRatio = 1.0;
                 }

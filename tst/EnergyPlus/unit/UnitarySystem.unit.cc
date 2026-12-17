@@ -8410,6 +8410,14 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatingCyclingFanAirFlo
     EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
 
+    // An undersized supplemental coil's load-over-capacity fraction can exceed one; airflow must not exceed the on-cycle flow.
+    thisSys.m_SuppHeatPartLoadFrac = 1.5;
+    thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(1.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(1.0, state->dataUnitarySystems->m_runTimeFraction1);
+    EXPECT_DOUBLE_EQ(1.0, OnOffAirFlowRatio);
+    thisSys.m_SuppHeatPartLoadFrac = 0.0;
+
     // A scheduled-off DX coil must not drive the fan, even when its requested part-load ratio remains one.
     thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOff(*state);
     thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
