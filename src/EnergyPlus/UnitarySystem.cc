@@ -12055,8 +12055,26 @@ namespace UnitarySystems {
                 }
                 previousFanPower = fanPower;
                 supplementalRuntime = nextRuntime;
-                if (iteration == maxIterations - 1) {
-                    ShowWarningError(state, std::format("AirLoopHVAC:UnitarySystem=\"{}\": supplemental fan runtime did not converge.", this->Name));
+                // This runs inside the part-load solvers, many times per timestep: report once, then summarize as a recurring warning.
+                if (iteration == maxIterations - 1 && !state.dataGlobal->WarmupFlag) {
+                    if (this->warnIndex.m_SuppFanRuntimeIter < 1) {
+                        ++this->warnIndex.m_SuppFanRuntimeIter;
+                        ShowWarningError(state,
+                                         std::format("{} - Iteration limit exceeded reconciling supplemental fan runtime for unit = {}",
+                                                     this->UnitType,
+                                                     this->Name));
+                        ShowContinueError(state, std::format("Supplemental heating coil runtime fraction = {:.4f}", supplementalRuntime));
+                        ShowContinueErrorTimeStamp(state, "The last runtime fraction will be used and the simulation continues. Occurrence info:");
+                    } else {
+                        ShowRecurringWarningErrorAtEnd(state,
+                                                       std::format("{} \"{}\" - Iteration limit exceeded reconciling supplemental fan runtime "
+                                                                   "error continues. Supplemental runtime fraction statistics follow.",
+                                                                   this->UnitType,
+                                                                   this->Name),
+                                                       this->warnIndex.m_SuppFanRuntimeIterIndex,
+                                                       supplementalRuntime,
+                                                       supplementalRuntime);
+                    }
                 }
             }
         } else {

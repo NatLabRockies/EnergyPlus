@@ -590,6 +590,8 @@ namespace UnitarySystems {
             int m_SuppHeatCoilSensPLRIterIndex = 0; // used in supp heat coil calculations
             int m_SuppHeatCoilSensPLRFail = 0;      // used in supp heat coil calculations
             int m_SuppHeatCoilSensPLRFailIndex = 0; // used in supp heat coil calculations
+            int m_SuppFanRuntimeIter = 0;           // used in supplemental fan runtime reconciliation
+            int m_SuppFanRuntimeIterIndex = 0;      // used in supplemental fan runtime reconciliation
             int m_LatMaxIterIndex = 0;              // used in PLR calculations for moisture load
             int m_LatRegulaFalsiFailedIndex = 0;    // used in PLR calculations for moisture load
         };
