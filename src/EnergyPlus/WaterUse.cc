@@ -693,10 +693,9 @@ namespace WaterUse {
         // need a good place to set a bool to calculate WaterUse hot and cold flow rates in CalcEquipmentFlowRates
         // WaterUse can be used with or without WaterUse:Connections, with or without WaterUse:Equipment hot temp schedule
         for (auto &waterEquipment : state.dataWaterUse->WaterEquipment) {
-            // set logical if either hot water temp or target temp schedule are missing (will use cold water otherwise)
-            // if a connections object is used then don't need to hot temp schedule
-            waterEquipment.allowHotControl =
-                (waterEquipment.targetTempSched != nullptr && waterEquipment.hotTempSched != nullptr) || (waterEquipment.Connections != 0);
+            // Hot water is available from a connections object, or from the hot water temp schedule when stand-alone (cold water only otherwise).
+            // A blank target temp schedule then defaults to the hot water temperature
+            waterEquipment.allowHotControl = (waterEquipment.hotTempSched != nullptr) || (waterEquipment.Connections != 0);
         }
     }
 

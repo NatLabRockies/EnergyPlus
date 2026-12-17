@@ -2699,3 +2699,48 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_SpaceHeatBalance)
         EXPECT_NEAR(tap->MoistureMass, expectedMoistureMass(zoneHB.MAT, zoneHB.airHumRat, 100.0), 1e-9);
     }
 }
+
+TEST_F(EnergyPlusFixture, WaterUse_Default_Target_Temperature_StandAloneHotSchedule)
+{
+    // #9777 - Stand-alone, blank target temp schedule, hot water temp schedule present: target defaults to the hot water temperature
+    std::string const idf_objects = delimited_string({
+        "ScheduleTypeLimits,",
+        "  Any Number;              !- Name",
+
+        "Schedule:Constant,HotSch,Any Number,55.0;",
+        "Schedule:Constant,ColdSch,Any Number,10.0;",
+
+        "WaterUse:Equipment,",
+        "  Shower,                  !- Name",
+        "  ,                        !- End-Use Subcategory",
+        "  1e-04,                   !- Peak Flow Rate {m3/s}",
+        "  ,                        !- Flow Rate Fraction Schedule Name",
+        "  ,                        !- Target Temperature Schedule Name",
+        "  HotSch,                  !- Hot Water Supply Temperature Schedule Name",
+        "  ColdSch;                 !- Cold Water Supply Temperature Schedule Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    GetWaterUseInput(*state);
+    EXPECT_FALSE(has_err_output());
+
+    auto &thisWaterEquipment = state->dataWaterUse->WaterEquipment(1);
+    EXPECT_EQ(thisWaterEquipment.targetTempSched, nullptr);
+    EXPECT_NE(thisWaterEquipment.hotTempSched, nullptr);
+    EXPECT_TRUE(thisWaterEquipment.allowHotControl);
+
+    thisWaterEquipment.CalcEquipmentFlowRates(*state);
+
+    EXPECT_DOUBLE_EQ(55.0, thisWaterEquipment.HotTemp);
+    EXPECT_DOUBLE_EQ(10.0, thisWaterEquipment.ColdTemp);
+    EXPECT_DOUBLE_EQ(55.0, thisWaterEquipment.TargetTemp);
+    EXPECT_GT(thisWaterEquipment.TotalMassFlowRate, 0.0);
+    EXPECT_NEAR(thisWaterEquipment.HotMassFlowRate, thisWaterEquipment.TotalMassFlowRate, 1e-10);
+    EXPECT_NEAR(thisWaterEquipment.ColdMassFlowRate, 0.0, 1e-10);
+    EXPECT_DOUBLE_EQ(55.0, thisWaterEquipment.MixedTemp);
+}
