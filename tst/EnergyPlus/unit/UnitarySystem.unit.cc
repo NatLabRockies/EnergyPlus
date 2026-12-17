@@ -8376,6 +8376,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatingCyclingFanAirFlo
     thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
     thisSys.m_SuppCoilExists = true;
     thisSys.m_DXHeatingCoil = true;
+    // The lockout check reads the heating coil's own condenser node; none is connected, so it uses the weather temperature.
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataVariableSpeedCoils->VarSpeedCoil.allocate(1);
     thisSys.MaxHeatAirMassFlow = 1.0;
     thisSys.m_HeatingFanSpeedRatio = 1.0;
     thisSys.m_MinOATCompressorHeating = -5.0;
@@ -8444,6 +8448,47 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatingCyclingFanAirFlo
     thisSys.setAverageAirFlow(*state, 0.0, OnOffAirFlowRatio);
     EXPECT_DOUBLE_EQ(1.0, state->dataLoopNodes->Node(1).MassFlowRate);
     EXPECT_DOUBLE_EQ(1.0, state->dataUnitarySystems->m_runTimeFraction2);
+}
+
+// Verify compressor lockout uses the heating coil's own condenser inlet node or placement zone,
+// not the unitary system's condenser node, which comes from the cooling coil.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutUsesHeatingCoilTemperature)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(2);
+    state->dataEnvrn->OutDryBulbTemp = -10.0;
+    state->dataLoopNodes->Node(1).Temp = -10.0;     // cooling coil condenser node
+    state->dataLoopNodes->Node(1).Press = 100000.0; // not the unconnected default
+    state->dataLoopNodes->Node(2).Temp = 5.0;       // heating coil condenser node
+    state->dataLoopNodes->Node(2).Press = 100000.0; // not the unconnected default
+
+    UnitarySys thisSys;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_HeatingCoilIndex = 1;
+    thisSys.m_CondenserNodeNum = 1;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+    state->dataVariableSpeedCoils->VarSpeedCoil.allocate(1);
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataVariableSpeedCoils->VarSpeedCoil(1).CondenserInletNodeNum = 2;
+    EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    state->dataDXCoils->DXCoil.allocate(1);
+    auto &dxCoil = state->dataDXCoils->DXCoil(1);
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    dxCoil.CondenserInletNodeNum(1) = 2;
+    EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+
+    // A heating coil placed in a zone uses that zone's air temperature.
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).ZT = -8.0;
+    dxCoil.IsSecondaryDXCoilInZone = true;
+    dxCoil.SecZonePtr = 1;
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).ZT = 20.0;
+    EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
 }
 
 // Dehumidification reheat must not raise cycling airflow above the DX cooling coil's PLR, which the coil divides average airflow by.
@@ -8541,6 +8586,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutAtMinimumOutdoorTem
     thisSys.m_DXHeatingCoil = true;
     thisSys.m_MinOATCompressorHeating = -5.0;
     thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    // Coils without a condenser inlet node use the weather temperature.
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
+    state->dataVariableSpeedCoils->VarSpeedCoil.allocate(1);
 
     state->dataEnvrn->OutDryBulbTemp = -5.0;
     thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
@@ -8594,6 +8643,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatZeroFlowShutdownExc
     thisSys.m_DXHeatingCoil = true;
     thisSys.m_FanExists = true;
     thisSys.m_MinOATCompressorHeating = -5.0;
+    // Coils without a condenser inlet node use the weather temperature for the lockout check.
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
     thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
     thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
     thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
@@ -8649,6 +8702,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavail
     thisSys.m_SuppCoilExists = false;
     thisSys.m_DXHeatingCoil = true;
     thisSys.MaxHeatAirMassFlow = 1.0;
+    // Coils without a condenser inlet node use the weather temperature for the lockout check.
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
     thisSys.m_HeatingFanSpeedRatio = 1.0;
     thisSys.m_MinOATCompressorHeating = -5.0;
     thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
@@ -9111,6 +9168,10 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 // Isolate the retained multi-speed DX request with no primary component simulated: actual compressor PLR is zero.
                 thisSys.m_DXHeatingCoil = true;
                 thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXMultiSpeed;
+                // The lockout check reads the heating coil's own condenser node; this coil has none, so it uses the weather temperature.
+                int dxCoilIndex = 0;
+                DXCoils::GetDXCoilIndex(*state, "DX HEATING COIL", dxCoilIndex, errorsFound);
+                thisSys.m_HeatingCoilIndex = dxCoilIndex;
                 thisSys.m_HeatingSpeedNum = 3;
                 thisSys.m_MinOATCompressorHeating = -5.0;
                 thisSys.MaxHeatAirMassFlow = 1.0;
@@ -9123,12 +9184,17 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 // calcUnitaryHeatingSystem sets a variable-speed coil's compressor PLR to 1 above speed 1 even during lockout;
                 // the locked-out coil must still contribute no fan runtime.
                 thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXVariableSpeed;
+                if (state->dataVariableSpeedCoils->VarSpeedCoil.empty()) {
+                    state->dataVariableSpeedCoils->VarSpeedCoil.allocate(1);
+                }
+                thisSys.m_HeatingCoilIndex = 1;
                 thisSys.m_HeatCompPartLoadRatio = 1.0;
                 simulate(1.0);
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
                 EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
                 thisSys.m_HeatCompPartLoadRatio = 0.0;
                 thisSys.m_DXHeatingCoil = false;
+                thisSys.m_HeatingCoilIndex = 0;
                 thisSys.m_HeatingSpeedNum = 0;
 
                 // Continuous fan operation must remain independent of the supplemental PLF.

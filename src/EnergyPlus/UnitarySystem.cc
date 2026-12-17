@@ -11473,17 +11473,30 @@ namespace UnitarySystems {
         if (this->m_heatingCoilAvailSched != nullptr && this->m_heatingCoilAvailSched->getCurrentVal() <= 0.0) {
             return true;
         }
-        // Use the condenser-node temperature when valid, matching the heating-coil simulation's outdoor-temperature selection.
+        // Match each heating coil's own outdoor-temperature selection: its condenser inlet node, or the zone it is placed in.
         Real64 outdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
-        if (this->m_CondenserNodeNum > 0 &&
-            state.dataLoopNodes->Node(this->m_CondenserNodeNum).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
-            outdoorDryBulb = state.dataLoopNodes->Node(this->m_CondenserNodeNum).Temp;
-        }
-        // Variable-speed coils still run at the minimum; DXCoils single- and multi-speed coils run only above it.
         if (this->m_heatCoilType == HVAC::CoilType::HeatingDXVariableSpeed) {
+            int const condenserNode = state.dataVariableSpeedCoils->VarSpeedCoil(this->m_HeatingCoilIndex).CondenserInletNodeNum;
+            if (condenserNode > 0) {
+                outdoorDryBulb = state.dataLoopNodes->Node(condenserNode).Temp;
+            }
+            // Variable-speed coils still run at the minimum.
             return outdoorDryBulb < this->m_MinOATCompressorHeating;
         }
-        return outdoorDryBulb <= this->m_MinOATCompressorHeating;
+        if (this->m_heatCoilType == HVAC::CoilType::HeatingDXSingleSpeed || this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed) {
+            auto const &dxCoil = state.dataDXCoils->DXCoil(this->m_HeatingCoilIndex);
+            int const condenserNode = dxCoil.CondenserInletNodeNum(1);
+            if (condenserNode > 0 && state.dataLoopNodes->Node(condenserNode).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
+                outdoorDryBulb = state.dataLoopNodes->Node(condenserNode).Temp;
+            }
+            if (dxCoil.IsSecondaryDXCoilInZone) {
+                outdoorDryBulb = state.dataZoneTempPredictorCorrector->zoneHeatBalance(dxCoil.SecZonePtr).ZT;
+            }
+            // DXCoils single- and multi-speed coils run only above the minimum.
+            return outdoorDryBulb <= this->m_MinOATCompressorHeating;
+        }
+        // Water-to-air heat pump coils have no outdoor compressor limit.
+        return false;
     }
 
     bool UnitarySys::supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const
