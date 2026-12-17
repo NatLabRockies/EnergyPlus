@@ -8149,6 +8149,12 @@ namespace UnitarySystems {
             state.dataUnitarySystems->MoistureLoad = 0.0;
             this->m_CoolingPartLoadFrac = 0.0;
             this->m_HeatingPartLoadFrac = 0.0;
+            if (this->m_DXHeatingCoil && this->dxHeatingCompressorUnavailable(state)) {
+                // With HeatingLoad cleared, a retained speed above 1 would restore full no-load airflow in setAverageAirFlow.
+                this->m_HeatingSpeedNum = 0;
+                this->m_HeatingSpeedRatio = 0.0;
+                this->m_HeatingCycRatio = 0.0;
+            }
             if (this->CoolCoilFluidInletNode > 0) {
                 state.dataLoopNodes->Node(this->CoolCoilFluidInletNode).MassFlowRate = 0.0;
             }
