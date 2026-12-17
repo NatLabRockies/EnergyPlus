@@ -8807,6 +8807,63 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_ScheduledOffSupplementalCoilDoesNot
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
+// Water and steam supplemental coils treat their fluid flow fraction as the fan runtime, so during DX heating lockout
+// they keep the existing airflow instead of cycling the fan at the supplemental fraction.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExistingLockoutAirFlow)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(1);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_FanExists = true;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_MaxOATSuppHeat = 20.0;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataEnvrn->OutDryBulbTemp = -10.0; // compressor locked out
+    state->dataUnitarySystems->HeatingLoad = true;
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    auto resetFlows = [&]() {
+        state->dataUnitarySystems->CompOnMassFlow = 1.0;
+        state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+        state->dataUnitarySystems->CompOffMassFlow = 0.0;
+        state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    };
+
+    // Water and steam coils (no index, so no availability schedule is read): no zero-flow exception, and airflow follows the unit's PLR.
+    for (auto coilType : {HVAC::CoilType::HeatingWater, HVAC::CoilType::HeatingSteam}) {
+        thisSys.m_suppHeatCoilType = coilType;
+        EXPECT_TRUE(thisSys.supplementalCoilUsesFluidFlowFraction());
+        EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+        resetFlows();
+        thisSys.setAverageAirFlow(*state, 0.6, OnOffAirFlowRatio);
+        EXPECT_DOUBLE_EQ(0.6, state->dataLoopNodes->Node(1).MassFlowRate);
+        EXPECT_DOUBLE_EQ(0.6, state->dataUnitarySystems->m_runTimeFraction1);
+    }
+
+    // An electric supplemental coil, for contrast, cycles the fan at its own fraction.
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectric;
+    EXPECT_FALSE(thisSys.supplementalCoilUsesFluidFlowFraction());
+    EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 0.6, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
+}
+
 // The supplemental load rescale stops at coil capacity; for a multistage coil a fraction of 1 on a lower stage is not capacity.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilAtFullCapacity)
 {

@@ -786,6 +786,9 @@ namespace UnitarySystems {
         // True when the supplemental heating coil exists and its availability schedule is on.
         bool supplementalCoilAvailable(EnergyPlusData &state) const;
 
+        // True when the supplemental heating coil is a water or steam coil, whose part-load fraction is a fluid flow fraction.
+        bool supplementalCoilUsesFluidFlowFraction() const;
+
         // True when the supplemental heating coil is at full output: full part-load fraction, and for a multistage coil its top stage.
         bool supplementalCoilAtFullCapacity() const;
 
