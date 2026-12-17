@@ -4552,3 +4552,211 @@ TEST_F(EnergyPlusFixture, ConstructionResolution_BlankSideDefersToExplicitAirBou
     }
     EXPECT_ENUM_EQ(ConstructionAssignments::SearchDistanceType::Explicit, state->dataSurface->Surface(wall2To1Num).ConstructionAssignmentSource);
 }
+
+TEST_F(EnergyPlusFixture, ConstructionResolution_AirBoundaryBaseSurfaceWithSubsurfaceIsFatal)
+{
+    // A base surface with a Construction:AirBoundary cannot hold subsurfaces, whether the air boundary is explicit (Wall1To2) or inherited from
+    // the building ConstructionAssignmentSet (Wall2To1). Reordering would otherwise leave AllSurfaceListReportOrder short.
+    std::string const idf_objects = std::string(idf_constructions) + R"(
+  Construction:AirBoundary,
+    Air Wall,                               !- Name
+    None;                                   !- Air Exchange Method
+
+  SurfaceConstructionAssignments,
+    Interior Surface Constrs,               !- Name
+    Constr Floor,                           !- Floor Construction Name
+    Air Wall,                               !- Wall Construction Name
+    Constr Roof;                            !- Roof Ceiling Construction Name
+
+  ConstructionAssignmentSet,
+    My DCS,                                 !- Name
+    ,                                       !- Exterior Surface Construction Assignments Name
+    Interior Surface Constrs;               !- Interior Surface Construction Assignments Name
+
+  Building,
+    Building1,                              !- Name
+    ,                                       !- North Axis {deg}
+    ,                                       !- Terrain
+    ,                                       !- Loads Convergence Tolerance Value {W}
+    ,                                       !- Temperature Convergence Tolerance Value {deltaC}
+    ,                                       !- Solar Distribution
+    ,                                       !- Maximum Number of Warmup Days
+    ,                                       !- Minimum Number of Warmup Days
+    My DCS;                                 !- Construction Assignment Set Name
+
+  Zone,
+    Zone1;                                  !- Name
+
+  Space,
+    Space1,                                 !- Name
+    Zone1;                                  !- Zone Name
+
+  Space,
+    Space2,                                 !- Name
+    Zone1;                                  !- Zone Name
+
+  BuildingSurface:Detailed,
+    Floor1,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    0, 10, 0,                               !- X,Y,Z Vertex 1 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    0, 0, 0;                                !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall1To2,                               !- Name
+    Wall,                                   !- Surface Type
+    Air Wall,                               !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Surface,                                !- Outside Boundary Condition
+    Wall2To1,                               !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 0, 3,                               !- X,Y,Z Vertex 1 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 2 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 3 {m}
+    10, 10, 3;                              !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall1Ext,                               !- Name
+    Wall,                                   !- Surface Type
+    Constr Wall,                            !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space1,                                 !- Space Name
+    Outdoors,                               !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    SunExposed,                             !- Sun Exposure
+    WindExposed,                            !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    0, 10, 3,                               !- X,Y,Z Vertex 1 {m}
+    0, 10, 0,                               !- X,Y,Z Vertex 2 {m}
+    0, 0, 0,                                !- X,Y,Z Vertex 3 {m}
+    0, 0, 3;                                !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Floor2,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 10, 0,                              !- X,Y,Z Vertex 1 {m}
+    20, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    20, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    10, 0, 0;                               !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall2To1,                               !- Name
+    Wall,                                   !- Surface Type
+    ,                                       !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Surface,                                !- Outside Boundary Condition
+    Wall1To2,                               !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 10, 3,                              !- X,Y,Z Vertex 1 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    10, 0, 3;                               !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall2Ext,                               !- Name
+    Wall,                                   !- Surface Type
+    Constr Wall,                            !- Construction Name
+    Zone1,                                  !- Zone Name
+    Space2,                                 !- Space Name
+    Outdoors,                               !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    SunExposed,                             !- Sun Exposure
+    WindExposed,                            !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    20, 0, 3,                               !- X,Y,Z Vertex 1 {m}
+    20, 0, 0,                               !- X,Y,Z Vertex 2 {m}
+    20, 10, 0,                              !- X,Y,Z Vertex 3 {m}
+    20, 10, 3;                              !- X,Y,Z Vertex 4 {m}
+  FenestrationSurface:Detailed,
+    Window1To2,                             !- Name
+    Window,                                 !- Surface Type
+    Constr Window,                          !- Construction Name
+    Wall1To2,                               !- Building Surface Name
+    Window2To1,                             !- Outside Boundary Condition Object
+    ,                                       !- View Factor to Ground
+    ,                                       !- Frame and Divider Name
+    ,                                       !- Multiplier
+    ,                                       !- Number of Vertices
+    10, 2, 2,                               !- X,Y,Z Vertex 1 {m}
+    10, 2, 1,                               !- X,Y,Z Vertex 2 {m}
+    10, 4, 1,                               !- X,Y,Z Vertex 3 {m}
+    10, 4, 2;                               !- X,Y,Z Vertex 4 {m}
+
+  FenestrationSurface:Detailed,
+    Window2To1,                             !- Name
+    Window,                                 !- Surface Type
+    Constr Window,                          !- Construction Name
+    Wall2To1,                               !- Building Surface Name
+    Window1To2,                             !- Outside Boundary Condition Object
+    ,                                       !- View Factor to Ground
+    ,                                       !- Frame and Divider Name
+    ,                                       !- Multiplier
+    ,                                       !- Number of Vertices
+    10, 4, 2,                               !- X,Y,Z Vertex 1 {m}
+    10, 4, 1,                               !- X,Y,Z Vertex 2 {m}
+    10, 2, 1,                               !- X,Y,Z Vertex 3 {m}
+    10, 2, 2;                               !- X,Y,Z Vertex 4 {m}
+)";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    loadConstructions(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetProjectControlData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    ConstructionAssignments::GetConstructionAssignmentSetData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    state->dataSurfaceGeometry->CosZoneRelNorth.allocate(1);
+    state->dataSurfaceGeometry->SinZoneRelNorth.allocate(1);
+    state->dataSurfaceGeometry->CosZoneRelNorth(1) = 1.0;
+    state->dataSurfaceGeometry->SinZoneRelNorth(1) = 0.0;
+    state->dataSurfaceGeometry->CosBldgRelNorth = 1.0;
+    state->dataSurfaceGeometry->SinBldgRelNorth = 0.0;
+
+    EXPECT_THROW(SurfaceGeometry::GetSurfaceData(*state, ErrorsFound), std::runtime_error);
+
+    std::string const error_string = delimited_string({
+        R"(   ** Severe  ** GetSurfaceData: Subsurface="WINDOW1TO2" is on base surface="WALL1TO2", which has Construction:AirBoundary="AIR WALL".)",
+        "   **   ~~~   ** A base surface with Construction:AirBoundary cannot hold subsurfaces.",
+        R"(   ** Severe  ** GetSurfaceData: Subsurface="WINDOW2TO1" is on base surface="WALL2TO1", which has Construction:AirBoundary="AIR WALL".)",
+        "   **   ~~~   ** The air boundary is inherited from the Building ConstructionAssignmentSet.",
+        "   **   ~~~   ** A base surface with Construction:AirBoundary cannot hold subsurfaces.",
+        "   **  Fatal  ** GetSurfaceData: Errors discovered, program terminates.",
+    });
+    EXPECT_TRUE(compare_err_stream_substring(error_string));
+}

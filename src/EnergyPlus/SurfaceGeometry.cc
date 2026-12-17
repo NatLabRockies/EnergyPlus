@@ -1512,6 +1512,49 @@ namespace SurfaceGeometry {
             }
         }
 
+        // A base surface with an air boundary cannot hold subsurfaces. Stop now: reordering only lists the subsurfaces of non air boundary base
+        // surfaces, so it would leave AllSurfaceListReportOrder short
+        {
+            auto const &surfacesTmp = state.dataSurfaceGeometry->SurfaceTmp;
+            bool airBoundaryBaseErrors = false;
+            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
+                auto const &surfTemp = surfacesTmp(SurfNum);
+                if (surfTemp.BaseSurf <= 0 || surfTemp.BaseSurf == SurfNum) {
+                    continue;
+                }
+                auto const &baseSurf = surfacesTmp(surfTemp.BaseSurf);
+                if (baseSurf.Construction <= 0 || !state.dataConstruction->Construct(baseSurf.Construction).TypeIsAirBoundary) {
+                    continue;
+                }
+                airBoundaryBaseErrors = true;
+                ShowSevereError(state,
+                                std::format(R"({}Subsurface="{}" is on base surface="{}", which has Construction:AirBoundary="{}".)",
+                                            RoutineName,
+                                            surfTemp.Name,
+                                            baseSurf.Name,
+                                            state.dataConstruction->Construct(baseSurf.Construction).Name));
+                // Inherited constructions have a source, input ones are still Invalid here
+                switch (baseSurf.ConstructionAssignmentSource) {
+                case ConstructionAssignments::SearchDistanceType::Space:
+                    ShowContinueError(state, "The air boundary is inherited from the Space ConstructionAssignmentSet.");
+                    break;
+                case ConstructionAssignments::SearchDistanceType::Building:
+                    ShowContinueError(state, "The air boundary is inherited from the Building ConstructionAssignmentSet.");
+                    break;
+                case ConstructionAssignments::SearchDistanceType::Explicit:
+                    ShowContinueError(state,
+                                      std::format(R"(The air boundary is inherited from the adjacent surface="{}".)", baseSurf.ExtBoundCondName));
+                    break;
+                default:
+                    break;
+                }
+                ShowContinueError(state, "A base surface with Construction:AirBoundary cannot hold subsurfaces.");
+            }
+            if (airBoundaryBaseErrors) {
+                ShowFatalError(state, std::format("{}Errors discovered, program terminates.", RoutineName));
+            }
+        }
+
         // Old SurfNum to New SurfNum
         // Old = order in state.dataSurfaceGeometry->SurfaceTmp
         // New = order in state.dataSurface->Surface
