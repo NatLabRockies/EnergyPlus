@@ -286,6 +286,7 @@ namespace DataHeatBalance {
         ElectricLoadCenterConverter,
         FanSystemModel,
         IndoorGreen,
+        CoilCoolingITEColdPlate,
         FanZoneExhaust,
         Num
     };
@@ -371,6 +372,7 @@ namespace DataHeatBalance {
         "ELECTRICLOADCENTER:STORAGE:CONVERTER",
         "FAN:SYSTEMMODEL",
         "INDOORGREEN",
+        "COIL:COOLING:ITE:COLDPLATE",
         "FAN:ZONEEXHAUST"};
 
     static constexpr std::array<std::string_view, static_cast<int>(DataHeatBalance::IntGainType::Num)> IntGainTypeNamesCC = {
@@ -431,6 +433,7 @@ namespace DataHeatBalance {
         "ElectricLoadCenter:Storage:Converter",
         "Fan:SystemModel",
         "IndoorGreen",
+        "Coil:Cooling:ITE:ColdPlate",
         "Fan:ZoneExhaust"};
 
     // Parameters for checking surface heat transfer models
@@ -1107,6 +1110,9 @@ namespace DataHeatBalance {
         std::string CoilName;                                      // Cooling Coil Name
         Real64 LoadFraction = 0.0;                                 // Cooling Coil Load Fraction (static)
         Sched::Schedule *LoadFractionSched = nullptr;              // Cooling Coil Load Fraction Schedule Name
+        Real64 designLoadFraction = 0.0;                           // Peak share of the rack's liquid load after normalizing coincident fractions
+        Real64 assignedLoad = 0.0;                                 // Heat assigned by this rack instance to this cold plate [W]
+        int coldPlateIndex = -1; // Zero-based index of the paired Coil:Cooling:ITE:ColdPlate in dataLiquidCooledITE->coldPlates, -1 if none
     };
 
     struct ITEquipDataLiquidCooled // Liquid-Cooled IT Equipment
@@ -1125,8 +1131,9 @@ namespace DataHeatBalance {
         Sched::Schedule *liquidHeatCaptureFracSched = nullptr; // Optional schedule multiplying the design liquid heat capture fraction
 
         std::vector<ITELiquidCoolingCoilSpec> CoolingCoils;
-        std::string EndUseSubcategoryCPU; // User defined name for the end use category for the CPU
-        std::string EndUseSubcategoryFan; // User defined name for the end use category for the Fans
+        Real64 directConvectiveGainRate = 0.0; // Heat released at the rack, before any cold plate shortfall [W]
+        std::string EndUseSubcategoryCPU;      // User defined name for the end use category for the CPU
+        std::string EndUseSubcategoryFan;      // User defined name for the end use category for the Fans
 
         // Report variables
         std::array<Real64, (int)LiquidITERptVars::Num> PowerRpt{};

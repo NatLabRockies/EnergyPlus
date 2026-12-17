@@ -75,6 +75,7 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataIPShortCuts.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
@@ -92,6 +93,7 @@
 #include <EnergyPlus/ICEngineElectricGenerator.hh>
 #include <EnergyPlus/IceThermalStorage.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/MicroCHPElectricGenerator.hh>
 #include <EnergyPlus/MicroturbineElectricGenerator.hh>
 #include <EnergyPlus/NodeInputManager.hh>
@@ -1211,6 +1213,21 @@ void GetPlantInput(EnergyPlusData &state)
                         this_comp.CurOpSchemeType = OpScheme::Invalid;
                         break;
                     }
+                    case PlantEquipmentType::CoilCoolingITEColdPlate: {
+                        if (LoopSideNum == LoopSideLocation::Supply) {
+                            ShowSevereError(state,
+                                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" is on supply-side Branch=\"{}\" of loop=\"{}\". "
+                                                        "Place the cold plate on a demand-side branch.",
+                                                        CompNames(CompNum),
+                                                        branch.Name,
+                                                        plantLoop.Name));
+                            ErrorsFound = true;
+                        }
+                        this_comp.compPtr =
+                            LiquidCooledITEPlantComponents::CoilCoolingITEColdPlateData::factory(state, CompNames(CompNum), this_comp.location);
+                        this_comp.CurOpSchemeType = OpScheme::Demand;
+                        break;
+                    }
                     case PlantEquipmentType::HeatPumpAirToWater: {
                         DataPlant::PlantEquipmentType eqType = PlantEquipmentType::HeatPumpAirToWater;
                         // Compare node nums to identify which side of the heat pump this is
@@ -1692,6 +1709,35 @@ void GetPlantInput(EnergyPlusData &state)
                 int const PumpCompNum = plantLoop.LoopSide(LoopSideCounter).Pumps(PumpCounter).CompNum;
                 plantLoop.LoopSide(LoopSideCounter).Branch(PumpBranchNum).Comp(PumpCompNum).IndexInLoopSidePumps = PumpCounter;
             }
+        }
+    }
+
+    for (auto const &plate : state.dataLiquidCooledITE->coldPlates) {
+        if (plate.plantLoc.loop != nullptr) {
+            continue;
+        }
+        if (plate.pairedITEquipmentNum > 0) {
+            auto const &rack = state.dataHeatBal->ZoneITELiquidCooled(plate.pairedITEquipmentNum);
+            ShowSevereError(state,
+                            std::format("ElectricEquipment:ITE:LiquidCooled=\"{}\" references Coil:Cooling:ITE:ColdPlate=\"{}\", "
+                                        "which is missing from all plant and condenser loop branches.",
+                                        rack.Name,
+                                        plate.name));
+            ErrorsFound = true;
+        } else if (plate.itLoadSchedule != nullptr) {
+            ShowSevereError(state,
+                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" has IT Equipment Load Schedule Name=\"{}\" "
+                                        "but is missing from all plant and condenser loop branches.",
+                                        plate.name,
+                                        plate.itLoadSchedule->Name));
+            ErrorsFound = true;
+        } else if (plate.auxPower > 0.0) {
+            ShowSevereError(state,
+                            std::format("Coil:Cooling:ITE:ColdPlate=\"{}\" has Auxiliary Electric Power={:g} W "
+                                        "but is missing from all plant and condenser loop branches.",
+                                        plate.name,
+                                        plate.auxPower));
+            ErrorsFound = true;
         }
     }
 
@@ -3108,7 +3154,8 @@ void CheckPlantOnAbort(EnergyPlusData &state)
                         case DataPlant::PlantEquipmentType::CoilWaterSimpleHeating:
                         case DataPlant::PlantEquipmentType::CoilSteamAirHeating:
                         case DataPlant::PlantEquipmentType::SolarCollectorFlatPlate:
-                        case DataPlant::PlantEquipmentType::PlantLoadProfile: {
+                        case DataPlant::PlantEquipmentType::PlantLoadProfile:
+                        case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate: {
                             ShouldBeACTIVE = true;
                         } break;
                         default: {
@@ -4721,6 +4768,11 @@ void SetupBranchControlTypes(EnergyPlusData &state)
                             this_component.FlowPriority = DataPlant::LoopFlowStatus::NeedyIfLoopOn;
                             this_component.HowLoadServed = DataPlant::HowMet::ByNominalCap;
                         }
+                    } break;
+                    case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate: {
+                        this_component.FlowCtrl = DataBranchAirLoopPlant::ControlType::Active;
+                        this_component.FlowPriority = DataPlant::LoopFlowStatus::NeedyAndTurnsLoopOn;
+                        this_component.HowLoadServed = DataPlant::HowMet::NoneDemand;
                     } break;
                     case DataPlant::PlantEquipmentType::Chiller_ElectricASHRAE205: {
                         this_component.FlowCtrl = DataBranchAirLoopPlant::ControlType::Active;
