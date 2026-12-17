@@ -12008,7 +12008,8 @@ namespace UnitarySystems {
                                                         PartLoadFrac,
                                                         SpeedNum,
                                                         SpeedRatio);
-            if (QCoilActual > SuppHeatLoad) {
+            // A stage that exactly meets the load runs continuously; moving up would select the next stage with a zero speed ratio.
+            if (QCoilActual >= SuppHeatLoad) {
                 break;
             }
         }
