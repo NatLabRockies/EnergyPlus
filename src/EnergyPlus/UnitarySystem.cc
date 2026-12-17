@@ -11635,7 +11635,8 @@ namespace UnitarySystems {
         // Limit both adjustments to heating: during dehumidification reheat the DX cooling coil divides average airflow by its own PLR.
         // Water and steam supplemental coils keep the existing airflow (see supplementalCoilUsesFluidFlowFraction).
         if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
-            state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 && !this->supplementalCoilUsesFluidFlowFraction()) {
+            state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
+            !this->supplementalCoilUsesFluidFlowFraction()) {
             if (this->m_DXHeatingCoil) {
                 // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
                 if (this->dxHeatingCompressorUnavailable(state)) {
