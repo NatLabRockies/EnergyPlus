@@ -677,20 +677,19 @@ void HeatPumpAirToWater::setOperatingFlowRatesASHP(EnergyPlusData &state, bool F
         if (this->loadVSBranchPump) {
             this->loadSideMassFlowRate = std::max(this->loadSideMassFlowRate, this->loadVSPumpMinLimitMassFlow);
         }
-    } else {
-        this->loadSideMassFlowRate = 0.0;
-    }
-    PlantUtilities::SetComponentFlowRate(
-        state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
-
-    // if there's no flow, turn the heat pump off
-    if (this->loadSideMassFlowRate <= 0.0) {
-        this->loadSideMassFlowRate = 0.0;
-        this->sourceSideMassFlowRate = 0.0;
-        this->running = false;
         PlantUtilities::SetComponentFlowRate(
             state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
+        if (this->loadSideMassFlowRate > 0.0) {
+            return;
+        }
     }
+
+    // Stop the compressor even if the plant maintains flow through the heat pump.
+    this->running = false;
+    this->sourceSideMassFlowRate = 0.0;
+    this->loadSideMassFlowRate = 0.0;
+    PlantUtilities::SetComponentFlowRate(
+        state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
 }
 
 void HeatPumpAirToWater::calcPowerUsage(EnergyPlusData &state, Real64 availableCapacityBeforeMultiplier)

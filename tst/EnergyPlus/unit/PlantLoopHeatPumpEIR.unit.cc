@@ -1167,6 +1167,33 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_NEAR(std::abs(curLoad), thisAWHPCooling->loadSideHeatTransfer, 0.001);
         EXPECT_NEAR(specifiedLoadSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
     }
+
+    // The plant can maintain flow even when the inlet water already meets the setpoint.
+    auto checkLockedFlow = [&](HeatPumpAirToWater &hp, Real64 load, Real64 inletTemp, Real64 lockedFlow) {
+        auto &inlet = state->dataLoopNodes->Node(hp.loadSideNodes.inlet);
+        auto const &outlet = state->dataLoopNodes->Node(hp.loadSideNodes.outlet);
+        hp.loadSidePlantLoc.side->FlowLock = DataPlant::FlowLock::Locked;
+        inlet.Temp = inletTemp;
+        inlet.MassFlowRate = lockedFlow;
+        hp.simulate(*state, hp.loadSidePlantLoc, false, load, runFlag);
+
+        EXPECT_FALSE(hp.running);
+        EXPECT_DOUBLE_EQ(0.0, inlet.MassFlowRateRequest);
+        EXPECT_DOUBLE_EQ(lockedFlow, hp.loadSideMassFlowRate);
+        EXPECT_DOUBLE_EQ(lockedFlow, outlet.MassFlowRate);
+        EXPECT_DOUBLE_EQ(inletTemp, outlet.Temp);
+        EXPECT_DOUBLE_EQ(0.0, hp.sourceSideMassFlowRate);
+        EXPECT_DOUBLE_EQ(0.0, hp.loadSideHeatTransfer);
+        EXPECT_DOUBLE_EQ(0.0, hp.powerUsage);
+    };
+
+    state->dataLoopNodes->Node(thisAWHPHeating->loadSideNodes.outlet).TempSetPoint = 45;
+    checkLockedFlow(*thisAWHPHeating, 400, 45, 0.05);
+    checkLockedFlow(*thisAWHPHeating, 400, 46, 0.05);
+
+    state->dataLoopNodes->Node(thisAWHPCooling->loadSideNodes.outlet).TempSetPointHi = 15;
+    checkLockedFlow(*thisAWHPCooling, -2000, 15, 0.25);
+    checkLockedFlow(*thisAWHPCooling, -2000, 14, 0.25);
 }
 
 TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
