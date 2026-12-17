@@ -11544,8 +11544,9 @@ namespace UnitarySystems {
         bool const fanCanRun = this->m_sysAvailSched->getCurrentVal() > 0.0 &&
                                ((this->m_FanExists ? this->m_fanAvailSched->getCurrentVal() > 0.0 : true) || state.dataHVACGlobal->TurnFansOn) &&
                                !state.dataHVACGlobal->TurnFansOff;
+        // Above its outdoor limit the supplemental coil cannot run either, so the unit must shut down and clear its heating state.
         return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
-               this->dxHeatingCompressorUnavailable(state);
+               state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->dxHeatingCompressorUnavailable(state);
     }
 
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,

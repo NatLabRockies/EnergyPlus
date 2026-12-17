@@ -8643,6 +8643,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatZeroFlowShutdownExc
     thisSys.m_DXHeatingCoil = true;
     thisSys.m_FanExists = true;
     thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_MaxOATSuppHeat = 20.0;
     // Coils without a condenser inlet node use the weather temperature for the lockout check.
     thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
     thisSys.m_HeatingCoilIndex = 1;
@@ -8662,6 +8663,11 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatZeroFlowShutdownExc
     state->dataEnvrn->OutDryBulbTemp = 10.0;
     thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOff(*state);
     EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+
+    // Above the supplemental coil's outdoor limit neither coil can run, so the unit must shut down.
+    thisSys.m_MaxOATSuppHeat = 5.0;
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    thisSys.m_MaxOATSuppHeat = 20.0;
 
     // A scheduled-off unit or fan, or a forced fan shutdown, must still shut the unit down.
     thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOff(*state);
