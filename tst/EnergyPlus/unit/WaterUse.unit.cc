@@ -53,6 +53,7 @@
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataBranchAirLoopPlant.hh>
 #include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
@@ -63,6 +64,7 @@
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/WaterUse.hh>
+#include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 using namespace EnergyPlus;
 using namespace WaterUse;
@@ -2575,4 +2577,125 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentDefinition_DuplicateNameCaseInsensit
 
     EXPECT_TRUE(compare_err_stream_substring("WaterUse:Equipment:Definition = SHOWER HEAD, duplicate name.", false));
     EXPECT_TRUE(compare_err_stream_substring("Errors found in processing input for WaterUse:Equipment:Instance"));
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_SpaceHeatBalance)
+{
+    // #11614 - A Space-assigned instance uses the Space air state when space heat balance is active
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Zone1;                   !- Name",
+
+        "Space,",
+        "  Space A,                 !- Name",
+        "  Zone1;                   !- Zone Name",
+
+        "Space,",
+        "  Space B,                 !- Name",
+        "  Zone1;                   !- Zone Name",
+
+        "ScheduleTypeLimits,",
+        "  Any Number;              !- Name",
+
+        "Schedule:Constant,SensSch,Any Number,1.0;",
+        "Schedule:Constant,LatSch,Any Number,1.0;",
+
+        "WaterUse:Equipment:Definition,",
+        "  Tap Def,                 !- Name",
+        "  1e-04,                   !- Peak Flow Rate {m3/s}",
+        "  ,                        !- Target Temperature Schedule Name",
+        "  ,                        !- Hot Water Supply Temperature Schedule Name",
+        "  ,                        !- Cold Water Supply Temperature Schedule Name",
+        "  SensSch,                 !- Sensible Fraction Schedule Name",
+        "  LatSch;                  !- Latent Fraction Schedule Name",
+
+        "WaterUse:Equipment:Instance,",
+        "  Tap A,                   !- Name",
+        "  Tap Def,                 !- Water Use Equipment Definition Name",
+        "  Space A;                 !- Zone or Space Name",
+
+        "WaterUse:Equipment:Instance,",
+        "  Tap B,                   !- Name",
+        "  Tap Def,                 !- Water Use Equipment Definition Name",
+        "  Space B;                 !- Zone or Space Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->MinutesInTimeStep = 60;
+    state->init_state(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    GetWaterUseInput(*state);
+    EXPECT_FALSE(has_err_output());
+    ASSERT_EQ(state->dataWaterUse->numWaterEquipment, 2);
+
+    int const spaceA = Util::FindItemInList("SPACE A", state->dataHeatBal->space);
+    int const spaceB = Util::FindItemInList("SPACE B", state->dataHeatBal->space);
+    ASSERT_GT(spaceA, 0);
+    ASSERT_GT(spaceB, 0);
+
+    state->dataHVACGlobal->TimeStepSysSec = 3600.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+
+    state->dataHeatBal->Zone(1).Volume = 100.0;
+    state->dataHeatBal->space(spaceA).Volume = 10.0;
+    state->dataHeatBal->space(spaceB).Volume = 90.0;
+
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(state->dataGlobal->NumOfZones);
+    state->dataZoneTempPredictorCorrector->spaceHeatBalance.allocate(state->dataGlobal->numSpaces);
+    auto &zoneHB = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    auto &spaceAHB = state->dataZoneTempPredictorCorrector->spaceHeatBalance(spaceA);
+    auto &spaceBHB = state->dataZoneTempPredictorCorrector->spaceHeatBalance(spaceB);
+    zoneHB.MAT = 25.0;
+    zoneHB.airHumRat = 0.008;
+    spaceAHB.MAT = 41.25; // warmer than the water
+    spaceAHB.airHumRat = 0.010;
+    spaceBHB.MAT = 23.37;
+    spaceBHB.airHumRat = 0.006;
+
+    Real64 constexpr mixedTemp = 40.0;
+    Real64 constexpr massFlowRate = 0.1;
+    Real64 const cp = Psychrometrics::CPHW(Constant::InitConvTemp);
+
+    auto expectedMoistureMass = [&](Real64 const MAT, Real64 const humRat, Real64 const volume) {
+        Real64 const humRatSat = Psychrometrics::PsyWFnTdbRhPb(*state, MAT, 1.0, state->dataEnvrn->OutBaroPress);
+        Real64 const rhoAirDry = Psychrometrics::PsyRhoAirFnPbTdbW(*state, state->dataEnvrn->OutBaroPress, MAT, 0.0);
+        return std::min((humRatSat - humRat) * rhoAirDry * volume, massFlowRate * state->dataHVACGlobal->TimeStepSysSec);
+    };
+
+    auto runTaps = [&]() {
+        for (auto &equip : state->dataWaterUse->WaterEquipment) {
+            equip.MixedTemp = mixedTemp;
+            equip.TotalMassFlowRate = massFlowRate;
+            equip.CalcEquipmentDrainTemp(*state);
+        }
+    };
+
+    auto &tapA = state->dataWaterUse->WaterEquipment(1);
+    auto &tapB = state->dataWaterUse->WaterEquipment(2);
+    ASSERT_EQ(tapA.spaceIndex, spaceA);
+    ASSERT_EQ(tapB.spaceIndex, spaceB);
+
+    // Space heat balance: each tap sees its own space
+    state->dataHeatBal->doSpaceHeatBalance = true;
+    runTaps();
+    EXPECT_NEAR(tapA.SensibleRate, massFlowRate * cp * (mixedTemp - spaceAHB.MAT), 1e-6);
+    EXPECT_LT(tapA.SensibleRate, 0.0);
+    EXPECT_NEAR(tapB.SensibleRate, massFlowRate * cp * (mixedTemp - spaceBHB.MAT), 1e-6);
+    EXPECT_GT(tapB.SensibleRate, 0.0);
+    EXPECT_NEAR(tapA.MoistureMass, expectedMoistureMass(spaceAHB.MAT, spaceAHB.airHumRat, 10.0), 1e-9);
+    EXPECT_NEAR(tapB.MoistureMass, expectedMoistureMass(spaceBHB.MAT, spaceBHB.airHumRat, 90.0), 1e-9);
+
+    // No space heat balance: both taps see the zone
+    state->dataHeatBal->doSpaceHeatBalance = false;
+    runTaps();
+    for (auto const *tap : {&tapA, &tapB}) {
+        EXPECT_NEAR(tap->SensibleRate, massFlowRate * cp * (mixedTemp - zoneHB.MAT), 1e-6);
+        EXPECT_NEAR(tap->MoistureMass, expectedMoistureMass(zoneHB.MAT, zoneHB.airHumRat, 100.0), 1e-9);
+    }
 }

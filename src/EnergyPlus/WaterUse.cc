@@ -1338,7 +1338,13 @@ namespace WaterUse {
             this->DrainMassFlowRate = this->TotalMassFlowRate;
 
         } else {
-            auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(this->Zone);
+            // Use the space air state when the gain is assigned to a space and space heat balance is active
+            bool const useSpaceHB = state.dataHeatBal->doSpaceHeatBalance && (this->spaceIndex > 0);
+            ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData const &thisZoneHB =
+                useSpaceHB ? static_cast<ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData const &>(
+                                 state.dataZoneTempPredictorCorrector->spaceHeatBalance(this->spaceIndex))
+                           : state.dataZoneTempPredictorCorrector->zoneHeatBalance(this->Zone);
+            Real64 const airVolume = useSpaceHB ? state.dataHeatBal->space(this->spaceIndex).Volume : state.dataHeatBal->Zone(this->Zone).Volume;
 
             if (this->sensibleFracSched == nullptr) {
                 this->SensibleRate = 0.0;
@@ -1360,9 +1366,8 @@ namespace WaterUse {
                                                                      state.dataEnvrn->OutBaroPress,
                                                                      RoutineName); // Humidratio at 100% relative humidity
                 Real64 RhoAirDry = Psychrometrics::PsyRhoAirFnPbTdbW(state, state.dataEnvrn->OutBaroPress, thisZoneHB.MAT, 0.0);
-                Real64 ZoneMassMax =
-                    (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * state.dataHeatBal->Zone(this->Zone).Volume; // Max water that can be evaporated to zone
-                Real64 FlowMassMax = this->TotalMassFlowRate * state.dataHVACGlobal->TimeStepSysSec;       // Max water in flow
+                Real64 ZoneMassMax = (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * airVolume;           // Max water that can be evaporated to zone
+                Real64 FlowMassMax = this->TotalMassFlowRate * state.dataHVACGlobal->TimeStepSysSec; // Max water in flow
                 Real64 MoistureMassMax = min(ZoneMassMax, FlowMassMax);
 
                 this->MoistureMass = this->latentFracSched->getCurrentVal() * MoistureMassMax;
