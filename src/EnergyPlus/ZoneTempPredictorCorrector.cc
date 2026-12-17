@@ -4250,7 +4250,9 @@ void ZoneSpaceHeatBalanceData::pushZoneTimestepHistory(EnergyPlusData &state, in
         this->XMAT[iHistory] = this->XMAT[iHistory - 1];
         this->WPrevZoneTS[iHistory] = this->WPrevZoneTS[iHistory - 1];
     }
-    this->XMAT[0] = this->ZTAV; // using average for whole zone time step.
+    // using average for whole zone time step. With the simultaneous surface-air solution, use the end-of-step value:
+    // XMAT feeds the backward-difference history, which needs point values (the average lags after subdivided steps).
+    this->XMAT[0] = state.dataHeatBal->surfaceAirSimultaneous ? this->ZT : this->ZTAV;
     this->XMPT = this->ZT;
     this->WPrevZoneTS[0] = this->airHumRatAvg; // using average for whole zone time step.
     this->airHumRat = this->airHumRatTemp;
@@ -5425,7 +5427,16 @@ SumHATOutput SpaceHeatBalanceData::calcSumHAT(EnergyPlusData &state, int const z
         } // End of check if window
 
         HA += state.dataHeatBalSurf->SurfHConvInt(SurfNum) * Area;
-        results.sumHATsurf += state.dataHeatBalSurf->SurfHConvInt(SurfNum) * Area * state.dataHeatBalSurf->SurfTempInTmp(SurfNum);
+        Real64 const surfAirSens = state.dataHeatBal->surfaceAirSimultaneous ? state.dataHeatBalSurf->SurfAirSimulSens(SurfNum) : 0.0;
+        if (surfAirSens > 0.0) {
+            // Simultaneous surface-air solution: Tsi(Tair) = Tsi* + S * (Tair - Tref), Tsi* solved with Tref, S from the
+            // enclosure's linear system. The part of the convection that follows the zone air moves into SumHA.
+            Real64 const hA = state.dataHeatBalSurf->SurfHConvInt(SurfNum) * Area;
+            results.sumHATsurf += hA * (state.dataHeatBalSurf->SurfTempInTmp(SurfNum) - surfAirSens * state.dataHeatBalSurfMgr->RefAirTemp(SurfNum));
+            HA -= hA * surfAirSens;
+        } else {
+            results.sumHATsurf += state.dataHeatBalSurf->SurfHConvInt(SurfNum) * Area * state.dataHeatBalSurf->SurfTempInTmp(SurfNum);
+        }
 
         // determine reference air temperature for this surface
         switch (state.dataSurface->SurfTAirRef(SurfNum)) {
