@@ -1343,7 +1343,6 @@ namespace WaterUse {
                 useSpaceHB ? static_cast<ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData const &>(
                                  state.dataZoneTempPredictorCorrector->spaceHeatBalance(this->spaceIndex))
                            : state.dataZoneTempPredictorCorrector->zoneHeatBalance(this->Zone);
-            Real64 const airVolume = useSpaceHB ? state.dataHeatBal->space(this->spaceIndex).Volume : state.dataHeatBal->Zone(this->Zone).Volume;
 
             if (this->sensibleFracSched == nullptr) {
                 this->SensibleRate = 0.0;
@@ -1365,7 +1364,11 @@ namespace WaterUse {
                                                                      state.dataEnvrn->OutBaroPress,
                                                                      RoutineName); // Humidratio at 100% relative humidity
                 Real64 RhoAirDry = Psychrometrics::PsyRhoAirFnPbTdbW(state, state.dataEnvrn->OutBaroPress, thisZoneHB.MAT, 0.0);
-                Real64 ZoneMassMax = (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * airVolume;           // Max water that can be evaporated to zone
+                // TotalMassFlowRate includes all copies of the zone, so use their combined air volume for the evaporation limit.
+                auto const &zone = state.dataHeatBal->Zone(this->Zone);
+                Real64 const airVolume = useSpaceHB ? state.dataHeatBal->space(this->spaceIndex).Volume : zone.Volume;
+                Real64 const totalAirVolume = airVolume * zone.Multiplier * zone.ListMultiplier;
+                Real64 const ZoneMassMax = (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * totalAirVolume;
                 Real64 FlowMassMax = this->TotalMassFlowRate * state.dataHVACGlobal->TimeStepSysSec; // Max water in flow
                 Real64 MoistureMassMax = min(ZoneMassMax, FlowMassMax);
 

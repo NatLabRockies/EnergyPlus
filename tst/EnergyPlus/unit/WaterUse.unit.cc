@@ -2698,6 +2698,32 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_SpaceHeatBalance)
         EXPECT_NEAR(tap->SensibleRate, massFlowRate * cp * (mixedTemp - zoneHB.MAT), 1e-6);
         EXPECT_NEAR(tap->MoistureMass, expectedMoistureMass(zoneHB.MAT, zoneHB.airHumRat, 100.0), 1e-9);
     }
+
+    // Each copy has the same air volume and water flow, so the drain temperature and per-copy gain stay constant.
+    auto &zone = state->dataHeatBal->Zone(1);
+    for (bool const useSpaceHB : {false, true}) {
+        state->dataHeatBal->doSpaceHeatBalance = useSpaceHB;
+        zone.Multiplier = 1;
+        zone.ListMultiplier = 1;
+        runTaps();
+        Real64 const singleLatentRate = tapA.LatentRate;
+        Real64 const singleDrainTemp = tapA.DrainTemp;
+        ASSERT_GT(singleLatentRate, 0.0);
+
+        zone.Multiplier = 3;
+        zone.ListMultiplier = 2;
+        tapA.TotalMassFlowRate = 6.0 * massFlowRate;
+        tapA.CalcEquipmentDrainTemp(*state);
+        CalcWaterUseZoneGains(*state);
+        EXPECT_NEAR(tapA.LatentRate, 6.0 * singleLatentRate, 1e-6);
+        EXPECT_NEAR(tapA.LatentRateNoMultiplier, singleLatentRate, 1e-6);
+        EXPECT_NEAR(tapA.DrainTemp, singleDrainTemp, 1e-9);
+
+        // With very little water, evaporation is limited by the total mass supplied.
+        tapA.TotalMassFlowRate = 1.0e-6;
+        tapA.CalcEquipmentDrainTemp(*state);
+        EXPECT_NEAR(tapA.MoistureMass, tapA.TotalMassFlowRate * state->dataHVACGlobal->TimeStepSysSec, 1e-12);
+    }
 }
 
 TEST_F(EnergyPlusFixture, WaterUse_Default_Target_Temperature_StandAloneHotSchedule)
