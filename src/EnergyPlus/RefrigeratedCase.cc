@@ -744,6 +744,8 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 ErrorsFound = true;
             } else {
                 state.dataRefrigCase->RefrigPresentInZone(RefrigCase(CaseNum).ActualZoneNum) = true;
+                auto const &caseZone = state.dataHeatBal->Zone(RefrigCase(CaseNum).ActualZoneNum);
+                RefrigCase(CaseNum).ZoneMultiplier = caseZone.Multiplier * caseZone.ListMultiplier;
             }
 
             RefrigCase(CaseNum).ZoneNodeNum = DataZoneEquipment::GetSystemNodeNumberForZone(state, RefrigCase(CaseNum).ActualZoneNum);
@@ -7323,6 +7325,8 @@ void SetupReportInput(EnergyPlusData &state)
         for (int caseNum = 1; caseNum <= state.dataRefrigCase->NumSimulationCases; ++caseNum) {
             auto &thisCase = RefrigCase(caseNum);
             if (thisCase.NumSysAttach == 1) {
+                int const zoneMult = state.dataHeatBal->Zone(thisCase.ActualZoneNum).Multiplier;
+                int const zoneListMult = state.dataHeatBal->Zone(thisCase.ActualZoneNum).ListMultiplier;
                 SetupOutputVariable(state,
                                     "Refrigeration Case Evaporator Total Cooling Rate",
                                     Constant::Units::W,
@@ -7341,7 +7345,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "", // End-use sub category
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Evaporator Sensible Cooling Rate",
                                     Constant::Units::W,
@@ -7477,7 +7483,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Lighting Electricity Rate",
                                     Constant::Units::W,
@@ -7496,7 +7504,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
 
                 // Report defrost energy curve value only for cases having electric or hot-gas defrost with temperature termination
                 if (thisCase.defrostType == RefCaseDefrostType::ElectricTerm || thisCase.defrostType == RefCaseDefrostType::HotFluidTerm) {
@@ -7537,7 +7547,9 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        zoneMult,
+                                        zoneListMult);
                 }
 
                 // Report only for cases using electric defrost
@@ -7562,7 +7574,9 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        zoneMult,
+                                        zoneListMult);
                 }
 
                 // register refrigeration case credits as internal gains
