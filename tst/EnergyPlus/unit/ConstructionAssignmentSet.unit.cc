@@ -4248,3 +4248,115 @@ TEST_F(EnergyPlusFixture, ConstructionResolution_BlankSideDefersToExplicitAirBou
     EXPECT_GT(state->dataHeatBal->space(space1Num).radiantEnclosureNum, 0);
     EXPECT_EQ(state->dataHeatBal->space(space1Num).radiantEnclosureNum, state->dataHeatBal->space(space2Num).radiantEnclosureNum);
 }
+
+TEST_F(EnergyPlusFixture, ConstructionResolution_UnenteredZoneSurfaceKeepsAirBoundary)
+{
+    // An air boundary wall with Outside Boundary Condition = Zone: the generated "iz-" surface must get the same air boundary.
+    // An air boundary has no layers, so reversing "Air Wall" by matching layers would return "AAA Other Air Wall", the first construction
+    // without layers, and create cross mixing between the zones.
+    std::string const idf_objects = std::string(idf_constructions) + R"(
+  Construction:AirBoundary,
+    AAA Other Air Wall,                     !- Name
+    SimpleMixing;                           !- Air Exchange Method
+
+  Construction:AirBoundary,
+    Air Wall,                               !- Name
+    None;                                   !- Air Exchange Method
+
+  Zone,
+    Zone1;                                  !- Name
+
+  Zone,
+    Zone2;                                  !- Name
+
+  BuildingSurface:Detailed,
+    Floor1,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone1,                                  !- Zone Name
+    ,                                       !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    0, 10, 0,                               !- X,Y,Z Vertex 1 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    0, 0, 0;                                !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Wall1To2,                               !- Name
+    Wall,                                   !- Surface Type
+    Air Wall,                               !- Construction Name
+    Zone1,                                  !- Zone Name
+    ,                                       !- Space Name
+    Zone,                                   !- Outside Boundary Condition
+    Zone2,                                  !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 0, 3,                               !- X,Y,Z Vertex 1 {m}
+    10, 0, 0,                               !- X,Y,Z Vertex 2 {m}
+    10, 10, 0,                              !- X,Y,Z Vertex 3 {m}
+    10, 10, 3;                              !- X,Y,Z Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Floor2,                                 !- Name
+    Floor,                                  !- Surface Type
+    Constr Floor,                           !- Construction Name
+    Zone2,                                  !- Zone Name
+    ,                                       !- Space Name
+    Adiabatic,                              !- Outside Boundary Condition
+    ,                                       !- Outside Boundary Condition Object
+    NoSun,                                  !- Sun Exposure
+    NoWind,                                 !- Wind Exposure
+    ,                                       !- View Factor to Ground
+    ,                                       !- Number of Vertices
+    10, 10, 0,                              !- X,Y,Z Vertex 1 {m}
+    20, 10, 0,                              !- X,Y,Z Vertex 2 {m}
+    20, 0, 0,                               !- X,Y,Z Vertex 3 {m}
+    10, 0, 0;                               !- X,Y,Z Vertex 4 {m}
+)";
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    loadConstructions(*state);
+
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    state->dataSurfaceGeometry->CosZoneRelNorth.allocate(2);
+    state->dataSurfaceGeometry->SinZoneRelNorth.allocate(2);
+    state->dataSurfaceGeometry->CosZoneRelNorth = 1.0;
+    state->dataSurfaceGeometry->SinZoneRelNorth = 0.0;
+    state->dataSurfaceGeometry->CosBldgRelNorth = 1.0;
+    state->dataSurfaceGeometry->SinBldgRelNorth = 0.0;
+
+    SurfaceGeometry::GetSurfaceData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+
+    int const airWallConstrNum = Util::FindItemInList("AIR WALL", state->dataConstruction->Construct);
+    ASSERT_GT(airWallConstrNum, 0);
+    int const otherAirWallConstrNum = Util::FindItemInList("AAA OTHER AIR WALL", state->dataConstruction->Construct);
+    ASSERT_GT(otherAirWallConstrNum, 0);
+    ASSERT_LT(otherAirWallConstrNum, airWallConstrNum);
+
+    bool reverseErrorsFound = false;
+    EXPECT_EQ(airWallConstrNum, DataHeatBalance::AssignReverseConstructionNumber(*state, airWallConstrNum, reverseErrorsFound));
+    EXPECT_FALSE(reverseErrorsFound);
+
+    int const wall1To2Num = Util::FindItemInList("WALL1TO2", state->dataSurface->Surface);
+    int const izWall1To2Num = Util::FindItemInList("iz-WALL1TO2", state->dataSurface->Surface);
+    ASSERT_GT(wall1To2Num, 0);
+    ASSERT_GT(izWall1To2Num, 0);
+
+    for (int const surfNum : {wall1To2Num, izWall1To2Num}) {
+        auto const &surf = state->dataSurface->Surface(surfNum);
+        EXPECT_EQ(airWallConstrNum, surf.Construction) << surf.Name;
+        EXPECT_TRUE(surf.IsAirBoundarySurf) << surf.Name;
+    }
+}

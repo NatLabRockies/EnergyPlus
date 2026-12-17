@@ -1495,10 +1495,6 @@ namespace SurfaceGeometry {
                 if (resolvedConstrNum[adjSurfNum] != resolvedConstrNum[SurfNum]) {
                     continue;
                 }
-                // An air boundary has no layers to reverse
-                if (state.dataConstruction->Construct(resolvedConstrNum[SurfNum]).TypeIsAirBoundary) {
-                    continue;
-                }
                 int &laterSideConstrNum =
                     (surfacesTmp(SurfNum).Name > surfacesTmp(adjSurfNum).Name) ? resolvedConstrNum[SurfNum] : resolvedConstrNum[adjSurfNum];
                 laterSideConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, laterSideConstrNum, SurfError);
