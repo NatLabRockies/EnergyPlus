@@ -8089,19 +8089,24 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_DuplicatedNodeNameTest)
     // Read AirflowNetwork inputs
     ASSERT_THROW(state->afn->get_input(), std::runtime_error);
 
+    auto const mainNode = compare_err_stream_substring("AirflowNetwork:Distribution:Node=\"MAININLETNODE\" Duplicated", false, false);
+    auto const fanNode = compare_err_stream_substring("AirflowNetwork:Distribution:Node=\"FANINLETNODE\" Duplicated", false, false);
+    EXPECT_TRUE(mainNode || fanNode);
+    auto const duplicateNode = mainNode ? "MAININLETNODE" : "FANINLETNODE";
+
     std::string const error_string = delimited_string({
         "   ** Warning ** GetHTSurfaceData: Surfaces with interface to Ground found but no \"Ground Temperatures\" were input.",
         "   **   ~~~   ** Found first in surface=ZONE FLOOR",
         "   **   ~~~   ** Defaults, constant throughout the year of (0.0) will be used.",
-        "   ** Severe  ** AirflowNetwork::Solver::get_input: AirflowNetwork:Distribution:Node=\"FANINLETNODE\" Duplicated Component Name or Node "
-        "Name=\"AIR "
-        "LOOP INLET NODE\". Please make a correction.",
+        std::format("   ** Severe  ** AirflowNetwork::Solver::get_input: AirflowNetwork:Distribution:Node=\"{}\" Duplicated Component Name or Node "
+                    "Name=\"AIR LOOP INLET NODE\". Please make a correction.",
+                    duplicateNode),
         "   **  Fatal  ** AirflowNetwork::Solver::get_input: Errors found getting inputs. Previous error(s) cause program termination.",
         "   ...Summary of Errors that led to program termination:",
         "   ..... Reference severe error count=1",
-        "   ..... Last severe error=AirflowNetwork::Solver::get_input: AirflowNetwork:Distribution:Node=\"FANINLETNODE\" Duplicated Component Name "
-        "or Node "
-        "Name=\"AIR LOOP INLET NODE\". Please make a correction.",
+        std::format("   ..... Last severe error=AirflowNetwork::Solver::get_input: AirflowNetwork:Distribution:Node=\"{}\" Duplicated Component Name "
+                    "or Node Name=\"AIR LOOP INLET NODE\". Please make a correction.",
+                    duplicateNode),
     });
 
     EXPECT_TRUE(compare_err_stream(error_string, true));
@@ -16725,10 +16730,10 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_DuctSizingTest)
     state->dataEnvrn->WindSpeed = 4.9;
     state->dataEnvrn->WindDir = 270.0;
 
-    for (i = 1; i <= 21; ++i) {
+    for (i = 1; i <= state->afn->AirflowNetworkNumOfNodes; ++i) {
         state->afn->AirflowNetworkNodeSimu(i).TZ = 23.0;
         state->afn->AirflowNetworkNodeSimu(i).WZ = 0.0008400;
-        if ((i >= 4 && i <= 7)) {
+        if (i > state->afn->AirflowNetworkNumOfZones && i <= state->afn->AirflowNetworkNumOfZones + state->afn->AirflowNetworkNumOfExtNode) {
             state->afn->AirflowNetworkNodeSimu(i).TZ =
                 DataEnvironment::OutDryBulbTempAt(*state, state->afn->AirflowNetworkNodeData(i).NodeHeight); // AirflowNetworkNodeData vals differ
             state->afn->AirflowNetworkNodeSimu(i).WZ = state->dataEnvrn->OutHumRat;
@@ -16764,17 +16769,27 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_DuctSizingTest)
 
     state->dataZoneEquip->ZoneEquipList(1).EquipIndex(1) = 1;
     state->dataDefineEquipment->AirDistUnit(1).MassFlowRateTU = 1.23;
-    state->afn->AirflowNetworkNodeData(8).EPlusNodeNum = 8;
-    state->afn->AirflowNetworkNodeData(11).EPlusNodeNum = 1;
-    state->afn->AirflowNetworkNodeData(12).EPlusNodeNum = 7;
-    state->afn->AirflowNetworkNodeData(15).EPlusNodeNum = 9;
-    state->afn->AirflowNetworkNodeData(17).EPlusNodeNum = 4;
-    state->afn->AirflowNetworkNodeData(18).EPlusNodeNum = 5;
-    state->afn->AirflowNetworkNodeData(19).EPlusNodeNum = 2;
-    state->afn->AirflowNetworkNodeData(20).EPlusNodeNum = 11;
-    state->afn->AirflowNetworkNodeData(21).EPlusNodeNum = 3;
-    state->afn->AirflowNetworkNodeData(11).EPlusTypeNum = AirflowNetwork::iEPlusNodeType::ZIN;
-    state->afn->AirflowNetworkNodeData(12).EPlusTypeNum = AirflowNetwork::iEPlusNodeType::ZOU;
+    for (auto const &[name, eplusNodeNum] : std::array<std::pair<std::string_view, int>, 9>{{
+             {"EQUIPMENTINLETNODE", 8},
+             {"ZONESUPPLYREGISTERNODE", 1},
+             {"ZONEOUTLETNODE", 7},
+             {"MAINRETURNNODE", 9},
+             {"FANINLETNODE", 4},
+             {"COOLINGINLETNODE", 5},
+             {"HEATINGINLETNODE", 2},
+             {"SUPPHEATINGINLETNODE", 11},
+             {"AIRLOOPOUTLETNODE", 3},
+         }}) {
+        int const nodeIndex = Util::FindItemInList(name, state->afn->AirflowNetworkNodeData);
+        ASSERT_GT(nodeIndex, 0) << name;
+        state->afn->AirflowNetworkNodeData(nodeIndex).EPlusNodeNum = eplusNodeNum;
+    }
+    int const supplyRegister = Util::FindItemInList("ZONESUPPLYREGISTERNODE", state->afn->AirflowNetworkNodeData);
+    int const zoneOutlet = Util::FindItemInList("ZONEOUTLETNODE", state->afn->AirflowNetworkNodeData);
+    ASSERT_GT(supplyRegister, 0);
+    ASSERT_GT(zoneOutlet, 0);
+    state->afn->AirflowNetworkNodeData(supplyRegister).EPlusTypeNum = AirflowNetwork::iEPlusNodeType::ZIN;
+    state->afn->AirflowNetworkNodeData(zoneOutlet).EPlusTypeNum = AirflowNetwork::iEPlusNodeType::ZOU;
     state->dataEnvrn->StdRhoAir = 1.2;
     state->afn->DisSysCompCVFData(1).FlowRate = 1.23;
     state->afn->SizeDucts();

@@ -1774,50 +1774,77 @@ namespace AirflowNetwork {
         AirflowNetworkNumOfOccuVentCtrls = m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, CurrentModuleObject);
         if (AirflowNetworkNumOfOccuVentCtrls > 0) {
             OccupantVentilationControl.allocate(AirflowNetworkNumOfOccuVentCtrls);
-            for (int i = 1; i <= AirflowNetworkNumOfOccuVentCtrls; ++i) {
-                m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                           CurrentModuleObject,
-                                                                           i,
-                                                                           Alphas,
-                                                                           NumAlphas,
-                                                                           Numbers,
-                                                                           NumNumbers,
-                                                                           IOStatus,
-                                                                           lNumericBlanks,
-                                                                           lAlphaBlanks,
-                                                                           cAlphaFields,
-                                                                           cNumericFields);
-                OccupantVentilationControl(i).Name = Alphas(1); // Name of object
-                OccupantVentilationControl(i).MinOpeningTime = Numbers(1);
+            auto &occupantIP = m_state.dataInputProcessing->inputProcessor;
+            auto const &occupantSchema = occupantIP->getObjectSchemaProps(m_state, CurrentModuleObject);
+            int i = 0;
+            for (auto const &[objectKey, fields] : occupantIP->epJSON.at(CurrentModuleObject).items()) {
+                ++i;
+                occupantIP->markObjectAsUsed(CurrentModuleObject, objectKey);
+                auto const name = Util::makeUPPER(objectKey);
+                auto const lowCurve = occupantIP->getAlphaFieldValue(fields, occupantSchema, "thermal_comfort_low_temperature_curve_name");
+                auto const highCurve = occupantIP->getAlphaFieldValue(fields, occupantSchema, "thermal_comfort_high_temperature_curve_name");
+                auto const occupancyCheck = occupantIP->getAlphaFieldValue(fields, occupantSchema, "occupancy_check");
+                auto const openingSchedule = occupantIP->getAlphaFieldValue(fields, occupantSchema, "opening_probability_schedule_name");
+                auto const closingSchedule = occupantIP->getAlphaFieldValue(fields, occupantSchema, "closing_probability_schedule_name");
+                Real64 const openingTime = occupantIP->getRealFieldValue(fields, occupantSchema, "minimum_opening_time");
+                Real64 const closingTime = occupantIP->getRealFieldValue(fields, occupantSchema, "minimum_closing_time");
+                Real64 const boundaryPoint = occupantIP->getRealFieldValue(fields, occupantSchema, "thermal_comfort_temperature_boundary_point");
+                Real64 const maxPPD = occupantIP->getRealFieldValue(fields, occupantSchema, "maximum_threshold_for_persons_dissatisfied_ppd");
+                auto const isBlank = [&fields](char const *key) {
+                    auto const value = fields.find(key);
+                    return value == fields.end() || (value->is_string() && value->get<std::string>().empty());
+                };
+                // IDF records retain the number of entered fields, including trailing blanks.
+                // For epJSON, the last supplied key determines the corresponding field count.
+                std::size_t lastField = 0;
+                constexpr std::array<char const *, 9> fieldOrder = {"minimum_opening_time",
+                                                                    "minimum_closing_time",
+                                                                    "thermal_comfort_low_temperature_curve_name",
+                                                                    "thermal_comfort_temperature_boundary_point",
+                                                                    "thermal_comfort_high_temperature_curve_name",
+                                                                    "maximum_threshold_for_persons_dissatisfied_ppd",
+                                                                    "occupancy_check",
+                                                                    "opening_probability_schedule_name",
+                                                                    "closing_probability_schedule_name"};
+                for (std::size_t field = 0; field < fieldOrder.size(); ++field) {
+                    if (fields.contains(fieldOrder[field])) {
+                        lastField = field + 2;
+                    }
+                }
+                lastField = fields.value("idf_max_fields", lastField);
+                OccupantVentilationControl(i).Name = name; // Name of object
+                OccupantVentilationControl(i).MinOpeningTime = openingTime;
                 if (OccupantVentilationControl(i).MinOpeningTime < 0.0) {
                     // Code will never be executed, validation will catch invalid input
-                    ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, " + cNumericFields(1) + " < 0.0");
+                    ShowWarningError(m_state, std::format("{}{} object, Minimum Opening Time < 0.0", RoutineName, CurrentModuleObject));
                     ShowContinueError(
                         m_state, std::format("..Input value = {:.1f}, Value will be reset to 0.0", OccupantVentilationControl(i).MinOpeningTime));
-                    ShowContinueError(m_state, "..for " + cAlphaFields(1) + " = \"" + OccupantVentilationControl(i).Name);
+                    ShowContinueError(m_state, std::format("..for Name = \"{}", OccupantVentilationControl(i).Name));
                     OccupantVentilationControl(i).MinOpeningTime = 0.0;
                 }
-                OccupantVentilationControl(i).MinClosingTime = Numbers(2);
+                OccupantVentilationControl(i).MinClosingTime = closingTime;
                 if (OccupantVentilationControl(i).MinClosingTime < 0.0) {
                     // Code will never be executed, validation will catch invalid input
-                    ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, " + cNumericFields(2) + " < 0.0");
+                    ShowWarningError(m_state, std::format("{}{} object, Minimum Closing Time < 0.0", RoutineName, CurrentModuleObject));
                     ShowContinueError(
                         m_state, std::format("..Input value = {:.1f}, Value will be reset to 0.0", OccupantVentilationControl(i).MinClosingTime));
-                    ShowContinueError(m_state, "..for " + cAlphaFields(1) + " = \"" + OccupantVentilationControl(i).Name);
+                    ShowContinueError(m_state, std::format("..for Name = \"{}", OccupantVentilationControl(i).Name));
                     OccupantVentilationControl(i).MinClosingTime = 0.0;
                 }
-                if (NumAlphas == 1 && NumNumbers == 2) {
+                if (lastField == 3) {
                     OccupantVentilationControl(i).MinTimeControlOnly = true;
                 }
-                if (!lAlphaBlanks(2)) {
-                    OccupantVentilationControl(i).ComfortLowTempCurveName = Alphas(2);
-                    OccupantVentilationControl(i).ComfortLowTempCurveNum = GetCurveIndex(m_state, Alphas(2)); // convert curve name to number
+                if (!isBlank("thermal_comfort_low_temperature_curve_name")) {
+                    OccupantVentilationControl(i).ComfortLowTempCurveName = lowCurve;
+                    OccupantVentilationControl(i).ComfortLowTempCurveNum = GetCurveIndex(m_state, lowCurve); // convert curve name to number
                     if (OccupantVentilationControl(i).ComfortLowTempCurveNum == 0) {
                         OccupantVentilationControl(i).MinTimeControlOnly = true;
                         ShowWarningError(m_state,
-                                         std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(2) +
-                                             " not found = " + OccupantVentilationControl(i).ComfortLowTempCurveName);
-                        ShowContinueError(m_state, "..for specified " + cAlphaFields(1) + " = " + Alphas(1));
+                                         std::format("{}{} object, Thermal Comfort Low Temperature Curve Name not found = {}",
+                                                     RoutineName,
+                                                     CurrentModuleObject,
+                                                     OccupantVentilationControl(i).ComfortLowTempCurveName));
+                        ShowContinueError(m_state, std::format("..for specified Name = {}", name));
                         ShowContinueError(
                             m_state,
                             "Thermal comfort will not be performed and minimum opening and closing times are checked only. Simulation continues.");
@@ -1828,12 +1855,12 @@ namespace AirflowNetwork {
                                                              RoutineName,                                          // Routine name
                                                              CurrentModuleObject,                                  // Object Type
                                                              OccupantVentilationControl(i).Name,                   // Object Name
-                                                             cAlphaFields(2));                                     // Field Name
+                                                             "Thermal Comfort Low Temperature Curve Name");        // Field Name
                     }
                 }
-                if (!lAlphaBlanks(3)) {
-                    OccupantVentilationControl(i).ComfortHighTempCurveName = Alphas(3);
-                    OccupantVentilationControl(i).ComfortHighTempCurveNum = GetCurveIndex(m_state, Alphas(3)); // convert curve name to number
+                if (!isBlank("thermal_comfort_high_temperature_curve_name")) {
+                    OccupantVentilationControl(i).ComfortHighTempCurveName = highCurve;
+                    OccupantVentilationControl(i).ComfortHighTempCurveNum = GetCurveIndex(m_state, highCurve); // convert curve name to number
                     if (OccupantVentilationControl(i).ComfortHighTempCurveNum > 0) {
                         ErrorsFound |= Curve::CheckCurveDims(m_state,
                                                              OccupantVentilationControl(i).ComfortHighTempCurveNum, // Curve index
@@ -1841,86 +1868,99 @@ namespace AirflowNetwork {
                                                              RoutineName,                                           // Routine name
                                                              CurrentModuleObject,                                   // Object Type
                                                              OccupantVentilationControl(i).Name,                    // Object Name
-                                                             cAlphaFields(3));                                      // Field Name
+                                                             "Thermal Comfort High Temperature Curve Name");        // Field Name
                     } else {
                         ShowWarningError(m_state,
-                                         std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(3) +
-                                             " not found = " + OccupantVentilationControl(i).ComfortHighTempCurveName);
-                        ShowContinueError(m_state, "..for specified " + cAlphaFields(1) + " = " + Alphas(1));
+                                         std::format("{}{} object, Thermal Comfort High Temperature Curve Name not found = {}",
+                                                     RoutineName,
+                                                     CurrentModuleObject,
+                                                     OccupantVentilationControl(i).ComfortHighTempCurveName));
+                        ShowContinueError(m_state, std::format("..for specified Name = {}", name));
                         ShowContinueError(m_state, "A single curve of thermal comfort low temperature is used only. Simulation continues.");
                     }
                 }
                 if (OccupantVentilationControl(i).ComfortHighTempCurveNum > 0) {
-                    OccupantVentilationControl(i).ComfortBouPoint = Numbers(3);
+                    OccupantVentilationControl(i).ComfortBouPoint = boundaryPoint;
                     if (OccupantVentilationControl(i).ComfortBouPoint < 0.0) {
                         // Code will never be executed, validation will catch invalid input
-                        ShowWarningError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, " + cNumericFields(3) + " < 0.0");
+                        ShowWarningError(
+                            m_state, std::format("{}{} object, Thermal Comfort Temperature Boundary Point < 0.0", RoutineName, CurrentModuleObject));
                         ShowContinueError(m_state,
                                           std::format("..Input value = {:.1f}, Value will be reset to 10.0 as default",
                                                       OccupantVentilationControl(i).ComfortBouPoint));
-                        ShowContinueError(m_state, "..for " + cAlphaFields(1) + " = \"" + OccupantVentilationControl(i).Name);
+                        ShowContinueError(m_state, std::format("..for Name = \"{}", OccupantVentilationControl(i).Name));
                         OccupantVentilationControl(i).ComfortBouPoint = 10.0;
                     }
                 }
                 // Check continuity of both curves at boundary point
                 if (OccupantVentilationControl(i).ComfortLowTempCurveNum > 0 && OccupantVentilationControl(i).ComfortHighTempCurveNum > 0) {
-                    if (std::abs(CurveValue(m_state, OccupantVentilationControl(i).ComfortLowTempCurveNum, Numbers(3)) -
-                                 CurveValue(m_state, OccupantVentilationControl(i).ComfortHighTempCurveNum, Numbers(3))) > 0.1) {
+                    if (std::abs(CurveValue(m_state, OccupantVentilationControl(i).ComfortLowTempCurveNum, boundaryPoint) -
+                                 CurveValue(m_state, OccupantVentilationControl(i).ComfortHighTempCurveNum, boundaryPoint)) > 0.1) {
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject +
-                                            " object: The difference of both curve values at boundary point > 0.1");
-                        ShowContinueError(m_state, "Both curve names are = " + cAlphaFields(2) + " and " + cAlphaFields(3));
-                        ShowContinueError(
-                            m_state, std::format("The input value of {} = {:.1f}", cNumericFields(3), OccupantVentilationControl(i).ComfortBouPoint));
+                                        std::format("{}{} object: The difference of both curve values at boundary point > 0.1",
+                                                    RoutineName,
+                                                    CurrentModuleObject));
+                        ShowContinueError(m_state, std::format("Both curve names are = {} and {}", lowCurve, highCurve));
+                        ShowContinueError(m_state,
+                                          std::format("The input value of {} = {:.1f}",
+                                                      "Thermal Comfort Temperature Boundary Point",
+                                                      OccupantVentilationControl(i).ComfortBouPoint));
                         ErrorsFound = true;
                     }
                 }
-                if (!lNumericBlanks(4)) {
-                    OccupantVentilationControl(i).MaxPPD = Numbers(4);
+                if (!isBlank("maximum_threshold_for_persons_dissatisfied_ppd")) {
+                    OccupantVentilationControl(i).MaxPPD = maxPPD;
                     if (OccupantVentilationControl(i).MaxPPD < 0.0 || OccupantVentilationControl(i).MaxPPD > 100.0) {
                         // Code will never be executed, validation will catch invalid input
                         ShowWarningError(m_state,
-                                         std::format(RoutineName) + CurrentModuleObject + " object, " + cNumericFields(4) + " beyond 0.0 and 100.0");
+                                         std::format("{}{} object, Maximum Threshold for Persons Dissatisfied PPD beyond 0.0 and 100.0",
+                                                     RoutineName,
+                                                     CurrentModuleObject));
                         ShowContinueError(
                             m_state,
                             std::format("..Input value = {:.1f}, Value will be reset to 10.0 as default", OccupantVentilationControl(i).MaxPPD));
-                        ShowContinueError(m_state, "..for " + cAlphaFields(1) + " = \"" + OccupantVentilationControl(i).Name);
+                        ShowContinueError(m_state, std::format("..for Name = \"{}", OccupantVentilationControl(i).Name));
                         OccupantVentilationControl(i).MaxPPD = 10.0;
                     }
                 }
-                if (!lAlphaBlanks(4)) {
-                    if (Util::SameString(Alphas(4), "Yes")) {
+                if (!isBlank("occupancy_check")) {
+                    if (Util::SameString(occupancyCheck, "Yes")) {
                         OccupantVentilationControl(i).OccupancyCheck = true;
-                    } else if (Util::SameString(Alphas(4), "No")) {
+                    } else if (Util::SameString(occupancyCheck, "No")) {
                         OccupantVentilationControl(i).OccupancyCheck = false;
                     } else {
                         // Code will never be executed, validation will catch invalid input
-                        ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + "=\"" + Alphas(1) + "\" invalid " + cAlphaFields(2) + "=\"" +
-                                            Alphas(2) + "\" illegal key.");
+                        ShowSevereError(
+                            m_state,
+                            std::format(
+                                "{}{}=\"{}\" invalid Occupancy Check=\"{}\" illegal key.", RoutineName, CurrentModuleObject, name, occupancyCheck));
                         ShowContinueError(m_state, "Valid keys are: Yes or No");
                         ErrorsFound = true;
                     }
                 }
-                if (!lAlphaBlanks(5)) {
-                    OccupantVentilationControl(i).OpeningProbSchName = Alphas(5); // a schedule name for opening probability
+                if (!isBlank("opening_probability_schedule_name")) {
+                    OccupantVentilationControl(i).OpeningProbSchName = openingSchedule; // a schedule name for opening probability
                     OccupantVentilationControl(i).openingProbSched = Sched::GetSchedule(m_state, OccupantVentilationControl(i).OpeningProbSchName);
                     if (OccupantVentilationControl(i).openingProbSched == nullptr) {
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(5) +
-                                            " not found = " + OccupantVentilationControl(i).OpeningProbSchName);
-                        ShowContinueError(m_state, "..for specified " + cAlphaFields(1) + " = " + Alphas(1));
+                                        std::format("{}{} object, Opening Probability Schedule Name not found = {}",
+                                                    RoutineName,
+                                                    CurrentModuleObject,
+                                                    OccupantVentilationControl(i).OpeningProbSchName));
+                        ShowContinueError(m_state, std::format("..for specified Name = {}", name));
                         ErrorsFound = true;
                     }
                 }
-                if (!lAlphaBlanks(6)) {
-                    OccupantVentilationControl(i).ClosingProbSchName = Alphas(6); // a schedule name for closing probability
+                if (!isBlank("closing_probability_schedule_name")) {
+                    OccupantVentilationControl(i).ClosingProbSchName = closingSchedule; // a schedule name for closing probability
                     OccupantVentilationControl(i).closingProbSched = Sched::GetSchedule(m_state, OccupantVentilationControl(i).ClosingProbSchName);
                     if (OccupantVentilationControl(i).closingProbSched == nullptr) {
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + " object, " + cAlphaFields(6) +
-                                            " not found = " + OccupantVentilationControl(i).ClosingProbSchName);
-                        ShowContinueError(m_state, "..for specified " + cAlphaFields(1) + " = " + Alphas(1));
+                                        std::format("{}{} object, Closing Probability Schedule Name not found = {}",
+                                                    RoutineName,
+                                                    CurrentModuleObject,
+                                                    OccupantVentilationControl(i).ClosingProbSchName));
+                        ShowContinueError(m_state, std::format("..for specified Name = {}", name));
                         ErrorsFound = true;
                     }
                 }
@@ -2342,8 +2382,7 @@ namespace AirflowNetwork {
             AirflowNetworkZoneFlag.dimension(m_state.dataGlobal->NumOfZones, false); // AirflowNetwork zone flag
             auto const &zoneSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
-                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const zoneName = inputProcessor->getAlphaFieldValue(fields, zoneSchema, "zone_name");
@@ -2613,8 +2652,7 @@ namespace AirflowNetwork {
                 auto const externalInstances = inputProcessor->epJSON.find(CurrentModuleObject);
                 if (externalInstances != inputProcessor->epJSON.end()) {
                     int i = 0;
-                    for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
-                        auto const &fields = externalInstances.value().at(objectKey);
+                    for (auto const &[objectKey, fields] : externalInstances.value().items()) {
                         ++i;
                         inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                         auto const nodeName = Util::makeUPPER(objectKey);
@@ -2673,65 +2711,72 @@ namespace AirflowNetwork {
                 if (m_state.dataGlobal->AnyLocalEnvironmentsInModel) {
 
                     CurrentModuleObject = "OutdoorAir:Node";
-                    for (int i = AirflowNetworkNumOfExtNode - AirflowNetworkNumOfOutAirNode + 1; i <= AirflowNetworkNumOfExtNode; ++i) {
-                        m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                                   CurrentModuleObject,
-                                                                                   i - (AirflowNetworkNumOfExtNode - AirflowNetworkNumOfOutAirNode),
-                                                                                   Alphas,
-                                                                                   NumAlphas,
-                                                                                   Numbers,
-                                                                                   NumNumbers,
-                                                                                   IOStatus,
-                                                                                   lNumericBlanks,
-                                                                                   lAlphaBlanks,
-                                                                                   cAlphaFields,
-                                                                                   cNumericFields);
-                        // HACK: Need to verify name is unique between "OutdoorAir:Node" and "AirflowNetwork:MultiZone:ExternalNode"
+                    auto const outdoorInstances = inputProcessor->epJSON.find(CurrentModuleObject);
+                    if (outdoorInstances != inputProcessor->epJSON.end()) {
+                        auto const &outdoorSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+                        int i = AirflowNetworkNumOfExtNode - AirflowNetworkNumOfOutAirNode;
+                        for (auto const &[objectKey, fields] : outdoorInstances.value().items()) {
+                            ++i;
+                            inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
+                            auto const nodeName = Util::makeUPPER(objectKey);
+                            auto const curveName = inputProcessor->getAlphaFieldValue(fields, outdoorSchema, "wind_pressure_coefficient_curve_name");
+                            auto const symmetric =
+                                inputProcessor->getAlphaFieldValue(fields, outdoorSchema, "symmetric_wind_pressure_coefficient_curve");
+                            auto const windAngle = inputProcessor->getAlphaFieldValue(fields, outdoorSchema, "wind_angle_type");
+                            auto const isSpecified = [&fields](char const *key) {
+                                auto const value = fields.find(key);
+                                return value != fields.end() && !value->get<std::string>().empty();
+                            };
+                            // HACK: Need to verify name is unique between "OutdoorAir:Node" and "AirflowNetwork:MultiZone:ExternalNode"
 
-                        if (NumAlphas > 5 && !lAlphaBlanks(6)) { // Wind pressure curve
-                            MultizoneExternalNodeData(i).curve = GetCurveIndex(m_state, Alphas(6));
-                            if (MultizoneExternalNodeData(i).curve == 0) {
-                                ShowSevereError(m_state, std::format(RoutineName) + "Invalid " + cAlphaFields(6) + "=" + Alphas(6));
-                                ShowContinueError(m_state, "Entered in " + CurrentModuleObject + '=' + Alphas(1));
-                                ErrorsFound = true;
+                            if (isSpecified("wind_pressure_coefficient_curve_name")) { // Wind pressure curve
+                                MultizoneExternalNodeData(i).curve = GetCurveIndex(m_state, curveName);
+                                if (MultizoneExternalNodeData(i).curve == 0) {
+                                    ShowSevereError(m_state,
+                                                    std::format("{}Invalid Wind Pressure Coefficient Curve Name={}", RoutineName, curveName));
+                                    ShowContinueError(m_state, std::format("Entered in {}={}", CurrentModuleObject, nodeName));
+                                    ErrorsFound = true;
+                                }
                             }
-                        }
 
-                        if (NumAlphas > 6 && !lAlphaBlanks(7)) { // Symmetric curve
-                            if (Util::SameString(Alphas(7), "Yes")) {
-                                MultizoneExternalNodeData(i).symmetricCurve = true;
-                            } else if (!Util::SameString(Alphas(7), "No")) {
-                                ShowWarningError(m_state,
-                                                 std::format(RoutineName) + CurrentModuleObject + " object, Invalid input " + cAlphaFields(7) +
-                                                     " = " + Alphas(7));
-                                ShowContinueError(m_state, "The default value is assigned as No.");
+                            if (isSpecified("symmetric_wind_pressure_coefficient_curve")) { // Symmetric curve
+                                if (Util::SameString(symmetric, "Yes")) {
+                                    MultizoneExternalNodeData(i).symmetricCurve = true;
+                                } else if (!Util::SameString(symmetric, "No")) {
+                                    ShowWarningError(m_state,
+                                                     std::format("{}{} object, Invalid input Symmetric Wind Pressure Coefficient Curve = {}",
+                                                                 RoutineName,
+                                                                 CurrentModuleObject,
+                                                                 symmetric));
+                                    ShowContinueError(m_state, "The default value is assigned as No.");
+                                }
                             }
-                        }
 
-                        if (NumAlphas > 7 && !lAlphaBlanks(8)) { // Relative or absolute wind angle
-                            if (Util::SameString(Alphas(8), "Relative")) {
-                                MultizoneExternalNodeData(i).useRelativeAngle = true;
-                            } else if (!Util::SameString(Alphas(8), "Absolute")) {
-                                ShowWarningError(m_state,
-                                                 std::format(RoutineName) + CurrentModuleObject + " object, Invalid input " + cAlphaFields(8) +
-                                                     " = " + Alphas(8));
-                                ShowContinueError(m_state, "The default value is assigned as Absolute.");
+                            if (isSpecified("wind_angle_type")) { // Relative or absolute wind angle
+                                if (Util::SameString(windAngle, "Relative")) {
+                                    MultizoneExternalNodeData(i).useRelativeAngle = true;
+                                } else if (!Util::SameString(windAngle, "Absolute")) {
+                                    ShowWarningError(
+                                        m_state,
+                                        std::format("{}{} object, Invalid input Wind Angle Type = {}", RoutineName, CurrentModuleObject, windAngle));
+                                    ShowContinueError(m_state, "The default value is assigned as Absolute.");
+                                }
                             }
-                        }
 
-                        MultizoneExternalNodeData(i).Name = Alphas(1); // Name of external node
-                        int NodeNum = GetOnlySingleNode(m_state,
-                                                        Alphas(1),
-                                                        ErrorsFound,
-                                                        Node::ConnectionObjectType::OutdoorAirNode,
-                                                        "AirflowNetwork:Multizone:Surface",
-                                                        Node::FluidType::Air,
-                                                        Node::ConnectionType::Inlet,
-                                                        Node::CompFluidStream::Primary,
-                                                        ObjectIsParent);
-                        MultizoneExternalNodeData(i).OutAirNodeNum = NodeNum;               // Name of outdoor air node
-                        MultizoneExternalNodeData(i).height = Node(NodeNum).Height;         // Nodal height
-                        MultizoneExternalNodeData(i).ExtNum = AirflowNetworkNumOfZones + i; // External node number
+                            MultizoneExternalNodeData(i).Name = nodeName; // Name of external node
+                            int NodeNum = GetOnlySingleNode(m_state,
+                                                            nodeName,
+                                                            ErrorsFound,
+                                                            Node::ConnectionObjectType::OutdoorAirNode,
+                                                            "AirflowNetwork:Multizone:Surface",
+                                                            Node::FluidType::Air,
+                                                            Node::ConnectionType::Inlet,
+                                                            Node::CompFluidStream::Primary,
+                                                            ObjectIsParent);
+                            MultizoneExternalNodeData(i).OutAirNodeNum = NodeNum;               // Name of outdoor air node
+                            MultizoneExternalNodeData(i).height = Node(NodeNum).Height;         // Nodal height
+                            MultizoneExternalNodeData(i).ExtNum = AirflowNetworkNumOfZones + i; // External node number
+                        }
                     }
                 }
             } else {
@@ -2903,10 +2948,8 @@ namespace AirflowNetwork {
                 if (!found) {
                     if (i < AirflowNetworkNumOfExtNode) {
                         for (k = i; k <= AirflowNetworkNumOfExtNode - 1; ++k) {
-                            MultizoneExternalNodeData(k).Name = MultizoneExternalNodeData(k + 1).Name;
-                            MultizoneExternalNodeData(k).OutAirNodeNum = MultizoneExternalNodeData(k + 1).OutAirNodeNum;
-                            MultizoneExternalNodeData(k).height = MultizoneExternalNodeData(k + 1).height;
-                            MultizoneExternalNodeData(k).ExtNum = MultizoneExternalNodeData(k + 1).ExtNum - 1;
+                            MultizoneExternalNodeData(k) = MultizoneExternalNodeData(k + 1);
+                            --MultizoneExternalNodeData(k).ExtNum;
                         }
                         i -= 1;
                     }
@@ -3713,8 +3756,7 @@ namespace AirflowNetwork {
             IntraZoneNodeData.allocate(IntraZoneNumOfNodes);
             auto const &intraSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
-                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const nodeName = Util::makeUPPER(objectKey);
@@ -3787,66 +3829,80 @@ namespace AirflowNetwork {
         if (IntraZoneNumOfLinks > 0) {
             IntraZoneLinkageData.allocate(IntraZoneNumOfLinks);
             UniqueAirflowNetworkSurfaceName.reserve(IntraZoneNumOfLinks);
-            for (int i = 1; i <= IntraZoneNumOfLinks; ++i) {
-                m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                           CurrentModuleObject,
-                                                                           i,
-                                                                           Alphas,
-                                                                           NumAlphas,
-                                                                           Numbers,
-                                                                           NumNumbers,
-                                                                           IOStatus,
-                                                                           lNumericBlanks,
-                                                                           lAlphaBlanks,
-                                                                           cAlphaFields,
-                                                                           cNumericFields);
-                IntraZoneLinkageData(i).Name = Alphas(1); // Name of linkage
-                IntraZoneLinkageData(i).NodeNames[0] = Alphas(2);
+            auto const &linkageSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+            int linkageIndex = 0;
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+                int const i = ++linkageIndex;
+                inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
+                auto const linkageName = Util::makeUPPER(objectKey);
+                auto const node1Name = inputProcessor->getAlphaFieldValue(fields, linkageSchema, "node_1_name");
+                auto const node2Name = inputProcessor->getAlphaFieldValue(fields, linkageSchema, "node_2_name");
+                auto const componentName = inputProcessor->getAlphaFieldValue(fields, linkageSchema, "component_name");
+                auto const surfaceName = inputProcessor->getAlphaFieldValue(fields, linkageSchema, "airflownetwork_multizone_surface_name");
+                IntraZoneLinkageData(i).Name = linkageName; // Name of linkage
+                IntraZoneLinkageData(i).NodeNames[0] = node1Name;
                 IntraZoneLinkageData(i).NodeHeights[0] = 0.0;
-                IntraZoneLinkageData(i).NodeNames[1] = Alphas(3);
+                IntraZoneLinkageData(i).NodeNames[1] = node2Name;
                 IntraZoneLinkageData(i).NodeHeights[1] = 0.0;
-                IntraZoneLinkageData(i).CompName = Alphas(4);
-                if (!lAlphaBlanks(5)) {
+                IntraZoneLinkageData(i).CompName = componentName;
+                if (!surfaceName.empty()) {
                     // Perform simple test first.The comprehensive input validation will occur later
                     // Check valid surface name
-                    IntraZoneLinkageData(i).SurfaceName = Alphas(5);
+                    IntraZoneLinkageData(i).SurfaceName = surfaceName;
                     IntraZoneLinkageData(i).LinkNum =
-                        Util::FindItemInList(Alphas(5), MultizoneSurfaceData, &MultizoneSurfaceProp::SurfName, AirflowNetworkNumOfSurfaces);
+                        Util::FindItemInList(surfaceName, MultizoneSurfaceData, &MultizoneSurfaceProp::SurfName, AirflowNetworkNumOfSurfaces);
                     if (IntraZoneLinkageData(i).LinkNum == 0) {
-                        ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + "': Invalid " + cAlphaFields(5) +
-                                            " given = " + Alphas(5) + " in AirflowNetwork:MultiZone:Surface objects");
+                        ShowSevereError(
+                            m_state,
+                            std::format(
+                                "{}{}='{}': Invalid AirflowNetwork:MultiZone:Surface Name given = {} in AirflowNetwork:MultiZone:Surface objects",
+                                RoutineName,
+                                CurrentModuleObject,
+                                linkageName,
+                                surfaceName));
                         ErrorsFound = true;
                     }
-                    GlobalNames::VerifyUniqueInterObjectName(
-                        m_state, UniqueAirflowNetworkSurfaceName, Alphas(5), CurrentModuleObject, cAlphaFields(5), ErrorsFound);
+                    GlobalNames::VerifyUniqueInterObjectName(m_state,
+                                                             UniqueAirflowNetworkSurfaceName,
+                                                             surfaceName,
+                                                             CurrentModuleObject,
+                                                             "AirflowNetwork:MultiZone:Surface Name",
+                                                             ErrorsFound);
                 }
-                if (Util::SameString(Alphas(2), Alphas(3))) {
+                if (Util::SameString(node1Name, node2Name)) {
                     ShowSevereError(m_state,
-                                    std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + "': Invalid inputs of both node name with " +
-                                        Alphas(2) + " = " + Alphas(3));
+                                    std::format("{}{}='{}': Invalid inputs of both node name with {} = {}",
+                                                RoutineName,
+                                                CurrentModuleObject,
+                                                linkageName,
+                                                node1Name,
+                                                node2Name));
                     ErrorsFound = true;
                 }
                 // Check valid node names
-                IntraZoneLinkageData(i).NodeNums[0] = Util::FindItemInList(Alphas(2), IntraZoneNodeData, IntraZoneNumOfNodes);
+                IntraZoneLinkageData(i).NodeNums[0] = Util::FindItemInList(node1Name, IntraZoneNodeData, IntraZoneNumOfNodes);
                 if (IntraZoneLinkageData(i).NodeNums[0] == 0) {
                     IntraZoneLinkageData(i).NodeNums[0] =
-                        Util::FindItemInList(Alphas(2), MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
+                        Util::FindItemInList(node1Name, MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
                     IntraZoneLinkageData(i).NodeHeights[0] = Zone(MultizoneZoneData(IntraZoneLinkageData(i).NodeNums[0]).ZoneNum).Centroid.z;
                     if (IntraZoneLinkageData(i).NodeNums[0] == 0) {
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + "': Invalid " + cAlphaFields(2) +
-                                            " given = " + Alphas(2) + " in AirflowNetwork:IntraZone:Node and AirflowNetwork:MultiZone:Zone objects");
+                                        std::format("{}{}='{}': Invalid Node 1 Name given = {} in AirflowNetwork:IntraZone:Node and "
+                                                    "AirflowNetwork:MultiZone:Zone objects",
+                                                    RoutineName,
+                                                    CurrentModuleObject,
+                                                    linkageName,
+                                                    node1Name));
                         ErrorsFound = true;
                     }
                 } else {
                     IntraZoneLinkageData(i).NodeHeights[0] = IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[0]).Height;
                     IntraZoneLinkageData(i).NodeNums[0] = IntraZoneLinkageData(i).NodeNums[0] + AirflowNetworkNumOfZones + AirflowNetworkNumOfExtNode;
                 }
-                IntraZoneLinkageData(i).NodeNums[1] = Util::FindItemInList(Alphas(3), IntraZoneNodeData, IntraZoneNumOfNodes);
+                IntraZoneLinkageData(i).NodeNums[1] = Util::FindItemInList(node2Name, IntraZoneNodeData, IntraZoneNumOfNodes);
                 if (IntraZoneLinkageData(i).NodeNums[1] == 0) {
                     IntraZoneLinkageData(i).NodeNums[1] =
-                        Util::FindItemInList(Alphas(3), MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
+                        Util::FindItemInList(node2Name, MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
                     if (IntraZoneLinkageData(i).NodeNums[1] > 0) {
                         IntraZoneLinkageData(i).NodeHeights[1] = Zone(MultizoneZoneData(IntraZoneLinkageData(i).NodeNums[1]).ZoneNum).Centroid.z;
                     } else {
@@ -3854,18 +3910,20 @@ namespace AirflowNetwork {
                             IntraZoneLinkageData(i).NodeNums[1] = MultizoneSurfaceData(IntraZoneLinkageData(i).LinkNum).NodeNums[1];
                             if (IntraZoneLinkageData(i).NodeNums[1] == 0) {
                                 ShowSevereError(m_state,
-                                                std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + "': Invalid " + cAlphaFields(3) +
-                                                    " given = " + Alphas(3) +
-                                                    " in AirflowNetwork:IntraZone:Node or AirflowNetwork:MultiZone:Zone or "
-                                                    "AirflowNetwork:MultiZone:ExternalNode objects");
+                                                std::format("{}{}='{}': Invalid Node 2 Name given = {} in AirflowNetwork:IntraZone:Node or "
+                                                            "AirflowNetwork:MultiZone:Zone or AirflowNetwork:MultiZone:ExternalNode objects",
+                                                            RoutineName,
+                                                            CurrentModuleObject,
+                                                            linkageName,
+                                                            node2Name));
                                 ErrorsFound = true;
                             }
                         }
                         if (simulation_control.iWPCCnt == iWPCCntr::SurfAvg) {
-                            if (!lAlphaBlanks(3)) {
-                                ShowWarningError(m_state,
-                                                 std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + " The input of " +
-                                                     cAlphaFields(3) + " is not needed, ");
+                            if (!node2Name.empty()) {
+                                ShowWarningError(
+                                    m_state,
+                                    std::format("{}{}='{} The input of Node 2 Name is not needed, ", RoutineName, CurrentModuleObject, linkageName));
                                 ShowContinueError(m_state,
                                                   " since AirflowNetwork Wind Pressure Coefficient Type = SURFACE-AVERAGE CALCULATION. The "
                                                   "simulation continues...");
@@ -3881,33 +3939,43 @@ namespace AirflowNetwork {
                 if (IntraZoneLinkageData(i).NodeNums[1] <= AirflowNetworkNumOfZones &&
                     IntraZoneLinkageData(i).NodeNums[0] <= AirflowNetworkNumOfZones) {
                     ShowSevereError(m_state,
-                                    std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + "': Invalid node inputs " + Alphas(2) +
-                                        " and " + Alphas(3) + " are zone nodes");
+                                    std::format("{}{}='{}': Invalid node inputs {} and {} are zone nodes",
+                                                RoutineName,
+                                                CurrentModuleObject,
+                                                linkageName,
+                                                node1Name,
+                                                node2Name));
                     ErrorsFound = true;
                 }
                 if (IntraZoneLinkageData(i).NodeNums[0] <= AirflowNetworkNumOfZones &&
-                    IntraZoneLinkageData(i).NodeNums[1] > AirflowNetworkNumOfZones + AirflowNetworkNumOfExtNode && lAlphaBlanks(5)) {
+                    IntraZoneLinkageData(i).NodeNums[1] > AirflowNetworkNumOfZones + AirflowNetworkNumOfExtNode && surfaceName.empty()) {
                     if (IntraZoneLinkageData(i).NodeNums[0] !=
                         m_state.afn->IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[1] - AirflowNetworkNumOfZones - AirflowNetworkNumOfExtNode)
                             .AFNZoneNum) {
                         ShowSevereError(
                             m_state,
-                            std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + ": Invalid zone inputs between Node and Link " +
-                                Alphas(2) + " and " +
-                                m_state.afn->MultizoneZoneData(IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[0]).AFNZoneNum).ZoneName);
+                            std::format("{}{}='{}: Invalid zone inputs between Node and Link {} and {}",
+                                        RoutineName,
+                                        CurrentModuleObject,
+                                        linkageName,
+                                        node1Name,
+                                        m_state.afn->MultizoneZoneData(IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[0]).AFNZoneNum).ZoneName));
                         ErrorsFound = true;
                     }
                 }
                 if (IntraZoneLinkageData(i).NodeNums[1] <= AirflowNetworkNumOfZones &&
-                    IntraZoneLinkageData(i).NodeNums[0] > AirflowNetworkNumOfZones + AirflowNetworkNumOfExtNode && lAlphaBlanks(5)) {
+                    IntraZoneLinkageData(i).NodeNums[0] > AirflowNetworkNumOfZones + AirflowNetworkNumOfExtNode && surfaceName.empty()) {
                     if (IntraZoneLinkageData(i).NodeNums[1] !=
                         m_state.afn->IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[0] - AirflowNetworkNumOfZones - AirflowNetworkNumOfExtNode)
                             .AFNZoneNum) {
                         ShowSevereError(
                             m_state,
-                            std::format(RoutineName) + CurrentModuleObject + "='" + Alphas(1) + ": Invalid zone inputs between Node and Link " +
-                                Alphas(3) + " and " +
-                                m_state.afn->MultizoneZoneData(IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[1]).AFNZoneNum).ZoneName);
+                            std::format("{}{}='{}: Invalid zone inputs between Node and Link {} and {}",
+                                        RoutineName,
+                                        CurrentModuleObject,
+                                        linkageName,
+                                        node2Name,
+                                        m_state.afn->MultizoneZoneData(IntraZoneNodeData(IntraZoneLinkageData(i).NodeNums[1]).AFNZoneNum).ZoneName));
                         ErrorsFound = true;
                     }
                 }
@@ -4021,8 +4089,7 @@ namespace AirflowNetwork {
             DisSysNodeData.allocate(DisSysNumOfNodes);
             auto const &distributionSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
-                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const nodeName = Util::makeUPPER(objectKey);
@@ -4189,8 +4256,11 @@ namespace AirflowNetwork {
         NumOfPressureControllers = m_state.dataInputProcessing->inputProcessor->getNumObjectsFound(m_state, CurrentModuleObject);
         if (NumOfPressureControllers > 1) {
             ShowSevereError(m_state,
-                            std::format(RoutineName) + "More " + CurrentModuleObject + " are found. Currently only one( \"1\") " +
-                                CurrentModuleObject + " object per simulation is allowed when using AirflowNetwork Distribution Systems.");
+                            std::format("{}More {} are found. Currently only one( \"1\") {} object per simulation is allowed when using "
+                                        "AirflowNetwork Distribution Systems.",
+                                        RoutineName,
+                                        CurrentModuleObject,
+                                        CurrentModuleObject));
             ShowFatalError(
                 m_state,
                 std::format("{}Errors found getting {} object. Previous error(s) cause program termination.", RoutineName, CurrentModuleObject));
@@ -4198,49 +4268,50 @@ namespace AirflowNetwork {
 
         if (NumOfPressureControllers > 0) {
             PressureControllerData.allocate(NumOfPressureControllers);
-            for (int i = 1; i <= NumOfPressureControllers; ++i) {
-                m_state.dataInputProcessing->inputProcessor->getObjectItem(m_state,
-                                                                           CurrentModuleObject,
-                                                                           i,
-                                                                           Alphas,
-                                                                           NumAlphas,
-                                                                           Numbers,
-                                                                           NumNumbers,
-                                                                           IOStatus,
-                                                                           lNumericBlanks,
-                                                                           lAlphaBlanks,
-                                                                           cAlphaFields,
-                                                                           cNumericFields);
+            auto const &pressureSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
+            int i = 0;
+            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+                ++i;
+                inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
+                auto const name = Util::makeUPPER(objectKey);
+                auto const zoneName = inputProcessor->getAlphaFieldValue(fields, pressureSchema, "control_zone_name");
+                auto const objectType = inputProcessor->getAlphaFieldValue(fields, pressureSchema, "control_object_type");
+                auto const objectName = inputProcessor->getAlphaFieldValue(fields, pressureSchema, "control_object_name");
+                auto const availabilitySchedule =
+                    inputProcessor->getAlphaFieldValue(fields, pressureSchema, "pressure_control_availability_schedule_name");
+                auto const setpointSchedule = inputProcessor->getAlphaFieldValue(fields, pressureSchema, "pressure_setpoint_schedule_name");
 
-                ErrorObjectHeader eoh{RoutineName, CurrentModuleObject, Alphas(1)};
+                ErrorObjectHeader eoh{RoutineName, CurrentModuleObject, name};
 
-                PressureControllerData(i).Name = Alphas(1);     // Object Name
-                PressureControllerData(i).ZoneName = Alphas(2); // Zone name
-                PressureControllerData(i).ZoneNum = Util::FindItemInList(Alphas(2), Zone);
+                PressureControllerData(i).Name = name;         // Object Name
+                PressureControllerData(i).ZoneName = zoneName; // Zone name
+                PressureControllerData(i).ZoneNum = Util::FindItemInList(zoneName, Zone);
                 PressureControllerData(i).AFNNodeNum =
-                    Util::FindItemInList(Alphas(2), MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
+                    Util::FindItemInList(zoneName, MultizoneZoneData, &MultizoneZoneProp::ZoneName, AirflowNetworkNumOfZones);
                 if (PressureControllerData(i).ZoneNum == 0) {
-                    ShowSevereError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, invalid " + cAlphaFields(2) + " given.");
-                    ShowContinueError(m_state, "..invalid " + cAlphaFields(2) + " = \"" + PressureControllerData(i).ZoneName + "\"");
+                    ShowSevereError(m_state, std::format("{}{} object, invalid Control Zone Name given.", RoutineName, CurrentModuleObject));
+                    ShowContinueError(m_state, std::format("..invalid Control Zone Name = \"{}\"", PressureControllerData(i).ZoneName));
                     ErrorsFound = true;
                 }
 
                 {
                     // This SELECT_CASE_var will go on input refactor, no need to fix
-                    auto const SELECT_CASE_var(Util::makeUPPER(Alphas(3)));
+                    auto const SELECT_CASE_var(Util::makeUPPER(objectType));
                     if (SELECT_CASE_var == "AIRFLOWNETWORK:MULTIZONE:COMPONENT:ZONEEXHAUSTFAN") {
                         PressureControllerData(i).ControlTypeSet = PressureCtrlExhaust;
                     } else if (SELECT_CASE_var == "AIRFLOWNETWORK:DISTRIBUTION:COMPONENT:RELIEFAIRFLOW") {
                         PressureControllerData(i).ControlTypeSet = PressureCtrlRelief;
                     } else { // Error
                         ShowSevereError(m_state,
-                                        std::format(RoutineName) + CurrentModuleObject + " object, The entered choice for " + cAlphaFields(3) +
-                                            " is not valid = \"" + PressureControllerData(i).Name + "\"");
+                                        std::format("{}{} object, The entered choice for Control Object Type is not valid = \"{}\"",
+                                                    RoutineName,
+                                                    CurrentModuleObject,
+                                                    PressureControllerData(i).Name));
                         ShowContinueError(m_state,
                                           "Valid choices are "
                                           "\"AirflowNetwork:MultiZone:Component:ZoneExhaustFan\",\"AirflowNetwork:Distribution:Component:"
                                           "ReliefAirFlow\"");
-                        ShowContinueError(m_state, "The input choice is " + Alphas(3));
+                        ShowContinueError(m_state, std::format("The input choice is {}", objectType));
                         ErrorsFound = true;
                     }
                 }
@@ -4248,39 +4319,39 @@ namespace AirflowNetwork {
                 if (PressureControllerData(i).ControlTypeSet == PressureCtrlExhaust) {
                     // This is not great
                     bool is_EXF{false};
-                    auto afe = elements.find(Alphas(4));
+                    auto afe = elements.find(objectName);
                     if (afe != elements.end()) {
                         is_EXF = afe->second->type() == ComponentType::EXF;
                     }
                     if (!is_EXF) {
-                        ShowSevereError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, an invalid name is given:");
-                        ShowContinueError(m_state, ".. invalid " + cAlphaFields(4) + " = \"" + Alphas(4) + "\".");
+                        ShowSevereError(m_state, std::format("{}{} object, an invalid name is given:", RoutineName, CurrentModuleObject));
+                        ShowContinueError(m_state, std::format(".. invalid Control Object Name = \"{}\".", objectName));
                         ErrorsFound = true;
                     }
                 }
                 if (PressureControllerData(i).ControlTypeSet == PressureCtrlRelief) {
                     // This is not great
                     bool is_REL{false};
-                    auto afe = elements.find(Alphas(4));
+                    auto afe = elements.find(objectName);
                     if (afe != elements.end()) {
                         is_REL = afe->second->type() == ComponentType::REL;
                     }
                     if (!is_REL) {
-                        ShowSevereError(m_state, std::format(RoutineName) + CurrentModuleObject + " object, an invalid name is given:");
-                        ShowContinueError(m_state, ".. invalid " + cAlphaFields(4) + " = \"" + Alphas(4) + "\".");
+                        ShowSevereError(m_state, std::format("{}{} object, an invalid name is given:", RoutineName, CurrentModuleObject));
+                        ShowContinueError(m_state, std::format(".. invalid Control Object Name = \"{}\".", objectName));
                         ErrorsFound = true;
                     }
                 }
 
-                if (lAlphaBlanks(5)) {
+                if (availabilitySchedule.empty()) {
                     PressureControllerData(i).availSched = Sched::GetScheduleAlwaysOn(m_state);
-                } else if ((PressureControllerData(i).availSched = Sched::GetSchedule(m_state, Alphas(5))) == nullptr) {
-                    ShowSevereItemNotFound(m_state, eoh, cAlphaFields(5), Alphas(5));
+                } else if ((PressureControllerData(i).availSched = Sched::GetSchedule(m_state, availabilitySchedule)) == nullptr) {
+                    ShowSevereItemNotFound(m_state, eoh, "Pressure Control Availability Schedule Name", availabilitySchedule);
                     ErrorsFound = true;
                 }
 
-                if ((PressureControllerData(i).presSetpointSched = Sched::GetSchedule(m_state, Alphas(6))) == nullptr) {
-                    ShowSevereItemNotFound(m_state, eoh, cAlphaFields(6), Alphas(6));
+                if ((PressureControllerData(i).presSetpointSched = Sched::GetSchedule(m_state, setpointSchedule)) == nullptr) {
+                    ShowSevereItemNotFound(m_state, eoh, "Pressure Setpoint Schedule Name", setpointSchedule);
                     ErrorsFound = true;
                 }
             }
