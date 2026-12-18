@@ -82,6 +82,7 @@
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/Material.hh>
 #include <EnergyPlus/MixedAir.hh>
 #include <EnergyPlus/OutputProcessor.hh>
@@ -4076,16 +4077,24 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->ZoneITEq(3).spaceIndex = 3;
     state->dataHeatBal->ZoneITEq(3).DesignTotalPower = 150.0;
 
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    auto &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    rack.ZonePtr = 3;
+    rack.spaceIndex = 3;
+    rack.DesignTotalPower = 100.0;
+    rack.Multiplier = 2.0;
+
     // zone
     state->dataGlobal->NumOfZones = 3;
-    state->dataGlobal->numSpaces = 3;
+    state->dataGlobal->numSpaces = 4;
     state->dataViewFactor->NumOfSolarEnclosures = 3;
     state->dataViewFactor->EnclSolInfo.allocate(state->dataViewFactor->NumOfSolarEnclosures);
-    state->dataGlobal->numSpaceTypes = 1;
+    state->dataGlobal->numSpaceTypes = 2;
     state->dataHeatBal->spaceTypes.allocate(state->dataGlobal->numSpaceTypes);
     state->dataHeatBal->spaceTypes(1) = "General";
+    state->dataHeatBal->spaceTypes(2) = "Server room";
     state->dataHeatBal->Zone.allocate(state->dataGlobal->NumOfZones);
-    state->dataHeatBal->space.allocate(state->dataGlobal->NumOfZones);
+    state->dataHeatBal->space.allocate(state->dataGlobal->numSpaces);
     state->dataHeatBal->Zone(1).Name = "PartofTot Conditioned Zone";
     state->dataHeatBal->space(1).Name = "PartofTot Conditioned Zone";
     state->dataHeatBal->space(1).spaceTypeNum = 1;
@@ -4111,8 +4120,14 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->Zone(2).isPartOfTotalArea = true;
     state->dataHeatBal->Zone(2).Multiplier = 1.;
     state->dataHeatBal->Zone(2).ListMultiplier = 1.;
-    state->dataHeatBal->Zone(2).spaceIndexes.allocate(1);
+    state->dataHeatBal->Zone(2).spaceIndexes.allocate(2);
     state->dataHeatBal->Zone(2).spaceIndexes(1) = 2;
+    state->dataHeatBal->Zone(2).spaceIndexes(2) = 4;
+    state->dataHeatBal->space(2).FloorArea = 25.;
+    state->dataHeatBal->space(4).Name = "Second unconditioned space";
+    state->dataHeatBal->space(4).spaceTypeNum = 2;
+    state->dataHeatBal->space(4).solarEnclosureNum = 2;
+    state->dataHeatBal->space(4).FloorArea = 75.;
     // 10x10x2
     state->dataHeatBal->Zone(2).FloorArea = 100.;
     state->dataHeatBal->Zone(2).Volume = 200.;
@@ -4136,6 +4151,20 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     state->dataHeatBal->Zone(3).ExtGrossWallArea = 8.;
     state->dataHeatBal->Zone(3).ExteriorTotalGroundSurfArea = 0;
     state->dataHeatBal->Zone(3).ExtWindowArea = 0.0;
+
+    // The rack is in zone 3. Its two plate copies share their supplemental IT power between the spaces in zone 2.
+    auto &plate = state->dataLiquidCooledITE->coldPlates.emplace_back();
+    plate.pairedITEquipmentNum = 1;
+    plate.nIte = rack.Multiplier;
+    plate.itLoadSchedule = Sched::AddScheduleConstant(*state, "Plate supplemental load", 100.0);
+    plate.spaceGainDevices = {{2, 1}, {4, 1}};
+    state->dataHeatBal->spaceIntGainDevices.allocate(state->dataGlobal->numSpaces);
+    for (int spaceNum : state->dataHeatBal->Zone(2).spaceIndexes) {
+        auto &gains = state->dataHeatBal->spaceIntGainDevices(spaceNum);
+        gains.numberOfDevices = 1;
+        gains.device.allocate(1);
+        gains.device(1).spaceGainFrac = state->dataHeatBal->space(spaceNum).FloorArea / state->dataHeatBal->Zone(2).FloorArea;
+    }
 
     OutputReportTabular::setTabularReportStyles(*state);
     WriteVeriSumTable(*state);
@@ -4224,16 +4253,16 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(1).FloorArea},
         {state->dataHeatBal->Zone(2).Name,
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(2).FloorArea},
         {state->dataHeatBal->Zone(3).Name,
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(3).FloorArea},
         {"Total",
          "Plug and Process",
          (state->dataHeatBal->ZoneElectric(1).DesignLevel + state->dataHeatBal->ZoneElectric(2).DesignLevel +
-          +state->dataHeatBal->ZoneITEq(1).DesignTotalPower + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+          state->dataHeatBal->ZoneITEq(1).DesignTotalPower + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              (state->dataHeatBal->Zone(1).FloorArea + state->dataHeatBal->Zone(2).FloorArea)},
         {"Conditioned Total",
          "Plug and Process",
@@ -4241,11 +4270,11 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
              state->dataHeatBal->Zone(1).FloorArea},
         {"Unconditioned Total",
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(2).DesignLevel + state->dataHeatBal->ZoneITEq(2).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(2).FloorArea},
         {"Not Part of Total",
          "Plug and Process",
-         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower) /
+         (state->dataHeatBal->ZoneElectric(3).DesignLevel + state->dataHeatBal->ZoneITEq(3).DesignTotalPower + 200.0) /
              state->dataHeatBal->Zone(3).FloorArea},
     });
 
@@ -4265,6 +4294,17 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
 
         // Add informative message if failed
         EXPECT_NEAR(std::get<2>(v), return_val, 0.01) << "Failed for RowName=" << rowName << "; ColumnName=" << columnName;
+    }
+
+    for (auto const &[table, row, density] :
+         std::vector<std::tuple<std::string, std::string, Real64>>{{"Space Summary", "PartofTot Unconditioned Zone", (50.0 + 300.0 + 50.0) / 25.0},
+                                                                   {"Space Summary", "Second unconditioned space", 150.0 / 75.0},
+                                                                   {"Space Type Summary", "Server room", 150.0 / 75.0}}) {
+        auto const query = std::format("SELECT Value FROM TabularDataWithStrings WHERE ReportName = 'InputVerificationandResultsSummary' "
+                                       "AND TableName = '{}' AND RowName = '{}' AND ColumnName = 'Plug and Process'",
+                                       table,
+                                       row);
+        EXPECT_DOUBLE_EQ(density, execAndReturnFirstDouble(query)) << table << ", " << row;
     }
 }
 
@@ -6373,10 +6413,10 @@ TEST_F(EnergyPlusFixture, OutputReportTabular_GatherHeatGainReport)
     state->dataOutRptPredefined->reportName.allocate(1);
     state->dataOutRptPredefined->reportName(state->dataOutRptPredefined->pdrSensibleGain).show = true;
 
-    state->dataHVACGlobal->TimeStepSys = 10.0;
+    state->dataHVACGlobal->TimeStepSys = 0.125;
     state->dataHVACGlobal->TimeStepSysSec = state->dataHVACGlobal->TimeStepSys * Constant::rSecsInHour;
 
-    state->dataGlobal->TimeStepZone = 20.0;
+    state->dataGlobal->TimeStepZone = 0.25;
 
     state->dataHeatBal->ZonePreDefRep.allocate(1);
     state->dataDefineEquipment->AirDistUnit.allocate(1);
@@ -6399,12 +6439,41 @@ TEST_F(EnergyPlusFixture, OutputReportTabular_GatherHeatGainReport)
     state->dataHeatBal->ZoneWinHeatLossRepEnergy.allocate(1);
     state->dataHeatBal->ZoneWinHeatLossRepEnergy = 0.0;
 
+    state->dataHeatBal->ZoneWinHeatGainRep.allocate(1);
+    state->dataHeatBal->ZoneWinHeatLossRep.allocate(1);
+    state->dataHeatBal->ZoneWinHeatGainRep = 0.0;
+    state->dataHeatBal->ZoneWinHeatLossRep = 0.0;
+
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    state->dataHeatBal->Zone(1).spaceIndexes.push_back(1);
+    state->dataHeatBal->spaceIntGainDevices.allocate(1);
+    auto &gains = state->dataHeatBal->spaceIntGainDevices(1);
+    gains.numberOfDevices = 2;
+    gains.device.allocate(2);
+    gains.device(1).CompType = IntGainType::ElectricEquipmentITELiquidCooled;
+    gains.device(1).ConvectGainRate = 200.0;
+    gains.device(2).CompType = IntGainType::CoilCoolingITEColdPlate;
+    gains.device(2).ConvectGainRate = 0.0;
+
+    state->dataHeatBal->ZnAirRpt(1).SumMCpDTsystem = 10.0;
     GatherHeatGainReport(*state, OutputProcessor::TimeStepType::System);
 
-    EXPECT_EQ(1.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqHt);
+    EXPECT_EQ(11.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqHt);
     EXPECT_EQ(0.0 * state->dataHVACGlobal->TimeStepSysSec, state->dataHeatBal->ZonePreDefRep(1).SHGSAnZoneEqCl);
     EXPECT_EQ(1000.0, state->dataHeatBal->ZonePreDefRep(1).SHGSAnHvacATUHt);
     EXPECT_EQ(-2000.0, state->dataHeatBal->ZonePreDefRep(1).SHGSAnHvacATUCl);
+
+    // The plate releases 600 W only during the second half of the zone timestep.
+    gains.device(2).ConvectGainRate = 600.0;
+    state->dataHeatBal->ZnAirRpt(1).SumMCpDTsystem = -10.0;
+    GatherHeatGainReport(*state, OutputProcessor::TimeStepType::System);
+
+    auto const &zone = state->dataHeatBal->ZonePreDefRep(1);
+    EXPECT_DOUBLE_EQ((200.0 + 800.0) * state->dataHVACGlobal->TimeStepSysSec, zone.SHGSAnEquipAdd);
+    EXPECT_DOUBLE_EQ(200.0, zone.SHGSHtEquipAdd);
+    EXPECT_DOUBLE_EQ(800.0, zone.SHGSClEquipAdd);
+    EXPECT_DOUBLE_EQ(200.0, state->dataHeatBal->BuildingPreDefRep.SHGSHtEquipAdd);
+    EXPECT_DOUBLE_EQ(800.0, state->dataHeatBal->BuildingPreDefRep.SHGSClEquipAdd);
 }
 
 TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_8317_ValidateOutputTableMonthly)
@@ -9104,6 +9173,14 @@ TEST_F(SQLiteFixture, WriteVeriSumSpaceTables_Test)
     state->dataHeatBal->ZoneITEq(1).spaceIndex = 2;
     state->dataHeatBal->ZoneITEq(1).DesignTotalPower = 5;
 
+    state->dataHeatBal->ZoneITELiquidCooled.allocate(1);
+    auto &rack = state->dataHeatBal->ZoneITELiquidCooled(1);
+    rack.ZonePtr = 2;
+    rack.spaceIndex = 2;
+    rack.DesignTotalPower = 15.0;
+    rack.Multiplier = 3.0;
+    state->dataHeatBal->spaceTypes(1) = "General";
+
     state->dataHeatBal->Zone(1).Name = "Zone_1";
     state->dataHeatBal->Zone(2).Name = "Zone_2";
     state->dataHeatBal->space(1).Name = "Zone_Space_1";
@@ -9125,6 +9202,13 @@ TEST_F(SQLiteFixture, WriteVeriSumSpaceTables_Test)
     state->dataHeatBal->space(2).FloorArea = 100.0;
 
     OutputReportTabular::writeVeriSumSpaceTables(*state, style);
+
+    EXPECT_DOUBLE_EQ(0.50,
+                     execAndReturnFirstDouble("SELECT Value FROM TabularDataWithStrings WHERE TableName='Space Summary' "
+                                              "AND RowName='Zone_Space_2' AND ColumnName='Plug and Process'"));
+    EXPECT_DOUBLE_EQ(0.25,
+                     execAndReturnFirstDouble("SELECT Value FROM TabularDataWithStrings WHERE TableName='Space Type Summary' "
+                                              "AND RowName='General' AND ColumnName='Plug and Process'"));
 
     auto tabularData = queryResult("SELECT * FROM TabularData;", "TabularData");
     auto strings = queryResult("SELECT * FROM Strings;", "Strings");
