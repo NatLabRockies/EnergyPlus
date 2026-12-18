@@ -8459,7 +8459,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalHeatingCyclingFanAirFlo
 }
 
 // Verify compressor lockout uses the heating coil's own condenser inlet node or placement zone,
-// not the unitary system's condenser node, which comes from the cooling coil.
+// not only the unitary system's condenser node, which comes from the cooling coil.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutUsesHeatingCoilTemperature)
 {
     state->init_state(*state);
@@ -8488,6 +8488,20 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutUsesHeatingCoilTemp
     EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
     dxCoil.CondenserInletNodeNum(1) = 2;
     EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+
+    // calcUnitaryHeatingSystem also locks a multi-speed coil out from the unitary system's condenser node, so the colder of the two governs.
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXMultiSpeed;
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataLoopNodes->Node(1).Press = state->dataLoopNodes->DefaultNodeValues.Press; // unconnected: falls back to weather data
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataEnvrn->OutDryBulbTemp = 0.0;
+    EXPECT_FALSE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataLoopNodes->Node(2).Temp = -6.0; // the heating coil's own node alone still locks it out
+    EXPECT_TRUE(thisSys.dxHeatingCompressorUnavailable(*state));
+    state->dataLoopNodes->Node(2).Temp = 5.0;
+    state->dataLoopNodes->Node(1).Press = 100000.0;
+    state->dataEnvrn->OutDryBulbTemp = -10.0;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
 
     // A heating coil placed in a zone uses that zone's air temperature.
     state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);

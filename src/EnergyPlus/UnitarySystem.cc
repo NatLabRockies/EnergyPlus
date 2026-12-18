@@ -11536,7 +11536,20 @@ namespace UnitarySystems {
                 outdoorDryBulb = state.dataZoneTempPredictorCorrector->zoneHeatBalance(dxCoil.SecZonePtr).ZT;
             }
             // DXCoils single- and multi-speed coils run only above the minimum.
-            return outdoorDryBulb <= this->m_MinOATCompressorHeating;
+            if (outdoorDryBulb <= this->m_MinOATCompressorHeating) {
+                return true;
+            }
+            if (this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed) {
+                // calcUnitaryHeatingSystem also locks a multi-speed coil out from the unitary system's condenser node, which comes from the
+                // cooling coil; the compressor runs only when both temperatures are above the minimum.
+                Real64 unitaryOutdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
+                if (this->m_CondenserNodeNum != 0 &&
+                    state.dataLoopNodes->Node(this->m_CondenserNodeNum).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
+                    unitaryOutdoorDryBulb = state.dataLoopNodes->Node(this->m_CondenserNodeNum).Temp;
+                }
+                return unitaryOutdoorDryBulb <= this->m_MinOATCompressorHeating;
+            }
+            return false;
         }
         // Water-to-air heat pump coils have no outdoor compressor limit.
         return false;
