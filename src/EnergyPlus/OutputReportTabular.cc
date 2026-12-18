@@ -8087,9 +8087,8 @@ void WriteBEPSTable(EnergyPlusData &state)
         tableBody = "";
 
         // compute the net amount of electricity received from the utility which
-        // is the amount purchased less the amount sold to the utility. Note that
-        // previously these variables were converted into GJ so now we don't need
-        // to do any conversion
+        // is the amount purchased less the amount sold to the utility. Use the
+        // unconverted values: the converted ones are in kWh for InchPoundExceptElectricity
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const totalSiteEnergyUse =
             (ort->gatherTotalsBEPS(1) + ort->gatherTotalsBEPS(2) + ort->gatherTotalsBEPS(3) + ort->gatherTotalsBEPS(4) + ort->gatherTotalsBEPS(5) +
@@ -8098,14 +8097,14 @@ void WriteBEPSTable(EnergyPlusData &state)
             largeConversionFactor; // electricity | natural gas | district cooling | district heating water | district heating steam | gasoline |
                                    // diesel | coal | Fuel Oil No1 | Fuel Oil No2 | propane | otherfuel1 | otherfuel2
 
-        Real64 const netElecPurchasedSold = ort->gatherElecPurchased - ort->gatherElecSurplusSold;
+        Real64 const netElecPurchasedSold = (gtElecPUrchased - gtElecSurplusSold) / largeConversionFactor;
 
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const netSiteEnergyUse =
             netElecPurchasedSold + (ort->gatherTotalsBEPS(2) + ort->gatherTotalsBEPS(3) + ort->gatherTotalsBEPS(4) + ort->gatherTotalsBEPS(5) +
                                     ort->gatherTotalsBEPS(6) + ort->gatherTotalsBEPS(8) + ort->gatherTotalsBEPS(9) + ort->gatherTotalsBEPS(10) +
                                     ort->gatherTotalsBEPS(11) + ort->gatherTotalsBEPS(12) + ort->gatherTotalsBEPS(13) + ort->gatherTotalsBEPS(14)) /
-                                       largeConversionFactor; // electricity (already in GJ) | natural gas | district cooling |
+                                       largeConversionFactor; // electricity (already converted) | natural gas | district cooling |
                                                               // district heating water | district heating steam | gasoline | diesel | coal | Fuel Oil
                                                               // No1 | Fuel Oil No2 | propane | otherfuel1 | otherfuel2
 
