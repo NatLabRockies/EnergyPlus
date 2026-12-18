@@ -8209,6 +8209,10 @@ namespace UnitarySystems {
             SupHeaterLoad = 0.0;
             this->m_SuppHeatPartLoadFrac = 0.0;
         }
+        if (this->supplementalAirflowNeedsFirstIterationRequest(state, FirstHVACIteration)) {
+            // Request full on-cycle airflow; the coil still has no load, and later iterations cycle the fan at the supplemental fraction.
+            this->m_SuppHeatPartLoadFrac = 1.0;
+        }
 
         this->calcUnitarySystemToLoad(state,
                                       AirLoopNum,
@@ -11596,6 +11600,14 @@ namespace UnitarySystems {
         return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
                state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->supplementalCoilAvailable(state) &&
                !this->supplementalCoilUsesFluidFlowFraction() && this->dxHeatingCompressorUnavailable(state);
+    }
+
+    bool UnitarySys::supplementalAirflowNeedsFirstIterationRequest(EnergyPlusData &state, bool const FirstHVACIteration) const
+    {
+        // Supplemental heat is not calculated on the first HVAC iteration, so during DX heating lockout the cycling fan would request
+        // zero airflow there. The air loop sets its maximum available flows from that iteration: the zone splitter divides them
+        // equally among its outlets and the outdoor air controller closes, limiting every later iteration in the timestep.
+        return FirstHVACIteration && this->supplementalHeatNeedsZeroFlowDemand(state);
     }
 
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,

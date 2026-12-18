@@ -8892,6 +8892,88 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilAtFullCapacity)
     EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
 }
 
+// Supplemental heat is not calculated on the first HVAC iteration, but the air loop sets its maximum available flows there.
+// During DX heating lockout the unit must request full on-cycle airflow and outdoor air on that iteration, or the zone splitter
+// divides a near-zero flow equally among zones and the outdoor air controller closes for the rest of the timestep.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_DXHeatingLockoutRequestsFullAirFlowOnFirstIteration)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(3);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.OAMixerExists = true;
+    thisSys.m_OAMixerNodes[0] = 2; // outdoor air inlet
+    thisSys.m_OAMixerNodes[1] = 3; // relief
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_FanExists = true;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectric;
+    thisSys.m_SuppHeatCoilIndex = 1;
+    state->dataHeatingCoils->HeatingCoil.allocate(1);
+    state->dataHeatingCoils->HeatingCoil(1).availSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_MaxOATSuppHeat = 20.0;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataEnvrn->OutDryBulbTemp = -10.0; // compressor locked out
+    state->dataUnitarySystems->HeatingLoad = true;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    auto resetFlows = [&]() {
+        state->dataUnitarySystems->CompOnMassFlow = 1.0;
+        state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+        state->dataUnitarySystems->CompOffMassFlow = 0.0;
+        state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+        state->dataUnitarySystems->OACompOnMassFlow = 0.2;
+        state->dataUnitarySystems->OACompOffMassFlow = 0.2;
+    };
+
+    // Later iterations cycle the fan at the supplemental fraction, so the first iteration is the only one that requests full airflow.
+    EXPECT_TRUE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, false));
+
+    // The first-iteration request is full on-cycle airflow with its outdoor air.
+    thisSys.m_SuppHeatPartLoadFrac = 1.0;
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(1.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.2, state->dataLoopNodes->Node(2).MassFlowRate);
+
+    // Without it, the first iteration's zero supplemental fraction requests no airflow and no outdoor air.
+    thisSys.m_SuppHeatPartLoadFrac = 0.0;
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, state->dataLoopNodes->Node(2).MassFlowRate);
+
+    // No request when supplemental heat will not run the fan: compressor available, coil above its outdoor limit, or coil scheduled off.
+    state->dataEnvrn->OutDryBulbTemp = 5.0;
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+    state->dataEnvrn->OutDryBulbTemp = -10.0;
+    thisSys.m_MaxOATSuppHeat = -15.0;
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+    thisSys.m_MaxOATSuppHeat = 20.0;
+    state->dataHeatingCoils->HeatingCoil(1).availSched = Sched::GetScheduleAlwaysOff(*state);
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+    state->dataHeatingCoils->HeatingCoil(1).availSched = Sched::GetScheduleAlwaysOn(*state);
+
+    // No request without a heating load, or with a continuous fan.
+    state->dataUnitarySystems->HeatingLoad = false;
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+    state->dataUnitarySystems->HeatingLoad = true;
+    thisSys.m_FanOpMode = HVAC::FanOp::Continuous;
+    EXPECT_FALSE(thisSys.supplementalAirflowNeedsFirstIterationRequest(*state, true));
+}
+
 // A cycling unit without an internal supplemental coil must stop its fan when DX heating is unavailable or locked out.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingFanStopsWhenDXHeatingUnavailableWithoutSupplementalCoil)
 {

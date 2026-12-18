@@ -797,6 +797,10 @@ namespace UnitarySystems {
         // True when zero airflow under a heating load comes from an unavailable DX coil while supplemental heat can still run the fan.
         bool supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const;
 
+        // True on the first HVAC iteration when supplemental heat will need the cycling fan, so full on-cycle airflow is requested
+        // before the air loop sets its maximum available flows.
+        bool supplementalAirflowNeedsFirstIterationRequest(EnergyPlusData &state, bool const FirstHVACIteration) const;
+
         void setAverageAirFlow(EnergyPlusData &state,
                                Real64 const PartLoadRatio, // unit part load ratio
                                Real64 &OnOffAirFlowRatio   // ratio of compressor ON airflow to AVERAGE airflow over timestep
