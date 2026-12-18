@@ -20337,12 +20337,15 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_ZoneOrderTest)
 
     SimulationManager::ManageSimulation(*state); // run the design day over the warmup period (24 hrs, 25 days)
 
-    // Crawlspace_Unit1
-    state->afn->AirflowNetworkNodeData(1).EPlusNodeNum = 0;
-    // LIving_Unit1
-    state->afn->AirflowNetworkNodeData(2).EPlusNodeNum = 4;
-    // Attic_Unit1
-    state->afn->AirflowNetworkNodeData(3).EPlusNodeNum = 0;
+    int const crawlspaceNode = Util::FindItemInList("CRAWLSPACE_UNIT1", state->afn->AirflowNetworkNodeData);
+    int const livingNode = Util::FindItemInList("LIVING_UNIT1", state->afn->AirflowNetworkNodeData);
+    int const atticNode = Util::FindItemInList("ATTIC_UNIT1", state->afn->AirflowNetworkNodeData);
+    ASSERT_GT(crawlspaceNode, 0);
+    ASSERT_GT(livingNode, 0);
+    ASSERT_GT(atticNode, 0);
+    state->afn->AirflowNetworkNodeData(crawlspaceNode).EPlusNodeNum = 0;
+    state->afn->AirflowNetworkNodeData(livingNode).EPlusNodeNum = 4;
+    state->afn->AirflowNetworkNodeData(atticNode).EPlusNodeNum = 0;
 
     // Check that the validation fails if the AFN exhaust fan is not well setup
     state->afn->MultizoneCompExhaustFanData(1).InletNode = 6;
