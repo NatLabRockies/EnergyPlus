@@ -590,6 +590,8 @@ namespace UnitarySystems {
             int m_SuppHeatCoilSensPLRIterIndex = 0; // used in supp heat coil calculations
             int m_SuppHeatCoilSensPLRFail = 0;      // used in supp heat coil calculations
             int m_SuppHeatCoilSensPLRFailIndex = 0; // used in supp heat coil calculations
+            int m_SuppFanRuntimeIter = 0;           // used in supplemental fan runtime reconciliation
+            int m_SuppFanRuntimeIterIndex = 0;      // used in supplemental fan runtime reconciliation
             int m_LatMaxIterIndex = 0;              // used in PLR calculations for moisture load
             int m_LatRegulaFalsiFailedIndex = 0;    // used in PLR calculations for moisture load
         };
@@ -779,6 +781,26 @@ namespace UnitarySystems {
                                   Real64 &OnOffAirFlowRatio, // ratio of coil on to coil off air flow rate
                                   Real64 const PartLoadRatio // coil part-load ratio
         );
+
+        // True when a DX heating coil is scheduled off or its compressor is locked out by outdoor temperature.
+        bool dxHeatingCompressorUnavailable(EnergyPlusData &state) const;
+
+        // True when the supplemental heating coil exists and its availability schedule is on.
+        bool supplementalCoilAvailable(EnergyPlusData &state) const;
+
+        // True when the supplemental heating coil is a water or steam coil, whose part-load fraction is a fluid flow fraction.
+        bool supplementalCoilUsesFluidFlowFraction() const;
+
+        // Set the supplemental fraction, and a multistage coil's stage, that setAverageAirFlow reads, from a supplemental load and the
+        // coil's nominal capacities, so cycling airflow follows that load rather than the stage ratio a previous coil simulation left.
+        void requestSupplementalAirflow(EnergyPlusData &state, Real64 suppLoad);
+
+        // True when zero airflow under a heating load comes from an unavailable DX coil while supplemental heat can still run the fan.
+        bool supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const;
+
+        // True on the first HVAC iteration when supplemental heat will need the cycling fan, so full on-cycle airflow is requested
+        // before the air loop sets its maximum available flows.
+        bool supplementalAirflowNeedsFirstIterationRequest(EnergyPlusData &state, bool const FirstHVACIteration) const;
 
         void setAverageAirFlow(EnergyPlusData &state,
                                Real64 const PartLoadRatio, // unit part load ratio

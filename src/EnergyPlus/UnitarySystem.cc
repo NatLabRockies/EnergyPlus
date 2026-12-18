@@ -8113,6 +8113,8 @@ namespace UnitarySystems {
                                          this->DesignMaxOutletTemp);
 
         // will not be running supplemental heater on this CALL (simulate with supplemental heater off)
+        // Clear the previous supplemental fraction so it cannot raise airflow during the primary-coil capacity trials.
+        this->m_SuppHeatPartLoadFrac = 0.0;
         Real64 FullSensibleOutput = 0.0;
         // using furnace module logic
         // first check to see if cycling fan with economizer can meet the load
@@ -8139,13 +8141,20 @@ namespace UnitarySystems {
             this->controlUnitarySystemOutput(
                 state, AirLoopNum, FirstHVACIteration, OnOffAirFlowRatio, ZoneLoad, FullSensibleOutput, HXUnitOn, CompressorOn);
         }
+        // Zero flow with the DX coil off must not clear the heating demand before supplemental heat can start the cycling fan.
         if (state.dataLoopNodes->Node(this->AirOutNode).MassFlowRate < HVAC::SmallMassFlow && this->m_sysType != SysType::PackagedAC &&
-            this->m_sysType != SysType::PackagedHP && this->m_sysType != SysType::PackagedWSHP) {
+            this->m_sysType != SysType::PackagedHP && this->m_sysType != SysType::PackagedWSHP && !this->supplementalHeatNeedsZeroFlowDemand(state)) {
             state.dataUnitarySystems->CoolingLoad = false;
             state.dataUnitarySystems->HeatingLoad = false;
             state.dataUnitarySystems->MoistureLoad = 0.0;
             this->m_CoolingPartLoadFrac = 0.0;
             this->m_HeatingPartLoadFrac = 0.0;
+            if (this->m_DXHeatingCoil && this->dxHeatingCompressorUnavailable(state)) {
+                // With HeatingLoad cleared, a retained speed above 1 would restore full no-load airflow in setAverageAirFlow.
+                this->m_HeatingSpeedNum = 0;
+                this->m_HeatingSpeedRatio = 0.0;
+                this->m_HeatingCycRatio = 0.0;
+            }
             if (this->CoolCoilFluidInletNode > 0) {
                 state.dataLoopNodes->Node(this->CoolCoilFluidInletNode).MassFlowRate = 0.0;
             }
@@ -8176,7 +8185,10 @@ namespace UnitarySystems {
 
         if (this->m_SuppCoilExists &&
             (state.dataUnitarySystems->HeatingLoad || state.dataUnitarySystems->CoolingLoad || state.dataUnitarySystems->MoistureLoad < 0.0)) {
-            if ((FullSensibleOutput < (state.dataUnitarySystems->QToHeatSetPt - HVAC::SmallLoad)) && !FirstHVACIteration) {
+            // Apply the supplemental coil's outdoor limit before its fraction can request fan airflow; retain dehumidification reheat.
+            if ((FullSensibleOutput < (state.dataUnitarySystems->QToHeatSetPt - HVAC::SmallLoad)) && !FirstHVACIteration &&
+                (state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat ||
+                 (state.dataUnitarySystems->MoistureLoad < 0.0 && this->m_CoolingPartLoadFrac > 0.0))) {
                 SupHeaterLoad = max(0.0, state.dataUnitarySystems->QToHeatSetPt - FullSensibleOutput);
                 this->m_SupHeaterLoad = 0.0;
                 // what does this line even do? I know we want the supplemental heater on only if there is a dehum load,
@@ -8197,6 +8209,18 @@ namespace UnitarySystems {
             SupHeaterLoad = 0.0;
             this->m_SuppHeatPartLoadFrac = 0.0;
         }
+        if (this->supplementalAirflowNeedsFirstIterationRequest(state, FirstHVACIteration)) {
+            // Request full on-cycle airflow; the coil still has no load, and later iterations cycle the fan at the supplemental fraction.
+            this->m_SuppHeatPartLoadFrac = 1.0;
+        }
+        // With the DX compressor unavailable, supplemental heat alone sets the cycling airflow (see setAverageAirFlow).
+        // An EMS supplemental stage override fixes the coil's output, so there is no load to solve for.
+        bool const suppHeatSetsAirflow = this->m_SuppCoilExists && SupHeaterLoad > 0.0 && !this->m_SimASHRAEModel &&
+                                         state.dataUnitarySystems->MoistureLoad >= 0.0 && this->m_DesignSuppHeatingCapacity > 0.0 &&
+                                         !this->m_EMSOverrideSuppCoilSpeedNumOn && this->supplementalHeatNeedsZeroFlowDemand(state);
+        if (suppHeatSetsAirflow) {
+            this->requestSupplementalAirflow(state, SupHeaterLoad);
+        }
 
         this->calcUnitarySystemToLoad(state,
                                       AirLoopNum,
@@ -8210,6 +8234,46 @@ namespace UnitarySystems {
                                       HeatCoilLoad,
                                       SupHeaterLoad,
                                       CompressorOn);
+        // The primary-only trial had no airflow, so SupHeaterLoad excludes what the cycling fan's airflow adds once supplemental heat
+        // starts it: fan heat, and inlet air that may be colder than the zone. Solve for the supplemental load that meets the load.
+        // Delivered output need not rise in proportion to that load: a multistage coil's first stage can lose more to cold inlet air
+        // than it adds, and the maximum supply air temperature caps output at full airflow. So bracket the solution instead of rescaling.
+        if (suppHeatSetsAirflow) {
+            Real64 const requiredOutput = state.dataUnitarySystems->QToHeatSetPt - FullSensibleOutput;
+            auto suppOutputResidual = [&](Real64 const suppLoad) {
+                this->requestSupplementalAirflow(state, suppLoad);
+                this->calcUnitarySystemToLoad(state,
+                                              AirLoopNum,
+                                              FirstHVACIteration,
+                                              CoolPLR,
+                                              HeatPLR,
+                                              OnOffAirFlowRatio,
+                                              sysOutputProvided,
+                                              latOutputProvided,
+                                              HXUnitOn,
+                                              HeatCoilLoad,
+                                              suppLoad,
+                                              CompressorOn);
+                return sysOutputProvided - FullSensibleOutput - requiredOutput;
+            };
+            Real64 const residual = sysOutputProvided - FullSensibleOutput - requiredOutput;
+            Real64 const maxSuppLoad = this->m_DesignSuppHeatingCapacity;
+            if (std::abs(residual) > HVAC::SmallLoad && (residual > 0.0 || SupHeaterLoad < maxSuppLoad)) {
+                if (residual < 0.0 && suppOutputResidual(maxSuppLoad) <= 0.0) {
+                    // Full capacity cannot meet the load.
+                    SupHeaterLoad = maxSuppLoad;
+                } else {
+                    // Short of the load, search up to capacity; past it (fan heat), search down to no supplemental heat.
+                    Real64 const lowerLoad = (residual < 0.0) ? SupHeaterLoad : 0.0;
+                    Real64 const upperLoad = (residual < 0.0) ? maxSuppLoad : SupHeaterLoad;
+                    constexpr int maxIterations = 50;
+                    int solverFlag = 0;
+                    General::SolveRoot(state, HVAC::SmallLoad, maxIterations, solverFlag, SupHeaterLoad, suppOutputResidual, lowerLoad, upperLoad);
+                }
+            }
+            // The coil simulation and any search leave a fraction the outlet temperature check below must not use for airflow.
+            this->requestSupplementalAirflow(state, SupHeaterLoad);
+        }
         // Why need this second run?
         // check supplemental heating coil outlet temp based on maximum allowed
         if (this->m_SuppCoilExists) {
@@ -11459,6 +11523,137 @@ namespace UnitarySystems {
         this->setAverageAirFlow(state, PartLoadRatio, OnOffAirFlowRatio);
     }
 
+    bool UnitarySys::dxHeatingCompressorUnavailable(EnergyPlusData &state) const
+    {
+        if (!this->m_DXHeatingCoil) {
+            return false;
+        }
+        if (this->m_heatingCoilAvailSched != nullptr && this->m_heatingCoilAvailSched->getCurrentVal() <= 0.0) {
+            return true;
+        }
+        // Match each heating coil's own outdoor-temperature selection: its condenser inlet node, or the zone it is placed in.
+        Real64 outdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
+        if (this->m_heatCoilType == HVAC::CoilType::HeatingDXVariableSpeed) {
+            int const condenserNode = state.dataVariableSpeedCoils->VarSpeedCoil(this->m_HeatingCoilIndex).CondenserInletNodeNum;
+            if (condenserNode > 0) {
+                outdoorDryBulb = state.dataLoopNodes->Node(condenserNode).Temp;
+            }
+            // Variable-speed coils still run at the minimum.
+            return outdoorDryBulb < this->m_MinOATCompressorHeating;
+        }
+        if (this->m_heatCoilType == HVAC::CoilType::HeatingDXSingleSpeed || this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed) {
+            auto const &dxCoil = state.dataDXCoils->DXCoil(this->m_HeatingCoilIndex);
+            int const condenserNode = dxCoil.CondenserInletNodeNum(1);
+            if (condenserNode > 0 && state.dataLoopNodes->Node(condenserNode).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
+                outdoorDryBulb = state.dataLoopNodes->Node(condenserNode).Temp;
+            }
+            if (dxCoil.IsSecondaryDXCoilInZone) {
+                outdoorDryBulb = state.dataZoneTempPredictorCorrector->zoneHeatBalance(dxCoil.SecZonePtr).ZT;
+            }
+            // DXCoils single- and multi-speed coils run only above the minimum.
+            if (outdoorDryBulb <= this->m_MinOATCompressorHeating) {
+                return true;
+            }
+            if (this->m_heatCoilType == HVAC::CoilType::HeatingDXMultiSpeed) {
+                // calcUnitaryHeatingSystem also locks a multi-speed coil out from the unitary system's condenser node, which comes from the
+                // cooling coil; the compressor runs only when both temperatures are above the minimum.
+                Real64 unitaryOutdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
+                if (this->m_CondenserNodeNum != 0 &&
+                    state.dataLoopNodes->Node(this->m_CondenserNodeNum).Press != state.dataLoopNodes->DefaultNodeValues.Press) {
+                    unitaryOutdoorDryBulb = state.dataLoopNodes->Node(this->m_CondenserNodeNum).Temp;
+                }
+                return unitaryOutdoorDryBulb <= this->m_MinOATCompressorHeating;
+            }
+            return false;
+        }
+        // Water-to-air heat pump coils have no outdoor compressor limit.
+        return false;
+    }
+
+    bool UnitarySys::supplementalCoilAvailable(EnergyPlusData &state) const
+    {
+        if (!this->m_SuppCoilExists) {
+            return false;
+        }
+        Sched::Schedule const *availSched = nullptr;
+        switch (this->m_suppHeatCoilType) {
+        case HVAC::CoilType::HeatingGasOrOtherFuel:
+        case HVAC::CoilType::HeatingElectric:
+        case HVAC::CoilType::HeatingElectricMultiStage:
+        case HVAC::CoilType::HeatingDesuperheater: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        case HVAC::CoilType::HeatingWater: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataWaterCoils->WaterCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        case HVAC::CoilType::HeatingSteam: {
+            if (this->m_SuppHeatCoilIndex > 0) {
+                availSched = state.dataSteamCoils->SteamCoil(this->m_SuppHeatCoilIndex).availSched;
+            }
+        } break;
+        default:
+            break;
+        }
+        // A supplemental coil scheduled off delivers no heat, so it must not hold the cycling fan on.
+        return availSched == nullptr || availSched->getCurrentVal() > 0.0;
+    }
+
+    bool UnitarySys::supplementalCoilUsesFluidFlowFraction() const
+    {
+        // A water or steam coil's fraction is its fluid flow fraction, and with a cycling fan the coil takes that same fraction as the
+        // fan's runtime. Sizing the fan's runtime from the fraction would make the two inconsistent, so these coils keep the existing airflow.
+        return this->m_SuppCoilExists &&
+               (this->m_suppHeatCoilType == HVAC::CoilType::HeatingWater || this->m_suppHeatCoilType == HVAC::CoilType::HeatingSteam);
+    }
+
+    void UnitarySys::requestSupplementalAirflow(EnergyPlusData &state, Real64 const suppLoad)
+    {
+        // calcUnitarySystemToLoad sets airflow before it simulates the supplemental coil, and only that simulation sets a multistage
+        // coil's stage and ratio, which the maximum supply air temperature can also reduce. Derive both from the load instead.
+        if (suppLoad <= 0.0 || this->m_DesignSuppHeatingCapacity <= 0.0) {
+            this->m_SuppHeatPartLoadFrac = 0.0;
+            return;
+        }
+        if (this->m_NumOfSpeedSuppHeating <= 1) {
+            this->m_SuppHeatPartLoadFrac = min(1.0, suppLoad / this->m_DesignSuppHeatingCapacity);
+            return;
+        }
+        auto const &suppCoil = state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex);
+        // Like calcMultiStageSuppCoilStageByLoad, select the lowest stage whose capacity meets the load.
+        int stage = 1;
+        while (stage < this->m_NumOfSpeedSuppHeating && suppCoil.MSNominalCapacity(stage) < suppLoad) {
+            ++stage;
+        }
+        Real64 const lowerCapacity = (stage > 1) ? suppCoil.MSNominalCapacity(stage - 1) : 0.0;
+        Real64 const stageCapacity = suppCoil.MSNominalCapacity(stage) - lowerCapacity;
+        this->m_SuppHeatingSpeedNum = stage;
+        this->m_SuppHeatPartLoadFrac = (stageCapacity > 0.0) ? min(1.0, (suppLoad - lowerCapacity) / stageCapacity) : 1.0;
+    }
+
+    bool UnitarySys::supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const
+    {
+        // Only an unavailable DX coil explains zero flow under a heating load; a scheduled-off unit or fan must still shut down.
+        bool const fanCanRun = this->m_sysAvailSched->getCurrentVal() > 0.0 &&
+                               ((this->m_FanExists ? this->m_fanAvailSched->getCurrentVal() > 0.0 : true) || state.dataHVACGlobal->TurnFansOn) &&
+                               !state.dataHVACGlobal->TurnFansOff;
+        // Above its outdoor limit the supplemental coil cannot run either, so the unit must shut down and clear its heating state.
+        return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
+               state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->supplementalCoilAvailable(state) &&
+               !this->supplementalCoilUsesFluidFlowFraction() && this->dxHeatingCompressorUnavailable(state);
+    }
+
+    bool UnitarySys::supplementalAirflowNeedsFirstIterationRequest(EnergyPlusData &state, bool const FirstHVACIteration) const
+    {
+        // Supplemental heat is not calculated on the first HVAC iteration, so during DX heating lockout the cycling fan would request
+        // zero airflow there. The air loop sets its maximum available flows from that iteration: the zone splitter divides them
+        // equally among its outlets and the outdoor air controller closes, limiting every later iteration in the timestep.
+        return FirstHVACIteration && this->supplementalHeatNeedsZeroFlowDemand(state);
+    }
+
     void UnitarySys::setAverageAirFlow(EnergyPlusData &state,
                                        Real64 const PartLoadRatio, // unit part load ratio
                                        Real64 &OnOffAirFlowRatio   // ratio of compressor ON airflow to AVERAGE airflow over timestep
@@ -11491,6 +11686,40 @@ namespace UnitarySystems {
             localFanPartLoadRatio = this->m_EconoPartLoadRatio;
         }
         int SpeedNum = max(this->m_CoolingSpeedNum, this->m_HeatingSpeedNum, this->m_EconoSpeedNum);
+        // Stop retained DX heating requests from running a cycling fan when the compressor is unavailable.
+        // Supplemental heat can still require airflow through the same unitary system.
+        // Limit both adjustments to heating: during dehumidification reheat the DX cooling coil divides average airflow by its own PLR.
+        // Water and steam supplemental coils keep the existing airflow (see supplementalCoilUsesFluidFlowFraction).
+        if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
+            state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
+            !this->supplementalCoilUsesFluidFlowFraction()) {
+            if (this->m_DXHeatingCoil) {
+                // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
+                if (this->dxHeatingCompressorUnavailable(state)) {
+                    localFanPartLoadRatio = this->m_EconoPartLoadRatio;
+                    // Use full heating airflow only during the on cycle, with zero off-cycle flow; ignore the retained DX speed.
+                    SpeedNum = 1;
+                    state.dataUnitarySystems->CompOnMassFlow = this->MaxHeatAirMassFlow;
+                    state.dataUnitarySystems->CompOnFlowRatio = this->m_HeatingFanSpeedRatio;
+                    state.dataUnitarySystems->CompOffMassFlow = 0.0;
+                    state.dataUnitarySystems->CompOffFlowRatio = 0.0;
+                    // Outdoor air must stop with the supply air, or the OA mixer would draw more outdoor air than the unit supplies.
+                    state.dataUnitarySystems->OACompOffMassFlow = 0.0;
+                    state.dataUnitarySystems->m_massFlow1 = state.dataUnitarySystems->CompOnMassFlow;
+                    state.dataUnitarySystems->m_massFlow2 = 0.0;
+                }
+            }
+            if (this->m_SuppCoilExists && this->supplementalCoilAvailable(state)) {
+                // Supplemental heat still needs the shared fan while the primary DX compressor is unavailable.
+                // Above stage 1 a multistage coil's fraction is the speed ratio between stages; the fan then runs for the whole step.
+                // The fraction is load over design capacity and can exceed 1 for an undersized coil; the fan cannot run longer than the step.
+                Real64 suppFanPartLoadRatio = min(1.0, max(0.0, this->m_SuppHeatPartLoadFrac));
+                if (this->m_NumOfSpeedSuppHeating > 1 && this->m_SuppHeatingSpeedNum > 1 && suppFanPartLoadRatio > 0.0) {
+                    suppFanPartLoadRatio = 1.0;
+                }
+                localFanPartLoadRatio = max(localFanPartLoadRatio, suppFanPartLoadRatio);
+            }
+        }
         int InletNode = this->AirInNode;
 
         if (SpeedNum > 1) {
@@ -11672,77 +11901,136 @@ namespace UnitarySystems {
             this->setAverageAirFlow(state, max(CoolPLR, HeatPLR), OnOffAirFlowRatio);
         }
 
-        // Call the series of components that simulate a Unitary System
-        if (this->ATMixerExists) {
-            // There is an air terminal mixer
-            if (this->ATMixerType == HVAC::MixerType::InletSide) { // if there is an inlet side air terminal mixer
-                // set the primary air inlet mass flow rate
-                state.dataLoopNodes->Node(this->m_ATMixerPriNode).MassFlowRate = min(
-                    state.dataLoopNodes->Node(this->m_ATMixerPriNode).MassFlowRateMaxAvail, state.dataLoopNodes->Node(this->AirInNode).MassFlowRate);
-                // now calculate the the mixer outlet conditions (and the secondary air inlet flow rate)
-                // the mixer outlet flow rate has already been set above (it is the "inlet" node flow rate)
-                SingleDuct::SimATMixer(state, this->m_ATMixerName, FirstHVACIteration, this->m_ATMixerIndex);
+        // Fan:OnOff and Fan:SystemModel (either speed control method) apply a parent-supplied PLF to their cycling runtime.
+        bool const cyclingPowerModel = this->m_FanExists && (state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::OnOff ||
+                                                             state.dataFans->fans(this->m_FanIndex)->type == HVAC::FanType::SystemModel);
+        // Only cycling power models with zero off-cycle airflow can use this capacity-fraction-to-runtime correction.
+        // Leave continuous-fan and ASHRAE control on their existing paths, and skip reconciliation when the supplemental coil has no load.
+        // Like the supplemental airflow request, apply it only to heating: CoolReheat airflow and fan runtime follow the cooling coil.
+        bool const correctSupplementalFanRuntime = this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling &&
+                                                   this->m_FanExists && this->m_SuppCoilExists && SuppCoilLoad > 0.0 && !this->m_SimASHRAEModel &&
+                                                   state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
+                                                   this->m_suppHeatCoilType == HVAC::CoilType::HeatingGasOrOtherFuel &&
+                                                   state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).PLFCurveIndex > 0 &&
+                                                   state.dataUnitarySystems->CompOffMassFlow == 0.0 && cyclingPowerModel;
+        Real64 supplementalRuntime = 0.0;
+        auto simulateFan = [&]() {
+            if (correctSupplementalFanRuntime) {
+                Real64 const requestedRuntime = state.dataUnitarySystems->m_runTimeFraction1;
+                Real64 const primaryPLF = max(0.7, state.dataHVACGlobal->OnOffFanPartLoadFraction);
+                Real64 heatingRuntime = HeatPLR;
+                Real64 coolingRuntime = CoolPLR;
+                // Actual single-speed DX RTF avoids both double correction and retained requests during compressor lockout.
+                // Other primary-coil models retain the existing request/PLF correction.
+                if (this->m_HeatCoilExists && this->m_heatCoilType == HVAC::CoilType::HeatingDXSingleSpeed) {
+                    heatingRuntime = state.dataDXCoils->DXCoil(this->m_HeatingCoilIndex).HeatingCoilRuntimeFraction;
+                } else if (this->m_DXHeatingCoil && (this->m_HeatCompPartLoadRatio == 0.0 || this->dxHeatingCompressorUnavailable(state))) {
+                    // Multi/variable-speed DX lockout can leave HeatPLR and speed requests nonzero; calcUnitaryHeatingSystem
+                    // also sets m_HeatCompPartLoadRatio to 1 above speed 1 regardless of lockout.
+                    heatingRuntime = 0.0;
+                } else {
+                    heatingRuntime = min(1.0, heatingRuntime / primaryPLF);
+                }
+                if (this->m_CoolCoilExists && this->m_coolCoilType == HVAC::CoilType::CoolingDXSingleSpeed) {
+                    coolingRuntime = state.dataDXCoils->DXCoil(this->m_CoolingCoilIndex).CoolingCoilRuntimeFraction;
+                } else {
+                    coolingRuntime = min(1.0, coolingRuntime / primaryPLF);
+                }
+                Real64 const primaryRuntime = max(heatingRuntime, coolingRuntime);
+                Real64 const fanRuntime = min(1.0, max({requestedRuntime, primaryRuntime, supplementalRuntime}));
+                // Supply one effective correction; do not divide a supplemental RTF by the primary PLF again.
+                state.dataHVACGlobal->OnOffFanPartLoadFraction = fanRuntime > 0.0 ? requestedRuntime / fanRuntime : 1.0;
             }
-        }
-        if (this->OAMixerExists) {
-            // the PTHP does one or the other, but why can't an OA Mixer exist with the AT Mixer?
-            // use of a blank std::string is not great here, but I'm not ready to change this API at the moment, so passing a static blank string is
-            // at least better than constructing a new string each time to call this function
-            MixedAir::SimOAMixer(state, blankStdString, this->OAMixerIndex);
-        }
-
-        if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru) {
             state.dataFans->fans(this->m_FanIndex)
                 ->simulate(state,
                            FirstHVACIteration,
                            state.dataUnitarySystems->FanSpeedRatio,
-                           _, // Pressure rise
-                           _, // Flow fraction
+                           _,
+                           _,
                            state.dataUnitarySystems->m_massFlow1,
                            state.dataUnitarySystems->m_runTimeFraction1,
                            state.dataUnitarySystems->m_massFlow2,
                            state.dataUnitarySystems->m_runTimeFraction2,
                            _);
-        }
+        };
 
-        if (this->m_CoolingCoilUpstream) {
-
-            if (this->m_CoolCoilExists) {
-                this->calcUnitaryCoolingSystem(
-                    state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
-            }
-            if (this->m_HeatCoilExists) {
-                // operate the heating coil without regard to coil outlet temperature
-                this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
-                if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
-                    Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
-                    Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
-                                                                      state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
-                    Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
-                    Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
-                    this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
-                    HeatCoilLoad = MaxHeatCoilLoad;
+        Real64 const requestedHeatCoilLoad = HeatCoilLoad;
+        Real64 const requestedSuppCoilLoad = SuppCoilLoad;
+        auto simulateComponents = [&]() {
+            // Reapply the original loads: a temperature-limited trial must not permanently lower later trial requests.
+            HeatCoilLoad = requestedHeatCoilLoad;
+            SuppCoilLoad = requestedSuppCoilLoad;
+            // Call the series of components that simulate a Unitary System
+            if (this->ATMixerExists) {
+                // There is an air terminal mixer
+                if (this->ATMixerType == HVAC::MixerType::InletSide) { // if there is an inlet side air terminal mixer
+                    // set the primary air inlet mass flow rate
+                    state.dataLoopNodes->Node(this->m_ATMixerPriNode).MassFlowRate =
+                        min(state.dataLoopNodes->Node(this->m_ATMixerPriNode).MassFlowRateMaxAvail,
+                            state.dataLoopNodes->Node(this->AirInNode).MassFlowRate);
+                    // now calculate the the mixer outlet conditions (and the secondary air inlet flow rate)
+                    // the mixer outlet flow rate has already been set above (it is the "inlet" node flow rate)
+                    SingleDuct::SimATMixer(state, this->m_ATMixerName, FirstHVACIteration, this->m_ATMixerIndex);
                 }
             }
+            if (this->OAMixerExists) {
+                // the PTHP does one or the other, but why can't an OA Mixer exist with the AT Mixer?
+                // use of a blank std::string is not great here, but I'm not ready to change this API at the moment, so passing a static blank string
+                // is at least better than constructing a new string each time to call this function
+                MixedAir::SimOAMixer(state, blankStdString, this->OAMixerIndex);
+            }
 
-            // If blow thru fan is used, the fan must be simulated after coil sets OnOffFanPartLoadFraction
-            if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru && state.dataHVACGlobal->OnOffFanPartLoadFraction < 1.0) {
-                state.dataFans->fans(this->m_FanIndex)
-                    ->simulate(state,
-                               FirstHVACIteration,
-                               state.dataUnitarySystems->FanSpeedRatio,
-                               _, // Pressure rise
-                               _, // Flow fraction
-                               state.dataUnitarySystems->m_massFlow1,
-                               state.dataUnitarySystems->m_runTimeFraction1,
-                               state.dataUnitarySystems->m_massFlow2,
-                               state.dataUnitarySystems->m_runTimeFraction2,
-                               _);
+            if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru) {
+                simulateFan();
+            }
+
+            if (this->m_CoolingCoilUpstream) {
 
                 if (this->m_CoolCoilExists) {
                     this->calcUnitaryCoolingSystem(
                         state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
                 }
+                if (this->m_HeatCoilExists) {
+                    // operate the heating coil without regard to coil outlet temperature
+                    this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
+                    if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
+                        Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
+                        Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
+                                                                          state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
+                        Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
+                        Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
+                        this->calcUnitaryHeatingSystem(
+                            state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
+                        HeatCoilLoad = MaxHeatCoilLoad;
+                    }
+                }
+
+                // If blow thru fan is used, the fan must be simulated after coil sets OnOffFanPartLoadFraction
+                if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru &&
+                    (state.dataHVACGlobal->OnOffFanPartLoadFraction < 1.0 || correctSupplementalFanRuntime)) {
+                    simulateFan();
+
+                    if (this->m_CoolCoilExists) {
+                        this->calcUnitaryCoolingSystem(
+                            state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
+                    }
+                    if (this->m_HeatCoilExists) {
+                        this->calcUnitaryHeatingSystem(
+                            state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
+                        if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
+                            Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
+                            Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
+                                                                              state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
+                            Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
+                            Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
+                            this->calcUnitaryHeatingSystem(
+                                state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
+                        }
+                    }
+                }
+
+            } else {
+
                 if (this->m_HeatCoilExists) {
                     this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
                     if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
@@ -11755,85 +12043,102 @@ namespace UnitarySystems {
                             state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
                     }
                 }
+                if (this->m_CoolCoilExists) {
+                    this->calcUnitaryCoolingSystem(
+                        state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
+                }
+
+                // If blow thru fan is used, the fan must be simulated after coil sets OnOffFanPartLoadFraction
+                if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru &&
+                    (state.dataHVACGlobal->OnOffFanPartLoadFraction < 1.0 || correctSupplementalFanRuntime)) {
+                    simulateFan();
+
+                    if (this->m_HeatCoilExists) {
+                        this->calcUnitaryHeatingSystem(
+                            state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
+                        if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
+                            Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
+                            Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
+                                                                              state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
+                            Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
+                            Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
+                            this->calcUnitaryHeatingSystem(
+                                state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
+                        }
+                    }
+                    if (this->m_CoolCoilExists) {
+                        this->calcUnitaryCoolingSystem(
+                            state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
+                    }
+                }
             }
 
+            if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::DrawThru) {
+                simulateFan();
+            }
+            if (this->m_SuppCoilExists) {
+                this->calcUnitarySuppHeatingSystem(state, FirstHVACIteration, SuppCoilLoad);
+                if ((state.dataLoopNodes->Node(this->SuppCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp) && this->m_SuppHeatPartLoadFrac > 0.0 &&
+                    !this->m_SimASHRAEModel) {
+                    // EMS override will ignore this recalculation.
+                    Real64 MDotAir = state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).MassFlowRate;
+                    Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).HumRat +
+                                                                      state.dataLoopNodes->Node(this->SuppCoilOutletNodeNum).HumRat));
+                    Real64 HCDeltaT = max(0.0, this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).Temp);
+                    Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
+                    this->calcUnitarySuppHeatingSystem(state, FirstHVACIteration, MaxHeatCoilLoad);
+                    SuppCoilLoad = MaxHeatCoilLoad;
+                }
+            }
+        };
+        if (correctSupplementalFanRuntime) {
+            // Reconcile fan heat and any supplemental outlet-temperature limit without changing requested airflow.
+            // Both placements leave the supplemental coil downstream of the fan; each pass uses the previous
+            // supplemental RTF and recomputes the primary coils before applying the next fan correction.
+            constexpr int maxIterations = 50;
+            Real64 previousFanPower = -1.0;
+            for (int iteration = 0; iteration < maxIterations; ++iteration) {
+                state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+                simulateComponents();
+                Real64 const nextRuntime = state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).RTF;
+                state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+                Real64 const requestedRuntime = state.dataUnitarySystems->m_runTimeFraction1;
+                Real64 const fanPower = state.dataFans->fans(this->m_FanIndex)->totalPower;
+                // Fan power must also settle because updated fan heat can change primary DX capacity and RTF.
+                if (std::abs(max(nextRuntime, requestedRuntime) - max(supplementalRuntime, requestedRuntime)) < 1.0e-6 &&
+                    std::abs(fanPower - previousFanPower) < 0.001) {
+                    break;
+                }
+                previousFanPower = fanPower;
+                supplementalRuntime = nextRuntime;
+                // This runs inside the part-load solvers, many times per timestep: report once, then summarize as a recurring warning.
+                if (iteration == maxIterations - 1 && !state.dataGlobal->WarmupFlag) {
+                    if (this->warnIndex.m_SuppFanRuntimeIter < 1) {
+                        ++this->warnIndex.m_SuppFanRuntimeIter;
+                        ShowWarningError(state,
+                                         std::format("{} - Iteration limit exceeded reconciling supplemental fan runtime for unit = {}",
+                                                     this->UnitType,
+                                                     this->Name));
+                        ShowContinueError(state, std::format("Supplemental heating coil runtime fraction = {:.4f}", supplementalRuntime));
+                        ShowContinueErrorTimeStamp(state, "The last runtime fraction will be used and the simulation continues. Occurrence info:");
+                    } else {
+                        ShowRecurringWarningErrorAtEnd(state,
+                                                       std::format("{} \"{}\" - Iteration limit exceeded reconciling supplemental fan runtime "
+                                                                   "error continues. Supplemental runtime fraction statistics follow.",
+                                                                   this->UnitType,
+                                                                   this->Name),
+                                                       this->warnIndex.m_SuppFanRuntimeIterIndex,
+                                                       supplementalRuntime,
+                                                       supplementalRuntime);
+                    }
+                }
+            }
         } else {
-
-            if (this->m_HeatCoilExists) {
-                this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
-                if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
-                    Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
-                    Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
-                                                                      state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
-                    Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
-                    Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
-                    this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
-                }
+            if (this->m_SuppCoilExists) {
+                // The supplemental coil runs after the last fan call, so its PLF would otherwise leak into the next fan simulation.
+                state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
             }
-            if (this->m_CoolCoilExists) {
-                this->calcUnitaryCoolingSystem(
-                    state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
-            }
-
-            // If blow thru fan is used, the fan must be simulated after coil sets OnOffFanPartLoadFraction
-            if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::BlowThru && state.dataHVACGlobal->OnOffFanPartLoadFraction < 1.0) {
-                state.dataFans->fans(this->m_FanIndex)
-                    ->simulate(state,
-                               FirstHVACIteration,
-                               state.dataUnitarySystems->FanSpeedRatio,
-                               _, // Pressure rise
-                               _, // Flow fraction
-                               state.dataUnitarySystems->m_massFlow1,
-                               state.dataUnitarySystems->m_runTimeFraction1,
-                               state.dataUnitarySystems->m_massFlow2,
-                               state.dataUnitarySystems->m_runTimeFraction2,
-                               _);
-
-                if (this->m_HeatCoilExists) {
-                    this->calcUnitaryHeatingSystem(state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, HeatCoilLoad);
-                    if (state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp && !this->m_SimASHRAEModel) {
-                        Real64 MDotAir = state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).MassFlowRate;
-                        Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).HumRat +
-                                                                          state.dataLoopNodes->Node(this->HeatCoilOutletNodeNum).HumRat));
-                        Real64 HCDeltaT = this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->HeatCoilInletNodeNum).Temp;
-                        Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
-                        this->calcUnitaryHeatingSystem(
-                            state, AirLoopNum, FirstHVACIteration, HeatPLR, HeatingCompOn, OnOffAirFlowRatio, MaxHeatCoilLoad);
-                    }
-                }
-                if (this->m_CoolCoilExists) {
-                    this->calcUnitaryCoolingSystem(
-                        state, AirLoopNum, FirstHVACIteration, CoolPLR, CoolingCompOn, OnOffAirFlowRatio, CoilCoolHeatRat, HXUnitOn);
-                }
-            }
-        }
-
-        if (this->m_FanExists && this->m_FanPlace == HVAC::FanPlace::DrawThru) {
-            state.dataFans->fans(this->m_FanIndex)
-                ->simulate(state,
-                           FirstHVACIteration,
-                           state.dataUnitarySystems->FanSpeedRatio,
-                           _, // Pressure rise
-                           _, // Flow fraction
-                           state.dataUnitarySystems->m_massFlow1,
-                           state.dataUnitarySystems->m_runTimeFraction1,
-                           state.dataUnitarySystems->m_massFlow2,
-                           state.dataUnitarySystems->m_runTimeFraction2,
-                           _);
-        }
-        if (this->m_SuppCoilExists) {
-            this->calcUnitarySuppHeatingSystem(state, FirstHVACIteration, SuppCoilLoad);
-            if ((state.dataLoopNodes->Node(this->SuppCoilOutletNodeNum).Temp > this->DesignMaxOutletTemp) && this->m_SuppHeatPartLoadFrac > 0.0 &&
-                !this->m_SimASHRAEModel) {
-                // EMS override will ignore this recalculation.
-                Real64 MDotAir = state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).MassFlowRate;
-                Real64 CpAir = Psychrometrics::PsyCpAirFnW(0.5 * (state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).HumRat +
-                                                                  state.dataLoopNodes->Node(this->SuppCoilOutletNodeNum).HumRat));
-                Real64 HCDeltaT = max(0.0, this->DesignMaxOutletTemp - state.dataLoopNodes->Node(this->m_SuppCoilAirInletNode).Temp);
-                Real64 MaxHeatCoilLoad = MDotAir * CpAir * HCDeltaT;
-                this->calcUnitarySuppHeatingSystem(state, FirstHVACIteration, MaxHeatCoilLoad);
-                SuppCoilLoad = MaxHeatCoilLoad;
-            }
+            simulateComponents();
         }
 
         // If there is a supply side air terminal mixer, calculate its output
@@ -11886,7 +12191,8 @@ namespace UnitarySystems {
                                                         PartLoadFrac,
                                                         SpeedNum,
                                                         SpeedRatio);
-            if (QCoilActual > SuppHeatLoad) {
+            // A stage that exactly meets the load runs continuously; moving up would select the next stage with a zero speed ratio.
+            if (QCoilActual >= SuppHeatLoad) {
                 break;
             }
         }
@@ -16168,6 +16474,11 @@ namespace UnitarySystems {
                 if (state.dataUnitarySystems->CompOnMassFlow > 0.0) {
                     this->FanPartLoadRatio =
                         (this->m_SpeedNum > 1 && !this->m_SingleMode) ? 1.0 : AirMassFlow / state.dataUnitarySystems->CompOnMassFlow;
+                    // With zero off-cycle flow, report the airflow-derived cycling fraction instead of forcing one for a retained DX speed.
+                    if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
+                        state.dataUnitarySystems->CompOffMassFlow == 0.0) {
+                        this->FanPartLoadRatio = AirMassFlow / state.dataUnitarySystems->CompOnMassFlow;
+                    }
                 }
             }
 
