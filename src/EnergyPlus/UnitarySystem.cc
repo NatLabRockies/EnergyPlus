@@ -8214,7 +8214,7 @@ namespace UnitarySystems {
             this->m_SuppHeatPartLoadFrac = 1.0;
         }
         // With the DX compressor unavailable, supplemental heat alone sets the cycling airflow (see setAverageAirFlow).
-        // An EMS supplemental stage override fixes the coil's output, so its load does not set airflow.
+        // An EMS supplemental stage override fixes the coil's output, so there is no load to solve for.
         bool const suppHeatSetsAirflow = this->m_SuppCoilExists && SupHeaterLoad > 0.0 && !this->m_SimASHRAEModel &&
                                          state.dataUnitarySystems->MoistureLoad >= 0.0 && this->m_DesignSuppHeatingCapacity > 0.0 &&
                                          !this->m_EMSOverrideSuppCoilSpeedNumOn && this->supplementalHeatNeedsZeroFlowDemand(state);
@@ -8234,21 +8234,14 @@ namespace UnitarySystems {
                                       HeatCoilLoad,
                                       SupHeaterLoad,
                                       CompressorOn);
-        // With the DX compressor unavailable, the primary-only trial had no airflow, so SupHeaterLoad excludes what the cycling fan's
-        // airflow adds once supplemental heat starts it: fan heat, and inlet air that may be colder than the zone.
-        // Rescale the supplemental load until the delivered output meets the load.
+        // The primary-only trial had no airflow, so SupHeaterLoad excludes what the cycling fan's airflow adds once supplemental heat
+        // starts it: fan heat, and inlet air that may be colder than the zone. Solve for the supplemental load that meets the load.
+        // Delivered output need not rise in proportion to that load: a multistage coil's first stage can lose more to cold inlet air
+        // than it adds, and the maximum supply air temperature caps output at full airflow. So bracket the solution instead of rescaling.
         if (suppHeatSetsAirflow) {
             Real64 const requiredOutput = state.dataUnitarySystems->QToHeatSetPt - FullSensibleOutput;
-            constexpr int maxIterations = 10;
-            for (int iteration = 0; iteration < maxIterations; ++iteration) {
-                Real64 const suppOutput = sysOutputProvided - FullSensibleOutput;
-                bool const coilAtCapacity = suppOutput < requiredOutput && this->supplementalCoilAtFullCapacity();
-                if (std::abs(suppOutput - requiredOutput) <= HVAC::SmallLoad || suppOutput <= 0.0 || coilAtCapacity) {
-                    break;
-                }
-                // Supplemental heat and the airflow's contribution both scale with the shared on-cycle runtime.
-                SupHeaterLoad *= requiredOutput / suppOutput;
-                this->requestSupplementalAirflow(state, SupHeaterLoad);
+            auto suppOutputResidual = [&](Real64 const suppLoad) {
+                this->requestSupplementalAirflow(state, suppLoad);
                 this->calcUnitarySystemToLoad(state,
                                               AirLoopNum,
                                               FirstHVACIteration,
@@ -8259,10 +8252,26 @@ namespace UnitarySystems {
                                               latOutputProvided,
                                               HXUnitOn,
                                               HeatCoilLoad,
-                                              SupHeaterLoad,
+                                              suppLoad,
                                               CompressorOn);
+                return sysOutputProvided - FullSensibleOutput - requiredOutput;
+            };
+            Real64 const residual = sysOutputProvided - FullSensibleOutput - requiredOutput;
+            Real64 const maxSuppLoad = this->m_DesignSuppHeatingCapacity;
+            if (std::abs(residual) > HVAC::SmallLoad && (residual > 0.0 || SupHeaterLoad < maxSuppLoad)) {
+                if (residual < 0.0 && suppOutputResidual(maxSuppLoad) <= 0.0) {
+                    // Full capacity cannot meet the load.
+                    SupHeaterLoad = maxSuppLoad;
+                } else {
+                    // Short of the load, search up to capacity; past it (fan heat), search down to no supplemental heat.
+                    Real64 const lowerLoad = (residual < 0.0) ? SupHeaterLoad : 0.0;
+                    Real64 const upperLoad = (residual < 0.0) ? maxSuppLoad : SupHeaterLoad;
+                    constexpr int maxIterations = 50;
+                    int solverFlag = 0;
+                    General::SolveRoot(state, HVAC::SmallLoad, maxIterations, solverFlag, SupHeaterLoad, suppOutputResidual, lowerLoad, upperLoad);
+                }
             }
-            // The coil simulation leaves a stage ratio the outlet temperature check below must not use for airflow.
+            // The coil simulation and any search leave a fraction the outlet temperature check below must not use for airflow.
             this->requestSupplementalAirflow(state, SupHeaterLoad);
         }
         // Why need this second run?
@@ -11599,14 +11608,6 @@ namespace UnitarySystems {
         // fan's runtime. Sizing the fan's runtime from the fraction would make the two inconsistent, so these coils keep the existing airflow.
         return this->m_SuppCoilExists &&
                (this->m_suppHeatCoilType == HVAC::CoilType::HeatingWater || this->m_suppHeatCoilType == HVAC::CoilType::HeatingSteam);
-    }
-
-    bool UnitarySys::supplementalCoilAtFullCapacity() const
-    {
-        // A multistage coil's fraction is the cycling or speed ratio of its current stage, which is 1 whenever that stage runs fully;
-        // only its top stage at full output is the coil's capacity.
-        return this->m_SuppHeatPartLoadFrac >= 1.0 &&
-               (this->m_NumOfSpeedSuppHeating <= 1 || this->m_SuppHeatingSpeedNum >= this->m_NumOfSpeedSuppHeating);
     }
 
     void UnitarySys::requestSupplementalAirflow(EnergyPlusData &state, Real64 const suppLoad)

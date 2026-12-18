@@ -83,6 +83,7 @@
 #include <EnergyPlus/HeatingCoils.hh>
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/MixedAir.hh>
+#include <EnergyPlus/NodeInputManager.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/Psychrometrics.hh>
@@ -8878,34 +8879,6 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExis
     EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
-// The supplemental load rescale stops at coil capacity; for a multistage coil a fraction of 1 on a lower stage is not capacity.
-TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilAtFullCapacity)
-{
-    UnitarySys thisSys;
-
-    // Single-stage coil: capacity is a full part-load fraction.
-    thisSys.m_NumOfSpeedSuppHeating = 0;
-    thisSys.m_SuppHeatPartLoadFrac = 0.6;
-    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
-    thisSys.m_SuppHeatPartLoadFrac = 1.0;
-    EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
-
-    // Multistage coil: stage 1 running fully still has stages 2 and 3 available.
-    thisSys.m_NumOfSpeedSuppHeating = 3;
-    thisSys.m_SuppHeatingSpeedNum = 1;
-    thisSys.m_SuppHeatPartLoadFrac = 1.0;
-    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
-    thisSys.m_SuppHeatingSpeedNum = 2;
-    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
-
-    // Only the top stage at full output is capacity.
-    thisSys.m_SuppHeatingSpeedNum = 3;
-    thisSys.m_SuppHeatPartLoadFrac = 0.5;
-    EXPECT_FALSE(thisSys.supplementalCoilAtFullCapacity());
-    thisSys.m_SuppHeatPartLoadFrac = 1.0;
-    EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
-}
-
 // During DX heating lockout the supplemental load sets cycling airflow: load over capacity for a single-stage coil,
 // and for a multistage coil the stage and ratio that meet the load at nominal stage capacities.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_RequestSupplementalAirflow)
@@ -9134,6 +9107,41 @@ TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalOutlet
     EXPECT_EQ(1, thisSys->m_SuppHeatingSpeedNum);
     EXPECT_GT(fanRuntime, 0.4);
     EXPECT_LT(thisSys->m_SuppHeatPartLoadFrac, fanRuntime);
+}
+
+// During DX heating lockout, air entering colder than the zone can make a multistage supplemental coil's first stage cool the zone.
+// The supplemental load must advance to the stage that meets the heating load rather than stop at the first non-positive output.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalColdInletAir)
+{
+    // At full airflow, air entering at 12C costs about 9.7 kW against a 20C zone: more than the 5 kW first stage adds.
+    ASSERT_TRUE(process_idf(lockedOutHeatPumpIdf(80.0, 5000.0, 15000.0)));
+    state->init_state(*state);
+    UnitarySys *thisSys = setUpLockedOutHeatPump(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+
+    // Give the zone its own node, separate from the unit's inlet.
+    thisSys->NodeNumOfControlledZone = Node::GetOnlySingleNode(*state,
+                                                               "EAST ZONE AIR NODE",
+                                                               ErrorsFound,
+                                                               Node::ConnectionObjectType::AirLoopHVACUnitarySystem,
+                                                               thisSys->Name,
+                                                               Node::FluidType::Air,
+                                                               Node::ConnectionType::Sensor,
+                                                               Node::CompFluidStream::Primary,
+                                                               Node::ObjectIsNotParent);
+    ASSERT_FALSE(ErrorsFound);
+    auto &zoneNode = state->dataLoopNodes->Node(thisSys->NodeNumOfControlledZone);
+    zoneNode.Temp = 20.0;
+    zoneNode.HumRat = 0.005;
+    auto &inletNode = state->dataLoopNodes->Node(thisSys->AirInNode);
+    inletNode.Temp = 12.0;
+    inletNode.Enthalpy = Psychrometrics::PsyHFnTdbW(inletNode.Temp, inletNode.HumRat);
+
+    Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
+    EXPECT_NEAR(2000.0, sensOut, 2.0);
+    EXPECT_EQ(2, thisSys->m_SuppHeatingSpeedNum);
+    EXPECT_NEAR(1.0, state->dataLoopNodes->Node(thisSys->AirInNode).MassFlowRate / thisSys->MaxHeatAirMassFlow, 0.0001);
 }
 
 // Supplemental heat is not calculated on the first HVAC iteration, but the air loop sets its maximum available flows there.

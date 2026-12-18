@@ -791,9 +791,6 @@ namespace UnitarySystems {
         // True when the supplemental heating coil is a water or steam coil, whose part-load fraction is a fluid flow fraction.
         bool supplementalCoilUsesFluidFlowFraction() const;
 
-        // True when the supplemental heating coil is at full output: full part-load fraction, and for a multistage coil its top stage.
-        bool supplementalCoilAtFullCapacity() const;
-
         // Set the supplemental fraction, and a multistage coil's stage, that setAverageAirFlow reads, from a supplemental load and the
         // coil's nominal capacities, so cycling airflow follows that load rather than the stage ratio a previous coil simulation left.
         void requestSupplementalAirflow(EnergyPlusData &state, Real64 suppLoad);
