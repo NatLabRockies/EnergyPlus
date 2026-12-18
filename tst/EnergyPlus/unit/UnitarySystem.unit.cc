@@ -8906,6 +8906,236 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilAtFullCapacity)
     EXPECT_TRUE(thisSys.supplementalCoilAtFullCapacity());
 }
 
+// During DX heating lockout the supplemental load sets cycling airflow: load over capacity for a single-stage coil,
+// and for a multistage coil the stage and ratio that meet the load at nominal stage capacities.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_RequestSupplementalAirflow)
+{
+    state->init_state(*state);
+    UnitarySys thisSys;
+
+    // Single-stage coil: the fraction is load over capacity, at most one.
+    thisSys.m_NumOfSpeedSuppHeating = 0;
+    thisSys.m_DesignSuppHeatingCapacity = 10000.0;
+    thisSys.requestSupplementalAirflow(*state, 2500.0);
+    EXPECT_DOUBLE_EQ(0.25, thisSys.m_SuppHeatPartLoadFrac);
+    thisSys.requestSupplementalAirflow(*state, 15000.0);
+    EXPECT_DOUBLE_EQ(1.0, thisSys.m_SuppHeatPartLoadFrac);
+    thisSys.requestSupplementalAirflow(*state, 0.0);
+    EXPECT_DOUBLE_EQ(0.0, thisSys.m_SuppHeatPartLoadFrac);
+
+    // Multistage coil with 5, 10 and 15 kW stages.
+    state->dataHeatingCoils->HeatingCoil.allocate(1);
+    auto &suppCoil = state->dataHeatingCoils->HeatingCoil(1);
+    suppCoil.MSNominalCapacity.allocate(3);
+    suppCoil.MSNominalCapacity(1) = 5000.0;
+    suppCoil.MSNominalCapacity(2) = 10000.0;
+    suppCoil.MSNominalCapacity(3) = 15000.0;
+    thisSys.m_SuppHeatCoilIndex = 1;
+    thisSys.m_NumOfSpeedSuppHeating = 3;
+    thisSys.m_DesignSuppHeatingCapacity = 15000.0;
+
+    // Stage 1 cycles at load over its capacity, whatever stage a previous trial left.
+    thisSys.m_SuppHeatingSpeedNum = 3;
+    thisSys.requestSupplementalAirflow(*state, 2000.0);
+    EXPECT_EQ(1, thisSys.m_SuppHeatingSpeedNum);
+    EXPECT_DOUBLE_EQ(0.4, thisSys.m_SuppHeatPartLoadFrac);
+
+    // A load exactly at a stage's capacity runs that stage fully, as calcMultiStageSuppCoilStageByLoad selects it.
+    thisSys.requestSupplementalAirflow(*state, 5000.0);
+    EXPECT_EQ(1, thisSys.m_SuppHeatingSpeedNum);
+    EXPECT_DOUBLE_EQ(1.0, thisSys.m_SuppHeatPartLoadFrac);
+
+    // Above stage 1 the fraction is the speed ratio between stages.
+    thisSys.requestSupplementalAirflow(*state, 12500.0);
+    EXPECT_EQ(3, thisSys.m_SuppHeatingSpeedNum);
+    EXPECT_DOUBLE_EQ(0.5, thisSys.m_SuppHeatPartLoadFrac);
+
+    // Above capacity the top stage runs fully.
+    thisSys.requestSupplementalAirflow(*state, 20000.0);
+    EXPECT_EQ(3, thisSys.m_SuppHeatingSpeedNum);
+    EXPECT_DOUBLE_EQ(1.0, thisSys.m_SuppHeatPartLoadFrac);
+}
+
+namespace {
+// A zone heat pump whose single-speed DX heating coil is locked out below -20C, leaving a two-stage electric supplemental coil
+// to run its 600 W cycling fan, which supplies 1 m3/s.
+std::string lockedOutHeatPumpIdf(Real64 const maxSupplyAirTemp, Real64 const stage1Capacity, Real64 const stage2Capacity)
+{
+    return std::format(R"IDF(
+AirLoopHVAC:UnitarySystem,
+  Unitary System Model,           !- Name
+  Load,                           !- Control Type
+  East Zone,                      !- Controlling Zone or Thermostat Location
+  None,                           !- Dehumidification Control Type
+  Constant-1.0,                   !- Availability Schedule Name
+  Zone Exhaust Node,              !- Air Inlet Node Name
+  Zone 2 Inlet Node,              !- Air Outlet Node Name
+  Fan:OnOff,                      !- Supply Fan Object Type
+  Supply Fan 1,                   !- Supply Fan Name
+  BlowThrough,                    !- Fan Placement
+  ,                               !- Supply Air Fan Operating Mode Schedule Name
+  Coil:Heating:DX:SingleSpeed,    !- Heating Coil Object Type
+  DX Heating Coil,                !- Heating Coil Name
+  ,                               !- DX Heating Coil Sizing Ratio
+  ,                               !- Cooling Coil Object Type
+  ,                               !- Cooling Coil Name
+  No,                             !- Use DOAS DX Cooling Coil
+  2.0,                            !- DOAS DX Cooling Coil Leaving Minimum Air Temperature{{ C }}
+  SensibleOnlyLoadControl,        !- Latent Load Control
+  Coil:Heating:Electric:MultiStage,!- Supplemental Heating Coil Object Type
+  Electric Backup Heating Coil,   !- Supplemental Heating Coil Name
+  ,                               !- Supply Air Flow Rate Method During Cooling Operation
+  autosize,                       !- Supply Air Flow Rate During Cooling Operation{{ m3/s }}
+  ,                               !- Supply Air Flow Rate Per Floor Area During Cooling Operation{{ m3/s-m2 }}
+  ,                               !- Fraction of Autosized Design Cooling Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Cooling Operation{{ m3/s-W }}
+  SupplyAirFlowRate,              !- Supply air Flow Rate Method During Heating Operation
+  1.0,                            !- Supply Air Flow Rate During Heating Operation{{ m3/s }}
+  ,                               !- Supply Air Flow Rate Per Floor Area during Heating Operation{{ m3/s-m2 }}
+  ,                               !- Fraction of Autosized Design Heating Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Heating Operation{{ m3/s-W }}
+  ,                               !- Supply Air Flow Rate Method When No Cooling or Heating is Required
+  autosize,                       !- Supply Air Flow Rate When No Cooling or Heating is Required{{ m3/s }}
+  ,                               !- Supply Air Flow Rate Per Floor Area When No Cooling or Heating is Required{{ m3/s-m2 }}
+  ,                               !- Fraction of Autosized Design Cooling Supply Air Flow Rate
+  ,                               !- Fraction of Autosized Design Heating Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Cooling Operation{{ m3/s-W }}
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Heating Operation{{ m3/s-W }}
+  ,                               !- No Load Supply Air Flow Rate Control Set To Low Speed
+  {},                             !- Maximum Supply Air Temperature{{ C }}
+  21.0;                           !- Maximum Outdoor Dry-Bulb Temperature for Supplemental Heater Operation {{C}}
+
+Fan:OnOff,
+  Supply Fan 1,                   !- Name
+  Constant-1.0,                   !- Availability Schedule Name
+  0.5,                            !- Fan Total Efficiency
+  300.0,                          !- Pressure Rise{{ Pa }}
+  1.0,                            !- Maximum Flow Rate{{ m3 / s }}
+  0.9,                            !- Motor Efficiency
+  1.0,                            !- Motor In Airstream Fraction
+  Zone Exhaust Node,              !- Air Inlet Node Name
+  Heating Coil Air Inlet Node;    !- Air Outlet Node Name
+
+Curve:Quadratic,
+  Constant Modifier,              !- Name
+  1.0,                            !- Coefficient1 Constant
+  0.0,                            !- Coefficient2 x
+  0.0,                            !- Coefficient3 x**2
+  -100.0,                         !- Minimum Value of x
+  100.0;                          !- Maximum Value of x
+
+Coil:Heating:DX:SingleSpeed,
+  DX Heating Coil,                !- Name
+  ,                               !- Availability Schedule Name
+  10000.0,                        !- Gross Rated Heating Capacity {{W}}
+  3.0,                            !- Gross Rated Heating COP {{W/W}}
+  1.0,                            !- Rated Air Flow Rate {{m3/s}}
+  ,                               !- 2017 Rated Supply Fan Power Per Volume Flow Rate {{W/(m3/s)}}
+  ,                               !- 2023 Rated Supply Fan Power Per Volume Flow Rate {{W/(m3/s)}}
+  Heating Coil Air Inlet Node,    !- Air Inlet Node Name
+  Heating Coil Air Outlet Node,   !- Air Outlet Node Name
+  Constant Modifier,              !- Heating Capacity Function of Temperature Curve Name
+  Constant Modifier,              !- Heating Capacity Function of Flow Fraction Curve Name
+  Constant Modifier,              !- Energy Input Ratio Function of Temperature Curve Name
+  Constant Modifier,              !- Energy Input Ratio Function of Flow Fraction Curve Name
+  Constant Modifier,              !- Part Load Fraction Correlation Curve Name
+  ,                               !- Defrost Energy Input Ratio Function of Temperature Curve Name
+  -20.0,                          !- Minimum Outdoor Dry-Bulb Temperature for Compressor Operation {{C}}
+  ,                               !- Outdoor Dry-Bulb Temperature to Turn On Compressor {{C}}
+  0.0,                            !- Maximum Outdoor Dry-Bulb Temperature for Defrost Operation {{C}}
+  0.0,                            !- Crankcase Heater Capacity {{W}}
+  ,                               !- Crankcase Heater Capacity Function of Temperature Curve Name
+  10.0,                           !- Maximum Outdoor Dry-Bulb Temperature for Crankcase Heater Operation {{C}}
+  Resistive,                      !- Defrost Strategy
+  Timed,                          !- Defrost Control
+  0.0,                            !- Defrost Time Period Fraction
+  0.0;                            !- Resistive Defrost Heater Capacity {{W}}
+
+Coil:Heating:Electric:MultiStage,
+  Electric Backup Heating Coil,   !- Name
+  Constant-1.0,                   !- Availability Schedule Name
+  Heating Coil Air Outlet Node,   !- Air Inlet Node Name
+  Zone 2 Inlet Node,              !- Air Outlet Node Name
+  ,                               !- Temperature Setpoint Node Name
+  2,                              !- Number of Stages
+  1.0,                            !- Stage 1 Efficiency
+  {},                             !- Stage 1 Nominal Capacity
+  1.0,                            !- Stage 2 Efficency
+  {};                             !- Stage 2 Nominal Capacity
+)IDF",
+                       maxSupplyAirTemp,
+                       stage1Capacity,
+                       stage2Capacity);
+}
+
+// Set up the locked-out heat pump with a 2 kW heating load and 20C air entering it; return the unit, ready to simulate.
+UnitarySys *setUpLockedOutHeatPump(EnergyPlus::EnergyPlusData &state, bool &errorsFound)
+{
+    std::string const compName = "UNITARY SYSTEM MODEL";
+    UnitarySys::factory(state, HVAC::UnitarySysType::Unitary_AnyCoilType, compName, true, 0);
+    UnitarySys *thisSys = &state.dataUnitarySystems->unitarySys[0];
+    state.dataZoneEquip->ZoneEquipInputsFilled = true;
+    thisSys->getUnitarySystemInputData(state, compName, true, 0, errorsFound);
+
+    int constexpr controlZoneNum = 1;
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand.allocate(1);
+    state.dataZoneEnergyDemand->ZoneSysMoistureDemand.allocate(1);
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).SequencedOutputRequired.allocate(1);
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).SequencedOutputRequiredToCoolingSP.allocate(1);
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).SequencedOutputRequiredToHeatingSP.allocate(1);
+    state.dataZoneEnergyDemand->ZoneSysMoistureDemand(controlZoneNum).SequencedOutputRequiredToDehumidSP.allocate(1);
+    state.dataHeatBalFanSys->TempControlType.allocate(1);
+    state.dataHeatBalFanSys->TempControlType(controlZoneNum) = HVAC::SetptType::SingleHeat;
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).RemainingOutputRequired = 2000.0;
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).RemainingOutputReqToHeatSP = 2000.0;
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand(controlZoneNum).RemainingOutputReqToCoolSP = 2000.0;
+    state.dataZoneEnergyDemand->ZoneSysMoistureDemand(controlZoneNum).RemainingOutputReqToDehumidSP = 0.0;
+
+    state.dataEnvrn->OutDryBulbTemp = -25.0; // compressor locked out
+    state.dataEnvrn->OutHumRat = 0.0005;
+    state.dataGlobal->BeginEnvrnFlag = true;
+
+    auto &inletNode = state.dataLoopNodes->Node(thisSys->AirInNode);
+    inletNode.Temp = 20.0;
+    inletNode.HumRat = 0.005;
+    inletNode.Enthalpy = Psychrometrics::PsyHFnTdbW(inletNode.Temp, inletNode.HumRat);
+    inletNode.MassFlowRateMaxAvail = 1.0 * state.dataEnvrn->StdRhoAir;
+    return thisSys;
+}
+
+Real64 simulateLockedOutHeatPump(EnergyPlus::EnergyPlusData &state, UnitarySys *thisSys)
+{
+    bool HeatActive = false;
+    bool CoolActive = false;
+    int CompIndex = 1;
+    Real64 sensOut = 0.0;
+    Real64 latOut = 0.0;
+    thisSys->simulate(state, thisSys->Name, false, 0, CompIndex, HeatActive, CoolActive, 0, 0.0, true, sensOut, latOut);
+    return sensOut;
+}
+} // namespace
+
+// During DX heating lockout, a maximum supply air temperature can hold a multistage supplemental coil's first stage below full output.
+// The airflow request must follow the supplemental load, not that reduced cycling ratio, or each trial shrinks airflow and delivered heat.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalOutletTemperatureLimit)
+{
+    // At full airflow, a 24C limit allows the 5 kW first stage about 4.2 kW.
+    ASSERT_TRUE(process_idf(lockedOutHeatPumpIdf(24.0, 5000.0, 10000.0)));
+    state->init_state(*state);
+    UnitarySys *thisSys = setUpLockedOutHeatPump(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+
+    Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
+    EXPECT_NEAR(2000.0, sensOut, 2.0);
+    EXPECT_LE(state->dataLoopNodes->Node(thisSys->AirOutNode).Temp, 24.0 + 0.001);
+    // The temperature-limited first stage runs for less of the step than the fan that carries its heat.
+    Real64 const fanRuntime = state->dataLoopNodes->Node(thisSys->AirInNode).MassFlowRate / thisSys->MaxHeatAirMassFlow;
+    EXPECT_EQ(1, thisSys->m_SuppHeatingSpeedNum);
+    EXPECT_GT(fanRuntime, 0.4);
+    EXPECT_LT(thisSys->m_SuppHeatPartLoadFrac, fanRuntime);
+}
+
 // Supplemental heat is not calculated on the first HVAC iteration, but the air loop sets its maximum available flows there.
 // During DX heating lockout the unit must request full on-cycle airflow and outdoor air on that iteration, or the zone splitter
 // divides a near-zero flow equally among zones and the outdoor air controller closes for the rest of the timestep.

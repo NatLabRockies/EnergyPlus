@@ -794,6 +794,10 @@ namespace UnitarySystems {
         // True when the supplemental heating coil is at full output: full part-load fraction, and for a multistage coil its top stage.
         bool supplementalCoilAtFullCapacity() const;
 
+        // Set the supplemental fraction, and a multistage coil's stage, that setAverageAirFlow reads, from a supplemental load and the
+        // coil's nominal capacities, so cycling airflow follows that load rather than the stage ratio a previous coil simulation left.
+        void requestSupplementalAirflow(EnergyPlusData &state, Real64 suppLoad);
+
         // True when zero airflow under a heating load comes from an unavailable DX coil while supplemental heat can still run the fan.
         bool supplementalHeatNeedsZeroFlowDemand(EnergyPlusData &state) const;
 
