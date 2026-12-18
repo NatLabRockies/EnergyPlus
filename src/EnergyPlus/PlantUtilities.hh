@@ -48,6 +48,10 @@
 #ifndef PlantUtilities_hh_INCLUDED
 #define PlantUtilities_hh_INCLUDED
 
+// C++ Headers
+#include <string>
+#include <vector>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Optional.hh>
 
@@ -63,6 +67,22 @@ namespace EnergyPlus {
 struct EnergyPlusData;
 
 namespace PlantUtilities {
+
+    // Retain throttled sides for one SimHVAC call so later coil simulations use the delivered flow.
+    // The convergence warning identifies the first shortfall in that solve.
+    struct WaterToAirHeatPumpFlowReconciliation
+    {
+        // A newly throttled side needs another equipment pass, even if the other simulation flags have cleared.
+        bool collectNewLoopSides(EnergyPlusData &state);
+        void lockFlowsAndRequestPlantSimulation() const;
+
+        std::vector<DataPlant::HalfLoopData *> loopSides;
+        int loopNum = 0;
+        std::string componentType;
+        std::string componentName;
+        Real64 requestedMassFlowRate = 0.0;
+        Real64 deliveredMassFlowRate = 0.0;
+    };
 
     // Functions
     void InitComponentNodes(EnergyPlusData &state, Real64 const MinCompMdot, Real64 const MaxCompMdot, int const InletNode, int const OutletNode);

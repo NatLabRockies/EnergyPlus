@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -62,6 +63,7 @@
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/FluidProperties.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
+#include <EnergyPlus/Plant/PlantManager.hh>
 #include <EnergyPlus/PlantUtilities.hh>
 #include <EnergyPlus/Pumps.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
@@ -513,6 +515,76 @@ bool AnyPlantSplitterMixerLacksContinuity(EnergyPlusData &state)
         }
     }
     return false;
+}
+
+static bool isSupportedWaterToAirHeatPumpPlantComponent(EnergyPlusData &state, DataPlant::CompData const &comp)
+{
+    if (comp.compPtr != &state.dataPlantMgr->dummyPlantComponent) {
+        return false;
+    }
+    switch (comp.Type) {
+    case DataPlant::PlantEquipmentType::CoilWAHPHeatingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilWAHPCoolingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilWAHPHeatingParamEst:
+    case DataPlant::PlantEquipmentType::CoilWAHPCoolingParamEst:
+    case DataPlant::PlantEquipmentType::CoilVSWAHPHeatingEquationFit:
+    case DataPlant::PlantEquipmentType::CoilVSWAHPCoolingEquationFit:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static DataPlant::CompData const *firstThrottledWaterToAirHeatPump(EnergyPlusData &state, DataPlant::HalfLoopData const &side)
+{
+    for (auto const &branch : side.Branch) {
+        for (auto const &comp : branch.Comp) {
+            if (!isSupportedWaterToAirHeatPumpPlantComponent(state, comp)) {
+                continue;
+            }
+            auto const &inlet = state.dataLoopNodes->Node(comp.NodeNumIn);
+            if (inlet.MassFlowRateRequest > DataPlant::CriteriaDelta_MassFlowRate &&
+                inlet.MassFlowRateRequest - inlet.MassFlowRate > DataPlant::CriteriaDelta_MassFlowRate) {
+                return &comp;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool WaterToAirHeatPumpFlowReconciliation::collectNewLoopSides(EnergyPlusData &state)
+{
+    auto const previousSize = loopSides.size();
+    for (int loop = 1; loop <= state.dataPlnt->TotNumLoops; ++loop) {
+        for (auto location : DataPlant::LoopSideKeys) {
+            auto &side = state.dataPlnt->PlantLoop(loop).LoopSide(location);
+            if (std::find(loopSides.begin(), loopSides.end(), &side) != loopSides.end()) {
+                continue;
+            }
+            if (auto const *comp = firstThrottledWaterToAirHeatPump(state, side)) {
+                if (loopSides.empty()) {
+                    auto const &inlet = state.dataLoopNodes->Node(comp->NodeNumIn);
+                    loopNum = loop;
+                    componentType = comp->TypeOf;
+                    componentName = comp->Name;
+                    requestedMassFlowRate = inlet.MassFlowRateRequest;
+                    deliveredMassFlowRate = inlet.MassFlowRate;
+                }
+                loopSides.push_back(&side);
+            }
+        }
+    }
+    return loopSides.size() != previousSize;
+}
+
+void WaterToAirHeatPumpFlowReconciliation::lockFlowsAndRequestPlantSimulation() const
+{
+    for (auto *side : loopSides) {
+        side->FlowLock = DataPlant::FlowLock::Locked;
+        // The coil can change its outlet temperature without changing its flow request.
+        // Run the plant after the air and zone equipment so the mixer sees the corrected outlets.
+        side->SimLoopSideNeeded = true;
+    }
 }
 
 void CheckPlantMixerSplitterConsistency(EnergyPlusData &state,

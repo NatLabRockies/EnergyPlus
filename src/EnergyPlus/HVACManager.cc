@@ -81,7 +81,6 @@
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HVACManager.hh>
 #include <EnergyPlus/HVACSizingSimulationManager.hh>
-#include <EnergyPlus/HeatBalanceSurfaceManager.hh>
 #include <EnergyPlus/IceThermalStorage.hh>
 #include <EnergyPlus/IndoorGreen.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
@@ -710,10 +709,6 @@ void SimHVAC(EnergyPlusData &state)
     // selectable control schemes based on the logical flags used in
     // this default control algorithm.
 
-    // SUBROUTINE PARAMETER DEFINITIONS:
-    bool constexpr SimWithPlantFlowUnlocked(false);
-    bool constexpr SimWithPlantFlowLocked(true);
-
     // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
     bool FirstHVACIteration; // True when solution technique on first iteration
     Real64 SlopeHumRat;
@@ -859,27 +854,54 @@ void SimHVAC(EnergyPlusData &state)
     EMSManager::ManageEMS(state, EMSManager::EMSCallFrom::AfterHVACManagers, anyEMSRan, ObjexxFCL::Optional_int_const()); // calling point
     EMSManager::ManageEMS(state, EMSManager::EMSCallFrom::HVACIterationLoop, anyEMSRan, ObjexxFCL::Optional_int_const()); // calling point id
 
-    // first explicitly call each system type with FirstHVACIteration,
+    enum class PlantFlowPass
+    {
+        Invalid = -1,
+        Unlocked,
+        LockThrottledSides,
+        LockAllSides,
+        Num
+    };
 
-    // Manages the various component simulations
-    SimSelectedEquipment(state,
-                         state.dataHVACGlobal->SimAirLoopsFlag,
-                         state.dataHVACGlobal->SimZoneEquipmentFlag,
-                         state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                         state.dataHVACGlobal->SimPlantLoopsFlag,
-                         state.dataHVACGlobal->SimElecCircuitsFlag,
-                         FirstHVACIteration,
-                         SimWithPlantFlowUnlocked);
-
-    // Eventually, when all of the flags are set to false, the
-    // simulation has converged for this system time step.
-
+    PlantUtilities::WaterToAirHeatPumpFlowReconciliation wahpFlow;
+    auto simulateSelected = [&](const PlantFlowPass pass) {
+        switch (pass) {
+        case PlantFlowPass::Unlocked:
+            PlantUtilities::SetAllFlowLocks(state, DataPlant::FlowLock::Unlocked);
+            break;
+        case PlantFlowPass::LockThrottledSides:
+            // Unlock first so water-coil controllers on other loop sides can still adjust their flow.
+            PlantUtilities::SetAllFlowLocks(state, DataPlant::FlowLock::Unlocked);
+            if (!wahpFlow.loopSides.empty()) {
+                // A throttled heat pump can be air-loop or zone equipment. Rerun both managers at the delivered flow.
+                state.dataHVACGlobal->SimAirLoopsFlag = true;
+                state.dataHVACGlobal->SimZoneEquipmentFlag = true;
+                wahpFlow.lockFlowsAndRequestPlantSimulation();
+            }
+            break;
+        case PlantFlowPass::LockAllSides:
+            PlantUtilities::SetAllFlowLocks(state, DataPlant::FlowLock::Locked);
+            // Locking all flows still leaves the mixers to be updated if a heat pump changes its outlet temperature.
+            wahpFlow.lockFlowsAndRequestPlantSimulation();
+            break;
+        default:
+            assert(false);
+        }
+        SimSelectedEquipment(state,
+                             state.dataHVACGlobal->SimAirLoopsFlag,
+                             state.dataHVACGlobal->SimZoneEquipmentFlag,
+                             state.dataHVACGlobal->SimNonZoneEquipmentFlag,
+                             state.dataHVACGlobal->SimPlantLoopsFlag,
+                             state.dataHVACGlobal->SimElecCircuitsFlag,
+                             FirstHVACIteration);
+    };
+    simulateSelected(PlantFlowPass::Unlocked);
     state.dataHVACGlobal->SimPlantLoopsFlag = true;
-    PlantUtilities::SetAllPlantSimFlagsToValue(state, true); // set so loop to simulate at least once on non-first hvac
-
+    PlantUtilities::SetAllPlantSimFlagsToValue(state, true); // simulate at least once on non-first HVAC iteration
     FirstHVACIteration = false;
 
-    // then iterate among all systems after first HVAC iteration is over
+    // Check coil requests after the plant allocates flow. Proportional cuts on parallel branches can preserve splitter and mixer continuity.
+    bool newWAHPLoopSide = state.dataGlobal->AnyPlantInModel && wahpFlow.collectNewLoopSides(state);
 
     // Main iteration loop for HVAC.  If any of the simulation flags are
     // true, then specific components must be resimulated.
@@ -893,15 +915,11 @@ void SimHVAC(EnergyPlusData &state)
 
         EMSManager::ManageEMS(state, EMSManager::EMSCallFrom::HVACIterationLoop, anyEMSRan, ObjexxFCL::Optional_int_const()); // calling point id
 
-        // Manages the various component simulations
-        SimSelectedEquipment(state,
-                             state.dataHVACGlobal->SimAirLoopsFlag,
-                             state.dataHVACGlobal->SimZoneEquipmentFlag,
-                             state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                             state.dataHVACGlobal->SimPlantLoopsFlag,
-                             state.dataHVACGlobal->SimElecCircuitsFlag,
-                             FirstHVACIteration,
-                             SimWithPlantFlowUnlocked);
+        simulateSelected(PlantFlowPass::LockThrottledSides);
+        newWAHPLoopSide = state.dataGlobal->AnyPlantInModel && wahpFlow.collectNewLoopSides(state);
+        if (newWAHPLoopSide) {
+            state.dataHVACGlobal->SimPlantLoopsFlag = true;
+        }
 
         // Eventually, when all of the flags are set to false, the
         // simulation has converged for this system time step.
@@ -920,66 +938,27 @@ void SimHVAC(EnergyPlusData &state)
             state.dataHVACGlobal->SimZoneEquipmentFlag = true;
         }
     }
-    if (state.dataGlobal->AnyPlantInModel) {
-        if (PlantUtilities::AnyPlantSplitterMixerLacksContinuity(state)) {
-            // rerun systems in a "Final flow lock/last iteration" mode
-            // now call for one second to last plant simulation
+    // A shortfall first detected on the last permitted iteration still needs a consumer and plant pass.
+    if (newWAHPLoopSide && !state.dataGlobal->stopSimulation) {
+        simulateSelected(PlantFlowPass::LockThrottledSides);
+        UpdateZoneInletConvergenceLog(state);
+    }
+    if (state.dataGlobal->AnyPlantInModel && PlantUtilities::AnyPlantSplitterMixerLacksContinuity(state)) {
+        // Let the plant rebalance all branches, then hold those flows fixed while the equipment recalculates its outlets.
+        for (int pass = 0; pass < 2; ++pass) {
             state.dataHVACGlobal->SimAirLoopsFlag = false;
             state.dataHVACGlobal->SimZoneEquipmentFlag = false;
             state.dataHVACGlobal->SimNonZoneEquipmentFlag = false;
             state.dataHVACGlobal->SimPlantLoopsFlag = true;
             state.dataHVACGlobal->SimElecCircuitsFlag = false;
-            SimSelectedEquipment(state,
-                                 state.dataHVACGlobal->SimAirLoopsFlag,
-                                 state.dataHVACGlobal->SimZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimPlantLoopsFlag,
-                                 state.dataHVACGlobal->SimElecCircuitsFlag,
-                                 FirstHVACIteration,
-                                 SimWithPlantFlowUnlocked);
-            // now call for all non-plant simulation, but with plant flow lock on
+            simulateSelected(PlantFlowPass::Unlocked);
+
             state.dataHVACGlobal->SimAirLoopsFlag = true;
             state.dataHVACGlobal->SimZoneEquipmentFlag = true;
             state.dataHVACGlobal->SimNonZoneEquipmentFlag = true;
             state.dataHVACGlobal->SimPlantLoopsFlag = false;
             state.dataHVACGlobal->SimElecCircuitsFlag = true;
-            SimSelectedEquipment(state,
-                                 state.dataHVACGlobal->SimAirLoopsFlag,
-                                 state.dataHVACGlobal->SimZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimPlantLoopsFlag,
-                                 state.dataHVACGlobal->SimElecCircuitsFlag,
-                                 FirstHVACIteration,
-                                 SimWithPlantFlowLocked);
-            UpdateZoneInletConvergenceLog(state);
-            // now call for a last plant simulation
-            state.dataHVACGlobal->SimAirLoopsFlag = false;
-            state.dataHVACGlobal->SimZoneEquipmentFlag = false;
-            state.dataHVACGlobal->SimNonZoneEquipmentFlag = false;
-            state.dataHVACGlobal->SimPlantLoopsFlag = true;
-            state.dataHVACGlobal->SimElecCircuitsFlag = false;
-            SimSelectedEquipment(state,
-                                 state.dataHVACGlobal->SimAirLoopsFlag,
-                                 state.dataHVACGlobal->SimZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimPlantLoopsFlag,
-                                 state.dataHVACGlobal->SimElecCircuitsFlag,
-                                 FirstHVACIteration,
-                                 SimWithPlantFlowUnlocked);
-            // now call for a last all non-plant simulation, but with plant flow lock on
-            state.dataHVACGlobal->SimAirLoopsFlag = true;
-            state.dataHVACGlobal->SimZoneEquipmentFlag = true;
-            state.dataHVACGlobal->SimNonZoneEquipmentFlag = true;
-            state.dataHVACGlobal->SimPlantLoopsFlag = false;
-            state.dataHVACGlobal->SimElecCircuitsFlag = true;
-            SimSelectedEquipment(state,
-                                 state.dataHVACGlobal->SimAirLoopsFlag,
-                                 state.dataHVACGlobal->SimZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimNonZoneEquipmentFlag,
-                                 state.dataHVACGlobal->SimPlantLoopsFlag,
-                                 state.dataHVACGlobal->SimElecCircuitsFlag,
-                                 FirstHVACIteration,
-                                 SimWithPlantFlowLocked);
+            simulateSelected(PlantFlowPass::LockAllSides);
             UpdateZoneInletConvergenceLog(state);
         }
     }
@@ -992,7 +971,8 @@ void SimHVAC(EnergyPlusData &state)
         }
     }
 
-    if ((state.dataHVACMgr->HVACManageIteration > state.dataConvergeParams->MaxIter) && (!state.dataGlobal->WarmupFlag)) {
+    bool const HVACMaxIterationExceeded = state.dataHVACMgr->HVACManageIteration > state.dataConvergeParams->MaxIter;
+    if (HVACMaxIterationExceeded && !state.dataGlobal->WarmupFlag) {
         ++state.dataHVACMgr->ErrCount;
         if (state.dataHVACMgr->ErrCount < 15) {
             state.dataHVACMgr->ErrEnvironmentName = state.dataEnvrn->EnvironmentName;
@@ -1016,6 +996,26 @@ void SimHVAC(EnergyPlusData &state)
             }
             if (state.dataHVACGlobal->SimElecCircuitsFlag) {
                 ShowContinueError(state, "The solution for on-site electric generators did not appear to converge");
+            }
+            if (!wahpFlow.loopSides.empty() && !state.dataHVACMgr->WAHPPlantFlowMaxIterWarningIssued) {
+                ShowContinueError(state, "Water-to-air heat pump plant-flow reconciliation was active while this HVAC convergence failure occurred.");
+                ShowContinueError(state,
+                                  "One or more coils requested more source-side flow than the plant delivered. This may result from intentional "
+                                  "flow diversity or restrictive loop, pump, or branch flow limits.");
+                Real64 const percentDelivered = 100.0 * wahpFlow.deliveredMassFlowRate / wahpFlow.requestedMassFlowRate;
+                ShowContinueError(state,
+                                  std::format("Detected flow shortfall: {}=\"{}\", PlantLoop=\"{}\": requested={:.6f} kg/s, "
+                                              "delivered={:.6f} kg/s ({:.1f}% delivered).",
+                                              wahpFlow.componentType,
+                                              wahpFlow.componentName,
+                                              state.dataPlnt->PlantLoop(wahpFlow.loopNum).Name,
+                                              wahpFlow.requestedMassFlowRate,
+                                              wahpFlow.deliveredMassFlowRate,
+                                              percentDelivered));
+                ShowContinueError(state,
+                                  "Check the PlantLoop maximum flow rate, pump design flow rate, branch flow limits, coil rated water flow rates, "
+                                  "and plant availability controls.");
+                state.dataHVACMgr->WAHPPlantFlowMaxIterWarningIssued = true;
             }
             if (state.dataHVACMgr->ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
                 ShowContinueError(state, "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on each max iteration exceeded.");
@@ -1153,7 +1153,7 @@ void SimHVAC(EnergyPlusData &state)
                                         }
                                     }
                                 } // significant slope in iterates
-                            } // no osciallation
+                            } // no oscillation
                         } // last value does not equal average of stack.
 
                         if (MonotonicDecreaseFound || MonotonicIncreaseFound || FoundOscillationByDuplicate) {
@@ -1325,7 +1325,7 @@ void SimHVAC(EnergyPlusData &state)
                                         }
                                     }
                                 } // significant slope in iterates
-                            } // no osciallation
+                            } // no oscillation
                         } // last value does not equal average of stack.
 
                         if (MonotonicDecreaseFound || MonotonicIncreaseFound || FoundOscillationByDuplicate) {
@@ -1780,8 +1780,7 @@ void SimSelectedEquipment(EnergyPlusData &state,
                           bool &SimNonZoneEquipment, // True when non-zone equipment components need to be (re)simulated
                           bool &SimPlantLoops,       // True when the main plant loops need to be (re)simulated
                           bool &SimElecCircuits,     // True when electric circuits need to be (re)simulated
-                          bool &FirstHVACIteration,  // True when solution technique on first iteration
-                          bool const LockPlantFlows)
+                          bool &FirstHVACIteration)  // True when solution technique on first iteration
 {
 
     // SUBROUTINE INFORMATION:
@@ -1798,14 +1797,6 @@ void SimSelectedEquipment(EnergyPlusData &state,
     // SUBROUTINE PARAMETER DEFINITIONS:
     int constexpr MaxAir(5); // Iteration Max for Air Simulation Iterations
 
-    // Set all plant flow locks to UNLOCKED to allow air side components to operate properly
-    // This requires that the plant flow resolver carefully set the min/max avail limits on
-    //  air side components to ensure they request within bounds.
-    if (LockPlantFlows) {
-        PlantUtilities::SetAllFlowLocks(state, DataPlant::FlowLock::Locked);
-    } else {
-        PlantUtilities::SetAllFlowLocks(state, DataPlant::FlowLock::Unlocked);
-    }
     PlantUtilities::ResetAllPlantInterConnectFlags(state);
 
     if (state.dataGlobal->BeginEnvrnFlag && state.dataHVACMgr->MyEnvrnFlag2) {
