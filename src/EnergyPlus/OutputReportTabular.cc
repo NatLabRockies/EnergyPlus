@@ -7811,7 +7811,7 @@ void WriteBEPSTable(EnergyPlusData &state)
     Real64 gtPowerHTGeothermal = ort->gatherPowerHTGeothermal;
     Real64 gtPowerConversion = ort->gatherPowerConversion;
     Real64 gtElecProduced = ort->gatherElecProduced;
-    Real64 gtElecPUrchased = ort->gatherElecPurchased;
+    Real64 gtElecPurchased = ort->gatherElecPurchased;
     Real64 gtElecSurplusSold = ort->gatherElecSurplusSold;
 
     Real64 gtWaterHeatRecovery = ort->gatherWaterHeatRecovery;
@@ -8006,7 +8006,7 @@ void WriteBEPSTable(EnergyPlusData &state)
             gtPowerHTGeothermal = ort->gatherPowerHTGeothermal;
             gtPowerConversion = ort->gatherPowerConversion;
             gtElecProduced = ort->gatherElecProduced;
-            gtElecPUrchased = ort->gatherElecPurchased;
+            gtElecPurchased = ort->gatherElecPurchased;
             gtElecSurplusSold = ort->gatherElecSurplusSold;
         } else { // Second or later style
             ort->gatherPowerFuelFireGen = gtPowerFuelFireGen;
@@ -8015,7 +8015,7 @@ void WriteBEPSTable(EnergyPlusData &state)
             ort->gatherPowerHTGeothermal = gtPowerHTGeothermal;
             ort->gatherPowerConversion = gtPowerConversion;
             ort->gatherElecProduced = gtElecProduced;
-            ort->gatherElecPurchased = gtElecPUrchased;
+            ort->gatherElecPurchased = gtElecPurchased;
             ort->gatherElecSurplusSold = gtElecSurplusSold;
         }
         // convert to GJ
@@ -8086,9 +8086,6 @@ void WriteBEPSTable(EnergyPlusData &state)
 
         tableBody = "";
 
-        // compute the net amount of electricity received from the utility which
-        // is the amount purchased less the amount sold to the utility. Use the
-        // unconverted values: the converted ones are in kWh for InchPoundExceptElectricity
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const totalSiteEnergyUse =
             (ort->gatherTotalsBEPS(1) + ort->gatherTotalsBEPS(2) + ort->gatherTotalsBEPS(3) + ort->gatherTotalsBEPS(4) + ort->gatherTotalsBEPS(5) +
@@ -8097,7 +8094,9 @@ void WriteBEPSTable(EnergyPlusData &state)
             largeConversionFactor; // electricity | natural gas | district cooling | district heating water | district heating steam | gasoline |
                                    // diesel | coal | Fuel Oil No1 | Fuel Oil No2 | propane | otherfuel1 | otherfuel2
 
-        Real64 const netElecPurchasedSold = (gtElecPUrchased - gtElecSurplusSold) / largeConversionFactor;
+        // Express net electricity in the site and source energy units (GJ, kWh, or kBtu).
+        // The divisor converts kWh to kBtu for InchPoundExceptElectricity and is 1 for all other unit styles.
+        Real64 const netElecPurchasedSold = (ort->gatherElecPurchased - ort->gatherElecSurplusSold) / ipElectricityConversionFactor;
 
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const netSiteEnergyUse =
