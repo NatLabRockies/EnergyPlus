@@ -62,13 +62,13 @@ The unitary system operates based on the user-specified (or autosized) design su
 
 \paragraph{Cycling airflow, part-load ratio, and runtime fraction}\label{unitary-system-cycling-airflow}
 
-For load based control with cycling fan operation, the airflow calculation includes supplemental heating during heating operation without a dehumidification load. For single-speed on/off operation with no economizer airflow request, the requested fan cycling fraction is:
+For load based control with cycling fan operation (Control Type = Load, or SingleZoneVAV while a cycling fan operating mode disables its ASHRAE 90.1 model), the airflow calculation includes supplemental heating during heating operation without a dehumidification load. For single-speed on/off operation with no economizer airflow request, the requested fan cycling fraction is:
 
 \begin{equation}
 f_{fan,request} = \max\left(PLR_{primary}, PLR_{supplemental}\right)
 \end{equation}
 
-Here \(PLR_{primary}\) is the larger of the primary cooling and heating part-load requests, and \(PLR_{supplemental}\) is the supplemental heating part-load request. These are requested capacity fractions, not the actual coil runtime fractions. During heating, an unavailable or outdoor-temperature-locked-out DX heating coil does not contribute its retained request to fan cycling. With an economizer request, the economizer airflow fraction is also considered. These rules do not replace continuous-fan or ASHRAE single-zone VAV control, or the speed interpolation used with multi-speed equipment.
+Here \(PLR_{primary}\) is the larger of the primary cooling and heating part-load requests, and \(PLR_{supplemental}\) is the supplemental heating part-load request. These are requested capacity fractions, not the actual coil runtime fractions. During heating, an unavailable or outdoor-temperature-locked-out DX heating coil does not contribute its retained request to fan cycling. These supplemental airflow rules do not apply to a water, steam, or desuperheater supplemental coil, whose airflow follows \(PLR_{primary}\) alone: a water or steam coil's part-load ratio is a fluid flow fraction, and a desuperheater has no fixed capacity. With an economizer request, the economizer airflow fraction is also considered. These rules do not replace continuous-fan or ASHRAE single-zone VAV control, or the speed interpolation used with multi-speed equipment.
 
 For on/off operation, the average system air mass flow rate is calculated as:
 
