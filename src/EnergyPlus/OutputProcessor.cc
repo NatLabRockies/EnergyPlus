@@ -2753,7 +2753,7 @@ namespace OutputProcessor {
 
         if (Value == 0.0) {
             NumberOut = "0.0";
-        } else {
+        } else if (state.files.mtr.writesOutput() || state.files.eso.writesOutput()) {
             char tmp[128];
             dtoa(Value, tmp);
             NumberOut = std::string(tmp);
@@ -2837,7 +2837,7 @@ namespace OutputProcessor {
             sql->createSQLiteReportDataRecord(reportID, repValue);
         }
 
-        if (state.files.eso.good()) {
+        if (state.files.eso.writesOutput()) {
             std::array<char, 129> numericData{};
             dtoa(repValue, numericData.data());
             print(state.files.eso, "{},{}\n", reportID, numericData.data());
@@ -2905,7 +2905,7 @@ namespace OutputProcessor {
             sql->createSQLiteReportDataRecord(ReportID, repVal, freq, MinValue, minValueDate, MaxValue, maxValueDate);
         }
 
-        if (state.files.eso.good()) {
+        if (state.files.eso.writesOutput()) {
             std::string NumberOut;
             if (varType == VariableType::Real) {
                 char tmp[128];

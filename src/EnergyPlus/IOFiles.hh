@@ -162,6 +162,10 @@ public:
     void close();
     void del();
     bool good() const;
+    bool writesOutput() const // Unlike good(), false for a disabled (dev null) output file
+    {
+        return os && os->good();
+    }
 
     // opens the file if it is not currently open and returns
     // a reference back to itself
@@ -383,6 +387,9 @@ public:
 
 template <typename... Args> void print(InputOutputFile &outputFile, std::format_string<Args...> format_str, Args &&...args)
 {
+    if (outputFile.os && !outputFile.os->good()) {
+        return; // e.g., disabled (dev null) output file, which would discard the output anyway
+    }
     auto *outputStream = [&]() -> std::ostream * {
         if (outputFile.os) {
             return outputFile.os.get();
