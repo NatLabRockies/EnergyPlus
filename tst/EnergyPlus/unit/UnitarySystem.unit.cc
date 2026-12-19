@@ -9153,15 +9153,138 @@ UnitarySys *setUpLockedOutHeatPump(EnergyPlus::EnergyPlusData &state, bool &erro
     return thisSys;
 }
 
-Real64 simulateLockedOutHeatPump(EnergyPlus::EnergyPlusData &state, UnitarySys *thisSys)
+Real64 simulateLockedOutHeatPump(EnergyPlus::EnergyPlusData &state, UnitarySys *thisSys, bool const firstHVACIteration = false)
 {
     bool HeatActive = false;
     bool CoolActive = false;
     int CompIndex = 1;
     Real64 sensOut = 0.0;
     Real64 latOut = 0.0;
-    thisSys->simulate(state, thisSys->Name, false, 0, CompIndex, HeatActive, CoolActive, 0, 0.0, true, sensOut, latOut);
+    thisSys->simulate(state, thisSys->Name, firstHVACIteration, 0, CompIndex, HeatActive, CoolActive, 0, 0.0, true, sensOut, latOut);
     return sensOut;
+}
+
+// A zone heat pump with a 600 W single-speed Fan:SystemModel supplying 1 m3/s, a 10 kW single-speed DX heating coil locked out below
+// -20C, and a 10 kW Coil:Heating:Fuel supplemental coil; both coils have a constant 0.8 part-load fraction.
+std::string fuelBackupHeatPumpIdf()
+{
+    return R"IDF(
+AirLoopHVAC:UnitarySystem,
+  Unitary System Model,           !- Name
+  Load,                           !- Control Type
+  East Zone,                      !- Controlling Zone or Thermostat Location
+  None,                           !- Dehumidification Control Type
+  Constant-1.0,                   !- Availability Schedule Name
+  Zone Exhaust Node,              !- Air Inlet Node Name
+  Zone 2 Inlet Node,              !- Air Outlet Node Name
+  Fan:SystemModel,                !- Supply Fan Object Type
+  Supply Fan 1,                   !- Supply Fan Name
+  BlowThrough,                    !- Fan Placement
+  ,                               !- Supply Air Fan Operating Mode Schedule Name
+  Coil:Heating:DX:SingleSpeed,    !- Heating Coil Object Type
+  DX Heating Coil,                !- Heating Coil Name
+  ,                               !- DX Heating Coil Sizing Ratio
+  ,                               !- Cooling Coil Object Type
+  ,                               !- Cooling Coil Name
+  No,                             !- Use DOAS DX Cooling Coil
+  2.0,                            !- DOAS DX Cooling Coil Leaving Minimum Air Temperature{ C }
+  SensibleOnlyLoadControl,        !- Latent Load Control
+  Coil:Heating:Fuel,              !- Supplemental Heating Coil Object Type
+  Fuel Backup Heating Coil,       !- Supplemental Heating Coil Name
+  ,                               !- Supply Air Flow Rate Method During Cooling Operation
+  autosize,                       !- Supply Air Flow Rate During Cooling Operation{ m3/s }
+  ,                               !- Supply Air Flow Rate Per Floor Area During Cooling Operation{ m3/s-m2 }
+  ,                               !- Fraction of Autosized Design Cooling Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Cooling Operation{ m3/s-W }
+  SupplyAirFlowRate,              !- Supply air Flow Rate Method During Heating Operation
+  1.0,                            !- Supply Air Flow Rate During Heating Operation{ m3/s }
+  ,                               !- Supply Air Flow Rate Per Floor Area during Heating Operation{ m3/s-m2 }
+  ,                               !- Fraction of Autosized Design Heating Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Heating Operation{ m3/s-W }
+  ,                               !- Supply Air Flow Rate Method When No Cooling or Heating is Required
+  autosize,                       !- Supply Air Flow Rate When No Cooling or Heating is Required{ m3/s }
+  ,                               !- Supply Air Flow Rate Per Floor Area When No Cooling or Heating is Required{ m3/s-m2 }
+  ,                               !- Fraction of Autosized Design Cooling Supply Air Flow Rate
+  ,                               !- Fraction of Autosized Design Heating Supply Air Flow Rate
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Cooling Operation{ m3/s-W }
+  ,                               !- Design Supply Air Flow Rate Per Unit of Capacity During Heating Operation{ m3/s-W }
+  ,                               !- No Load Supply Air Flow Rate Control Set To Low Speed
+  80.0,                           !- Maximum Supply Air Temperature{ C }
+  21.0;                           !- Maximum Outdoor Dry-Bulb Temperature for Supplemental Heater Operation { C }
+
+Fan:SystemModel,
+  Supply Fan 1,                   !- Name
+  Constant-1.0,                   !- Availability Schedule Name
+  Zone Exhaust Node,              !- Air Inlet Node Name
+  Heating Coil Air Inlet Node,    !- Air Outlet Node Name
+  1.0,                            !- Design Maximum Air Flow Rate { m3/s }
+  Discrete,                       !- Speed Control Method
+  0.0,                            !- Electric Power Minimum Flow Rate Fraction
+  300.0,                          !- Design Pressure Rise { Pa }
+  0.9,                            !- Motor Efficiency
+  1.0,                            !- Motor In Air Stream Fraction
+  600.0,                          !- Design Electric Power Consumption { W }
+  TotalEfficiencyAndPressure,     !- Design Power Sizing Method
+  ,                               !- Electric Power Per Unit Flow Rate { W/(m3/s) }
+  ,                               !- Electric Power Per Unit Flow Rate Per Unit Pressure { W/((m3/s)-Pa) }
+  0.5;                            !- Fan Total Efficiency
+
+Curve:Quadratic,
+  Constant Modifier,              !- Name
+  1.0,                            !- Coefficient1 Constant
+  0.0,                            !- Coefficient2 x
+  0.0,                            !- Coefficient3 x**2
+  -100.0,                         !- Minimum Value of x
+  100.0;                          !- Maximum Value of x
+
+Curve:Quadratic,
+  Cycling PLF,                    !- Name
+  0.8,                            !- Coefficient1 Constant
+  0.0,                            !- Coefficient2 x
+  0.0,                            !- Coefficient3 x**2
+  0.0,                            !- Minimum Value of x
+  1.0;                            !- Maximum Value of x
+
+Coil:Heating:DX:SingleSpeed,
+  DX Heating Coil,                !- Name
+  ,                               !- Availability Schedule Name
+  10000.0,                        !- Gross Rated Heating Capacity { W }
+  3.0,                            !- Gross Rated Heating COP { W/W }
+  1.0,                            !- Rated Air Flow Rate { m3/s }
+  ,                               !- 2017 Rated Supply Fan Power Per Volume Flow Rate { W/(m3/s) }
+  ,                               !- 2023 Rated Supply Fan Power Per Volume Flow Rate { W/(m3/s) }
+  Heating Coil Air Inlet Node,    !- Air Inlet Node Name
+  Heating Coil Air Outlet Node,   !- Air Outlet Node Name
+  Constant Modifier,              !- Heating Capacity Function of Temperature Curve Name
+  Constant Modifier,              !- Heating Capacity Function of Flow Fraction Curve Name
+  Constant Modifier,              !- Energy Input Ratio Function of Temperature Curve Name
+  Constant Modifier,              !- Energy Input Ratio Function of Flow Fraction Curve Name
+  Cycling PLF,                    !- Part Load Fraction Correlation Curve Name
+  ,                               !- Defrost Energy Input Ratio Function of Temperature Curve Name
+  -20.0,                          !- Minimum Outdoor Dry-Bulb Temperature for Compressor Operation { C }
+  ,                               !- Outdoor Dry-Bulb Temperature to Turn On Compressor { C }
+  0.0,                            !- Maximum Outdoor Dry-Bulb Temperature for Defrost Operation { C }
+  0.0,                            !- Crankcase Heater Capacity { W }
+  ,                               !- Crankcase Heater Capacity Function of Temperature Curve Name
+  10.0,                           !- Maximum Outdoor Dry-Bulb Temperature for Crankcase Heater Operation { C }
+  Resistive,                      !- Defrost Strategy
+  Timed,                          !- Defrost Control
+  0.0,                            !- Defrost Time Period Fraction
+  0.0;                            !- Resistive Defrost Heater Capacity { W }
+
+Coil:Heating:Fuel,
+  Fuel Backup Heating Coil,       !- Name
+  Constant-1.0,                   !- Availability Schedule Name
+  NaturalGas,                     !- Fuel Type
+  0.95,                           !- Burner Efficiency
+  10000.0,                        !- Nominal Capacity { W }
+  Heating Coil Air Outlet Node,   !- Air Inlet Node Name
+  Zone 2 Inlet Node,              !- Air Outlet Node Name
+  ,                               !- Temperature Setpoint Node Name
+  0.0,                            !- On Cycle Parasitic Electric Load { W }
+  Cycling PLF,                    !- Part Load Fraction Correlation Curve Name
+  0.0;                            !- Off Cycle Parasitic Fuel Load { W }
+)IDF";
 }
 } // namespace
 
@@ -9256,6 +9379,136 @@ TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalSmallL
     Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
     EXPECT_NEAR(100.0, sensOut, 2.0);
     EXPECT_EQ(1, thisSys->m_SuppHeatingSpeedNum);
+}
+
+// Through the controller, a heat pump with a Fan:SystemModel and a Coil:Heating:Fuel supplemental coil with a non-unity PLF: during DX heating
+// lockout or with the DX coil scheduled off, request full airflow on the first HVAC iteration, then meet the load with supplemental heat while
+// the fan runs for the supplemental coil's runtime. With the DX coil available, supplemental heat runs only once the DX coil is at full load,
+// so the DX coil is never at part load beside it. Repeated calls, including after DX operation, reproduce the supplemental-only results.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_FuelSupplementalHeatingCyclingFanController)
+{
+    ASSERT_TRUE(process_idf(fuelBackupHeatPumpIdf()));
+    state->init_state(*state);
+    UnitarySys *thisSys = setUpLockedOutHeatPump(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+    auto *fan = dynamic_cast<Fans::FanSystem *>(state->dataFans->fans(thisSys->m_FanIndex));
+    ASSERT_NE(nullptr, fan);
+    auto &dxCoil = state->dataDXCoils->DXCoil(thisSys->m_HeatingCoilIndex);
+    auto &suppCoil = state->dataHeatingCoils->HeatingCoil(thisSys->m_SuppHeatCoilIndex);
+    auto &inletNode = state->dataLoopNodes->Node(thisSys->AirInNode);
+    auto &demand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1);
+    auto setLoad = [&](Real64 const load) {
+        demand.RemainingOutputRequired = load;
+        demand.RemainingOutputReqToHeatSP = load;
+    };
+    constexpr Real64 cyclingPLF = 0.8;
+    constexpr Real64 fanDesignPower = 600.0;
+
+    struct Result
+    {
+        Real64 sensOut;
+        Real64 airflowFraction;
+        Real64 fanPower;
+    };
+    // Supplemental-only operation: the load is met, airflow follows the supplemental part-load ratio, and the fan runs for the
+    // supplemental coil's PLF-corrected runtime. The fan supplies 600 W per unit of runtime, so it adds 750 W per unit of part-load ratio:
+    // 10000 * PLR + 750 * PLR = 2000 W.
+    auto checkSupplementalOnly = [&]() {
+        Result result;
+        result.sensOut = simulateLockedOutHeatPump(*state, thisSys);
+        result.airflowFraction = inletNode.MassFlowRate / thisSys->MaxHeatAirMassFlow;
+        result.fanPower = fan->totalPower;
+        EXPECT_NEAR(2000.0, result.sensOut, 2.0);
+        EXPECT_NEAR(0.0, dxCoil.HeatingCoilRuntimeFraction, 1.0e-9);
+        EXPECT_NEAR(2000.0 / 10750.0, thisSys->m_SuppHeatPartLoadFrac, 0.001);
+        EXPECT_NEAR(thisSys->m_SuppHeatPartLoadFrac, result.airflowFraction, 1.0e-6);
+        EXPECT_NEAR(result.airflowFraction / cyclingPLF, suppCoil.RTF, 1.0e-4);
+        EXPECT_NEAR(suppCoil.RTF, fan->runtimeFrac, 1.0e-4);
+        EXPECT_NEAR(fanDesignPower * fan->runtimeFrac, result.fanPower, 0.01);
+        return result;
+    };
+
+    {
+        SCOPED_TRACE("Lockout, first HVAC iteration");
+        // Supplemental heat is not calculated on the first iteration; full on-cycle airflow lets the air loop set its maximum flows.
+        simulateLockedOutHeatPump(*state, thisSys, true);
+        EXPECT_NEAR(thisSys->MaxHeatAirMassFlow, inletNode.MassFlowRate, 1.0e-6);
+        EXPECT_NEAR(0.0, suppCoil.HeatingCoilRate, 1.0e-6);
+        EXPECT_NEAR(fanDesignPower, fan->totalPower, 0.01);
+    }
+
+    Result lockout;
+    {
+        SCOPED_TRACE("Lockout");
+        lockout = checkSupplementalOnly();
+    }
+    {
+        SCOPED_TRACE("Lockout, repeated call");
+        Result const repeated = checkSupplementalOnly();
+        EXPECT_NEAR(lockout.sensOut, repeated.sensOut, 1.0e-6);
+        EXPECT_NEAR(lockout.airflowFraction, repeated.airflowFraction, 1.0e-9);
+        EXPECT_NEAR(lockout.fanPower, repeated.fanPower, 1.0e-6);
+    }
+
+    // Above the lockout temperature, with the DX coil scheduled off.
+    state->dataEnvrn->OutDryBulbTemp = 5.0;
+    Sched::Schedule *const dxAvailSched = dxCoil.availSched;
+    dxCoil.availSched = Sched::GetScheduleAlwaysOff(*state);
+    thisSys->m_heatingCoilAvailSched = dxCoil.availSched;
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+    {
+        SCOPED_TRACE("DX coil scheduled off, first HVAC iteration");
+        simulateLockedOutHeatPump(*state, thisSys, true);
+        EXPECT_NEAR(thisSys->MaxHeatAirMassFlow, inletNode.MassFlowRate, 1.0e-6);
+    }
+    {
+        SCOPED_TRACE("DX coil scheduled off");
+        Result const scheduledOff = checkSupplementalOnly();
+        EXPECT_NEAR(lockout.fanPower, scheduledOff.fanPower, 0.01);
+    }
+
+    dxCoil.availSched = dxAvailSched;
+    thisSys->m_heatingCoilAvailSched = dxAvailSched;
+    ASSERT_FALSE(thisSys->dxHeatingCompressorUnavailable(*state));
+    {
+        SCOPED_TRACE("DX coil available, load within its capacity");
+        // No supplemental heat: the fan follows the DX coil's PLF-corrected runtime.
+        Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
+        EXPECT_NEAR(2000.0, sensOut, 2.0);
+        EXPECT_NEAR(0.0, thisSys->m_SuppHeatPartLoadFrac, 1.0e-9);
+        EXPECT_NEAR(0.0, suppCoil.HeatingCoilRate, 1.0e-6);
+        Real64 const dxPLR = thisSys->m_HeatingPartLoadFrac;
+        EXPECT_GT(dxPLR, 0.0);
+        EXPECT_LT(dxPLR, 1.0);
+        EXPECT_NEAR(dxPLR, inletNode.MassFlowRate / thisSys->MaxHeatAirMassFlow, 1.0e-6);
+        EXPECT_NEAR(dxPLR / cyclingPLF, dxCoil.HeatingCoilRuntimeFraction, 1.0e-6);
+        EXPECT_NEAR(dxCoil.HeatingCoilRuntimeFraction, fan->runtimeFrac, 1.0e-6);
+    }
+    {
+        SCOPED_TRACE("DX coil available, load above its capacity");
+        // Supplemental heat runs only with the DX coil at full load, so the fan runs the whole step at full airflow.
+        setLoad(12000.0);
+        Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
+        EXPECT_NEAR(12000.0, sensOut, 2.0);
+        EXPECT_NEAR(1.0, thisSys->m_HeatingPartLoadFrac, 1.0e-9);
+        EXPECT_NEAR(1.0, dxCoil.HeatingCoilRuntimeFraction, 1.0e-9);
+        EXPECT_GT(suppCoil.HeatingCoilRate, 0.0);
+        EXPECT_NEAR(thisSys->MaxHeatAirMassFlow, inletNode.MassFlowRate, 1.0e-6);
+        EXPECT_NEAR(1.0, fan->runtimeFrac, 1.0e-9);
+        EXPECT_NEAR(fanDesignPower, fan->totalPower, 0.01);
+    }
+
+    // Back to lockout after DX operation: no DX state carries over.
+    setLoad(2000.0);
+    state->dataEnvrn->OutDryBulbTemp = -25.0;
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+    {
+        SCOPED_TRACE("Lockout after DX operation");
+        Result const again = checkSupplementalOnly();
+        EXPECT_NEAR(lockout.sensOut, again.sensOut, 0.01);
+        EXPECT_NEAR(lockout.fanPower, again.fanPower, 0.01);
+    }
 }
 
 // Supplemental heat is not calculated on the first HVAC iteration, but the air loop sets its maximum available flows there.
