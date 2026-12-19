@@ -613,6 +613,9 @@ TEST_F(SQLiteFixture, OutputReportTabularAnnual_HoursAveragesAndBinsAcrossUnitSt
     };
     EXPECT_DOUBLE_EQ(2.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature {HOURS POSITIVE}"));
     EXPECT_DOUBLE_EQ(59.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature"));
+    EXPECT_DOUBLE_EQ(50.0, value("Bin Sizes", ">=", "BIN A"));
+    EXPECT_DOUBLE_EQ(68.0, value("Bin Sizes", "<", "BIN J"));
+    EXPECT_DOUBLE_EQ(1.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature {HOURS IN} BIN A"));
 }
 
 TEST_F(SQLiteFixture, OutputReportTabularAnnual_SummaryRowsUseCorrectMinimumAndMaximum)

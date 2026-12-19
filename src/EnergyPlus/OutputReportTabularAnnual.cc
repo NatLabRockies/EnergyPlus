@@ -676,9 +676,6 @@ void AnnualTable::writeTable(EnergyPlusData &state, OutputReportTabular::tabular
     aggString = setupAggString();
     Real64 energyUnitsConversionFactor = AnnualTable::setEnergyUnitStringAndFactor(style.unitsStyle, energyUnitsString);
 
-    // Compute the columns related to the binning schemes
-    computeBinColumns(state, style.unitsStyle);
-
     // Use title case names of variables if available for column headers
     columnHeadersToTitleCase(state);
 
@@ -896,71 +893,41 @@ void AnnualTable::writeTable(EnergyPlusData &state, OutputReportTabular::tabular
             }
             break;
         }
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToMax: {
-            if (fldSt.m_varAvgSum == OutputProcessor::StoreType::Sum) {
-                curUnits += "/s";
-            }
-            fixUnitsPerSecond(curUnits, curConversionFactor);
-            for (int iBin = 0; iBin != 10; ++iBin) {
-                char binIndicator = static_cast<char>(iBin + 65);
-                columnHead(columnRecount - 9 + iBin) = fldSt.m_colHead + curAggString + " BIN " + binIndicator;
-                for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
-                    tableBody(columnRecount - 9 + iBin, row + 1) =
-                        OutputReportTabular::RealToStr(style.formatReals, fldSt.m_cell[row].m_timeInBin[iBin], fldSt.m_showDigits);
-                }
-
-                tableBody(columnRecount - 9 + iBin, rowSumAvg) =
-                    OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeInBinTotal[iBin], fldSt.m_showDigits);
-            }
-            createBinRangeTable = true;
-            break;
-        }
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax: {
-            if (fldSt.m_varAvgSum == OutputProcessor::StoreType::Sum) {
-                curUnits += "/s";
-            }
-            fixUnitsPerSecond(curUnits, curConversionFactor);
-            for (int iBin = 0; iBin != 10; ++iBin) {
-                char binIndicator = static_cast<char>(iBin + 65);
-                columnHead(columnRecount - 9 + iBin) = fldSt.m_colHead + curAggString + " BIN " + binIndicator;
-                for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
-                    tableBody(columnRecount - 9 + iBin, row + 1) =
-                        OutputReportTabular::RealToStr(style.formatReals, fldSt.m_cell[row].m_timeInBin[iBin], fldSt.m_showDigits);
-                }
-                tableBody(columnRecount - 9 + iBin, rowSumAvg) =
-                    OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeInBinTotal[iBin], fldSt.m_showDigits);
-            }
-            columnHead(columnRecount - 10) = fldSt.m_colHead + curAggString + " LESS THAN BIN A";
-            for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
-                tableBody(columnRecount - 10, row + 1) =
-                    OutputReportTabular::RealToStr(style.formatReals, fldSt.m_cell[row].m_timeBelowBottomBin, fldSt.m_showDigits);
-            }
-            tableBody(columnRecount - 10, rowSumAvg) =
-                OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeBelowBottomBinTotal, fldSt.m_showDigits);
-            createBinRangeTable = true;
-            break;
-        }
+        case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToMax:
+        case AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax:
         case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToZero: {
+            if (m_objectNames.empty() || !allRowsSameSizeDeferredVectors(fldSt)) {
+                break;
+            }
             if (fldSt.m_varAvgSum == OutputProcessor::StoreType::Sum) {
                 curUnits += "/s";
             }
             fixUnitsPerSecond(curUnits, curConversionFactor);
+            computeBinColumns(fldSt, curConversionFactor, curConversionOffset);
+
+            bool const extraBelow = curAgg == AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax;
+            bool const extraAbove = curAgg == AnnualFieldSet::AggregationKind::hoursInTenBinsMinToZero;
+            int const firstBinColumn = columnRecount - (extraAbove ? 10 : 9);
             for (int iBin = 0; iBin != 10; ++iBin) {
-                char binIndicator = static_cast<char>(iBin + 65);
-                columnHead(columnRecount - 10 + iBin) = fldSt.m_colHead + curAggString + " BIN " + binIndicator;
+                int const column = firstBinColumn + iBin;
+                columnHead(column) = fldSt.m_colHead + curAggString + " BIN " + static_cast<char>('A' + iBin);
                 for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
-                    tableBody(columnRecount - 10 + iBin, row + 1) =
+                    tableBody(column, row + 1) =
                         OutputReportTabular::RealToStr(style.formatReals, fldSt.m_cell[row].m_timeInBin[iBin], fldSt.m_showDigits);
                 }
-                tableBody(columnRecount - 10 + iBin, rowSumAvg) =
-                    OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeInBinTotal[iBin], fldSt.m_showDigits);
+                tableBody(column, rowSumAvg) = OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeInBinTotal[iBin], fldSt.m_showDigits);
             }
-            columnHead(columnRecount) = fldSt.m_colHead + curAggString + " MORE THAN BIN J";
-            for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
-                tableBody(columnRecount, row + 1) =
-                    OutputReportTabular::RealToStr(style.formatReals, fldSt.m_cell[row].m_timeAboveTopBin, fldSt.m_showDigits);
+            if (extraBelow || extraAbove) {
+                int const column = extraBelow ? firstBinColumn - 1 : columnRecount;
+                columnHead(column) = fldSt.m_colHead + curAggString + (extraBelow ? " LESS THAN BIN A" : " MORE THAN BIN J");
+                for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
+                    auto const &cell = fldSt.m_cell[row];
+                    Real64 const hours = extraBelow ? cell.m_timeBelowBottomBin : cell.m_timeAboveTopBin;
+                    tableBody(column, row + 1) = OutputReportTabular::RealToStr(style.formatReals, hours, fldSt.m_showDigits);
+                }
+                Real64 const totalHours = extraBelow ? fldSt.m_timeBelowBottomBinTotal : fldSt.m_timeAboveTopBinTotal;
+                tableBody(column, rowSumAvg) = OutputReportTabular::RealToStr(style.formatReals, totalHours, fldSt.m_showDigits);
             }
-            tableBody(columnRecount, rowSumAvg) = OutputReportTabular::RealToStr(style.formatReals, fldSt.m_timeAboveTopBinTotal, fldSt.m_showDigits);
             createBinRangeTable = true;
             break;
         }
@@ -1253,94 +1220,46 @@ void AnnualTable::addTableOfContents(std::ostream &nameOfStream) const
     nameOfStream << "<a href=\"#" << OutputReportTabular::MakeAnchorName(m_name, "Entire Facility") << "\">" << "Entire Facility" << "</a>    |   \n";
 }
 
-void AnnualTable::computeBinColumns(EnergyPlusData &state, OutputReportTabular::UnitsStyle const unitsStyle_para)
+void AnnualTable::computeBinColumns(AnnualFieldSet &field, Real64 factor, Real64 offset) const
 {
-    for (auto &fldStIt : m_annualFields) {
-        // for columns with binning aggregation types compute the statistics
-        switch (fldStIt.m_aggregate) {
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToMax:
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax:
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToZero:
-        case AnnualFieldSet::AggregationKind::hoursInTenPercentBins:
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsPlusMinusTwoStdDev:
-        case AnnualFieldSet::AggregationKind::hoursInTenBinsPlusMinusThreeStdDev: {
-            // the size the deferred vectors should be same for all rows
-            if (!allRowsSameSizeDeferredVectors(fldStIt)) {
-                break;
-            }
-
-            convertUnitForDeferredResults(state, fldStIt, unitsStyle_para);
-
-            std::vector<Real64> deferredTotalForColumn;
-            Real64 minVal = veryLarge;
-            Real64 maxVal = verySmall;
-            Real64 sum = 0;
-            Real64 curVal = 0.0;
-
-            for (unsigned int jDefRes = 0; jDefRes != fldStIt.m_cell[0].deferredResults.size(); jDefRes++) {
-                sum = 0;
-                for (unsigned int row = 0; row != m_objectNames.size(); row++) { // loop through by row.
-                    curVal = fldStIt.m_cell[row].deferredResults[jDefRes];
-                    sum += curVal;
-                    if (curVal > maxVal) {
-                        maxVal = curVal;
-                    }
-                    if (curVal < minVal) {
-                        minVal = curVal;
-                    }
-                }
-                deferredTotalForColumn.push_back(sum / static_cast<float>(m_objectNames.size())); // put average value into the total row
-            }
-
-            // Decide bin range endpoints based on aggregation kind
-            switch (fldStIt.m_aggregate) {
-            case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToMax:
-                fldStIt.m_topBinValue = maxVal;
-                fldStIt.m_bottomBinValue = minVal;
-                break;
-            case AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax:
-                fldStIt.m_topBinValue = maxVal;
-                fldStIt.m_bottomBinValue = 0.0;
-                break;
-            case AnnualFieldSet::AggregationKind::hoursInTenBinsMinToZero:
-                fldStIt.m_topBinValue = 0.0;
-                fldStIt.m_bottomBinValue = minVal;
-                break;
-            case AnnualFieldSet::AggregationKind::hoursInTenPercentBins:
-                fldStIt.m_topBinValue = 1.0;
-                fldStIt.m_bottomBinValue = 0.0;
-                break;
-            case AnnualFieldSet::AggregationKind::hoursInTenBinsPlusMinusTwoStdDev:
-            case AnnualFieldSet::AggregationKind::hoursInTenBinsPlusMinusThreeStdDev:
-                break;
-            default:
-                break;
-            }
-
-            // compute the actual amount of time spent in each bin and above and below
-            for (unsigned int row = 0; row != m_objectNames.size(); row++) { // loop through by row.
-                fldStIt.m_cell[row].m_timeInBin = calculateBins(10,
-                                                                fldStIt.m_cell[row].deferredResults,
-                                                                fldStIt.m_cell[row].deferredElapsed,
-                                                                fldStIt.m_topBinValue,
-                                                                fldStIt.m_bottomBinValue,
-                                                                fldStIt.m_cell[row].m_timeAboveTopBin,
-                                                                fldStIt.m_cell[row].m_timeBelowBottomBin);
-            }
-            // do the total row binning
-            fldStIt.m_timeInBinTotal = calculateBins(10,
-                                                     deferredTotalForColumn,
-                                                     fldStIt.m_cell[0].deferredElapsed,
-                                                     fldStIt.m_topBinValue,
-                                                     fldStIt.m_bottomBinValue,
-                                                     fldStIt.m_timeAboveTopBinTotal,
-                                                     fldStIt.m_timeBelowBottomBinTotal);
-            break;
+    // Keep the deferred samples in SI so each output pass starts from the same values.
+    auto const &firstCell = field.m_cell[0];
+    std::vector<Real64> deferredTotalForColumn(firstCell.deferredResults.size());
+    Real64 minVal = veryLarge;
+    Real64 maxVal = verySmall;
+    for (std::size_t i = 0; i < deferredTotalForColumn.size(); ++i) {
+        Real64 sum = 0.0;
+        for (auto const &cell : field.m_cell) {
+            Real64 const value = cell.deferredResults[i] * factor + offset;
+            sum += value;
+            minVal = std::min(minVal, value);
+            maxVal = std::max(maxVal, value);
         }
-        default:
-            break;
-        }
+        deferredTotalForColumn[i] = sum / static_cast<Real64>(m_objectNames.size());
     }
+
+    field.m_bottomBinValue = field.m_aggregate == AnnualFieldSet::AggregationKind::hoursInTenBinsZeroToMax ? 0.0 : minVal;
+    field.m_topBinValue = field.m_aggregate == AnnualFieldSet::AggregationKind::hoursInTenBinsMinToZero ? 0.0 : maxVal;
+
+    for (auto &cell : field.m_cell) {
+        cell.m_timeInBin = calculateBins(10,
+                                         cell.deferredResults,
+                                         cell.deferredElapsed,
+                                         field.m_topBinValue,
+                                         field.m_bottomBinValue,
+                                         cell.m_timeAboveTopBin,
+                                         cell.m_timeBelowBottomBin,
+                                         factor,
+                                         offset);
+    }
+    // The column averages are already in the requested units.
+    field.m_timeInBinTotal = calculateBins(10,
+                                           deferredTotalForColumn,
+                                           firstCell.deferredElapsed,
+                                           field.m_topBinValue,
+                                           field.m_bottomBinValue,
+                                           field.m_timeAboveTopBinTotal,
+                                           field.m_timeBelowBottomBinTotal);
 }
 
 bool AnnualTable::allRowsSameSizeDeferredVectors(const AnnualFieldSet &fldSt) const
@@ -1360,64 +1279,15 @@ bool AnnualTable::allRowsSameSizeDeferredVectors(const AnnualFieldSet &fldSt) co
     return returnFlag;
 }
 
-void AnnualTable::convertUnitForDeferredResults(EnergyPlusData &state, AnnualFieldSet &fldSt, OutputReportTabular::UnitsStyle const unitsStyle) const
-{
-    Real64 curConversionFactor;
-    Real64 curConversionOffset;
-    std::string curUnits;
-    std::string energyUnitsString;
-    const Real64 energyUnitsConversionFactor = AnnualTable::setEnergyUnitStringAndFactor(unitsStyle, energyUnitsString);
-
-    // do the unit conversions
-    switch (unitsStyle) {
-    case OutputReportTabular::UnitsStyle::InchPound:
-    case OutputReportTabular::UnitsStyle::InchPoundExceptElectricity: {
-        int indexUnitConv;
-        const std::string varNameWithUnits = std::format("{} [{}]", fldSt.m_variMeter, Constant::unitNames[static_cast<int>(fldSt.m_varUnits)]);
-        OutputReportTabular::LookupSItoIP(state, varNameWithUnits, indexUnitConv, curUnits);
-        OutputReportTabular::GetUnitConversion(state, indexUnitConv, curConversionFactor, curConversionOffset, curUnits);
-        break;
-    }
-    default: { // SI (and "Jto*" styles): just do the Joule conversion if needed
-        switch (fldSt.m_varUnits) {
-        case Constant::Units::J:
-            curUnits = energyUnitsString;
-            curConversionFactor = energyUnitsConversionFactor;
-            curConversionOffset = 0.0;
-            break;
-        default:
-            curUnits = Constant::unitNames[static_cast<int>(fldSt.m_varUnits)];
-            curConversionFactor = 1.0;
-            curConversionOffset = 0.0;
-            break;
-        }
-        break;
-    }
-    }
-
-    if (fldSt.m_varAvgSum == OutputProcessor::StoreType::Sum) {
-        curUnits += "/s";
-    }
-    fixUnitsPerSecond(curUnits, curConversionFactor);
-
-    if (curConversionFactor != 1.0 || curConversionOffset != 0.0) {
-        for (unsigned int row = 0; row != m_objectNames.size(); row++) { // loop through by row.
-            for (unsigned int jDefRes = 0; jDefRes != fldSt.m_cell[0].deferredResults.size(); jDefRes++) {
-                const Real64 curSI = fldSt.m_cell[row].deferredResults[jDefRes];
-                const Real64 curIP = curSI * curConversionFactor + curConversionOffset;
-                fldSt.m_cell[row].deferredResults[jDefRes] = curIP;
-            }
-        }
-    }
-}
-
 std::vector<Real64> AnnualTable::calculateBins(int const numberOfBins,
                                                const std::vector<Real64> &valuesToBin,
-                                               std::vector<Real64> corrElapsedTime,
+                                               const std::vector<Real64> &corrElapsedTime,
                                                Real64 const topOfBins,
                                                Real64 const bottomOfBins,
                                                Real64 &timeAboveTopBin,
-                                               Real64 &timeBelowBottomBin)
+                                               Real64 &timeBelowBottomBin,
+                                               Real64 const factor,
+                                               Real64 const offset)
 {
     if (numberOfBins <= 0) {
         return {};
@@ -1429,15 +1299,16 @@ std::vector<Real64> AnnualTable::calculateBins(int const numberOfBins,
         return returnBins;
     }
     const Real64 intervalSize = (topOfBins - bottomOfBins) / static_cast<Real64>(numberOfBins);
-    std::vector<Real64>::iterator elapsedTimeIt = corrElapsedTime.begin();
-    for (auto const &valueIt : valuesToBin) {
-        if (valueIt < bottomOfBins) {
+    auto elapsedTimeIt = corrElapsedTime.begin();
+    for (Real64 const sample : valuesToBin) {
+        Real64 const value = sample * factor + offset;
+        if (value < bottomOfBins) {
             timeBelowBottomBin += *elapsedTimeIt;
-        } else if (valueIt >= topOfBins) {
+        } else if (value >= topOfBins) {
             timeAboveTopBin += *elapsedTimeIt;
         } else {
             // determine which bin the results are in
-            const int binNum = static_cast<int>((valueIt - bottomOfBins) / intervalSize);
+            const int binNum = static_cast<int>((value - bottomOfBins) / intervalSize);
             if (binNum < numberOfBins && binNum >= 0) {
                 returnBins[binNum] += *elapsedTimeIt;
             }
