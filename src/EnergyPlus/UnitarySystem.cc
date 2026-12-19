@@ -11536,6 +11536,13 @@ namespace UnitarySystems {
         this->setAverageAirFlow(state, PartLoadRatio, OnOffAirFlowRatio);
     }
 
+    bool UnitarySys::loadBasedCyclingFan() const
+    {
+        // SingleZoneVAV control keeps its control type when a cycling fan disables the ASHRAE model and it runs as Load control.
+        return (this->m_ControlType == UnitarySysCtrlType::Load || this->m_ControlType == UnitarySysCtrlType::CCMASHRAE) &&
+               this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel;
+    }
+
     bool UnitarySys::dxHeatingCompressorUnavailable(EnergyPlusData &state) const
     {
         if (!this->m_DXHeatingCoil) {
@@ -11703,8 +11710,7 @@ namespace UnitarySystems {
         // Supplemental heat can still require airflow through the same unitary system.
         // Limit both adjustments to heating: during dehumidification reheat the DX cooling coil divides average airflow by its own PLR.
         // Water and steam supplemental coils keep the existing airflow (see supplementalCoilUsesFluidFlowFraction).
-        if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
-            state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
+        if (this->loadBasedCyclingFan() && state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
             !this->supplementalCoilUsesFluidFlowFraction()) {
             if (this->m_DXHeatingCoil) {
                 // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
@@ -11920,8 +11926,7 @@ namespace UnitarySystems {
         // Only cycling power models with zero off-cycle airflow can use this capacity-fraction-to-runtime correction.
         // Leave continuous-fan and ASHRAE control on their existing paths, and skip reconciliation when the supplemental coil has no load.
         // Like the supplemental airflow request, apply it only to heating: CoolReheat airflow and fan runtime follow the cooling coil.
-        bool const correctSupplementalFanRuntime = this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling &&
-                                                   this->m_FanExists && this->m_SuppCoilExists && SuppCoilLoad > 0.0 && !this->m_SimASHRAEModel &&
+        bool const correctSupplementalFanRuntime = this->loadBasedCyclingFan() && this->m_FanExists && this->m_SuppCoilExists && SuppCoilLoad > 0.0 &&
                                                    state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
                                                    this->m_suppHeatCoilType == HVAC::CoilType::HeatingGasOrOtherFuel &&
                                                    state.dataHeatingCoils->HeatingCoil(this->m_SuppHeatCoilIndex).PLFCurveIndex > 0 &&
@@ -16488,8 +16493,7 @@ namespace UnitarySystems {
                     this->FanPartLoadRatio =
                         (this->m_SpeedNum > 1 && !this->m_SingleMode) ? 1.0 : AirMassFlow / state.dataUnitarySystems->CompOnMassFlow;
                     // With zero off-cycle flow, report the airflow-derived cycling fraction instead of forcing one for a retained DX speed.
-                    if (this->m_ControlType == UnitarySysCtrlType::Load && this->m_FanOpMode == HVAC::FanOp::Cycling && !this->m_SimASHRAEModel &&
-                        state.dataUnitarySystems->CompOffMassFlow == 0.0) {
+                    if (this->loadBasedCyclingFan() && state.dataUnitarySystems->CompOffMassFlow == 0.0) {
                         this->FanPartLoadRatio = AirMassFlow / state.dataUnitarySystems->CompOnMassFlow;
                     }
                 }

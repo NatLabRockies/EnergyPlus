@@ -8879,6 +8879,70 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExis
     EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
+// SingleZoneVAV control runs its load-based fallback with a cycling fan, keeping its control type; during DX heating lockout that fallback
+// must cycle the fan at the supplemental fraction as Load control does, while ASHRAE operation keeps its own airflow.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_CyclingSingleZoneVAVLockoutUsesSupplementalAirFlow)
+{
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(1);
+
+    UnitarySys thisSys;
+    thisSys.AirInNode = 1;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::CCMASHRAE;
+    thisSys.m_FanOpMode = HVAC::FanOp::Cycling;
+    thisSys.m_FanExists = true;
+    thisSys.m_SuppCoilExists = true;
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectric;
+    thisSys.m_MaxOATSuppHeat = 20.0;
+    thisSys.m_DXHeatingCoil = true;
+    thisSys.m_heatCoilType = HVAC::CoilType::HeatingDXSingleSpeed;
+    thisSys.m_HeatingCoilIndex = 1;
+    state->dataDXCoils->DXCoil.allocate(1);
+    thisSys.MaxHeatAirMassFlow = 1.0;
+    thisSys.m_HeatingFanSpeedRatio = 1.0;
+    thisSys.m_MinOATCompressorHeating = -5.0;
+    thisSys.m_heatingCoilAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_sysAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    thisSys.m_fanAvailSched = Sched::GetScheduleAlwaysOn(*state);
+    state->dataEnvrn->OutDryBulbTemp = -10.0; // compressor locked out
+    state->dataUnitarySystems->HeatingLoad = true;
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+    Real64 OnOffAirFlowRatio = 0.0;
+
+    auto resetFlows = [&]() {
+        state->dataUnitarySystems->CompOnMassFlow = 1.0;
+        state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+        state->dataUnitarySystems->CompOffMassFlow = 0.0;
+        state->dataUnitarySystems->CompOffFlowRatio = 0.0;
+    };
+
+    // The cycling fallback ignores the retained full DX request and runs the fan at the supplemental fraction.
+    thisSys.m_SimASHRAEModel = false;
+    EXPECT_TRUE(thisSys.loadBasedCyclingFan());
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.25, state->dataUnitarySystems->m_runTimeFraction1);
+
+    // Load control is the same.
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Load;
+    EXPECT_TRUE(thisSys.loadBasedCyclingFan());
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 1.0, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.25, state->dataLoopNodes->Node(1).MassFlowRate);
+
+    // ASHRAE operation, setpoint control and a continuous fan keep their existing paths.
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::CCMASHRAE;
+    thisSys.m_SimASHRAEModel = true;
+    EXPECT_FALSE(thisSys.loadBasedCyclingFan());
+    thisSys.m_SimASHRAEModel = false;
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::Setpoint;
+    EXPECT_FALSE(thisSys.loadBasedCyclingFan());
+    thisSys.m_ControlType = UnitarySys::UnitarySysCtrlType::CCMASHRAE;
+    thisSys.m_FanOpMode = HVAC::FanOp::Continuous;
+    EXPECT_FALSE(thisSys.loadBasedCyclingFan());
+}
+
 // During DX heating lockout the supplemental load sets cycling airflow: load over capacity for a single-stage coil,
 // and for a multistage coil the stage and ratio that meet the load at nominal stage capacities.
 TEST_F(EnergyPlusFixture, UnitarySystemModel_RequestSupplementalAirflow)

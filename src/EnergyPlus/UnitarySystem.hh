@@ -782,6 +782,9 @@ namespace UnitarySystems {
                                   Real64 const PartLoadRatio // coil part-load ratio
         );
 
+        // True for load-based operation with a cycling fan: Load control, or SingleZoneVAV control while its ASHRAE model is inactive.
+        bool loadBasedCyclingFan() const;
+
         // True when a DX heating coil is scheduled off or its compressor is locked out by outdoor temperature.
         bool dxHeatingCompressorUnavailable(EnergyPlusData &state) const;
 
