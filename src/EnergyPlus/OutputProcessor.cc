@@ -3396,7 +3396,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             continue;
         }
 
-        Real64 value = (var->varType == VariableType::Real) ? *(dynamic_cast<OutVarReal *>(var))->Which : *(dynamic_cast<OutVarInt *>(var))->Which;
+        Real64 value = (var->varType == VariableType::Real) ? *(static_cast<OutVarReal *>(var))->Which : *(static_cast<OutVarInt *>(var))->Which;
 
         var->Stored = true;
 
@@ -4256,8 +4256,8 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
                 continue;
             }
 
-            auto *rVar = dynamic_cast<OutVarReal *>(var);
-            assert(rVar != nullptr);
+            assert(var->varType == VariableType::Real);
+            auto *rVar = static_cast<OutVarReal *>(var);
             // Add to the total all of the appropriate variables
             InstantMeterValue += (*rVar->Which) * rVar->ZoneMult * rVar->ZoneListMult;
         }
@@ -4269,8 +4269,8 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
             if (var->timeStepType != timeStepType) {
                 continue;
             }
-            auto *rVar = dynamic_cast<OutVarReal *>(var);
-            assert(rVar != nullptr);
+            assert(var->varType == VariableType::Real);
+            auto *rVar = static_cast<OutVarReal *>(var);
             InstantMeterValue += (*rVar->Which) * rVar->ZoneMult * rVar->ZoneListMult;
         }
         for (int srcVarNum : meter->srcVarNums) {
@@ -4278,8 +4278,8 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
             if (var->timeStepType != timeStepType) {
                 continue;
             }
-            auto *rVar = dynamic_cast<OutVarReal *>(var);
-            assert(rVar != nullptr);
+            assert(var->varType == VariableType::Real);
+            auto *rVar = static_cast<OutVarReal *>(var);
             InstantMeterValue -= (*rVar->Which) * rVar->ZoneMult * rVar->ZoneListMult;
         }
     } else {
@@ -4327,8 +4327,8 @@ Real64 GetInternalVariableValue(EnergyPlusData &state,
         }
 
         // must use %Which, %Value is always zero if variable is not a requested report variable
-        resultVal = (varType == VariableType::Integer) ? (double)*(dynamic_cast<OutVarInt *>(op->outVars[keyVarIndex]))->Which
-                                                       : (double)*(dynamic_cast<OutVarReal *>(op->outVars[keyVarIndex]))->Which;
+        resultVal = (varType == VariableType::Integer) ? (double)*(static_cast<OutVarInt *>(op->outVars[keyVarIndex]))->Which
+                                                       : (double)*(static_cast<OutVarReal *>(op->outVars[keyVarIndex]))->Which;
     } else if (varType == VariableType::Meter) {
         resultVal = GetCurrentMeterValue(state, keyVarIndex);
     } else if (varType == VariableType::Schedule) {
