@@ -995,7 +995,8 @@ static std::string describeErlError(EnergyPlusData const &state, ErlValueType co
                        std::string_view(value.Error));
 }
 
-void WriteTrace(EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
+void writeTraceOutput(
+    EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
 {
 
     // SUBROUTINE INFORMATION:
@@ -1084,6 +1085,14 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
         ShowContinueError(state, std::format("Error message: {}", cValueString));
         ShowContinueErrorTimeStamp(state, "");
         ShowFatalError(state, "Previous EMS error caused program termination.");
+    }
+}
+
+void WriteTrace(EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
+{
+    // Called after every Erl instruction, so keep the common nothing-to-write case cheap (small enough to inline)
+    if (state.dataRuntimeLang->OutputFullEMSTrace || state.dataRuntimeLang->OutputEMSErrors || seriousErrorFound) {
+        writeTraceOutput(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
     }
 }
 
