@@ -16808,9 +16808,12 @@ void ComputePeakDifference(CompLoadTablesType &compLoad)
 // apply unit conversions to the load components summary tables
 void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLoadTotal)
 {
-    auto const &ort = state.dataOutRptTab;
+    LoadSummaryUnitConversion(state, compLoadTotal, state.dataOutRptTab->unitsStyle_Tabular);
+}
 
-    if (!ort->ip()) {
+void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLoadTotal, UnitsStyle unitsStyle)
+{
+    if (unitsStyle != UnitsStyle::InchPound && unitsStyle != UnitsStyle::InchPoundExceptElectricity) {
         return;
     }
 
@@ -16825,9 +16828,6 @@ void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLo
             if (compLoadTotal.cellUsed(col, row)) {
                 compLoadTotal.cells(col, row) *= powerConversion;
             }
-        }
-        if (compLoadTotal.cellUsed(LoadCompCol::PerArea, row)) {
-            compLoadTotal.cells(LoadCompCol::PerArea, row) *= powerConversion;
         }
         if (compLoadTotal.cellUsed(LoadCompCol::Area, row)) {
             compLoadTotal.cells(LoadCompCol::Area, row) *= areaConversion;
@@ -16862,64 +16862,6 @@ void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLo
     }
     compLoadTotal.chlPumpPerFlow *= powerPerFlowLiquidConversion;
     compLoadTotal.cndPumpPerFlow *= powerPerFlowLiquidConversion;
-}
-
-// Jan 2021: Overloaded the function with additional parameters for dual units;
-//           used overloading since the original function was checked in an existing test unit.
-// apply unit conversions to the load components summary tables
-void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLoadTotal, UnitsStyle unitsStyle_para)
-{
-    if (unitsStyle_para == OutputReportTabular::UnitsStyle::InchPound ||
-        unitsStyle_para == OutputReportTabular::UnitsStyle::InchPoundExceptElectricity) {
-        Real64 powerConversion = getSpecificUnitMultiplier(state, "W", "Btu/h");
-        Real64 areaConversion = getSpecificUnitMultiplier(state, "m2", "ft2");
-        Real64 powerPerAreaConversion = getSpecificUnitMultiplier(state, "W/m2", "Btu/h-ft2");
-        Real64 airFlowConversion = getSpecificUnitMultiplier(state, "m3/s", "ft3/min");
-        Real64 airFlowPerAreaConversion = getSpecificUnitMultiplier(state, "m3/s-m2", "ft3/min-ft2");
-        Real64 powerPerFlowLiquidConversion = getSpecificUnitMultiplier(state, "W-s/m3", "W-min/gal");
-        for (int row = 1; row <= LoadCompRow::GrdTot; ++row) {
-            for (int col = 1; col <= LoadCompCol::Total; ++col) {
-                if (compLoadTotal.cellUsed(col, row)) {
-                    compLoadTotal.cells(col, row) *= powerConversion;
-                }
-            }
-            if (compLoadTotal.cellUsed(LoadCompCol::PerArea, row)) {
-                compLoadTotal.cells(LoadCompCol::PerArea, row) *= powerConversion;
-            }
-            if (compLoadTotal.cellUsed(LoadCompCol::Area, row)) {
-                compLoadTotal.cells(LoadCompCol::Area, row) *= areaConversion;
-            }
-            if (compLoadTotal.cellUsed(LoadCompCol::PerArea, row)) {
-                compLoadTotal.cells(LoadCompCol::PerArea, row) *= powerPerAreaConversion;
-            }
-        }
-        int tempConvIndx = getSpecificUnitIndex(state, "C", "F");
-        compLoadTotal.outsideDryBulb = ConvertIP(state, tempConvIndx, compLoadTotal.outsideDryBulb);
-        compLoadTotal.outsideWetBulb = ConvertIP(state, tempConvIndx, compLoadTotal.outsideWetBulb);
-        compLoadTotal.zoneDryBulb = ConvertIP(state, tempConvIndx, compLoadTotal.zoneDryBulb);
-        compLoadTotal.peakDesSensLoad *= powerConversion;
-
-        compLoadTotal.supAirTemp = ConvertIP(state, tempConvIndx, compLoadTotal.supAirTemp);
-        compLoadTotal.mixAirTemp = ConvertIP(state, tempConvIndx, compLoadTotal.mixAirTemp);
-        compLoadTotal.mainFanAirFlow *= airFlowConversion;
-        compLoadTotal.outsideAirFlow *= airFlowConversion;
-        compLoadTotal.designPeakLoad *= powerConversion;
-        compLoadTotal.diffDesignPeak *= powerConversion;
-
-        compLoadTotal.estInstDelSensLoad *= powerConversion;
-        compLoadTotal.diffPeakEst *= powerConversion;
-
-        compLoadTotal.airflowPerFlrArea *= airFlowPerAreaConversion;
-        if (powerConversion != 0.) {
-            compLoadTotal.airflowPerTotCap = compLoadTotal.airflowPerTotCap * airFlowConversion / powerConversion;
-            compLoadTotal.areaPerTotCap = compLoadTotal.areaPerTotCap * areaConversion / powerConversion;
-        }
-        if (areaConversion != 0.) {
-            compLoadTotal.totCapPerArea = compLoadTotal.totCapPerArea * powerConversion / areaConversion;
-        }
-        compLoadTotal.chlPumpPerFlow *= powerPerFlowLiquidConversion;
-        compLoadTotal.cndPumpPerFlow *= powerPerFlowLiquidConversion;
-    }
 }
 
 // make a list of the zones for the airloop component loads report
