@@ -1015,15 +1015,6 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
     // Locals
     // SUBROUTINE ARGUMENT DEFINITIONS:
 
-    // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-    int LineNum;
-    std::string NameString;
-    std::string LineNumString;
-    std::string LineString;
-    std::string cValueString;
-    std::string TimeString;
-    std::string OccurrenceTimingInfo;
-
     if ((!state.dataRuntimeLang->OutputFullEMSTrace) && (!state.dataRuntimeLang->OutputEMSErrors) && (!seriousErrorFound)) {
         return;
     }
@@ -1041,6 +1032,15 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
         state.dataRuntimeLangProcessor->WriteTraceMyOneTimeFlag = true;
     }
     // if have not return'd yet then write out full trace
+
+    // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
+    int LineNum;
+    std::string NameString;
+    std::string LineNumString;
+    std::string LineString;
+    std::string cValueString;
+    std::string TimeString;
+    std::string OccurrenceTimingInfo;
 
     NameString = state.dataRuntimeLang->ErlStack(StackNum).Name;
     LineNum = state.dataRuntimeLang->ErlStack(StackNum).Instruction(InstructionNum).LineNum;
