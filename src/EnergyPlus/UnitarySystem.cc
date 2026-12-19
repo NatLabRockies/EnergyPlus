@@ -8269,6 +8269,19 @@ namespace UnitarySystems {
                     constexpr int maxIterations = 50;
                     int solverFlag = 0;
                     General::SolveRoot(state, HVAC::SmallLoad, maxIterations, solverFlag, SupHeaterLoad, suppOutputResidual, lowerLoad, upperLoad);
+                    if (solverFlag == General::SOLVEROOT_ERROR_ITER) {
+                        // Regula falsi can stall where output changes slope, as at a multistage coil's stage boundary; bisect the bracket.
+                        Real64 belowLoad = lowerLoad; // residual < 0
+                        Real64 aboveLoad = upperLoad; // residual > 0
+                        for (int iteration = 0; iteration < maxIterations; ++iteration) {
+                            SupHeaterLoad = 0.5 * (belowLoad + aboveLoad);
+                            Real64 const midResidual = suppOutputResidual(SupHeaterLoad);
+                            if (std::abs(midResidual) < HVAC::SmallLoad) {
+                                break;
+                            }
+                            (midResidual < 0.0 ? belowLoad : aboveLoad) = SupHeaterLoad;
+                        }
+                    }
                 }
             }
             // The coil simulation and any search leave a fraction the outlet temperature check below must not use for airflow.

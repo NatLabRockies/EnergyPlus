@@ -9144,6 +9144,43 @@ TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalColdIn
     EXPECT_NEAR(1.0, state->dataLoopNodes->Node(thisSys->AirInNode).MassFlowRate / thisSys->MaxHeatAirMassFlow, 0.0001);
 }
 
+// During DX heating lockout, cold inlet air can leave a multistage supplemental coil's first stage adding little net heat while the second
+// stage, at full airflow, adds its full increment. Regula falsi stalls on that kinked residual; a small load must still be met.
+TEST_F(ZoneUnitarySysTest, UnitarySystemModel_DXHeatingLockoutSupplementalSmallLoadKinkedOutput)
+{
+    // At full airflow, air entering at 15.5C costs about 5.4 kW against a 20C zone, so the 5 kW first stage and the 600 W fan net
+    // about 3% of the first stage's load, while each watt above it at stage 2 adds a watt.
+    ASSERT_TRUE(process_idf(lockedOutHeatPumpIdf(80.0, 5000.0, 15000.0)));
+    state->init_state(*state);
+    UnitarySys *thisSys = setUpLockedOutHeatPump(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    ASSERT_TRUE(thisSys->dxHeatingCompressorUnavailable(*state));
+    state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputRequired = 100.0;
+    state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1).RemainingOutputReqToHeatSP = 100.0;
+
+    // Give the zone its own node, separate from the unit's inlet.
+    thisSys->NodeNumOfControlledZone = Node::GetOnlySingleNode(*state,
+                                                               "EAST ZONE AIR NODE",
+                                                               ErrorsFound,
+                                                               Node::ConnectionObjectType::AirLoopHVACUnitarySystem,
+                                                               thisSys->Name,
+                                                               Node::FluidType::Air,
+                                                               Node::ConnectionType::Sensor,
+                                                               Node::CompFluidStream::Primary,
+                                                               Node::ObjectIsNotParent);
+    ASSERT_FALSE(ErrorsFound);
+    auto &zoneNode = state->dataLoopNodes->Node(thisSys->NodeNumOfControlledZone);
+    zoneNode.Temp = 20.0;
+    zoneNode.HumRat = 0.005;
+    auto &inletNode = state->dataLoopNodes->Node(thisSys->AirInNode);
+    inletNode.Temp = 15.5;
+    inletNode.Enthalpy = Psychrometrics::PsyHFnTdbW(inletNode.Temp, inletNode.HumRat);
+
+    Real64 const sensOut = simulateLockedOutHeatPump(*state, thisSys);
+    EXPECT_NEAR(100.0, sensOut, 2.0);
+    EXPECT_EQ(1, thisSys->m_SuppHeatingSpeedNum);
+}
+
 // Supplemental heat is not calculated on the first HVAC iteration, but the air loop sets its maximum available flows there.
 // During DX heating lockout the unit must request full on-cycle airflow and outdoor air on that iteration, or the zone splitter
 // divides a near-zero flow equally among zones and the outdoor air controller closes for the rest of the timestep.
