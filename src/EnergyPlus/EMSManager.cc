@@ -457,9 +457,9 @@ namespace EMSManager {
         for (int SensorNum = 1; SensorNum <= state.dataRuntimeLang->NumSensors; ++SensorNum) {
             int ErlVariableNum = state.dataRuntimeLang->Sensor(SensorNum).VariableNum;
             if ((ErlVariableNum > 0) && (state.dataRuntimeLang->Sensor(SensorNum).Index > -1)) {
+                Real64 sensorValue;
                 if (state.dataRuntimeLang->Sensor(SensorNum).sched == nullptr) { // not a schedule so get from output processor
 
-                    Real64 sensorValue;
                     if (state.dataRuntimeLang->Sensor(SensorNum).VariableType == OutputProcessor::VariableType::Meter) {
                         // Issue #7563: for meter sensors, sum live source-var contributions instead of reading
                         // meter->CurTSValue (refreshed inside UpdateDataandReport, i.e. AFTER most EMS calling points).
@@ -470,12 +470,17 @@ namespace EMSManager {
                         sensorValue = GetInternalVariableValue(
                             state, state.dataRuntimeLang->Sensor(SensorNum).VariableType, state.dataRuntimeLang->Sensor(SensorNum).Index);
                     }
-                    state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value =
-                        RuntimeLanguageProcessor::SetErlValueNumber(sensorValue, state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value);
                 } else { // schedule so use schedule service
 
-                    state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value = RuntimeLanguageProcessor::SetErlValueNumber(
-                        state.dataRuntimeLang->Sensor(SensorNum).sched->getCurrentVal(), state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value);
+                    sensorValue = state.dataRuntimeLang->Sensor(SensorNum).sched->getCurrentVal();
+                }
+                // Same as Value = SetErlValueNumber(sensorValue, Value), without copying Value unless it holds an error to clear
+                auto &erlValue = state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value;
+                if (erlValue.Type == DataRuntimeLanguage::Value::Error) {
+                    erlValue = RuntimeLanguageProcessor::SetErlValueNumber(sensorValue, erlValue);
+                } else {
+                    erlValue.Number = sensorValue;
+                    erlValue.initialized = true;
                 }
             }
         }
