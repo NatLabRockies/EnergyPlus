@@ -569,6 +569,51 @@ TEST_F(EnergyPlusFixture, OutputReportTabularAnnual_invalidAggregationOrder)
     EXPECT_TRUE(firstTable->invalidAggregationOrder(*state));
 }
 
+TEST_F(SQLiteFixture, OutputReportTabularAnnual_HoursAveragesAndBinsAcrossUnitStyles)
+{
+    using namespace OutputProcessor;
+    using OutputReportTabular::UnitsStyle;
+
+    state->dataSQLiteProcedures->sqlite->createSQLiteSimulationsRecord(1, "EnergyPlus Version", "Current Time");
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Output:Table:Annual,",
+        "  Temperature Report, , ,",
+        "  Test Temperature, SumOrAverage, 2,",
+        "  Test Temperature, HoursPositive, 2,",
+        "  Test Temperature, HourInTenBinsMinToMax, 2;",
+    })));
+    state->init_state(*state);
+    OutputReportTabular::SetupUnitConversions(*state);
+    Real64 temperature = 10.0;
+    SetupOutputVariable(*state, "Test Temperature", Constant::Units::C, temperature, TimeStepType::Zone, StoreType::Average, "Zone");
+    state->dataGlobal->DoWeathSim = true;
+    state->dataGlobal->TimeStepZone = 1.0;
+    state->dataGlobal->TimeStepZoneSec = Constant::rSecsInHour;
+    GetInputTabularAnnual(*state);
+    ASSERT_EQ(1u, state->dataOutputReportTabularAnnual->annualTables.size());
+
+    GatherAnnualResultsForTimeStep(*state, TimeStepType::Zone);
+    temperature = 20.0;
+    GatherAnnualResultsForTimeStep(*state, TimeStepType::Zone);
+
+    // Both passes report temperatures in Fahrenheit and must start from the original Celsius samples.
+    state->dataOutRptTab->unitsStyle_Tabular = UnitsStyle::InchPoundExceptElectricity;
+    state->dataOutRptTab->unitsStyle_SQLite = UnitsStyle::InchPound;
+    OutputReportTabular::setTabularReportStyles(*state);
+    ASSERT_EQ(2u, state->dataOutRptTab->tabularReportPasses.size());
+    WriteAnnualTables(*state);
+
+    auto value = [this](std::string const &table, std::string const &row, std::string const &column) {
+        return execAndReturnFirstDouble(std::format(R"(SELECT Value FROM TabularDataWithStrings
+                                                      WHERE ReportName = 'TEMPERATURE REPORT'
+                                                        AND TableName = '{}' AND RowName = '{}' AND ColumnName = '{}')",
+                                                    table,
+                                                    row,
+                                                    column));
+    };
+    EXPECT_DOUBLE_EQ(2.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature {HOURS POSITIVE}"));
+}
+
 TEST_F(SQLiteFixture, OutputReportTabularAnnual_SummaryRowsUseCorrectMinimumAndMaximum)
 {
     using namespace OutputProcessor;

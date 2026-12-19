@@ -802,8 +802,8 @@ void AnnualTable::writeTable(EnergyPlusData &state, OutputReportTabular::tabular
             minVal = veryLarge;
             maxVal = verySmall;
             for (unsigned int row = 0; row != m_objectNames.size(); ++row) {
+                // The accumulator already contains hours, regardless of the variable's units.
                 curVal = fldSt.m_cell[row].result;
-                curVal = curVal * curConversionFactor + curConversionOffset;
                 tableBody(columnRecount, row + 1) = OutputReportTabular::RealToStr(style.formatReals, curVal, fldSt.m_showDigits);
                 sumVal += curVal;
                 if (curVal > maxVal) {
