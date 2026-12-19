@@ -11622,12 +11622,15 @@ namespace UnitarySystems {
         return availSched == nullptr || availSched->getCurrentVal() > 0.0;
     }
 
-    bool UnitarySys::supplementalCoilUsesFluidFlowFraction() const
+    bool UnitarySys::supplementalCoilKeepsExistingAirflow() const
     {
         // A water or steam coil's fraction is its fluid flow fraction, and with a cycling fan the coil takes that same fraction as the
         // fan's runtime. Sizing the fan's runtime from the fraction would make the two inconsistent, so these coils keep the existing airflow.
+        // A desuperheater's capacity is the heat available from its reclaim source, so the unit's design supplemental capacity is zero and
+        // no supplemental fraction could request airflow; it keeps the existing airflow too.
         return this->m_SuppCoilExists &&
-               (this->m_suppHeatCoilType == HVAC::CoilType::HeatingWater || this->m_suppHeatCoilType == HVAC::CoilType::HeatingSteam);
+               (this->m_suppHeatCoilType == HVAC::CoilType::HeatingWater || this->m_suppHeatCoilType == HVAC::CoilType::HeatingSteam ||
+                this->m_suppHeatCoilType == HVAC::CoilType::HeatingDesuperheater);
     }
 
     void UnitarySys::requestSupplementalAirflow(EnergyPlusData &state, Real64 const suppLoad)
@@ -11663,7 +11666,7 @@ namespace UnitarySystems {
         // Above its outdoor limit the supplemental coil cannot run either, so the unit must shut down and clear its heating state.
         return this->m_SuppCoilExists && state.dataUnitarySystems->HeatingLoad && this->m_FanOpMode == HVAC::FanOp::Cycling && fanCanRun &&
                state.dataEnvrn->OutDryBulbTemp <= this->m_MaxOATSuppHeat && this->supplementalCoilAvailable(state) &&
-               !this->supplementalCoilUsesFluidFlowFraction() && this->dxHeatingCompressorUnavailable(state);
+               !this->supplementalCoilKeepsExistingAirflow() && this->dxHeatingCompressorUnavailable(state);
     }
 
     bool UnitarySys::supplementalAirflowNeedsFirstIterationRequest(EnergyPlusData &state, bool const FirstHVACIteration) const
@@ -11709,9 +11712,9 @@ namespace UnitarySystems {
         // Stop retained DX heating requests from running a cycling fan when the compressor is unavailable.
         // Supplemental heat can still require airflow through the same unitary system.
         // Limit both adjustments to heating: during dehumidification reheat the DX cooling coil divides average airflow by its own PLR.
-        // Water and steam supplemental coils keep the existing airflow (see supplementalCoilUsesFluidFlowFraction).
+        // Water, steam and desuperheater supplemental coils keep the existing airflow (see supplementalCoilKeepsExistingAirflow).
         if (this->loadBasedCyclingFan() && state.dataUnitarySystems->HeatingLoad && state.dataUnitarySystems->MoistureLoad >= 0.0 &&
-            !this->supplementalCoilUsesFluidFlowFraction()) {
+            !this->supplementalCoilKeepsExistingAirflow()) {
             if (this->m_DXHeatingCoil) {
                 // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
                 if (this->dxHeatingCompressorUnavailable(state)) {

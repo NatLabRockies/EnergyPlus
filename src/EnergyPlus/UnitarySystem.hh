@@ -791,8 +791,9 @@ namespace UnitarySystems {
         // True when the supplemental heating coil exists and its availability schedule is on.
         bool supplementalCoilAvailable(EnergyPlusData &state) const;
 
-        // True when the supplemental heating coil is a water or steam coil, whose part-load fraction is a fluid flow fraction.
-        bool supplementalCoilUsesFluidFlowFraction() const;
+        // True when the supplemental heating coil keeps the existing cycling airflow during DX heating lockout: a water or steam coil, whose
+        // part-load fraction is a fluid flow fraction, or a desuperheater, which has no fixed capacity to derive a fraction from.
+        bool supplementalCoilKeepsExistingAirflow() const;
 
         // Set the supplemental fraction, and a multistage coil's stage, that setAverageAirFlow reads, from a supplemental load and the
         // coil's nominal capacities, so cycling airflow follows that load rather than the stage ratio a previous coil simulation left.

@@ -8822,9 +8822,9 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_ScheduledOffSupplementalCoilDoesNot
     EXPECT_DOUBLE_EQ(0.0, state->dataUnitarySystems->m_runTimeFraction1);
 }
 
-// Water and steam supplemental coils treat their fluid flow fraction as the fan runtime, so during DX heating lockout
-// they keep the existing airflow instead of cycling the fan at the supplemental fraction.
-TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExistingLockoutAirFlow)
+// Water and steam supplemental coils treat their fluid flow fraction as the fan runtime, and a desuperheater has no fixed capacity to
+// derive a fraction from, so during DX heating lockout they keep the existing airflow instead of cycling the fan at the supplemental fraction.
+TEST_F(EnergyPlusFixture, UnitarySystemModel_SupplementalCoilKeepsExistingLockoutAirFlow)
 {
     state->init_state(*state);
     state->dataLoopNodes->Node.allocate(1);
@@ -8861,7 +8861,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExis
     // Water and steam coils (no index, so no availability schedule is read): no zero-flow exception, and airflow follows the unit's PLR.
     for (auto coilType : {HVAC::CoilType::HeatingWater, HVAC::CoilType::HeatingSteam}) {
         thisSys.m_suppHeatCoilType = coilType;
-        EXPECT_TRUE(thisSys.supplementalCoilUsesFluidFlowFraction());
+        EXPECT_TRUE(thisSys.supplementalCoilKeepsExistingAirflow());
         EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
         resetFlows();
         thisSys.setAverageAirFlow(*state, 0.6, OnOffAirFlowRatio);
@@ -8869,9 +8869,22 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_WaterSteamSupplementalCoilKeepsExis
         EXPECT_DOUBLE_EQ(0.6, state->dataUnitarySystems->m_runTimeFraction1);
     }
 
+    // A desuperheater's capacity depends on the reclaimed heat, so the unit's design supplemental capacity, and with it the supplemental
+    // fraction, stay zero. Dropping the retained DX request would leave the coil no airflow to deliver reclaimed heat with.
+    thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingDesuperheater;
+    thisSys.m_DesignSuppHeatingCapacity = 0.0;
+    thisSys.m_SuppHeatPartLoadFrac = 0.0;
+    EXPECT_TRUE(thisSys.supplementalCoilKeepsExistingAirflow());
+    EXPECT_FALSE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
+    resetFlows();
+    thisSys.setAverageAirFlow(*state, 0.6, OnOffAirFlowRatio);
+    EXPECT_DOUBLE_EQ(0.6, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(0.6, state->dataUnitarySystems->m_runTimeFraction1);
+    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+
     // An electric supplemental coil, for contrast, cycles the fan at its own fraction.
     thisSys.m_suppHeatCoilType = HVAC::CoilType::HeatingElectric;
-    EXPECT_FALSE(thisSys.supplementalCoilUsesFluidFlowFraction());
+    EXPECT_FALSE(thisSys.supplementalCoilKeepsExistingAirflow());
     EXPECT_TRUE(thisSys.supplementalHeatNeedsZeroFlowDemand(*state));
     resetFlows();
     thisSys.setAverageAirFlow(*state, 0.6, OnOffAirFlowRatio);
