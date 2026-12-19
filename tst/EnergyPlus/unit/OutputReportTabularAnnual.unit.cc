@@ -612,6 +612,7 @@ TEST_F(SQLiteFixture, OutputReportTabularAnnual_HoursAveragesAndBinsAcrossUnitSt
                                                     column));
     };
     EXPECT_DOUBLE_EQ(2.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature {HOURS POSITIVE}"));
+    EXPECT_DOUBLE_EQ(59.0, value("Custom Annual Report", "Annual Sum or Average", "Test Temperature"));
 }
 
 TEST_F(SQLiteFixture, OutputReportTabularAnnual_SummaryRowsUseCorrectMinimumAndMaximum)

@@ -757,7 +757,7 @@ void AnnualTable::writeTable(EnergyPlusData &state, OutputReportTabular::tabular
                         } else {
                             curVal = 0.0;
                         }
-                        sumVal += (fldSt.m_cell[row].result * curConversionFactor) + curConversionOffset;
+                        sumVal += fldSt.m_cell[row].result;
                         sumDuration += fldSt.m_cell[row].duration;
                     } else {
                         curVal = (fldSt.m_cell[row].result * curConversionFactor) + curConversionOffset;
@@ -776,7 +776,9 @@ void AnnualTable::writeTable(EnergyPlusData &state, OutputReportTabular::tabular
             }
             if (fldSt.m_varAvgSum == OutputProcessor::StoreType::Average) {
                 if (sumDuration > 0) {
-                    tableBody(columnRecount, rowSumAvg) = OutputReportTabular::RealToStr(style.formatReals, sumVal / sumDuration, fldSt.m_showDigits);
+                    // Apply the offset once to the duration-weighted average.
+                    Real64 const average = (sumVal / sumDuration) * curConversionFactor + curConversionOffset;
+                    tableBody(columnRecount, rowSumAvg) = OutputReportTabular::RealToStr(style.formatReals, average, fldSt.m_showDigits);
                 } else {
                     tableBody(columnRecount, rowSumAvg) = "";
                 }
