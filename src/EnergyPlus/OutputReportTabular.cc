@@ -15664,9 +15664,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
                 CreateListOfZonesForAirLoop(state, airLoopCoolTable, zoneToAirLoopCool, iAirLoop);
                 CreateListOfZonesForAirLoop(state, airLoopHeatTable, zoneToAirLoopHeat, iAirLoop);
 
-                LoadSummaryUnitConversion(state, airLoopCoolTable, currentStyle.unitsStyle);
-                LoadSummaryUnitConversion(state, airLoopHeatTable, currentStyle.unitsStyle);
-
                 OutputCompLoadSummary(state, OutputType::AirLoop, airLoopCoolTable, airLoopHeatTable, iAirLoop, currentStyle);
             }
         }
@@ -15798,9 +15795,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
             ComputePeakDifference(FacilityCoolCompLoadTables);
             ComputePeakDifference(FacilityHeatCompLoadTables);
 
-            LoadSummaryUnitConversion(state, FacilityCoolCompLoadTables, currentStyle.unitsStyle);
-            LoadSummaryUnitConversion(state, FacilityHeatCompLoadTables, currentStyle.unitsStyle);
-
             OutputCompLoadSummary(state, OutputType::Facility, FacilityCoolCompLoadTables, FacilityHeatCompLoadTables, 0, currentStyle);
         }
 
@@ -15813,9 +15807,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
                         continue;
                     }
                     if (allocated(state.dataSize->CalcFinalSpaceSizing)) {
-                        LoadSummaryUnitConversion(state, SpaceCoolCompLoadTables(iSpace), currentStyle.unitsStyle);
-                        LoadSummaryUnitConversion(state, SpaceHeatCompLoadTables(iSpace), currentStyle.unitsStyle);
-
                         OutputCompLoadSummary(
                             state, OutputType::Space, SpaceCoolCompLoadTables(iSpace), SpaceHeatCompLoadTables(iSpace), iSpace, currentStyle);
                     }
@@ -15832,9 +15823,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
                     continue;
                 }
                 if (allocated(state.dataSize->CalcFinalZoneSizing)) {
-                    LoadSummaryUnitConversion(state, ZoneCoolCompLoadTables(iZone), currentStyle.unitsStyle);
-                    LoadSummaryUnitConversion(state, ZoneHeatCompLoadTables(iZone), currentStyle.unitsStyle);
-
                     OutputCompLoadSummary(state, OutputType::Zone, ZoneCoolCompLoadTables(iZone), ZoneHeatCompLoadTables(iZone), iZone, currentStyle);
                 }
             }
@@ -17015,6 +17003,9 @@ void OutputCompLoadSummary(EnergyPlusData &state,
             zonesIncludedName = "Zones Included for Heating";
             engineeringCheckName = "Engineering Checks for Heating";
         }
+        // Keep the original air-loop loads in SI for the facility summary.
+        LoadSummaryUnitConversion(state, curCompLoad, style.unitsStyle);
+
         // move number array into string array
         for (int c = 1; c <= LoadCompCol::PerArea; ++c) {
             for (int r = 1; r <= LoadCompRow::GrdTot; ++r) { // to last row before total

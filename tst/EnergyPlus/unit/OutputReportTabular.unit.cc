@@ -5038,6 +5038,18 @@ TEST_F(SQLiteFixture, OutputReportTabular_WriteLoadComponentSummaryTables_AirLoo
         EXPECT_EQ(std::get<2>(v), oa_db) << "Failed for TableName=" << tableName << "; ReportName=" << reportName;
     }
 
+    // This facility has one air loop serving one zone. Convert its design load and flow once.
+    for (auto const &report : {"AirLoop Component Load Summary", "Facility Component Load Summary"}) {
+        auto coolingValue = [&](std::string const &row) {
+            return execAndReturnFirstDouble(std::format(R"(SELECT Value FROM TabularDataWithStrings
+                                                          WHERE TableName = 'Cooling Peak Conditions'
+                                                            AND ReportName = '{}' AND RowName = '{}')",
+                                                        report,
+                                                        row));
+        };
+        EXPECT_NEAR(600.0 * 3.412, coolingValue("Peak Sensible Load with Sizing Factor"), 0.005) << report;
+    }
+
     // https://github.com/NatLabRockies/EnergyPlus/pull/7741
     std::string query_2("SELECT Value From TabularDataWithStrings"
                         "  WHERE TableName = 'Engineering Checks for Cooling'"
