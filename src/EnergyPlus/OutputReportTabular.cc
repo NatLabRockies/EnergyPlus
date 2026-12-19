@@ -15274,8 +15274,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
     Array1D<CompLoadTablesType> AirLoopZonesHeatCompLoadTables; // zone results used for airloop report - never directly output
     Array1D<CompLoadTablesType> AirLoopZonesCoolCompLoadTables;
 
-    CompLoadTablesType FacilityHeatCompLoadTables; // for facility level component load summary output tables
-    CompLoadTablesType FacilityCoolCompLoadTables;
     Array1D<CompLoadTablesType> FacilityZonesHeatCompLoadTables; // zone results used for facility report - never directly output
     Array1D<CompLoadTablesType> FacilityZonesCoolCompLoadTables;
 
@@ -15283,6 +15281,9 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
     // CompLoadTablesType curCompLoadTable; // active component load table
 
     for (auto &currentStyle : ort->tabularReportPasses) {
+
+        CompLoadTablesType FacilityHeatCompLoadTables;
+        CompLoadTablesType FacilityCoolCompLoadTables;
 
         Real64 timeStepsInDay = state.dataGlobal->TimeStepsInHour * Constant::rHoursInDay;
 
@@ -15834,11 +15835,6 @@ void WriteLoadComponentSummaryTables(EnergyPlusData &state)
         AirLoopCoolCompLoadTables.deallocate();
         AirLoopZonesHeatCompLoadTables.deallocate();
         AirLoopZonesCoolCompLoadTables.deallocate();
-
-        FacilityHeatCompLoadTables.cells.deallocate();
-        FacilityHeatCompLoadTables.cellUsed.deallocate();
-        FacilityCoolCompLoadTables.cells.deallocate();
-        FacilityCoolCompLoadTables.cellUsed.deallocate();
 
         FacilityZonesHeatCompLoadTables.deallocate();
         FacilityZonesCoolCompLoadTables.deallocate();
