@@ -232,9 +232,7 @@ namespace Curve {
         }
         void setLoggingContext(void *context)
         {
-            for (auto &btwxt : grids) {
-                btwxt.get_logger()->set_message_context(context); // TODO: set_context can be its own function
-            }
+            btwxt_logger->set_message_context(context); // all grids share this logger (see addGrid)
         }
         double normalizeGridValues(int gridIndex, int outputIndex, const std::vector<double> &target, double scalar = 1.0);
         int addOutputValues(int gridIndex, std::vector<double> values);
