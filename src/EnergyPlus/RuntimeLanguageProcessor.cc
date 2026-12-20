@@ -3830,31 +3830,6 @@ void ReportRuntimeLanguage(EnergyPlusData &state)
     }
 }
 
-ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValueType const> OrigValue)
-{
-    // FUNCTION INFORMATION:
-    //       AUTHOR         P. Ellis
-    //       DATE WRITTEN   unknown
-
-    ErlValueType newValue;
-
-    if (present(OrigValue)) { // Preserve metadata such as the trend variable index.
-        newValue = OrigValue;
-        if (newValue.Type == Value::Error) {
-            newValue.Type = Value::Number;
-            newValue.Error.clear();
-            newValue.errorSource = {};
-        }
-        newValue.Number = Number;
-    } else {
-        newValue.Type = Value::Number;
-        newValue.Number = Number;
-    }
-
-    newValue.initialized = true;
-    return newValue;
-}
-
 std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value)
 {
     // FUNCTION INFORMATION:
