@@ -104,19 +104,19 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     Real64 tmpCurrentTime(0.0);
     Real64 tmpHours(0.0);
     Real64 tmpCurEnvirNum(0.0);
-    Array1D_int datevalues(8);
-    // value(1)   Current year
-    // value(2)   Current month
-    // value(3)   Current day
-    // value(4)   Time difference with respect to UTC in minutes (0-59)
-    // value(5)   Hour of the day (0-23)
-    // value(6)   Minutes (0-59)
-    // value(7)   Seconds (0-59)
-    // value(8)   Milliseconds (0-999)
 
     if (state.dataRuntimeLangProcessor->InitializeOnce) {
 
         std::string datestring; // supposedly returns blank when no date available.
+        Array1D_int datevalues(8);
+        // value(1)   Current year
+        // value(2)   Current month
+        // value(3)   Current day
+        // value(4)   Time difference with respect to UTC in minutes (0-59)
+        // value(5)   Hour of the day (0-23)
+        // value(6)   Minutes (0-59)
+        // value(7)   Seconds (0-59)
+        // value(8)   Milliseconds (0-999)
 
         state.dataRuntimeLang->emsVarBuiltInStart = state.dataRuntimeLang->NumErlVariables + 1;
 
