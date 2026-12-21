@@ -186,8 +186,6 @@ namespace OutputProcessor {
 
         op->OutputInitialized = true;
 
-        op->TimeStepZoneSec = double(state.dataGlobal->MinutesInTimeStep) * 60.0;
-
         state.files.mtd.ensure_open(state, "InitializeMeters", state.files.outputControl.mtd);
     } // InitializeOutput()
 
@@ -3086,23 +3084,23 @@ namespace OutputProcessor {
 // TODO: Probably move these to a different location
 
 void SetupOutputVariable(EnergyPlusData &state,
-                         std::string_view const name,            // String Name of variable (with units)
-                         Constant::Units const units,            // Actual units corresponding to the actual variable
-                         Real64 &ActualVariable,                 // Actual Variable, used to set up pointer
-                         OutputProcessor::TimeStepType timeStep, // Zone, HeatBalance=1, HVAC, System, Plant=2
-                         OutputProcessor::StoreType store,       // State, Average=1, NonState, Sum=2
-                         std::string const &key,                 // Associated Key for this variable
-                         Constant::eResource resource,           // Meter Resource Type (Electricity, Gas, etc)
-                         OutputProcessor::Group group,           // Meter Super Group Key (Building, System, Plant)
-                         OutputProcessor::EndUseCat endUseCat,   // Meter End Use Key (Lights, Heating, Cooling, etc)
-                         std::string_view const EndUseSub,       // Meter End Use Sub Key (General Lights, Task Lights, etc)
-                         std::string const &zone,                // Meter Zone Key (zone name)
-                         int const ZoneMult,                     // Zone Multiplier, defaults to 1
-                         int const ZoneListMult,                 // Zone List Multiplier, defaults to 1
-                         std::string const &spaceType,           // Space type (applicable for Building group only)
-                         int const indexGroupKey,                // Group identifier for SQL output
-                         std::string_view const customUnitName,  // the custom name for the units from EMS definition of units
-                         OutputProcessor::ReportFreq freq        // Internal use -- causes reporting at this frequency
+                         std::string_view const name,              // String Name of variable (with units)
+                         Constant::Units const units,              // Actual units corresponding to the actual variable
+                         Real64 &ActualVariable,                   // Actual Variable, used to set up pointer
+                         OutputProcessor::TimeStepType timeStep,   // Zone, HeatBalance=1, HVAC, System, Plant=2
+                         OutputProcessor::StoreType store,         // State, Average=1, NonState, Sum=2
+                         std::string const &key,                   // Associated Key for this variable
+                         Constant::eResource resource,             // Meter Resource Type (Electricity, Gas, etc)
+                         OutputProcessor::Group group,             // Meter Super Group Key (Building, System, Plant)
+                         OutputProcessor::EndUseCat endUseCat,     // Meter End Use Key (Lights, Heating, Cooling, etc)
+                         std::string_view const EndUseSub,         // Meter End Use Sub Key (General Lights, Task Lights, etc)
+                         std::string const &zone,                  // Meter Zone Key (zone name)
+                         int const ZoneMult,                       // Zone Multiplier, defaults to 1
+                         int const ZoneListMult,                   // Zone List Multiplier, defaults to 1
+                         std::string const &spaceType,             // Space type (applicable for Building group only)
+                         [[maybe_unused]] int const indexGroupKey, // Retained for existing callers
+                         std::string_view const customUnitName,    // the custom name for the units from EMS definition of units
+                         OutputProcessor::ReportFreq freq          // Internal use -- causes reporting at this frequency
 )
 {
 
@@ -3178,7 +3176,6 @@ void SetupOutputVariable(EnergyPlusData &state,
 
         // Link this keyed variable to the dictionary entry
         ddOutVar->keyOutVarNums.push_back(op->outVars.size() - 1);
-        var->ddVarNum = ddOutVarNum;
 
         var->varType = VariableType::Real;
         var->timeStepType = timeStep;
@@ -3199,7 +3196,6 @@ void SetupOutputVariable(EnergyPlusData &state,
         var->Which = &ActualVariable;
         var->ZoneMult = ZoneMult;
         var->ZoneListMult = ZoneListMult;
-        var->indexGroupKey = indexGroupKey;
         var->indexGroup = timeStepTypeNames[(int)var->timeStepType];
 
         // This is only done for the first variable in the list.  It
@@ -3307,7 +3303,6 @@ void SetupOutputVariable(EnergyPlusData &state,
         var->units = units;
         var->ReportID = ++op->ReportNumberCounter;
         var->Which = &ActualVariable;
-        var->indexGroupKey = -1;
 
         if (reqVarNum == -1) {
             continue;

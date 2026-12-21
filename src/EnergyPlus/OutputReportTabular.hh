@@ -339,7 +339,6 @@ namespace OutputReportTabular {
     {
         // Members
         std::string variMeter;      // the name of the variable or meter
-        std::string colHead;        // the column header to use instead of the variable name (only for predefined)
         AggType aggregate;          // the type of aggregation for the variable (see aggType parameters)
         Constant::Units varUnits;   // Units enumeration
         std::string variMeterUpper; // the name of the variable or meter uppercased
@@ -384,14 +383,12 @@ namespace OutputReportTabular {
         Array1D<Real64> reslt;                   // monthly results
         Array1D<Real64> duration;                // the time during which results are summed for use in averages
         Array1D_int timeStamp;                   // encoded timestamp of max or min
-        Real64 aggForStep;                       // holds the aggregation for the HVAC time steps when smaller than
-        // the zone timestep
 
         // Default Constructor
         MonthlyColumnsType()
             : varNum(-1), typeOfVar(OutputProcessor::VariableType::Invalid), avgSum(OutputProcessor::StoreType::Average),
               stepType(OutputProcessor::TimeStepType::Zone), units(Constant::Units::None), aggType(AggType::Invalid), reslt(12, 0.0),
-              duration(12, 0.0), timeStamp(12, 0), aggForStep(0.0)
+              duration(12, 0.0), timeStamp(12, 0)
         {
         }
     };
@@ -1105,7 +1102,6 @@ struct OutputReportTabularData : BaseGlobalStruct
     int TOCEntriesSize = 0;
     int UnitConvSize = 0;
     bool WriteTabularFiles = false;
-    bool GetInput = true;
 
     // From Report:Table:Style
     int numStyles = 0;
@@ -1129,7 +1125,6 @@ struct OutputReportTabularData : BaseGlobalStruct
     // Flags for predefined tabular reports
     bool displayTabularBEPS = false;
     bool displayLEEDSummary = false;
-    bool displayTabularCompCosts = false;
     bool displayTabularVeriSum = false;
     bool displayComponentSizing = false;
     bool displaySurfaceShadowing = false;
@@ -1172,7 +1167,6 @@ struct OutputReportTabularData : BaseGlobalStruct
     Array1D<Real64> gatherTotalsBEPS = Array1D<Real64>(OutputReportTabular::numResourceTypes, 0.0);
     Array1D<Real64> gatherTotalsBySourceBEPS = Array1D<Real64>(OutputReportTabular::numResourceTypes, 0.0);
     Array1D<Real64> gatherTotalsSource = Array1D<Real64>(OutputReportTabular::numSourceTypes, 0.0);
-    Array1D<Real64> gatherTotalsBySource = Array1D<Real64>(OutputReportTabular::numSourceTypes, 0.0);
     Array2D<Real64> gatherEndUseBEPS = Array2D<Real64>(OutputReportTabular::numResourceTypes, static_cast<int>(Constant::EndUse::Num), 0.0);
     Array2D<Real64> gatherEndUseBySourceBEPS = Array2D<Real64>(OutputReportTabular::numResourceTypes, static_cast<int>(Constant::EndUse::Num), 0.0);
     Array3D<Real64> gatherEndUseSubBEPS;
@@ -1193,8 +1187,6 @@ struct OutputReportTabularData : BaseGlobalStruct
     // for normalization of results
     Real64 buildingGrossFloorArea = 0.0;
     Real64 buildingConditionedFloorArea = 0.0;
-    // keep track if schedules are used in fuel factors
-    bool fuelFactorSchedulesUsed = false;
     // for electric load components on BEPS report
     int meterNumPowerFuelFireGen = 0;
     Real64 gatherPowerFuelFireGen = 0.0;
@@ -1266,7 +1258,6 @@ struct OutputReportTabularData : BaseGlobalStruct
 
     // Design day name storage
     Array1D_string DesignDayName;
-    int DesignDayCount = 0;
 
     // arrays related to pulse and load component reporting
     Array2D_int radiantPulseTimestep;
@@ -1307,7 +1298,6 @@ struct OutputReportTabularData : BaseGlobalStruct
     bool UpdateTabularReportsGetInput = true;
     bool GatherHeatGainReportfirstTime = true;
     bool AllocateLoadComponentArraysDoAllocate = true;
-    bool initAdjFenDone = false;
     int numPeopleAdaptive = 0;
 
     int ErrCount1 = 0;
@@ -1422,7 +1412,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->TOCEntriesSize = 0;
         this->UnitConvSize = 0;
         this->WriteTabularFiles = false;
-        this->GetInput = true;
         this->numStyles = 0;
         this->TabularOutputFile = Array1D<std::ofstream *>(
             OutputReportTabular::maxNumStyles, {&this->csv_stream, &this->tab_stream, &this->fix_stream, &this->htm_stream, &this->xml_stream});
@@ -1431,7 +1420,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->timeInYear = 0.0;
         this->displayTabularBEPS = false;
         this->displayLEEDSummary = false;
-        this->displayTabularCompCosts = false;
         this->displayTabularVeriSum = false;
         this->displayComponentSizing = false;
         this->displaySurfaceShadowing = false;
@@ -1468,7 +1456,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->gatherTotalsBEPS = Array1D<Real64>(OutputReportTabular::numResourceTypes, 0.0);
         this->gatherTotalsBySourceBEPS = Array1D<Real64>(OutputReportTabular::numResourceTypes, 0.0);
         this->gatherTotalsSource = Array1D<Real64>(OutputReportTabular::numSourceTypes, 0.0);
-        this->gatherTotalsBySource = Array1D<Real64>(OutputReportTabular::numSourceTypes, 0.0);
         this->gatherEndUseBEPS = Array2D<Real64>(OutputReportTabular::numResourceTypes, static_cast<int>(Constant::EndUse::Num), 0.0);
         this->gatherEndUseBySourceBEPS = Array2D<Real64>(OutputReportTabular::numResourceTypes, static_cast<int>(Constant::EndUse::Num), 0.0);
         this->gatherEndUseSubBEPS.deallocate();
@@ -1484,7 +1471,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->gatherElapsedTimeBEPS = 0.0;
         this->buildingGrossFloorArea = 0.0;
         this->buildingConditionedFloorArea = 0.0;
-        this->fuelFactorSchedulesUsed = false;
         this->meterNumPowerFuelFireGen = 0;
         this->gatherPowerFuelFireGen = 0.0;
         this->meterNumPowerPV = 0;
@@ -1541,7 +1527,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->sourceFactorOtherFuel2 = 0.0;
         this->td = Array1D_int(8);
         this->DesignDayName.deallocate();
-        this->DesignDayCount = 0;
         this->radiantPulseTimestep.deallocate();
         this->radiantPulseReceived.deallocate();
         this->decayCurveCool.deallocate();
@@ -1574,7 +1559,6 @@ struct OutputReportTabularData : BaseGlobalStruct
         this->UpdateTabularReportsGetInput = true;
         this->GatherHeatGainReportfirstTime = true;
         this->AllocateLoadComponentArraysDoAllocate = true;
-        this->initAdjFenDone = false;
         this->numPeopleAdaptive = 0;
 
         this->ErrCount1 = 0;
