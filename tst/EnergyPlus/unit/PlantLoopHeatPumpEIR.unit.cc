@@ -5509,6 +5509,27 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
     EXPECT_DOUBLE_EQ(coolingHP->powerUsage, 0.0);
     EXPECT_DOUBLE_EQ(coolingHP->loadSideOutletTemp, 12.0);
 
+    // In load control, parallel branches can receive loads that drive an individual outlet
+    // beyond its limit even when the mixed loop setpoint is in range or exactly at the limit.
+    for (Real64 setpoint : {54.0, 55.0}) {
+        runHP(heatingHP, swt7, swt55, setpoint, 45.0, 15000.0);
+        EXPECT_FALSE(heatingHP->waterTempExceeded);
+        EXPECT_NEAR(heatingHP->loadSideOutletTemp, 55.0, 0.001);
+        EXPECT_NEAR(heatingHP->loadSideHeatTransfer, loadMassFlow * cp45 * 10.0, 0.01);
+    }
+    for (Real64 setpoint : {8.0, 7.0}) {
+        runHP(coolingHP, swt7, swt55, setpoint, 12.0, -10000.0);
+        EXPECT_FALSE(coolingHP->waterTempExceeded);
+        EXPECT_NEAR(coolingHP->loadSideOutletTemp, 7.0, 0.001);
+        EXPECT_NEAR(coolingHP->loadSideHeatTransfer, loadMassFlow * cp12 * 5.0, 0.01);
+    }
+
+    // With only the opposite limit configured there is no cap on delivered load.
+    runHP(heatingHP, swt7, 0, 54.0, 45.0, 15000.0);
+    EXPECT_NEAR(heatingHP->loadSideHeatTransfer, 15000.0, 0.01);
+    runHP(coolingHP, 0, swt55, 8.0, 12.0, -10000.0);
+    EXPECT_NEAR(coolingHP->loadSideHeatTransfer, 10000.0, 0.01);
+
     // Air-source defrost changes the capacity used to meet the 55 C limit.
     heatingHP->waterSource = false;
     heatingHP->airSource = true;

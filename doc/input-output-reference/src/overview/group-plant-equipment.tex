@@ -5594,7 +5594,7 @@ This optional numeric field specifies the maximum entering air or water temperat
 
 \paragraph{Field: Minimum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_minimum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. When the leaving water setpoint is below this value, the heat pump operates at part load with its leaving water temperature held at the minimum. If the entering water temperature is already at or below the minimum, the heat pump is off.
+This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. The heat pump limits its cooling output to keep the leaving water temperature from going below this value. This limit applies to both Load and Setpoint control, even when the setpoint is within the operating range. If the entering water temperature is already at or below the minimum, the heat pump is off.
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_maximum_supply_water_temperature_curve_name}
 
@@ -5743,7 +5743,7 @@ This optional alpha field specifies the name of a univariate curve or table that
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_heating_inputs_maximum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. When the leaving water setpoint is above this value, the heat pump operates at part load with its leaving water temperature held at the maximum. If the entering water temperature is already at or above the maximum, the heat pump is off.
+This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. The heat pump limits its heating output to keep the leaving water temperature from going above this value. This limit applies to both Load and Setpoint control, even when the setpoint is within the operating range. If the entering water temperature is already at or above the maximum, the heat pump is off.
 
 \paragraph{Field: Dry Outdoor Correction Factor Curve Name}\label{plhp_eir_heating_inputs_dry_outdoor_correction_factor_curve_name}
 

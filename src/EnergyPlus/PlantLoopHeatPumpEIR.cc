@@ -562,21 +562,25 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
         }
 
         if (this->minSupplyWaterTempCurveIndex > 0) {
-            Real64 minWaterTemp = Curve::CurveValue(state, this->minSupplyWaterTempCurveIndex, state.dataEnvrn->OutDryBulbTemp);
+            Real64 const minWaterTemp = Curve::CurveValue(state, this->minSupplyWaterTempCurveIndex, state.dataEnvrn->OutDryBulbTemp);
+            if (this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRCooling) {
+                this->waterTempLimit = minWaterTemp;
+            }
             if (loadSideOutletSetpointTemp < minWaterTemp) {
                 loadSideOutletSetpointTemp = originalLoadSideOutletSPTemp + (1.0 - t_partLoadRatio) * (minWaterTemp - originalLoadSideOutletSPTemp);
                 this->waterTempExceeded = true;
                 this->waterTempLimitExceeded = SupplyWaterTempLimit::Minimum;
-                this->waterTempLimit = minWaterTemp;
             }
         }
         if (this->maxSupplyWaterTempCurveIndex > 0) {
-            Real64 maxWaterTemp = Curve::CurveValue(state, this->maxSupplyWaterTempCurveIndex, state.dataEnvrn->OutDryBulbTemp);
+            Real64 const maxWaterTemp = Curve::CurveValue(state, this->maxSupplyWaterTempCurveIndex, state.dataEnvrn->OutDryBulbTemp);
+            if (this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating) {
+                this->waterTempLimit = maxWaterTemp;
+            }
             if (loadSideOutletSetpointTemp > maxWaterTemp) {
                 loadSideOutletSetpointTemp = maxWaterTemp + (1.0 - t_partLoadRatio) * (originalLoadSideOutletSPTemp - maxWaterTemp);
                 this->waterTempExceeded = true;
                 this->waterTempLimitExceeded = SupplyWaterTempLimit::Maximum;
-                this->waterTempLimit = maxWaterTemp;
             }
         }
         if (this->heatRecoveryHeatPump) {
@@ -610,12 +614,18 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
 Real64 EIRPlantLoopHeatPump::getSupplyWaterLoadLimit(EnergyPlusData &state, Real64 const availableCapacity) const
 {
     // Return the maximum permitted load in W, or zero if the heat pump must shut down.
-    if (this->waterTempLimitExceeded == SupplyWaterTempLimit::None) {
+    bool const heating = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating;
+    SupplyWaterTempLimit const shutdownLimit = heating ? SupplyWaterTempLimit::Minimum : SupplyWaterTempLimit::Maximum;
+    if (this->waterTempLimitExceeded == shutdownLimit) {
+        return 0.0;
+    }
+
+    // A dispatched load can take the outlet beyond the curve even when the setpoint is in range.
+    int const outputLimitCurve = heating ? this->maxSupplyWaterTempCurveIndex : this->minSupplyWaterTempCurveIndex;
+    if (outputLimitCurve <= 0) {
         return Constant::BigNumber;
     }
-    bool const heating = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating;
-    SupplyWaterTempLimit const outputLimit = heating ? SupplyWaterTempLimit::Maximum : SupplyWaterTempLimit::Minimum;
-    if (this->waterTempLimitExceeded != outputLimit || availableCapacity <= 0.0) {
+    if (availableCapacity <= 0.0) {
         return 0.0;
     }
 
