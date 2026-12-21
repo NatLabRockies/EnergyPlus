@@ -1,7 +1,7 @@
 INDOOR ICE RINK MODEL
 ======================
 
-**Draft proposal; author and company: National Laboratory of the Rockies**
+**DRAFT proposal; Author: Paul Caicedo; Organization: not specified**
 
  - DRAFT - December 21, 2026
  - Tracked by issue #12015
@@ -153,5 +153,5 @@ Update `testfiles` and unit-test registrations only as needed for V27.1. The pro
 
 - Issue #12015: complete and port the indoor ice rink model for EnergyPlus V27.1.
 - PR #12016: draft implementation on `develop`.
-- [design/TEMPLATE.md](TEMPLATE.md)
-- Teyssedou, *Computer Model of the Refrigeration System of an Ice Rink*, Concordia University, 2007, as a historical modeling reference; final citation and technical adequacy require review.
+- [New Feature Proposal template](https://github.com/NatLabRockies/EnergyPlus/blob/develop/design/TEMPLATE.md) (Appendix F format)
+- Teyssedou, Gabriel (2007), [_Computer model of the refrigeration system of an ice rink_](https://spectrum.library.concordia.ca/id/eprint/975635/), master's thesis, Concordia University, as a historical modeling reference; final citation and technical adequacy require review.
