@@ -5291,7 +5291,7 @@ namespace Furnaces {
         if (FirstHVACIteration) {
             if (thisFurnace.heatCoilType == HVAC::CoilType::HeatingWater) {
                 // set water-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = state.dataFurnaces->CompOnMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
                 mdot = thisFurnace.MaxHeatCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(state, mdot, thisFurnace.CoilControlNode, thisFurnace.CoilOutletNode, thisFurnace.plantLoc);
                 //     simulate water coil to find operating capacity
@@ -5303,7 +5303,7 @@ namespace Furnaces {
 
             if (thisFurnace.heatCoilType == HVAC::CoilType::HeatingSteam) {
                 // set air-side and steam-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = state.dataFurnaces->CompOnMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
                 mdot = thisFurnace.MaxHeatCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(state, mdot, thisFurnace.CoilControlNode, thisFurnace.CoilOutletNode, thisFurnace.plantLoc);
 
@@ -5322,7 +5322,7 @@ namespace Furnaces {
             if (thisFurnace.suppHeatCoilType == HVAC::CoilType::HeatingWater) {
 
                 //     set air-side and steam-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.SuppCoilAirInletNode).MassFlowRate = state.dataFurnaces->CompOnMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.SuppCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
                 mdot = thisFurnace.MaxSuppCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(
                     state, mdot, thisFurnace.SuppCoilControlNode, thisFurnace.SuppCoilOutletNode, thisFurnace.SuppPlantLoc);
@@ -5335,7 +5335,7 @@ namespace Furnaces {
             } // from IF(Furnace(FurnaceNum)%SuppHeatCoilType_Num == Coil_HeatingWater) THEN
             if (thisFurnace.suppHeatCoilType == HVAC::CoilType::HeatingSteam) {
                 //     set air-side and steam-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.SuppCoilAirInletNode).MassFlowRate = state.dataFurnaces->CompOnMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.SuppCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
                 mdot = thisFurnace.MaxSuppCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(
                     state, mdot, thisFurnace.SuppCoilControlNode, thisFurnace.SuppCoilOutletNode, thisFurnace.SuppPlantLoc);
