@@ -85,7 +85,8 @@ void EIRPlantLoopHeatPump::simulate(
     EnergyPlusData &state, const EnergyPlus::PlantLocation &calledFromLocation, bool const FirstHVACIteration, Real64 &CurLoad, bool const RunFlag)
 {
 
-    // Call initialize to set flow rates, run flag, and entering temperatures
+    // Condenser calls use their own run flag for flow but must preserve the load-side status for companion checks.
+    bool const loadSideRunning = this->running;
     this->running = RunFlag;
 
     this->loadSideInletTemp = state.dataLoopNodes->Node(this->loadSideNodes.inlet).Temp;
@@ -114,6 +115,7 @@ void EIRPlantLoopHeatPump::simulate(
                                                                 this->sourceSideOutletTemp,
                                                                 this->sourceSideMassFlowRate,
                                                                 FirstHVACIteration);
+            this->running = loadSideRunning;
             return;
         }
     } else if (this->airSource) {
@@ -469,6 +471,7 @@ void EIRPlantLoopHeatPump::doPhysicsWSHP(EnergyPlusData &state, Real64 currentLo
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
     Real64 const maxLoad = this->getSupplyWaterLoadLimit(state, availableCapacity);
     if (maxLoad <= 0.0) {
+        this->running = false;
         this->resetReportingVariables();
         return;
     }
@@ -498,6 +501,7 @@ void EIRPlantLoopHeatPump::doPhysicsASHP(EnergyPlusData &state, Real64 currentLo
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
     Real64 const maxLoad = this->getSupplyWaterLoadLimit(state, availableCapacity);
     if (maxLoad <= 0.0) {
+        this->running = false;
         this->resetReportingVariables();
         return;
     }

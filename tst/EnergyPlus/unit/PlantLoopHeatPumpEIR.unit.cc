@@ -3867,7 +3867,8 @@ TEST_F(EnergyPlusFixture, CoolingSimulate_WaterSource)
                                                       "  0.95,",
                                                       "  0,",
                                                       "  1,",
-                                                      "  1;"});
+                                                      "  1;",
+                                                      "Curve:Linear, Cooling Maximum, 12.0, 0.0, -40.0, 60.0;"});
     ASSERT_TRUE(process_idf(idf_objects));
     state->init_state(*state);
 
@@ -3982,6 +3983,19 @@ TEST_F(EnergyPlusFixture, CoolingSimulate_WaterSource)
         // expect it to miss setpoint and be at max capacity
         EXPECT_NEAR(15.597, thisCoolingPLHP->loadSideOutletTemp, 0.001);
         EXPECT_NEAR(availableCapacity, thisCoolingPLHP->loadSideHeatTransfer, 0.001);
+
+        // The condenser loop's run flag must not override the load-side operating status.
+        EXPECT_TRUE(thisCoolingPLHP->running);
+        thisCoolingPLHP->simulate(*state, mySourceLocation, firstHVAC, curLoad, false);
+        EXPECT_TRUE(thisCoolingPLHP->running);
+
+        // The 15 C cooling setpoint exceeds the 12 C maximum.
+        thisCoolingPLHP->maxSupplyWaterTempCurveIndex = Curve::GetCurveIndex(*state, "COOLING MAXIMUM");
+        thisCoolingPLHP->simulate(*state, myLoadLocation, firstHVAC, curLoad, true);
+        EXPECT_FALSE(thisCoolingPLHP->running);
+        EXPECT_DOUBLE_EQ(0.0, thisCoolingPLHP->loadSideHeatTransfer);
+        thisCoolingPLHP->simulate(*state, mySourceLocation, firstHVAC, curLoad, true);
+        EXPECT_FALSE(thisCoolingPLHP->running);
     }
 }
 
@@ -5462,6 +5476,7 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
         hp->loadSideMassFlowRate = loadMassFlow;
         hp->sourceSideInletTemp = 20.0;
         hp->sourceSideMassFlowRate = 0.8;
+        hp->running = true;
         hp->doPhysics(*state, load);
     };
     int const swt4 = Curve::GetCurveIndex(*state, "SUPPLYWATERTEMP4");
@@ -5486,6 +5501,7 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
 
     // already 56C coming in, so nothing to do
     runHP(heatingHP, 0, swt55, 65.0, 56.0, 15000.0);
+    EXPECT_FALSE(heatingHP->running);
     EXPECT_DOUBLE_EQ(heatingHP->loadSideHeatTransfer, 0.0);
     EXPECT_DOUBLE_EQ(heatingHP->powerUsage, 0.0);
     EXPECT_DOUBLE_EQ(heatingHP->loadSideOutletTemp, 56.0);
@@ -5502,6 +5518,12 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
     EXPECT_NEAR(coolingHP->loadSideOutletTemp, 7.0, 0.001);
     EXPECT_NEAR(coolingHP->loadSideHeatTransfer, loadMassFlow * cp12 * 5.0, 0.01);
     EXPECT_GT(coolingHP->powerUsage, 0.0);
+
+    // Only the cooling companion is operating.
+    EXPECT_TRUE(coolingHP->running);
+    EIRPlantLoopHeatPump::checkConcurrentOperation(*state);
+    EXPECT_EQ(0, heatingHP->recurringConcurrentOperationWarningIndex);
+    EXPECT_EQ(0, coolingHP->recurringConcurrentOperationWarningIndex);
 
     // max 4C is below the setpoint, so it's off
     runHP(coolingHP, 0, swt4, 5.0, 12.0, -10000.0);
@@ -5533,6 +5555,8 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
     // Air-source defrost changes the capacity used to meet the 55 C limit.
     heatingHP->waterSource = false;
     heatingHP->airSource = true;
+    runHP(heatingHP, 0, swt55, 65.0, 56.0, 15000.0);
+    EXPECT_FALSE(heatingHP->running);
     heatingHP->defrostAvailable = true;
     heatingHP->maxOutdoorTemperatureDefrost = 10.0;
     heatingHP->defrostTime = 0.05;
