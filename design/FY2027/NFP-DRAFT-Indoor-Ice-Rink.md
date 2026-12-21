@@ -13,9 +13,13 @@ EnergyPlus has no native plant-component model for an indoor ice rink. Modelers 
 
 This proposal defines a native `IceRink:Indoor` component for indoor rink demand-side simulation. The feature is needed to support ice-arena building, plant, and zone heat-balance modeling with explicit rink-specific inputs and clear limits. It does not imply that the implementation has been approved or that a universal rink calibration is known.
 
+This is a newly written draft proposal. No indoor ice-rink NFP was present in the old PR #8436 or elsewhere in the repository and issue history reviewed for this request.
+
 ## E-mail and Conference Call Conclusions ##
 
-**DRAFT - no conference call conclusions are available yet.** No development-team conference call or email discussion has been recorded for this proposal. Discussion and approval by the EnergyPlus development team are still required. The implementation should not be considered process-compliant or approved until that review is complete.
+**DRAFT - no conference call conclusions are available yet.** No development-team conference call or email discussion has been recorded for this proposal. According to `doc/module-developer/src/modules-in-energyplus/adding-new-features.tex`, development-team discussion and approval should precede adding a new feature. That sequence was missed for this proposal: implementation work and PR #12016 began before the NFP process was completed. Development-team discussion and approval are still required, and the implementation should not be considered process-compliant or approved until that review is complete.
+
+Appendix G intellectual-property disclosure has not been completed for this draft. It must be filled out and submitted to the proper people before approval or contribution rights can be considered established.
 
 ## Overview ##
 
