@@ -55,8 +55,9 @@
 #include <EnergyPlus/Data/BaseData.hh>
 #include <EnergyPlus/DataGlobalConstants.hh>
 #include <EnergyPlus/DataGlobals.hh>
-#include <EnergyPlus/ElectricPowerServiceManager.hh>
+#include <EnergyPlus/EPVector.hh>
 #include <EnergyPlus/EnergyPlus.hh>
+#include <EnergyPlus/Plant/PlantLocation.hh>
 #include <EnergyPlus/PlantComponent.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
 
@@ -74,9 +75,6 @@ namespace MicroturbineElectricGenerator {
         Real64 RefElecPowerOutput;         // Reference Electrical Power Output from generator (W)
         Real64 MinElecPowerOutput;         // Minimum Electrical Power Output (W)
         Real64 MaxElecPowerOutput;         // Maximum Electrical Power Output (W)
-        Real64 RefThermalPowerOutput;      // Reference Electrical Power Output from generator (W)
-        Real64 MinThermalPowerOutput;      // Minimum Electrical Power Output (W)
-        Real64 MaxThermalPowerOutput;      // Maximum Electrical Power Output (W)
         Real64 RefElecEfficiencyLHV;       // Reference Electrical Efficiency based on fuel LHV
         Real64 RefCombustAirInletTemp;     // Reference Combustion Air Inlet Temperature (C)
         Real64 RefCombustAirInletHumRat;   // Reference Combustion Air Inlet Humidity Ratio (kg/kg)
@@ -94,7 +92,6 @@ namespace MicroturbineElectricGenerator {
         Real64 RefThermalEffLHV;           // Reference Thermal Efficiency (LHV Basis)
         Real64 RefInletWaterTemp;          // Reference Inlet Water Temperature for heat recovery (C)
         bool InternalFlowControl;          // A9, \field Heat Recovery Water Flow Operating Mode
-        bool PlantFlowControl;             // Default = Plant Control
         Real64 RefHeatRecVolFlowRate;      // Reference Heat Recovery Water Flow Rate (m3/s)
         int HeatRecFlowFTempPowCurveNum;   // Curve index for Heat Recovery Water Flow Rate function of temp & power
         int ThermEffFTempElevCurveNum;     // Curve index for Thermal Efficiency function of temp & elevation
@@ -117,7 +114,6 @@ namespace MicroturbineElectricGenerator {
         Real64 ExhaustAirTemperature;      // Combustion exhaust air temperature (C)
         Real64 ExhaustAirHumRat;           // Combustion exhaust air humidity ratio (kg/kg)
         //      Other required variables/calculated values
-        GeneratorType CompType_Num;
         Real64 RefCombustAirInletDensity; // Reference combustion air inlet density (kg/m3)
         Real64 MinPartLoadRat;            // Min allowed operating frac full load
         Real64 MaxPartLoadRat;            // Max allowed operating frac full load
@@ -155,7 +151,6 @@ namespace MicroturbineElectricGenerator {
         int HeatRecRateFTempErrorIndex;   // Index to heat recovery rate as a function of temp warning messages
         int HeatRecRateFFlowErrorIndex;   // Index to heat recovery rate as a function of flow warning messages
         int ThermEffFTempElevErrorIndex;  // Index to thermal efficiency as a function of temp/elevation warnings
-        bool CheckEquipName;
         bool MyEnvrnFlag;
         bool MyPlantScanFlag;
         bool MySizeAndNodeInitFlag;
@@ -170,16 +165,15 @@ namespace MicroturbineElectricGenerator {
 
         // Default Constructor
         MTGeneratorSpecs()
-            : RefElecPowerOutput(0.0), MinElecPowerOutput(0.0), MaxElecPowerOutput(0.0), RefThermalPowerOutput(0.0), MinThermalPowerOutput(0.0),
-              MaxThermalPowerOutput(0.0), RefElecEfficiencyLHV(0.0), RefCombustAirInletTemp(0.0), RefCombustAirInletHumRat(0.0), RefElevation(0.0),
-              ElecPowFTempElevCurveNum(0), ElecEffFTempCurveNum(0), ElecEffFPLRCurveNum(0), FuelHigherHeatingValue(0.0), FuelLowerHeatingValue(0.0),
-              StandbyPower(0.0), AncillaryPower(0.0), AncillaryPowerFuelCurveNum(0), HeatRecInletNodeNum(0), HeatRecOutletNodeNum(0),
-              RefThermalEffLHV(0.0), RefInletWaterTemp(0.0), InternalFlowControl(false), PlantFlowControl(true), RefHeatRecVolFlowRate(0.0),
-              HeatRecFlowFTempPowCurveNum(0), ThermEffFTempElevCurveNum(0), HeatRecRateFPLRCurveNum(0), HeatRecRateFTempCurveNum(0),
-              HeatRecRateFWaterFlowCurveNum(0), HeatRecMinVolFlowRate(0.0), HeatRecMaxVolFlowRate(0.0), HeatRecMaxWaterTemp(0.0),
-              CombustionAirInletNodeNum(0), CombustionAirOutletNodeNum(0), ExhAirCalcsActive(false), RefExhaustAirMassFlowRate(0.0),
-              ExhaustAirMassFlowRate(0.0), ExhFlowFTempCurveNum(0), ExhFlowFPLRCurveNum(0), NomExhAirOutletTemp(0.0), ExhAirTempFTempCurveNum(0),
-              ExhAirTempFPLRCurveNum(0), ExhaustAirTemperature(0.0), ExhaustAirHumRat(0.0), CompType_Num(GeneratorType::Microturbine),
+            : RefElecPowerOutput(0.0), MinElecPowerOutput(0.0), MaxElecPowerOutput(0.0), RefElecEfficiencyLHV(0.0), RefCombustAirInletTemp(0.0),
+              RefCombustAirInletHumRat(0.0), RefElevation(0.0), ElecPowFTempElevCurveNum(0), ElecEffFTempCurveNum(0), ElecEffFPLRCurveNum(0),
+              FuelHigherHeatingValue(0.0), FuelLowerHeatingValue(0.0), StandbyPower(0.0), AncillaryPower(0.0), AncillaryPowerFuelCurveNum(0),
+              HeatRecInletNodeNum(0), HeatRecOutletNodeNum(0), RefThermalEffLHV(0.0), RefInletWaterTemp(0.0), InternalFlowControl(false),
+              RefHeatRecVolFlowRate(0.0), HeatRecFlowFTempPowCurveNum(0), ThermEffFTempElevCurveNum(0), HeatRecRateFPLRCurveNum(0),
+              HeatRecRateFTempCurveNum(0), HeatRecRateFWaterFlowCurveNum(0), HeatRecMinVolFlowRate(0.0), HeatRecMaxVolFlowRate(0.0),
+              HeatRecMaxWaterTemp(0.0), CombustionAirInletNodeNum(0), CombustionAirOutletNodeNum(0), ExhAirCalcsActive(false),
+              RefExhaustAirMassFlowRate(0.0), ExhaustAirMassFlowRate(0.0), ExhFlowFTempCurveNum(0), ExhFlowFPLRCurveNum(0), NomExhAirOutletTemp(0.0),
+              ExhAirTempFTempCurveNum(0), ExhAirTempFPLRCurveNum(0), ExhaustAirTemperature(0.0), ExhaustAirHumRat(0.0),
               RefCombustAirInletDensity(0.0), MinPartLoadRat(0.0), MaxPartLoadRat(0.0), FuelEnergyUseRateHHV(0.0), FuelEnergyUseRateLHV(0.0),
               QHeatRecovered(0.0), ExhaustEnergyRec(0.0), DesignHeatRecMassFlowRate(0.0), HeatRecActive(false), HeatRecInletTemp(0.0),
               HeatRecOutletTemp(0.0), HeatRecMinMassFlowRate(0.0), HeatRecMaxMassFlowRate(0.0), HeatRecMdot(0.0), HRPlantLoc{}, FuelMdot(0.0),
@@ -187,9 +181,8 @@ namespace MicroturbineElectricGenerator {
               EffFPLRErrorIndex(0), ExhFlowFTempErrorIndex(0), ExhFlowFPLRErrorIndex(0), ExhTempFTempErrorIndex(0), ExhTempFPLRErrorIndex(0),
               HRMinFlowErrorIndex(0), HRMaxFlowErrorIndex(0), ExhTempLTInletTempIndex(0), ExhHRLTInletHRIndex(0), AnciPowerIterErrorIndex(0),
               AnciPowerFMdotFuelErrorIndex(0), HeatRecRateFPLRErrorIndex(0), HeatRecRateFTempErrorIndex(0), HeatRecRateFFlowErrorIndex(0),
-              ThermEffFTempElevErrorIndex(0), CheckEquipName(true), MyEnvrnFlag(true), MyPlantScanFlag(true), MySizeAndNodeInitFlag(true),
-              EnergyGen(0.0), FuelEnergyHHV(0.0), ElectricEfficiencyLHV(0.0), ThermalEfficiencyLHV(0.0), AncillaryEnergy(0.0), StandbyEnergy(0.0),
-              myFlag(true)
+              ThermEffFTempElevErrorIndex(0), MyEnvrnFlag(true), MyPlantScanFlag(true), MySizeAndNodeInitFlag(true), EnergyGen(0.0),
+              FuelEnergyHHV(0.0), ElectricEfficiencyLHV(0.0), ThermalEfficiencyLHV(0.0), AncillaryEnergy(0.0), StandbyEnergy(0.0), myFlag(true)
         {
         }
 

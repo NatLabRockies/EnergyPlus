@@ -91,7 +91,6 @@ namespace MatrixDataManager {
     // todo, flush out the following routines, see CurveManager for patterns
     // PUBLIC GetMatrixValue
     // PUBLIC GetMatrixCheck
-    // PUBLIC GetMatrixType
     // PUBLIC GetMatrixMinMaxValues
     // PUBLIC SetMatrixOutputMinMaxValues
     // PUBLIC GetMatrixName
@@ -172,7 +171,6 @@ namespace MatrixDataManager {
                                               state.dataIPShortCut->cNumericFieldNames(2)));
                 ErrorsFound = true;
             }
-            state.dataMatrixDataManager->MatData(MatNum).MatrixType = TwoDimensional;
             // Note With change to row-major arrays the "row" and "col" usage here is transposed
             auto &matrix(state.dataMatrixDataManager->MatData(MatNum).Mat2D);
             matrix.allocate(NumCols, NumRows); // This is standard order for a NumRows X NumCols matrix
