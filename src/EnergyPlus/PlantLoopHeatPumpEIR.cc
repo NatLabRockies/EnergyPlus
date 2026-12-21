@@ -75,7 +75,7 @@
 
 namespace EnergyPlus::EIRPlantLoopHeatPumps {
 
-constexpr Real64 Fahrenheit2Celsius(Real64 F)
+static constexpr Real64 Fahrenheit2Celsius(Real64 F)
 {
     return (F - 32.0) * 5.0 / 9.0;
 }
@@ -680,14 +680,50 @@ void HeatPumpAirToWater::calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 
 
     // note loadSideHeatTransfer is non-negative, currentLoad is negative for cooling
     this->loadSideHeatTransfer = min(availableCapacity, std::fabs(currentLoad));
-    auto minLoad = this->minimumPLR * availableCapacity;
-    if (fabs(currentLoad) < minLoad) {
-        this->loadSideHeatTransfer = minLoad;
+    // Modulated flow is based on the timestep-average load. Below the minimum PLR the compressor
+    // cycles, so use that same average load for the water temperature calculation.
+    if (this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
+        this->loadSideHeatTransfer = std::max(this->loadSideHeatTransfer, this->minimumPLR * availableCapacity);
     }
 
     // calculate load side outlet conditions
     Real64 const loadMCp = this->loadSideMassFlowRate * CpLoad;
     this->loadSideOutletTemp = this->calcLoadOutletTemp(this->loadSideInletTemp, this->loadSideHeatTransfer / loadMCp);
+}
+
+void HeatPumpAirToWater::setOperatingFlowRatesASHP(EnergyPlusData &state, bool FirstHVACIteration, Real64 const currentLoad)
+{
+    // the base class handles the off, out of range and no load cases, and requests the rated flow otherwise
+    EIRPlantLoopHeatPump::setOperatingFlowRatesASHP(state, FirstHVACIteration, currentLoad);
+    if (!this->running || FirstHVACIteration || this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
+        return;
+    }
+
+    // modulate the load side flow so that the leaving water temperature meets the setpoint
+    bool const isCooling = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling;
+    Real64 const leavingSetpoint = this->getLoadSideOutletSetPointTemp(state);
+    Real64 const deltaTemp = isCooling ? this->loadSideInletTemp - leavingSetpoint : leavingSetpoint - this->loadSideInletTemp;
+
+    if (deltaTemp > 0.0 && std::abs(currentLoad) > 0.0) {
+        Real64 const CpLoad =
+            this->loadSidePlantLoc.loop->glycol->getSpecificHeat(state, this->loadSideInletTemp, "HeatPumpAirToWater::setOperatingFlowRatesASHP()");
+        this->loadSideMassFlowRate = min(this->loadSideDesignMassFlowRate, std::abs(currentLoad) / (CpLoad * deltaTemp));
+        if (this->loadVSBranchPump) {
+            this->loadSideMassFlowRate = std::max(this->loadSideMassFlowRate, this->loadVSPumpMinLimitMassFlow);
+        }
+        PlantUtilities::SetComponentFlowRate(
+            state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
+        if (this->loadSideMassFlowRate > 0.0) {
+            return;
+        }
+    }
+
+    // Stop the compressor even if the plant maintains flow through the heat pump.
+    this->running = false;
+    this->sourceSideMassFlowRate = 0.0;
+    this->loadSideMassFlowRate = 0.0;
+    PlantUtilities::SetComponentFlowRate(
+        state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
 }
 
 void HeatPumpAirToWater::calcPowerUsage(EnergyPlusData &state, Real64 availableCapacityBeforeMultiplier)
@@ -1172,7 +1208,9 @@ void EIRPlantLoopHeatPump::onInitLoopEquip(EnergyPlusData &state, [[maybe_unused
             }
         }
 
-        if (this->flowMode == DataPlant::FlowMode::VariableSpeedPump) {
+        bool const isAWHP = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling ||
+                            this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterHeating;
+        if (this->flowMode == DataPlant::FlowMode::VariableSpeedPump || (isAWHP && this->flowMode == DataPlant::FlowMode::LeavingSetpointModulated)) {
             this->loadVSPumpMinLimitMassFlow =
                 PlantUtilities::MinFlowIfBranchHasVSPump(state, this->loadSidePlantLoc, this->loadVSBranchPump, this->loadVSLoopPump, true);
             if (this->waterSource) {
@@ -3933,6 +3971,9 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                         fields, schemaProps, "maximum_ambient_temperature_for_crankcase_heater_operation");
                 }
                 thisAWHP.minimumPLR = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "minimum_part_load_ratio");
+                thisAWHP.flowMode = static_cast<DataPlant::FlowMode>(
+                    getEnumValue(DataPlant::FlowModeNamesUC,
+                                 Util::makeUPPER(state.dataInputProcessing->inputProcessor->getAlphaFieldValue(fields, schemaProps, "flow_mode"))));
 
                 // read heating/cooling specific fields
                 thisAWHP.EIRHPType = classToInput.thisType;
