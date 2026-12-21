@@ -113,6 +113,7 @@
 #include <EnergyPlus/HybridModel.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/LowTempRadiantSystem.hh>
 #include <EnergyPlus/MixedAir.hh>
 #include <EnergyPlus/OutputProcessor.hh>
@@ -4581,6 +4582,15 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
                 state.dataDefineEquipment->AirDistUnit(state.dataOutRptTab->iunitGHGR).CoolRate;
         }
     }
+    auto liquidITEGainRate = [&state](int zoneNum) {
+        if (state.dataHeatBal->ZoneITELiquidCooled.empty() && state.dataLiquidCooledITE->coldPlates.empty()) {
+            return 0.0;
+        }
+        // The rack releases direct heat. The plate releases unmet rack and supplemental loads at its own location.
+        static constexpr std::array gainTypes = {IntGainType::ElectricEquipmentITELiquidCooled, IntGainType::CoilCoolingITEColdPlate};
+        return InternalHeatGains::SumInternalConvectionGainsByTypes(state, zoneNum, gainTypes);
+    };
+
     // the fraction of the zone time step used by the system timestep
     state.dataOutRptTab->timeStepRatio = state.dataHVACGlobal->TimeStepSys / state.dataGlobal->TimeStepZone;
     for (state.dataOutRptTab->iZoneGHGR = 1; state.dataOutRptTab->iZoneGHGR <= state.dataGlobal->NumOfZones; ++state.dataOutRptTab->iZoneGHGR) {
@@ -4628,18 +4638,11 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
         }
         // Equipment Sensible Heat Addition
         // Equipment Sensible Heat Removal
-        // the following variables are already gains so they do not need to be converted by multiplying by time.
-        state.dataOutRptTab->eqpSensGHGR = (state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecRadGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasRadGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWRadGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamRadGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherRadGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecConGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasConGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWConGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamConGain +
-                                            state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherConGain) *
-                                           state.dataOutRptTab->timeStepRatio;
+        auto const &rpt = state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR);
+        Real64 const zoneStepEquipmentEnergy = rpt.ElecRadGain + rpt.GasRadGain + rpt.HWRadGain + rpt.SteamRadGain + rpt.OtherRadGain +
+                                               rpt.ElecConGain + rpt.GasConGain + rpt.HWConGain + rpt.SteamConGain + rpt.OtherConGain;
+        state.dataOutRptTab->eqpSensGHGR =
+            zoneStepEquipmentEnergy * state.dataOutRptTab->timeStepRatio + liquidITEGainRate(state.dataOutRptTab->iZoneGHGR) * TimeStepSysSec;
         if (state.dataOutRptTab->eqpSensGHGR > 0.0) {
             ZonePreDefRep(state.dataOutRptTab->iZoneGHGR).SHGSAnEquipAdd += state.dataOutRptTab->eqpSensGHGR * mult;
         } else {
@@ -4729,6 +4732,11 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
     //--------------------------------
     // ZONE PEAK COOLING AND HEATING
     //--------------------------------
+    auto equipmentSensibleGainRate = [&](int zoneNum) {
+        auto const &rpt = state.dataHeatBal->ZoneRpt(zoneNum);
+        return rpt.ElecRadGainRate + rpt.GasRadGainRate + rpt.HWRadGainRate + rpt.SteamRadGainRate + rpt.OtherRadGainRate + rpt.ElecConGainRate +
+               rpt.GasConGainRate + rpt.HWConGainRate + rpt.SteamConGainRate + rpt.OtherConGainRate + liquidITEGainRate(zoneNum);
+    };
     for (state.dataOutRptTab->iZoneGHGR = 1; state.dataOutRptTab->iZoneGHGR <= state.dataGlobal->NumOfZones; ++state.dataOutRptTab->iZoneGHGR) {
         Real64 const mult = Zone(state.dataOutRptTab->iZoneGHGR).Multiplier * Zone(state.dataOutRptTab->iZoneGHGR).ListMultiplier;
         // RR I can't get the Infiltration Heat Addition/Removal columns to add up.
@@ -4784,16 +4792,7 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
                 // Equipment Sensible Heat Addition
                 // Equipment Sensible Heat Removal
                 // non-HVAC ZnAirRpt variables DO NOT include zone multipliers
-                state.dataOutRptTab->eqpSensGHGR = state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherConGainRate;
+                state.dataOutRptTab->eqpSensGHGR = equipmentSensibleGainRate(state.dataOutRptTab->iZoneGHGR);
                 if (state.dataOutRptTab->eqpSensGHGR > 0.0) {
                     ZonePreDefRep(state.dataOutRptTab->iZoneGHGR).SHGSHtEquipAdd = state.dataOutRptTab->eqpSensGHGR * mult;
                     ZonePreDefRep(state.dataOutRptTab->iZoneGHGR).SHGSHtEquipRem = 0.0;
@@ -4891,16 +4890,7 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
                     state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).LtsTotGainRate * mult;
                 // Equipment Sensible Heat Addition
                 // Equipment Sensible Heat Removal
-                state.dataOutRptTab->eqpSensGHGR = state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherRadGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamConGainRate +
-                                                   state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherConGainRate;
+                state.dataOutRptTab->eqpSensGHGR = equipmentSensibleGainRate(state.dataOutRptTab->iZoneGHGR);
                 if (state.dataOutRptTab->eqpSensGHGR > 0.0) {
                     ZonePreDefRep(state.dataOutRptTab->iZoneGHGR).SHGSClEquipAdd = state.dataOutRptTab->eqpSensGHGR * mult;
                     ZonePreDefRep(state.dataOutRptTab->iZoneGHGR).SHGSClEquipRem = 0.0;
@@ -5030,16 +5020,7 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
             state.dataHeatBal->BuildingPreDefRep.SHGSHtLiteAdd += state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).LtsTotGainRate * mult;
             // Equipment Sensible Heat Addition
             // Equipment Sensible Heat Removal
-            state.dataOutRptTab->eqpSensGHGR = state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherConGainRate;
+            state.dataOutRptTab->eqpSensGHGR = equipmentSensibleGainRate(state.dataOutRptTab->iZoneGHGR);
             if (state.dataOutRptTab->eqpSensGHGR > 0.0) {
                 state.dataHeatBal->BuildingPreDefRep.SHGSHtEquipAdd += state.dataOutRptTab->eqpSensGHGR * mult;
             } else {
@@ -5136,16 +5117,7 @@ void GatherHeatGainReport(EnergyPlusData &state, OutputProcessor::TimeStepType t
             state.dataHeatBal->BuildingPreDefRep.SHGSClLiteAdd += state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).LtsTotGainRate * mult;
             // Equipment Sensible Heat Addition
             // Equipment Sensible Heat Removal
-            state.dataOutRptTab->eqpSensGHGR = state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherRadGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).ElecConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).GasConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).HWConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).SteamConGainRate +
-                                               state.dataHeatBal->ZoneRpt(state.dataOutRptTab->iZoneGHGR).OtherConGainRate;
+            state.dataOutRptTab->eqpSensGHGR = equipmentSensibleGainRate(state.dataOutRptTab->iZoneGHGR);
             if (state.dataOutRptTab->eqpSensGHGR > 0.0) {
                 state.dataHeatBal->BuildingPreDefRep.SHGSClEquipAdd += state.dataOutRptTab->eqpSensGHGR * mult;
             } else {
@@ -7839,7 +7811,7 @@ void WriteBEPSTable(EnergyPlusData &state)
     Real64 gtPowerHTGeothermal = ort->gatherPowerHTGeothermal;
     Real64 gtPowerConversion = ort->gatherPowerConversion;
     Real64 gtElecProduced = ort->gatherElecProduced;
-    Real64 gtElecPUrchased = ort->gatherElecPurchased;
+    Real64 gtElecPurchased = ort->gatherElecPurchased;
     Real64 gtElecSurplusSold = ort->gatherElecSurplusSold;
 
     Real64 gtWaterHeatRecovery = ort->gatherWaterHeatRecovery;
@@ -8034,7 +8006,7 @@ void WriteBEPSTable(EnergyPlusData &state)
             gtPowerHTGeothermal = ort->gatherPowerHTGeothermal;
             gtPowerConversion = ort->gatherPowerConversion;
             gtElecProduced = ort->gatherElecProduced;
-            gtElecPUrchased = ort->gatherElecPurchased;
+            gtElecPurchased = ort->gatherElecPurchased;
             gtElecSurplusSold = ort->gatherElecSurplusSold;
         } else { // Second or later style
             ort->gatherPowerFuelFireGen = gtPowerFuelFireGen;
@@ -8043,7 +8015,7 @@ void WriteBEPSTable(EnergyPlusData &state)
             ort->gatherPowerHTGeothermal = gtPowerHTGeothermal;
             ort->gatherPowerConversion = gtPowerConversion;
             ort->gatherElecProduced = gtElecProduced;
-            ort->gatherElecPurchased = gtElecPUrchased;
+            ort->gatherElecPurchased = gtElecPurchased;
             ort->gatherElecSurplusSold = gtElecSurplusSold;
         }
         // convert to GJ
@@ -8114,10 +8086,6 @@ void WriteBEPSTable(EnergyPlusData &state)
 
         tableBody = "";
 
-        // compute the net amount of electricity received from the utility which
-        // is the amount purchased less the amount sold to the utility. Note that
-        // previously these variables were converted into GJ so now we don't need
-        // to do any conversion
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const totalSiteEnergyUse =
             (ort->gatherTotalsBEPS(1) + ort->gatherTotalsBEPS(2) + ort->gatherTotalsBEPS(3) + ort->gatherTotalsBEPS(4) + ort->gatherTotalsBEPS(5) +
@@ -8126,14 +8094,16 @@ void WriteBEPSTable(EnergyPlusData &state)
             largeConversionFactor; // electricity | natural gas | district cooling | district heating water | district heating steam | gasoline |
                                    // diesel | coal | Fuel Oil No1 | Fuel Oil No2 | propane | otherfuel1 | otherfuel2
 
-        Real64 const netElecPurchasedSold = ort->gatherElecPurchased - ort->gatherElecSurplusSold;
+        // Express net electricity in the site and source energy units (GJ, kWh, or kBtu).
+        // The divisor converts kWh to kBtu for InchPoundExceptElectricity and is 1 for all other unit styles.
+        Real64 const netElecPurchasedSold = (ort->gatherElecPurchased - ort->gatherElecSurplusSold) / ipElectricityConversionFactor;
 
         // water is not included   gatherTotalsBEPS(7)    !water
         Real64 const netSiteEnergyUse =
             netElecPurchasedSold + (ort->gatherTotalsBEPS(2) + ort->gatherTotalsBEPS(3) + ort->gatherTotalsBEPS(4) + ort->gatherTotalsBEPS(5) +
                                     ort->gatherTotalsBEPS(6) + ort->gatherTotalsBEPS(8) + ort->gatherTotalsBEPS(9) + ort->gatherTotalsBEPS(10) +
                                     ort->gatherTotalsBEPS(11) + ort->gatherTotalsBEPS(12) + ort->gatherTotalsBEPS(13) + ort->gatherTotalsBEPS(14)) /
-                                       largeConversionFactor; // electricity (already in GJ) | natural gas | district cooling |
+                                       largeConversionFactor; // electricity (already converted) | natural gas | district cooling |
                                                               // district heating water | district heating steam | gasoline | diesel | coal | Fuel Oil
                                                               // No1 | Fuel Oil No2 | propane | otherfuel1 | otherfuel2
 
@@ -11192,6 +11162,7 @@ void WriteVeriSumTable(EnergyPlusData &state)
     zoneGlassArea.allocate(state.dataGlobal->NumOfZones);
     // zoneGlassArea = 0.0;
 
+    auto const liquidITEPower = InternalHeatGains::liquidITEPlugPowerBySpace(state);
     for (const auto &currentStyle : ort->tabularReportPasses) {
 
         // show the headers of the report
@@ -11901,6 +11872,9 @@ void WriteVeriSumTable(EnergyPlusData &state)
                     totPlugProcess += state.dataHeatBal->ZoneITEq(iPlugProc).DesignTotalPower;
                 }
             }
+            for (int spaceNum : thisZone.spaceIndexes) {
+                totPlugProcess += liquidITEPower(spaceNum);
+            }
             if (thisZone.FloorArea > 0) {
                 tableBody(12, iZone) =
                     RealToStr(currentStyle.formatReals, totPlugProcess * state.dataOutRptTab->Wm2_unitConv / thisZone.FloorArea, 4);
@@ -12175,6 +12149,8 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
         spaceTypeTotPlugProcess(state.dataHeatBal->space(spaceNum).spaceTypeNum) += itEquip;
     }
 
+    auto const liquidITEPower = InternalHeatGains::liquidITEPlugPowerBySpace(state);
+
     // reuse existing zone total variables
     for (int iTotal = 1; iTotal <= 4; ++iTotal) {
         state.dataOutRptTab->zstArea(iTotal) = 0.0;
@@ -12189,6 +12165,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
         Real64 const mult = Real64(curZone.Multiplier) * Real64(curZone.ListMultiplier);
         for (int const spaceNum : curZone.spaceIndexes) {
             auto &curSpace = state.dataHeatBal->space(spaceNum);
+            spaceTotPlugProcess(spaceNum) += liquidITEPower(spaceNum);
             bool spaceIsCond = false;
             bool useSpaceFloorArea = false;
             ++spaceTableRowNum;
@@ -12249,6 +12226,7 @@ void writeVeriSumSpaceTables(EnergyPlusData &state, const tabularReportStyle &st
             } else {
                 // Add it to the 'Total'
                 spaceTypeTotArea(curSpace.spaceTypeNum) += curSpace.FloorArea * mult;
+                spaceTypeTotPlugProcess(curSpace.spaceTypeNum) += liquidITEPower(spaceNum) * mult;
                 state.dataOutRptTab->zstArea(state.dataOutRptTab->grandTotal) += mult * curSpace.FloorArea;
                 state.dataOutRptTab->zstLight(state.dataOutRptTab->grandTotal) += mult * spaceTotLighting(spaceNum);
                 state.dataOutRptTab->zstPeople(state.dataOutRptTab->grandTotal) += mult * spaceTotPeople(spaceNum);
