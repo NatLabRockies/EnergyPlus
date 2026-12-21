@@ -5594,11 +5594,11 @@ This optional numeric field specifies the maximum entering air or water temperat
 
 \paragraph{Field: Minimum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_minimum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. The heat pump limits its cooling output to keep the leaving water temperature from going below this value. This limit applies to both Load and Setpoint control, even when the setpoint is within the operating range. If the entering water temperature is already at or below the minimum, the heat pump is off.
+This optional field names a univariate curve or table that gives the minimum supply water temperature as a function of outdoor dry-bulb temperature. Both temperatures are in degrees Celsius. Under both Load and Setpoint control, the heat pump limits cooling to keep its outlet temperature from going below the minimum, even when the setpoint is within range. If the inlet temperature is at or below the minimum, the heat pump delivers no cooling.
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_cooling_inputs_maximum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. When the leaving water setpoint is above this value, the setpoint is outside the operating range of the heat pump and the heat pump is off.
+This optional field names a univariate curve or table that gives the maximum supply water temperature as a function of outdoor dry-bulb temperature. Both temperatures are in degrees Celsius. Under both Load and Setpoint control, the heat pump delivers no cooling when the leaving water setpoint is above this maximum.
 
 \paragraph{Field: Maximum Heat Recovery Outlet Temperature}\label{plhp_eir_cooling_inputs_maximum_heat_recovery_outlet_temperature}
 
@@ -5739,11 +5739,11 @@ This optional numeric field specifies the maximum entering air or water temperat
 
 \paragraph{Field: Minimum Supply Water Temperature Curve Name}\label{plhp_eir_heating_inputs_minimum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the minimum supply water temperature. When the leaving water setpoint is below this value, the setpoint is outside the operating range of the heat pump and the heat pump is off.
+This optional field names a univariate curve or table that gives the minimum supply water temperature as a function of outdoor dry-bulb temperature. Both temperatures are in degrees Celsius. Under both Load and Setpoint control, the heat pump delivers no heating when the leaving water setpoint is below this minimum.
 
 \paragraph{Field: Maximum Supply Water Temperature Curve Name}\label{plhp_eir_heating_inputs_maximum_supply_water_temperature_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the maximum supply water temperature. The heat pump limits its heating output to keep the leaving water temperature from going above this value. This limit applies to both Load and Setpoint control, even when the setpoint is within the operating range. If the entering water temperature is already at or above the maximum, the heat pump is off.
+This optional field names a univariate curve or table that gives the maximum supply water temperature as a function of outdoor dry-bulb temperature. Both temperatures are in degrees Celsius. Under both Load and Setpoint control, the heat pump limits heating to keep its outlet temperature from going above the maximum, even when the setpoint is within range. If the inlet temperature is at or above the maximum, the heat pump delivers no heating. For air-source units, the model accounts for defrost when calculating the part-load ratio needed to meet this limit.
 
 \paragraph{Field: Dry Outdoor Correction Factor Curve Name}\label{plhp_eir_heating_inputs_dry_outdoor_correction_factor_curve_name}
 
@@ -5759,7 +5759,7 @@ This optional choice field specifies the defrost model as None, Timed, OnDemand,
 
 \paragraph{Field: Heat Pump Defrost Time Period Fraction}\label{plhp_eir_heating_inputs_heat_pump_defrost_time_period_fraction}
 
-This optional numeric field allows the user to specify the nominal defrost time in hours when Timed or TimedEmpirical defrost control methods are chosen in the previous input field. The default value is 0.058333 (5 minutes). The time that defrost operation is active will be adjusted based on outdoor weather.
+This field specifies the nominal fraction of an hour spent in defrost. The default is 0.058333 (approximately 3.5 minutes per hour). Timed defrost uses this fraction directly. TimedEmpirical defrost uses the frequency and penalty curves below to calculate the defrost load and electricity use.
 
 \paragraph{Field: Defrost Energy Input Ratio Function of Temperature Curve Name}\label{plhp_eir_heating_inputs_defrost_eir_function_temp_curve_name}
 
@@ -5767,15 +5767,15 @@ This optional alpha field specifies the name of a bivariate curve or table that 
 
 \paragraph{Field: Timed Empirical Defrost Frequency Curve Name}\label{plhp_eir_heating_inputs_timed_empirical_defrost_frequency_curve_name}
 
-This optional alpha field specifies the name of a univariate curve or table that defines the frequency of defrost based on outdoor temperature. This curve is used only when TimedEmpirical defrost control is selected.
+For TimedEmpirical defrost, this univariate curve or table gives defrost cycles per hour at full load as a function of outdoor dry-bulb temperature. The model multiplies this frequency by the operating part-load ratio, including the effects of the supply water temperature limit and compressor cycling.
 
 \paragraph{Field: Timed Empirical Defrost Heat Load Penalty Curve Name}\label{plhp_eir_heating_inputs_timed_empirical_defrost_heat_load_curve_name}
 
-This optional alpha field specifies the name of a univariate or bivariant curve or table that defines the heating penalty of defrost based on outdoor conditions. This curve is used only when TimedEmpirical defrost control is selected.
+For TimedEmpirical defrost, the curve or table gives the fraction of available heating capacity used per defrost cycle. A univariate curve uses outdoor dry-bulb temperature. A bivariate curve uses outdoor wet-bulb temperature followed by outdoor dry-bulb temperature.
 
 \paragraph{Field: Timed Empirical Defrost Heat Input Energy Fraction Curve Name}\label{plhp_eir_heating_inputs_timed_empirical_defrost_heat_energy_fraction_curve_name}
 
-This optional alpha field specifies the name of a univariate or bivariant curve or table that defines the heating energy fraction of defrost based on outdoor conditions. This curve is used only when TimedEmpirical defrost control is selected.
+For TimedEmpirical defrost, the curve or table gives the fraction of rated electrical input per defrost cycle. It uses the same outdoor temperature inputs as the heat load penalty curve. The model multiplies this fraction by the rated electrical input and the adjusted number of cycles per hour to calculate defrost power.
 
 \paragraph{Field: Minimum Heat Recovery Outlet Temperature}\label{plhp_eir_heating_inputs_minimum_heat_recovery_outlet_temperature}
 
@@ -5810,7 +5810,7 @@ HeatPump:PlantLoop:EIR:Heating,
   EIRCurveFuncTemp,           !- Electric Input to Heating Output Ratio Modifier Function of Temperature Curve Name
   EIRCurveFuncPLR;            !- Electric Input to Heating Output Ratio Modifier Function of Part Load Ratio Curve Name
 
-HeatPump:WaterToWater:EIR:Cooling,
+HeatPump:PlantLoop:EIR:Cooling,
   Cooling Coil,               !- Name
   Cooling Coil Load Loop Intermediate Node,  !- Load Side Inlet Node Name
   Cooling Coil Load Loop Supply Outlet Node,  !- Load Side Outlet Node Name
@@ -5854,7 +5854,7 @@ HeatPump:PlantLoop:EIR:Heating,
   EIRCurveFuncTemp,           !- Electric Input to Heating Output Ratio Modifier Function of Temperature Curve Name
   EIRCurveFuncPLR;            !- Electric Input to Heating Output Ratio Modifier Function of Part Load Ratio Curve Name
 
-HeatPump:WaterToWater:EIR:Cooling,
+HeatPump:PlantLoop:EIR:Cooling,
   Cooling Coil,               !- Name
   Cooling Coil Load Loop Intermediate Node,  !- Load Side Inlet Node Name
   Cooling Coil Load Loop Supply Outlet Node,  !- Load Side Outlet Node Name
@@ -5945,7 +5945,7 @@ Outputs specific to HeatPump:PlantLoop:EIR:Heating
 
 \paragraph{Heat Pump Part Load Ratio {[}{]}}\label{plhp_eir_outputs_part_load_ratio}
 
-This output variable represents the average load ratio of load met to heat pump operating capacity during the specified reporting window.
+This output is the average compressor part-load ratio over the reporting period. When the compressor cycles, it operates at the minimum part-load ratio. At each system timestep, multiply the part-load ratio by the cycling ratio to obtain the effective fraction of available capacity delivered.
 
 \paragraph{Heat Pump Cycling Ratio {[}{]}}\label{plhp_eir_outputs_cycling_ratio}
 
@@ -6005,7 +6005,7 @@ This output variable represents the average defrost load in watts during the spe
 
 \paragraph{Heat Pump Fractional Defrost Time {[}hr{]}}\label{plhp_eir_outputs_fractional_defrost_time}
 
-This output variable represents the average defrost time in hours during the specified reporting window.
+This output represents the average fraction of time spent in defrost. For TimedEmpirical control, this output can remain zero during active defrost. Use Heat Pump Load Due To Defrost and Heat Pump Defrost Electricity Rate to assess the effect of defrost on performance.
 
 \paragraph{Heat Pump Defrost Electricity Rate {[}W{]}}\label{plhp_eir_outputs_defrost_electric_rate}
 
