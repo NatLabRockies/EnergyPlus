@@ -284,7 +284,7 @@ namespace EIRPlantLoopHeatPumps {
         void
         calcAvailableCapacity(EnergyPlusData &state, Real64 const currentLoad, int curveIndex, Real64 &availableCapacity, Real64 &t_partLoadRatio);
 
-        bool applySupplyWaterTempLimits(EnergyPlusData &state, Real64 const availableCapacity, Real64 &t_partLoadRatio) const;
+        Real64 getSupplyWaterLoadLimit(EnergyPlusData &state, Real64 availableCapacity) const;
 
         Real64 heatingCapacityModifierASHP(EnergyPlusData &state) const;
 
@@ -314,7 +314,7 @@ namespace EIRPlantLoopHeatPumps {
 
         void sizeHeatRecoveryASHP(EnergyPlusData &state);
 
-        void doDefrost(EnergyPlusData &state, Real64 &AvailableCapacity);
+        void doDefrost(EnergyPlusData &state, Real64 &availableCapacity, Real64 maxLoad = Constant::BigNumber);
 
         void capModFTCurveCheck(EnergyPlusData &state, const Real64 loadSideOutletSPTemp, Real64 &capModFTemp);
 

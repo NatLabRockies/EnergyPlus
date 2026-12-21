@@ -5398,6 +5398,9 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
                                                       "Curve:Quadratic,",
                                                       "  EIRCurveFuncPLR,",
                                                       "  1.0, 0.0, 0.0, 0.0, 1.0;",
+                                                      "Curve:Linear, DefrostFrequency, 1.0, 0.0, -30.0, 10.0;",
+                                                      "Curve:Linear, DefrostHeatLoad, 0.2, 0.0, -30.0, 10.0;",
+                                                      "Curve:Linear, DefrostEnergy, 0.1, 0.0, -30.0, 10.0;",
                                                       "Curve:Linear, SupplyWaterTemp4, 4.0, 0.0, -100.0, 100.0;",
                                                       "Curve:Linear, SupplyWaterTemp7, 7.0, 0.0, -100.0, 100.0;",
                                                       "Curve:Linear, SupplyWaterTemp55, 55.0, 0.0, -100.0, 100.0;",
@@ -5505,6 +5508,41 @@ TEST_F(EnergyPlusFixture, Test_DoPhysics_SupplyWaterTempLimits)
     EXPECT_DOUBLE_EQ(coolingHP->loadSideHeatTransfer, 0.0);
     EXPECT_DOUBLE_EQ(coolingHP->powerUsage, 0.0);
     EXPECT_DOUBLE_EQ(coolingHP->loadSideOutletTemp, 12.0);
+
+    // Air-source defrost changes the capacity used to meet the 55 C limit.
+    heatingHP->waterSource = false;
+    heatingHP->airSource = true;
+    heatingHP->defrostAvailable = true;
+    heatingHP->maxOutdoorTemperatureDefrost = 10.0;
+    heatingHP->defrostTime = 0.05;
+    state->dataEnvrn->OutDryBulbTemp = -10.0;
+    state->dataEnvrn->OutHumRat = 0.001;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    Real64 const limitLoad = loadMassFlow * cp45 * 10.0;
+    for (auto strategy : {DefrostControl::Timed, DefrostControl::OnDemand}) {
+        heatingHP->defrostStrategy = strategy;
+        runHP(heatingHP, 0, swt55, 65.0, 45.0, 2.0 * limitLoad);
+        EXPECT_NEAR(heatingHP->loadSideOutletTemp, 55.0, 0.001);
+        EXPECT_NEAR(heatingHP->loadSideHeatTransfer, limitLoad, 0.01);
+        EXPECT_GT(heatingHP->partLoadRatio, limitLoad / capacity);
+    }
+
+    // Empirical defrost cycles depend on the final operating PLR, including cycling below minimum PLR.
+    heatingHP->defrostStrategy = DefrostControl::TimedEmpirical;
+    heatingHP->defrostFreqCurveIndex = Curve::GetCurveIndex(*state, "DEFROSTFREQUENCY");
+    heatingHP->defrostHeatLoadCurveIndex = Curve::GetCurveIndex(*state, "DEFROSTHEATLOAD");
+    heatingHP->defrostHeatEnergyCurveIndex = Curve::GetCurveIndex(*state, "DEFROSTENERGY");
+    heatingHP->defrostLoadCurveDims = 1;
+    heatingHP->defrostEnergyCurveDims = 1;
+    heatingHP->minimumPLR = 0.8;
+    runHP(heatingHP, 0, swt55, 65.0, 45.0, 2.0 * limitLoad);
+    Real64 const operatingPLR = heatingHP->partLoadRatio * heatingHP->cyclingRatio;
+    EXPECT_DOUBLE_EQ(heatingHP->partLoadRatio, heatingHP->minimumPLR);
+    EXPECT_NEAR(heatingHP->loadSideOutletTemp, 55.0, 0.001);
+    EXPECT_NEAR(heatingHP->loadSideHeatTransfer, limitLoad, 0.01);
+    EXPECT_NEAR(capacity * (1.0 + 0.2 * operatingPLR) * operatingPLR, limitLoad, 0.01);
+    EXPECT_NEAR(heatingHP->defrostEnergyRate, capacity / heatingHP->referenceCOP * 0.1 * operatingPLR, 0.01);
+    EXPECT_NEAR(heatingHP->powerUsage, limitLoad / heatingHP->referenceCOP * 1.2, 0.01);
 }
 
 TEST_F(EnergyPlusFixture, Test_DoPhysics_AWHP)

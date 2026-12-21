@@ -47,6 +47,7 @@
 
 // C++ Headers
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <string>
 #include <utility>
@@ -466,9 +467,13 @@ void EIRPlantLoopHeatPump::doPhysicsWSHP(EnergyPlusData &state, Real64 currentLo
     Real64 localPartLoadRatio = 0.0;
 
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
-    if (!this->applySupplyWaterTempLimits(state, availableCapacity, localPartLoadRatio)) {
+    Real64 const maxLoad = this->getSupplyWaterLoadLimit(state, availableCapacity);
+    if (maxLoad <= 0.0) {
         this->resetReportingVariables();
         return;
+    }
+    if (availableCapacity * localPartLoadRatio > maxLoad) {
+        localPartLoadRatio = maxLoad / availableCapacity;
     }
     this->setPartLoadAndCyclingRatio(state, localPartLoadRatio);
 
@@ -491,14 +496,19 @@ void EIRPlantLoopHeatPump::doPhysicsASHP(EnergyPlusData &state, Real64 currentLo
     Real64 localPartLoadRatio = 0.0;
 
     this->calcAvailableCapacity(state, currentLoad, this->capFuncTempCurveIndex, availableCapacity, localPartLoadRatio);
-    if (!this->applySupplyWaterTempLimits(state, availableCapacity, localPartLoadRatio)) {
+    Real64 const maxLoad = this->getSupplyWaterLoadLimit(state, availableCapacity);
+    if (maxLoad <= 0.0) {
         this->resetReportingVariables();
         return;
     }
+    // A binding water limit is a heat transfer rate. Defrost changes the PLR needed to deliver it.
+    bool const waterLimited = availableCapacity * localPartLoadRatio >= maxLoad;
     this->setPartLoadAndCyclingRatio(state, localPartLoadRatio);
-
-    // do defrost calculation if applicable
-    this->doDefrost(state, availableCapacity);
+    this->doDefrost(state, availableCapacity, maxLoad);
+    if (waterLimited || availableCapacity * this->partLoadRatio * this->cyclingRatio > maxLoad) {
+        localPartLoadRatio = availableCapacity > 0.0 ? std::min(1.0, maxLoad / availableCapacity) : 0.0;
+        this->setPartLoadAndCyclingRatio(state, localPartLoadRatio);
+    }
 
     // evaluate the actual current operating load side heat transfer rate
     this->calcLoadSideHeatTransfer(state, availableCapacity);
@@ -597,28 +607,22 @@ void EIRPlantLoopHeatPump::calcAvailableCapacity(
     }
 }
 
-bool EIRPlantLoopHeatPump::applySupplyWaterTempLimits(EnergyPlusData &state, Real64 const availableCapacity, Real64 &t_partLoadRatio) const
+Real64 EIRPlantLoopHeatPump::getSupplyWaterLoadLimit(EnergyPlusData &state, Real64 const availableCapacity) const
 {
-    // Asked for hotter water than the max (or colder than the min when cooling): hold the outlet at the limit.
-    // Past the other limit the unit can't run, so it's off, like HeatPumpAirToWater. Returns false when off.
+    // Return the maximum permitted load in W, or zero if the heat pump must shut down.
     if (this->waterTempLimitExceeded == SupplyWaterTempLimit::None) {
-        return true;
+        return Constant::BigNumber;
     }
     bool const heating = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating;
     SupplyWaterTempLimit const outputLimit = heating ? SupplyWaterTempLimit::Maximum : SupplyWaterTempLimit::Minimum;
-    if (this->waterTempLimitExceeded != outputLimit) {
-        return false;
+    if (this->waterTempLimitExceeded != outputLimit || availableCapacity <= 0.0) {
+        return 0.0;
     }
 
     Real64 const CpLoad = this->loadSidePlantLoc.loop->glycol->getSpecificHeat(
-        state, state.dataLoopNodes->Node(this->loadSideNodes.inlet).Temp, "EIRPlantLoopHeatPump::applySupplyWaterTempLimits()");
+        state, state.dataLoopNodes->Node(this->loadSideNodes.inlet).Temp, "EIRPlantLoopHeatPump::getSupplyWaterLoadLimit()");
     Real64 const deltaTempToLimit = heating ? this->waterTempLimit - this->loadSideInletTemp : this->loadSideInletTemp - this->waterTempLimit;
-    Real64 const maxLoad = this->loadSideMassFlowRate * CpLoad * deltaTempToLimit;
-    if (maxLoad <= 0.0 || availableCapacity <= 0.0) {
-        return false; // inlet is already past the limit
-    }
-    t_partLoadRatio = std::min(t_partLoadRatio, maxLoad / availableCapacity);
-    return true;
+    return this->loadSideMassFlowRate * CpLoad * std::max(0.0, deltaTempToLimit);
 }
 
 Real64 EIRPlantLoopHeatPump::heatingCapacityModifierASHP(EnergyPlusData &state) const
@@ -1081,7 +1085,7 @@ void EIRPlantLoopHeatPump::eirModFPLRCurveCheck(EnergyPlusData &state, Real64 &e
     }
 }
 
-void EIRPlantLoopHeatPump::doDefrost(EnergyPlusData &state, Real64 &availableCapacity)
+void EIRPlantLoopHeatPump::doDefrost(EnergyPlusData &state, Real64 &availableCapacity, Real64 const maxLoad)
 {
     // Initializing defrost adjustment factors
     Real64 InputPowerMultiplier = 1.0;
@@ -1127,9 +1131,6 @@ void EIRPlantLoopHeatPump::doDefrost(EnergyPlusData &state, Real64 &availableCap
         } else if (this->defrostStrategy == DefrostControl::TimedEmpirical) {
             // cycles of defrost per hour
             Real64 thisHourDefrostCycles = Curve::CurveValue(state, this->defrostFreqCurveIndex, state.dataEnvrn->OutDryBulbTemp);
-            // is directly proportional to the ratio of capacity used for that hour (PLR)
-            Real64 const operatingPLR = this->partLoadRatio * this->cyclingRatio;
-            thisHourDefrostCycles *= operatingPLR;
             // fraction of heat load per cycle of defrost
             Real64 thisHourDefrostHeatLoad = 0.0;
             if (this->defrostLoadCurveDims == 2) { // BiQuadratic
@@ -1138,6 +1139,15 @@ void EIRPlantLoopHeatPump::doDefrost(EnergyPlusData &state, Real64 &availableCap
             } else {
                 thisHourDefrostHeatLoad = Curve::CurveValue(state, this->defrostHeatLoadCurveIndex, state.dataEnvrn->OutDryBulbTemp);
             }
+            // The cycle count depends on operating PLR. Solve Q = capacity * PLR * (1 + k * PLR)
+            // at the water limit so defrost energy and capacity use the same PLR as the delivered load.
+            Real64 operatingPLR = this->partLoadRatio * this->cyclingRatio;
+            Real64 const k = thisHourDefrostHeatLoad * thisHourDefrostCycles;
+            if (availableCapacity * operatingPLR * (1.0 + k * operatingPLR) > maxLoad) {
+                Real64 const loadRatio = maxLoad / availableCapacity;
+                operatingPLR = 2.0 * loadRatio / (1.0 + std::sqrt(1.0 + 4.0 * k * loadRatio));
+            }
+            thisHourDefrostCycles *= operatingPLR;
             // heat load is applied to full load (not rated) and is proportional to defrost cycles per hour
             this->loadDueToDefrost = availableCapacity * thisHourDefrostHeatLoad * thisHourDefrostCycles;
             // electric input fraction due to defrost
