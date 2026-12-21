@@ -12007,6 +12007,15 @@ TEST_F(SQLiteFixture, ORT_EndUseBySubcategorySQL_IPUnitExceptElec)
     // AnotherEndUseSubCat
     EXPECT_NEAR(extLitUse * 3, state->dataOutRptTab->gatherEndUseSubBEPS(2, static_cast<int>(Constant::EndUse::ExteriorLights) + 1, 1), 1.);
 
+    // All electricity is purchased and some is sold back; source factors are normally set by GetInputFuelAndPollutionFactors
+    state->dataOutRptTab->gatherElecPurchased = state->dataOutRptTab->gatherTotalsBEPS(1);
+    Real64 elecSurplusSold = 1e8; // J
+    state->dataOutRptTab->gatherElecSurplusSold = elecSurplusSold;
+    state->dataOutRptTab->sourceFactorElectric = 3.167;
+    state->dataOutRptTab->sourceFactorCoal = 1.05;
+    state->dataOutRptTab->sourceFactorGasoline = 1.05;
+    state->dataOutRptTab->sourceFactorPropane = 1.05;
+
     OutputReportTabular::WriteBEPSTable(*state);
     OutputReportTabular::WriteDemandEndUseSummary(*state);
 
@@ -12155,6 +12164,22 @@ TEST_F(SQLiteFixture, ORT_EndUseBySubcategorySQL_IPUnitExceptElec)
         auto result = queryResult(blockQuery, "TabularDataWithStrings");
 
         ASSERT_EQ(14u, result.size()) << "Failed for blockQuery: " << blockQuery;
+    }
+
+    // Net site and source energy are the totals less the electricity sold, all in kBtu
+    {
+        std::string siteSourceQuery("SELECT Value From TabularDataWithStrings"
+                                    "  WHERE TableName = 'Site and Source Energy'"
+                                    "  AND ReportName = 'AnnualBuildingUtilityPerformanceSummary'"
+                                    "  AND ColumnName = 'Total Energy'"
+                                    "  AND RowName = '");
+        Real64 soldkBtu = elecSurplusSold / 1.0e9 / enerConv;
+        Real64 totalSite = execAndReturnFirstDouble(siteSourceQuery + "Total Site Energy'");
+        Real64 totalSource = execAndReturnFirstDouble(siteSourceQuery + "Total Source Energy'");
+        EXPECT_GT(totalSite, 0.0);
+        EXPECT_GT(totalSource, totalSite);
+        EXPECT_NEAR(totalSite - soldkBtu, execAndReturnFirstDouble(siteSourceQuery + "Net Site Energy'"), 0.02);
+        EXPECT_NEAR(totalSource - soldkBtu * 3.167, execAndReturnFirstDouble(siteSourceQuery + "Net Source Energy'"), 0.02);
     }
 }
 
