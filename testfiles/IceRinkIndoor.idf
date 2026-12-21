@@ -1,0 +1,740 @@
+!-Generator IDFEditor 1.34
+!-Option OriginalOrderTop UseSpecialFormat
+!-NOTE: All comments with '!-' are ignored by the IDFEditor and are generated automatically.
+!-      Use '!' comments if they need to be retained when using the IDFEditor.
+!Indoor ice rink demonstration adapted from 1ZoneUncontrolled.idf.
+!The exchanger effectiveness and resurfacing inputs are illustrative only; calibrate or replace
+!them using measured data for the rink being modeled.
+! Basic file description:  Basic test for EnergyPlus.  Resistive Walls.  Regular (no ground contact) floor.
+!                          Regular roof.  No Windows.
+!
+! Highlights:              Very basic test to see that EnergyPlus "works".
+!
+!
+! Simulation Location/Run: Denver Centennial  Golden CO USA WMO=724666, 2 design days, 1 run period,
+!                          Run Control executes two design days (see RUN PERIOD object)
+!
+! Location:                Denver, CO
+!
+! Design Days:             Denver Centennial  Golden CO USA Annual Heating 99%, MaxDB=-15.5°C
+!                          Denver Centennial  Golden CO USA Annual Cooling (DB=>MWB) 1%, MaxDB=32°C MWB=15.5°C
+!
+! Run Period (Weather File): Full Annual Simulation, DENVER_STAPLETON_CO_USA_WMO_724690
+!
+! Run Control:             No zone or system sizing, design day run control (no weather file simulation)
+!
+! Building: Fictional 1 zone building with resistive walls.
+!
+!           The building is oriented due north.
+!
+! Floor Area:        232.25 m2
+! Number of Stories: 1
+!
+! Zone Description Details:
+!
+!       (0,15.24,0)                 (15.24,15.24,0)
+!              _____________________________
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |                             |
+!             |_____________________________|
+!
+!          (0,0,0)                      (15.24,0,0)
+!
+! Internal gains description:     NA
+!
+! Interzone Surfaces:             None
+! Internal Mass:                  None
+! People:                         None
+! Lights:                         None
+! Equipment:                      None
+! Windows:                        0
+! Detached Shading:               None
+! Daylight:                       None
+! Natural Ventilation:            None
+! Compact Schedules:              NA (Example of non-Compact Schedules)
+! Solar Distribution:             MinimalShadowing
+!
+! HVAC:                           NA
+!
+! Zonal Equipment:                NA
+! Central Air Handling Equipment: No
+! System Equipment Autosize:      No
+! Purchased Cooling:              No
+! Purchased Heating:              No
+! Purchased Chilled Water:        No
+! Purchased Hot Water:            No
+! Coils:                          None
+! Pumps:                          None
+! Boilers:                        None
+! Chillers:                       None
+! Towers:                         None
+!
+! Results:
+! Standard Reports:               Variable Dictionary, Surfaces (dxf-wireframe), Meter File
+! Timestep or Hourly Variables:   Hourly and Daily
+! Time bins Report:               None
+! HTML Report:                    None
+! Environmental Emissions:        None
+! Utility Tariffs:                None
+
+  Version,27.1;
+
+  Timestep,12;
+
+  Building,
+    Simple One Zone (Wireframe DXF),  !- Name
+    0,                       !- North Axis {deg}
+    Suburbs,                 !- Terrain
+    0.04,                    !- Loads Convergence Tolerance Value {W}
+    0.004,                   !- Temperature Convergence Tolerance Value {deltaC}
+    MinimalShadowing,        !- Solar Distribution
+    30,                      !- Maximum Number of Warmup Days
+    6;                       !- Minimum Number of Warmup Days
+
+  HeatBalanceAlgorithm,ConductionTransferFunction;
+
+  SurfaceConvectionAlgorithm:Inside,TARP;
+
+  SurfaceConvectionAlgorithm:Outside,DOE-2;
+
+  SimulationControl,
+    No,                      !- Do Zone Sizing Calculation
+    No,                      !- Do System Sizing Calculation
+    No,                      !- Do Plant Sizing Calculation
+    Yes,                     !- Run Simulation for Sizing Periods
+    No,                      !- Run Simulation for Weather File Run Periods
+    No,                      !- Do HVAC Sizing Simulation for Sizing Periods
+    1;                       !- Maximum Number of HVAC Sizing Simulation Passes
+
+  RunPeriod,
+    Run Period 1,            !- Name
+    1,                       !- Begin Month
+    1,                       !- Begin Day of Month
+    ,                        !- Begin Year
+    12,                      !- End Month
+    31,                      !- End Day of Month
+    ,                        !- End Year
+    Tuesday,                 !- Day of Week for Start Day
+    Yes,                     !- Use Weather File Holidays and Special Days
+    Yes,                     !- Use Weather File Daylight Saving Period
+    No,                      !- Apply Weekend Holiday Rule
+    Yes,                     !- Use Weather File Rain Indicators
+    Yes;                     !- Use Weather File Snow Indicators
+
+  Site:Location,
+    Denver Centennial  Golden   N_CO_USA Design_Conditions,  !- Name
+    39.74,                   !- Latitude {deg}
+    -105.18,                 !- Longitude {deg}
+    -7.00,                   !- Time Zone {hr}
+    1829.00;                 !- Elevation {m}
+
+ !  WMO=724666 Time Zone=NAM: (GMT-07:00) Mountain Time (US & Canada)
+ !  Data Source=ASHRAE 2009 Annual Design Conditions
+ ! Denver Centennial  Golden   N_CO_USA Annual Heating Design Conditions Wind Speed=3m/s Wind Dir=340
+ ! Coldest Month=DEC
+ ! Denver Centennial  Golden   N_CO_USA Annual Heating 99%, MaxDB=-15.5°C
+
+  SizingPeriod:DesignDay,
+    Denver Centennial  Golden   N Ann Htg 99% Condns DB,  !- Name
+    12,                      !- Month
+    21,                      !- Day of Month
+    WinterDesignDay,         !- Day Type
+    -15.5,                   !- Maximum Dry-Bulb Temperature {C}
+    0.0,                     !- Daily Dry-Bulb Temperature Range {deltaC}
+    ,                        !- Dry-Bulb Temperature Range Modifier Type
+    ,                        !- Dry-Bulb Temperature Range Modifier Day Schedule Name
+    Wetbulb,                 !- Humidity Condition Type
+    -15.5,                   !- Wetbulb or DewPoint at Maximum Dry-Bulb {C}
+    ,                        !- Humidity Condition Day Schedule Name
+    ,                        !- Humidity Ratio at Maximum Dry-Bulb {kgWater/kgDryAir}
+    ,                        !- Enthalpy at Maximum Dry-Bulb {J/kg}
+    ,                        !- Daily Wet-Bulb Temperature Range {deltaC}
+    81198.,                  !- Barometric Pressure {Pa}
+    3,                       !- Wind Speed {m/s}
+    340,                     !- Wind Direction {deg}
+    No,                      !- Rain Indicator
+    No,                      !- Snow Indicator
+    No,                      !- Daylight Saving Time Indicator
+    ASHRAEClearSky,          !- Solar Model Indicator
+    ,                        !- Beam Solar Day Schedule Name
+    ,                        !- Diffuse Solar Day Schedule Name
+    ,                        !- ASHRAE Clear Sky Optical Depth for Beam Irradiance (taub) {dimensionless}
+    ,                        !- ASHRAE Clear Sky Optical Depth for Diffuse Irradiance (taud) {dimensionless}
+    0.00;                    !- Sky Clearness
+
+ ! Denver Centennial  Golden   N Annual Cooling Design Conditions Wind Speed=4.9m/s Wind Dir=0
+ ! Hottest Month=JUL
+ ! Denver Centennial  Golden   N_CO_USA Annual Cooling (DB=>MWB) 1%, MaxDB=32°C MWB=15.5°C
+
+  SizingPeriod:DesignDay,
+    Denver Centennial  Golden   N Ann Clg 1% Condns DB=>MWB,  !- Name
+    7,                       !- Month
+    21,                      !- Day of Month
+    SummerDesignDay,         !- Day Type
+    32,                      !- Maximum Dry-Bulb Temperature {C}
+    15.2,                    !- Daily Dry-Bulb Temperature Range {deltaC}
+    ,                        !- Dry-Bulb Temperature Range Modifier Type
+    ,                        !- Dry-Bulb Temperature Range Modifier Day Schedule Name
+    Wetbulb,                 !- Humidity Condition Type
+    15.5,                    !- Wetbulb or DewPoint at Maximum Dry-Bulb {C}
+    ,                        !- Humidity Condition Day Schedule Name
+    ,                        !- Humidity Ratio at Maximum Dry-Bulb {kgWater/kgDryAir}
+    ,                        !- Enthalpy at Maximum Dry-Bulb {J/kg}
+    ,                        !- Daily Wet-Bulb Temperature Range {deltaC}
+    81198.,                  !- Barometric Pressure {Pa}
+    4.9,                     !- Wind Speed {m/s}
+    0,                       !- Wind Direction {deg}
+    No,                      !- Rain Indicator
+    No,                      !- Snow Indicator
+    No,                      !- Daylight Saving Time Indicator
+    ASHRAEClearSky,          !- Solar Model Indicator
+    ,                        !- Beam Solar Day Schedule Name
+    ,                        !- Diffuse Solar Day Schedule Name
+    ,                        !- ASHRAE Clear Sky Optical Depth for Beam Irradiance (taub) {dimensionless}
+    ,                        !- ASHRAE Clear Sky Optical Depth for Diffuse Irradiance (taud) {dimensionless}
+    1.00;                    !- Sky Clearness
+
+  Material:NoMass,
+    R13LAYER,                !- Name
+    Rough,                   !- Roughness
+    2.290965,                !- Thermal Resistance {m2-K/W}
+    0.9000000,               !- Thermal Absorptance
+    0.7500000,               !- Solar Absorptance
+    0.7500000;               !- Visible Absorptance
+
+  Material:NoMass,
+    R31LAYER,                !- Name
+    Rough,                   !- Roughness
+    5.456,                   !- Thermal Resistance {m2-K/W}
+    0.9000000,               !- Thermal Absorptance
+    0.7500000,               !- Solar Absorptance
+    0.7500000;               !- Visible Absorptance
+
+  Material,
+    C5 - 4 IN HW CONCRETE,   !- Name
+    MediumRough,             !- Roughness
+    0.1014984,               !- Thickness {m}
+    1.729577,                !- Conductivity {W/m-K}
+    2242.585,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.6500000,               !- Solar Absorptance
+    0.6500000;               !- Visible Absorptance
+
+  Construction,
+    R13WALL,                 !- Name
+    R13LAYER;                !- Outside Layer
+
+  Construction,
+    FLOOR,                   !- Name
+    C5 - 4 IN HW CONCRETE;   !- Outside Layer
+
+  Construction,
+    ROOF31,                  !- Name
+    R31LAYER;                !- Outside Layer
+
+  Zone,
+    ZONE ONE,                !- Name
+    0,                       !- Direction of Relative North {deg}
+    0,                       !- X Origin {m}
+    0,                       !- Y Origin {m}
+    0,                       !- Z Origin {m}
+    1,                       !- Type
+    1,                       !- Multiplier
+    autocalculate,           !- Ceiling Height {m}
+    autocalculate;           !- Volume {m3}
+
+  ScheduleTypeLimits,
+    Fraction,                !- Name
+    0.0,                     !- Lower Limit Value
+    1.0,                     !- Upper Limit Value
+    CONTINUOUS;              !- Numeric Type
+
+  GlobalGeometryRules,
+    UpperLeftCorner,         !- Starting Vertex Position
+    CounterClockWise,        !- Vertex Entry Direction
+    World;                   !- Coordinate System
+
+  BuildingSurface:Detailed,
+    Zn001:Wall001,           !- Name
+    Wall,                    !- Surface Type
+    R13WALL,                 !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,0,4.572000,  !- X,Y,Z ==> Vertex 1 {m}
+    0,0,0,  !- X,Y,Z ==> Vertex 2 {m}
+    15.24000,0,0,  !- X,Y,Z ==> Vertex 3 {m}
+    15.24000,0,4.572000;  !- X,Y,Z ==> Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Zn001:Wall002,           !- Name
+    Wall,                    !- Surface Type
+    R13WALL,                 !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    15.24000,0,4.572000,  !- X,Y,Z ==> Vertex 1 {m}
+    15.24000,0,0,  !- X,Y,Z ==> Vertex 2 {m}
+    15.24000,15.24000,0,  !- X,Y,Z ==> Vertex 3 {m}
+    15.24000,15.24000,4.572000;  !- X,Y,Z ==> Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Zn001:Wall003,           !- Name
+    Wall,                    !- Surface Type
+    R13WALL,                 !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    15.24000,15.24000,4.572000,  !- X,Y,Z ==> Vertex 1 {m}
+    15.24000,15.24000,0,  !- X,Y,Z ==> Vertex 2 {m}
+    0,15.24000,0,  !- X,Y,Z ==> Vertex 3 {m}
+    0,15.24000,4.572000;  !- X,Y,Z ==> Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Zn001:Wall004,           !- Name
+    Wall,                    !- Surface Type
+    R13WALL,                 !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,15.24000,4.572000,  !- X,Y,Z ==> Vertex 1 {m}
+    0,15.24000,0,  !- X,Y,Z ==> Vertex 2 {m}
+    0,0,0,  !- X,Y,Z ==> Vertex 3 {m}
+    0,0,4.572000;  !- X,Y,Z ==> Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Zn001:Flr001,            !- Name
+    Floor,                   !- Surface Type
+    FLOOR,                   !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Adiabatic,               !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    1.000000,                !- View Factor to Ground
+    4,                       !- Number of Vertices
+    15.24000,0.000000,0.0,  !- X,Y,Z ==> Vertex 1 {m}
+    0.000000,0.000000,0.0,  !- X,Y,Z ==> Vertex 2 {m}
+    0.000000,15.24000,0.0,  !- X,Y,Z ==> Vertex 3 {m}
+    15.24000,15.24000,0.0;  !- X,Y,Z ==> Vertex 4 {m}
+
+  BuildingSurface:Detailed,
+    Zn001:Roof001,           !- Name
+    Roof,                    !- Surface Type
+    ROOF31,                  !- Construction Name
+    ZONE ONE,                !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0,                       !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0.000000,15.24000,4.572,  !- X,Y,Z ==> Vertex 1 {m}
+    0.000000,0.000000,4.572,  !- X,Y,Z ==> Vertex 2 {m}
+    15.24000,0.000000,4.572,  !- X,Y,Z ==> Vertex 3 {m}
+    15.24000,15.24000,4.572;  !- X,Y,Z ==> Vertex 4 {m}
+
+  Output:Diagnostics,
+    DisplayAdvancedReportVariables;  !- Key 1
+
+  Output:Variable,*,Site Outdoor Air Drybulb Temperature,hourly;
+
+  Output:Variable,*,Site Total Sky Cover,hourly;
+
+  Output:Variable,*,Site Opaque Sky Cover,hourly;
+
+  Output:Variable,*,Site Daylight Saving Time Status,daily;
+
+  Output:Variable,*,Site Day Type Index,daily;
+
+  Output:Variable,*,Zone Mean Air Temperature,hourly;
+
+  Output:Variable,*,Zone Operative Temperature,hourly;
+
+  Output:Variable,ZONE ONE,Zone Wetbulb Globe Temperature,hourly;
+
+  Output:Variable,*,Zone Total Internal Latent Gain Energy,hourly;
+
+  Output:Variable,*,Zone Mean Radiant Temperature,hourly;
+
+  Output:Variable,*,Zone Air Heat Balance Surface Convection Rate,hourly;
+
+  Output:Variable,*,Zone Air Heat Balance Air Energy Storage Rate,hourly;
+
+  Output:Variable,*,Surface Inside Face Temperature,daily;
+
+  Output:Variable,*,Surface Outside Face Temperature,daily;
+
+  Output:Variable,*,Surface Inside Face Convection Heat Transfer Coefficient,daily;
+
+  Output:Variable,*,Surface Outside Face Convection Heat Transfer Coefficient,daily;
+
+  Output:Variable,*,Surface Inside Face Conduction Heat Transfer Rate,hourly;
+
+  Output:Variable,*,Surface Inside Face Conduction Heat Gain Rate,hourly;
+
+  Output:Variable,*,Surface Inside Face Conduction Heat Loss Rate,hourly;
+
+  Output:Variable,*,Surface Inside Face Conduction Heat Transfer Rate per Area,hourly;
+
+  Output:Variable,*,Surface Inside Face Conduction Heat Transfer Energy,hourly;
+
+  Output:Variable,*,Surface Outside Face Conduction Heat Transfer Rate,hourly;
+
+  Output:Variable,*,Surface Outside Face Conduction Heat Gain Rate,hourly;
+
+  Output:Variable,*,Surface Outside Face Conduction Heat Loss Rate,hourly;
+
+  Output:Variable,*,Surface Outside Face Conduction Heat Transfer Rate per Area,hourly;
+
+  Output:Variable,*,Surface Outside Face Conduction Heat Transfer Energy,hourly;
+
+  Output:Variable,*,Surface Average Face Conduction Heat Transfer Rate,hourly;
+
+  Output:Variable,*,Surface Average Face Conduction Heat Gain Rate,hourly;
+
+  Output:Variable,*,Surface Average Face Conduction Heat Loss Rate,hourly;
+
+  Output:Variable,*,Surface Average Face Conduction Heat Transfer Rate per Area,hourly;
+
+  Output:Variable,*,Surface Average Face Conduction Heat Transfer Energy,hourly;
+
+  Output:Variable,*,Surface Heat Storage Rate,hourly;
+
+  Output:Variable,*,Surface Heat Storage Gain Rate,hourly;
+
+  Output:Variable,*,Surface Heat Storage Loss Rate,hourly;
+
+  Output:Variable,*,Surface Heat Storage Rate per Area,hourly;
+
+  Output:Variable,*,Surface Heat Storage Energy,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Inside Faces Conduction Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Inside Faces Conduction Heat Gain Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Inside Faces Conduction Heat Loss Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Inside Faces Conduction Heat Gain Energy,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Inside Faces Conduction Heat Loss Energy,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Outside Faces Conduction Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Outside Faces Conduction Heat Gain Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Outside Faces Conduction Heat Loss Rate,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Outside Faces Conduction Heat Gain Energy,hourly;
+
+  Output:Variable,*,Zone Opaque Surface Outside Faces Conduction Heat Loss Energy,hourly;
+
+  Output:Variable,*,Other Equipment Total Heating Energy,monthly;
+
+  Output:Variable,*,Zone Other Equipment Total Heating Energy,monthly;
+
+  Output:VariableDictionary,IDF;
+
+  Output:Surfaces:Drawing,dxf:wireframe;
+
+  Output:Constructions,Constructions;
+
+  Output:Meter:MeterFileOnly,ExteriorLights:Electricity,hourly;
+
+  Output:Meter:MeterFileOnly,EnergyTransfer:Building,hourly;
+
+  Output:Meter:MeterFileOnly,EnergyTransfer:Facility,hourly;
+
+  OutputControl:Table:Style,
+    ALL;                     !- Column Separator
+
+  Output:Table:SummaryReports,
+    AllSummary;              !- Report 1 Name
+
+  Exterior:Lights,
+    ExtLights,               !- Name
+    AlwaysOn,                !- Schedule Name
+    5250,                    !- Design Level {W}
+    AstronomicalClock,       !- Control Option
+    Grounds Lights;          !- End-Use Subcategory
+
+  ScheduleTypeLimits,
+    On/Off,                  !- Name
+    0,                       !- Lower Limit Value
+    1,                       !- Upper Limit Value
+    DISCRETE;                !- Numeric Type
+
+  OtherEquipment,
+    Test 352a,               !- Name
+    None,                    !- Fuel Type
+    ZONE ONE,                !- Zone or ZoneList or Space or SpaceList Name
+    AlwaysOn,                !- Schedule Name
+    EquipmentLevel,          !- Design Level Calculation Method
+    352,                     !- Design Level {W}
+    ,                        !- Power per Floor Area {W/m2}
+    ,                        !- Power per Person {W/person}
+    0,                       !- Fraction Latent
+    0,                       !- Fraction Radiant
+    0;                       !- Fraction Lost
+
+  OtherEquipment,
+    Test 352 minus,          !- Name
+    None,                    !- Fuel Type
+    ZONE ONE,                !- Zone or ZoneList or Space or SpaceList Name
+    AlwaysOn,                !- Schedule Name
+    EquipmentLevel,          !- Design Level Calculation Method
+    -352,                    !- Design Level {W}
+    ,                        !- Power per Floor Area {W/m2}
+    ,                        !- Power per Person {W/person}
+    0,                       !- Fraction Latent
+    0,                       !- Fraction Radiant
+    0;                       !- Fraction Lost
+
+  Schedule:Constant,AlwaysOn,On/Off,1.0;
+
+  ScheduleTypeLimits,
+    Any Number;
+
+  Schedule:Constant,
+    Ice Rink Availability,  !- Name
+    Fraction,               !- Schedule Type Limits Name
+    1.0;                    !- Hourly Value
+
+  Schedule:Constant,
+    Ice Rink Setpoint,      !- Name
+    Any Number,             !- Schedule Type Limits Name
+    -3.0;                   !- Hourly Value {C}
+
+  Schedule:Compact,
+    Ice Rink Resurfacing,   !- Name
+    Fraction,               !- Schedule Type Limits Name
+    Through: 12/31,         !- Field 1
+    For: AllDays,           !- Field 2
+    Until: 12:00, 0.0,      !- Field 3
+    Until: 12:20, 1.0,      !- Field 4
+    Until: 24:00, 0.0;      !- Field 5
+
+  IceRink:Indoor,
+    Ice Rink Example,       !- Name
+    Ice Rink Availability,  !- Availability Schedule Name
+    Zn001:Flr001,           !- Rink Surface Name
+    Ice Rink Inlet Node,    !- Chilled Water Inlet Node Name
+    Ice Rink Outlet Node,   !- Chilled Water Outlet Node Name
+    Ice Rink Setpoint,      !- Ice Surface Temperature Setpoint Schedule Name
+    0.02,                   !- Design Water Flow Rate {m3/s}
+    0.04,                   !- Ice Thickness {m}
+    2.2,                    !- Ice Thermal Conductivity {W/m-K}
+    0.5,                    !- Calibrated Brine-to-Slab Heat Exchanger Effectiveness (example only)
+    Ice Rink Resurfacing,   !- Resurfacing Schedule Name
+    379,                    !- Resurfacing Water Mass per Event {kg}, single-rink example only
+    60,                     !- Resurfacing Water Temperature {C}, single-rink example only
+    20;                     !- Resurfacing Event Duration {min}, single-rink example only
+
+  PlantLoop,
+    Ice Rink Loop,          !- Name
+    WATER,                  !- Fluid Type
+    ,                       !- User Defined Fluid Type
+    Ice Rink Loop Operation, !- Plant Equipment Operation Scheme Name
+    Ice Rink Supply Outlet Node, !- Loop Temperature Setpoint Node Name
+    100,                    !- Maximum Loop Temperature {C}
+    0,                      !- Minimum Loop Temperature {C}
+    0.02,                   !- Maximum Loop Flow Rate {m3/s}
+    0,                      !- Minimum Loop Flow Rate {m3/s}
+    autocalculate,          !- Plant Loop Volume {m3}
+    Ice Rink Supply Inlet Node, !- Plant Side Inlet Node Name
+    Ice Rink Supply Outlet Node, !- Plant Side Outlet Node Name
+    Ice Rink Supply Branches, !- Plant Side Branch List Name
+    Ice Rink Supply Connectors, !- Plant Side Connector List Name
+    Ice Rink Inlet Node,    !- Demand Side Inlet Node Name
+    Ice Rink Outlet Node,   !- Demand Side Outlet Node Name
+    Ice Rink Demand Branches, !- Demand Side Branch List Name
+    ,                       !- Demand Side Connector List Name
+    OPTIMAL;                !- Load Distribution Scheme
+
+  SetpointManager:Scheduled,
+    Ice Rink Loop Setpoint Manager, !- Name
+    Temperature,            !- Control Variable
+    Ice Rink Loop Temperature, !- Schedule Name
+    Ice Rink Setpoint Node List; !- Setpoint Node or NodeList Name
+
+  NodeList,
+    Ice Rink Setpoint Node List, !- Name
+    Ice Rink Supply Outlet Node; !- Node 1 Name
+
+  PlantEquipmentOperationSchemes,
+    Ice Rink Loop Operation, !- Name
+    PlantEquipmentOperation:CoolingLoad, !- Control Scheme 1 Object Type
+    Ice Rink Cooling Equipment, !- Control Scheme 1 Name
+    AlwaysOn;               !- Control Scheme 1 Schedule Name
+
+  PlantEquipmentOperation:CoolingLoad,
+    Ice Rink Cooling Equipment, !- Name
+    0,                      !- Load Range 1 Lower Limit {W}
+    10000000,               !- Load Range 1 Upper Limit {W}
+    Ice Rink Source Equipment; !- Range 1 Equipment List Name
+
+  PlantEquipmentList,
+    Ice Rink Source Equipment, !- Name
+    PlantComponent:TemperatureSource, !- Equipment 1 Object Type
+    Ice Rink Chiller;       !- Equipment 1 Name
+
+  BranchList,
+    Ice Rink Supply Branches, !- Name
+    Ice Rink Supply Inlet Branch, !- Branch 1 Name
+    Ice Rink Chiller Branch, !- Branch 2 Name
+    Ice Rink Supply Bypass Branch, !- Branch 3 Name
+    Ice Rink Supply Outlet Branch; !- Branch 4 Name
+
+  ConnectorList,
+    Ice Rink Supply Connectors, !- Name
+    Connector:Splitter,    !- Connector 1 Object Type
+    Ice Rink Supply Splitter, !- Connector 1 Name
+    Connector:Mixer,       !- Connector 2 Object Type
+    Ice Rink Supply Mixer; !- Connector 2 Name
+
+  Connector:Splitter,
+    Ice Rink Supply Splitter, !- Name
+    Ice Rink Supply Inlet Branch, !- Inlet Branch Name
+    Ice Rink Chiller Branch, !- Outlet Branch 1 Name
+    Ice Rink Supply Bypass Branch; !- Outlet Branch 2 Name
+
+  Connector:Mixer,
+    Ice Rink Supply Mixer,  !- Name
+    Ice Rink Supply Outlet Branch, !- Outlet Branch Name
+    Ice Rink Chiller Branch, !- Inlet Branch 1 Name
+    Ice Rink Supply Bypass Branch; !- Inlet Branch 2 Name
+
+  Branch,
+    Ice Rink Supply Inlet Branch, !- Name
+    ,                       !- Pressure Drop Curve Name
+    Pump:VariableSpeed,     !- Component 1 Object Type
+    Ice Rink Pump,          !- Component 1 Name
+    Ice Rink Supply Inlet Node, !- Component 1 Inlet Node Name
+    Ice Rink Pump Outlet Node; !- Component 1 Outlet Node Name
+
+  Pump:VariableSpeed,
+    Ice Rink Pump,          !- Name
+    Ice Rink Supply Inlet Node, !- Inlet Node Name
+    Ice Rink Pump Outlet Node, !- Outlet Node Name
+    0.02,                   !- Design Maximum Flow Rate {m3/s}
+    300000,                 !- Design Pump Head {Pa}
+    10000,                  !- Design Power Consumption {W}
+    0.87,                   !- Motor Efficiency
+    0.0,                    !- Fraction of Motor Inefficiencies to Fluid Stream
+    0,                      !- Coefficient 1 of the Part Load Performance Curve
+    1,                      !- Coefficient 2 of the Part Load Performance Curve
+    0,                      !- Coefficient 3 of the Part Load Performance Curve
+    0,                      !- Coefficient 4 of the Part Load Performance Curve
+    0,                      !- Design Minimum Flow Rate {m3/s}
+    INTERMITTENT;           !- Pump Control Type
+
+  Branch,
+    Ice Rink Chiller Branch, !- Name
+    ,                       !- Pressure Drop Curve Name
+    PlantComponent:TemperatureSource, !- Component 1 Object Type
+    Ice Rink Chiller,       !- Component 1 Name
+    Ice Rink Chiller Inlet Node, !- Component 1 Inlet Node Name
+    Ice Rink Chiller Outlet Node; !- Component 1 Outlet Node Name
+
+  PlantComponent:TemperatureSource,
+    Ice Rink Chiller,       !- Name
+    Ice Rink Chiller Inlet Node, !- Inlet Node
+    Ice Rink Chiller Outlet Node, !- Outlet Node
+    0.02,                   !- Design Volume Flow Rate {m3/s}
+    Constant,               !- Temperature Specification Type
+    5.0,                    !- Source Temperature {C}
+    ;                       !- Source Temperature Schedule Name
+
+  Branch,
+    Ice Rink Supply Bypass Branch, !- Name
+    ,                       !- Pressure Drop Curve Name
+    Pipe:Adiabatic,         !- Component 1 Object Type
+    Ice Rink Supply Bypass Pipe, !- Component 1 Name
+    Ice Rink Supply Bypass Inlet Node, !- Component 1 Inlet Node Name
+    Ice Rink Supply Bypass Outlet Node; !- Component 1 Outlet Node Name
+
+  Pipe:Adiabatic,
+    Ice Rink Supply Bypass Pipe, !- Name
+    Ice Rink Supply Bypass Inlet Node, !- Inlet Node Name
+    Ice Rink Supply Bypass Outlet Node; !- Outlet Node Name
+
+  Branch,
+    Ice Rink Supply Outlet Branch, !- Name
+    ,                       !- Pressure Drop Curve Name
+    Pipe:Adiabatic,         !- Component 1 Object Type
+    Ice Rink Supply Outlet Pipe, !- Component 1 Name
+    Ice Rink Supply Mixer Outlet Node, !- Inlet Node Name
+    Ice Rink Supply Outlet Node; !- Outlet Node Name
+
+  Pipe:Adiabatic,
+    Ice Rink Supply Outlet Pipe, !- Name
+    Ice Rink Supply Mixer Outlet Node, !- Inlet Node Name
+    Ice Rink Supply Outlet Node; !- Outlet Node Name
+
+  BranchList,
+    Ice Rink Demand Branches, !- Name
+    Ice Rink Demand Branch; !- Branch 1 Name
+
+  Branch,
+    Ice Rink Demand Branch, !- Name
+    ,                       !- Pressure Drop Curve Name
+    IceRink:Indoor,         !- Component 1 Object Type
+    Ice Rink Example,        !- Component 1 Name
+    Ice Rink Inlet Node,    !- Component 1 Inlet Node Name
+    Ice Rink Outlet Node;   !- Component 1 Outlet Node Name
+
+  Schedule:Constant,
+    Ice Rink Loop Temperature, !- Name
+    Any Number,             !- Schedule Type Limits Name
+    5.0;                    !- Hourly Value {C}
+
+  Output:Variable,
+    Ice Rink Example,       !- Key Value
+    Ice Rink Cooling Rate,  !- Variable Name
+    Timestep;               !- Reporting Frequency
+
+  Output:Variable,
+    Ice Rink Example,       !- Key Value
+    Ice Rink Cooling Energy, !- Variable Name
+    Timestep;               !- Reporting Frequency
+
+  Output:Variable,
+    Ice Rink Example,       !- Key Value
+    Ice Rink Resurfacing Heat Rate, !- Variable Name
+    Timestep;               !- Reporting Frequency

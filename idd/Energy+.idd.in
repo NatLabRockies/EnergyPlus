@@ -24966,6 +24966,76 @@ SwimmingPool:Indoor,
        \type object-list
        \object-list ScheduleNames
 
+  IceRink:Indoor,
+         \memo Models heat extraction from an indoor ice rink through a chilled-water plant loop.
+         \memo The rink surface is coupled to the zone heat balance as a surface heat flux.
+         \memo A constant effectiveness represents the calibrated brine-to-slab heat exchanger.
+         \memo The ice layer is treated as homogeneous with steady one-dimensional conduction.
+         \memo Slab heat storage, pipe-to-pipe temperature variation, and ice-mass transients are not modeled.
+         \min-fields 10
+    A1,  \field Name
+         \required-field
+         \type alpha
+         \reference-class-name validBranchEquipmentTypes
+         \reference validBranchEquipmentNames
+    A2,  \field Availability Schedule Name
+         \required-field
+         \type object-list
+         \object-list ScheduleNames
+         \note Values must be between 0 and 1; zero disables rink cooling.
+    A3,  \field Rink Surface Name
+         \required-field
+         \type object-list
+         \object-list FloorSurfaceNames
+    A4,  \field Chilled Water Inlet Node Name
+         \required-field
+         \type node
+    A5,  \field Chilled Water Outlet Node Name
+         \required-field
+         \type node
+    A6,  \field Ice Surface Temperature Setpoint Schedule Name
+         \required-field
+         \type object-list
+         \object-list ScheduleNames
+         \note Schedule values are in degrees C and must be below 0 C.
+    N1,  \field Design Water Flow Rate
+         \required-field
+         \type real
+         \units m3/s
+         \minimum 0.0
+    N2,  \field Ice Thickness
+         \required-field
+         \type real
+         \units m
+         \minimum 0.0
+    N3,  \field Ice Thermal Conductivity
+         \required-field
+         \type real
+         \units W/m-K
+         \minimum 0.0
+    N4,  \field Calibrated Brine-to-Slab Heat Exchanger Effectiveness
+         \required-field
+         \type real
+         \minimum> 0.0
+         \maximum 1.0
+         \note Required calibration input; no universal default is provided.
+    A7,  \field Resurfacing Schedule Name
+         \type object-list
+         \object-list ScheduleNames
+         \note Optional fraction schedule, from 0 to 1, indicating resurfacing activity.
+    N5,  \field Resurfacing Water Mass per Event
+         \type real
+         \units kg
+         \minimum 0.0
+    N6,  \field Resurfacing Water Temperature
+         \type real
+         \units C
+         \minimum 0.0
+    N7;  \field Resurfacing Event Duration
+         \type real
+         \units min
+         \minimum 0.0
+
 ZoneContaminantSourceAndSink:CarbonDioxide,
    \memo Represents internal CO2 gains and sinks in the zone.
   A1 , \field Name

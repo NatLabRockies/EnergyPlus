@@ -166,7 +166,9 @@ namespace DataPlant {
         false, // "HEATPUMP:AIRTOWATER:COOLING",
         false, // "HEATPUMP:AIRTOWATER:HEATING",
         false, // "HEATPUMP:AIRTOWATER",
-        false  //   "DistrictHeating:Steam"
+        false, //   "DistrictHeating:Steam"
+        false, //   "Coil:Cooling:ITE:ColdPlate"
+        false  //   "IceRink:Indoor"
     };
 
     static constexpr std::array<DataPlant::CtrlType, static_cast<int>(PlantEquipmentType::Num)> PlantEquipmentCtrlType = {
@@ -274,7 +276,9 @@ namespace DataPlant {
         DataPlant::CtrlType::CoolingOp, // "HEATPUMP:AIRTOWATER:COOLING",
         DataPlant::CtrlType::HeatingOp, // "HEATPUMP:AIRTOWATER:HEATING",
         DataPlant::CtrlType::DualOp,    // "HEATPUMP:AIRTOWATER",
-        DataPlant::CtrlType::HeatingOp  //   "DistrictHeating:Steam"
+        DataPlant::CtrlType::HeatingOp, //   "DistrictHeating:Steam"
+        DataPlant::CtrlType::Invalid,   //   "Coil:Cooling:ITE:ColdPlate"
+        DataPlant::CtrlType::Invalid    //   "IceRink:Indoor"
     };
 
     struct CompData

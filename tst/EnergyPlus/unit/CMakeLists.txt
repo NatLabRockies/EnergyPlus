@@ -188,6 +188,7 @@ set(test_src
     IceThermalStorage.unit.cc
     IdfParser.unit.cc
     IndoorGreen.unit.cc
+    IndoorIceRink.unit.cc
     InputProcessor.unit.cc
     IntegratedHeatPump.unit.cc
     InternalHeatGains.unit.cc

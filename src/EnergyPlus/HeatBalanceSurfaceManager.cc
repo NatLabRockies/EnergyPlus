@@ -88,6 +88,7 @@
 #include <EnergyPlus/DataSurfaces.hh>
 #include <EnergyPlus/DataSystemVariables.hh>
 #include <EnergyPlus/DataViewFactorInformation.hh>
+#include <EnergyPlus/IndoorIceRink.hh>
 #include <EnergyPlus/DataWindowEquivalentLayer.hh>
 #include <EnergyPlus/DataZoneEnergyDemands.hh>
 #include <EnergyPlus/DaylightingDevices.hh>
@@ -9598,6 +9599,9 @@ void sumSurfQdotRadHVAC(EnergyPlusData &state)
     for (int surfNum : state.dataSurface->allGetsRadiantHeatSurfaceList) {
         auto const &thisSurfQRadFromHVAC = state.dataHeatBalFanSys->surfQRadFromHVAC(surfNum);
         state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum) = sumSurfQRadFromHVACComponents(thisSurfQRadFromHVAC);
+        if (allocated(state.dataIndoorIceRink->SurfaceHeatFlux)) {
+            state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(surfNum) += state.dataIndoorIceRink->SurfaceHeatFlux(surfNum);
+        }
     }
 }
 

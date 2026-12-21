@@ -386,6 +386,7 @@ namespace Node {
         SolarCollectorUnglazedTranspired,
         SurfacePropertyLocalEnvironment,
         SwimmingPoolIndoor,
+        IceRinkIndoor,
         TemperingValve,
         ThermalStorageChilledWaterMixed,
         ThermalStorageChilledWaterStratified,

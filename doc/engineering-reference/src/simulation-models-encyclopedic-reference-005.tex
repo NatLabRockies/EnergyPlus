@@ -13,3 +13,80 @@ Main Sections:
   \item Zone Controls
   \item Zone Equipment and Zone Forced Air Units
 \end{itemize}
+
+\section{Indoor Ice Rink}\label{indoor-ice-rink}
+
+\subsection{Overview}
+
+The \emph{IceRink:Indoor} plant component models an indoor rink served by a chilled-water plant
+loop. It uses the rink floor's inside-face temperature in the zone surface heat balance and
+applies the resulting rink heat flux as a surface HVAC load. The availability schedule and ice
+surface temperature setpoint schedule control cooling; the optional resurfacing schedule adds the
+thermal load from freezing and cooling resurfacing water.
+
+\subsection{Calculation}
+
+The ice layer is treated as a homogeneous, steady, one-dimensional conductor. The heat transfer
+rate from the ice layer to the floor is
+\begin{equation}
+Q_{\mathrm{ice}\rightarrow\mathrm{floor}} =
+\frac{k_{\mathrm{ice}} A}{\delta_{\mathrm{ice}}}
+\left(T_{\mathrm{ice}}-T_{\mathrm{floor}}\right)
+\end{equation}
+where \(k_{\mathrm{ice}}\) is the user-specified ice thermal conductivity, \(A\) is the modeled
+floor surface area, \(\delta_{\mathrm{ice}}\) is the user-specified ice thickness, \(T_{\mathrm{ice}}\)
+is the setpoint schedule value, and \(T_{\mathrm{floor}}\) is the current inside-face temperature
+from the zone heat balance. A positive rate is heat flowing from ice to floor. Cooling demand is
+the opposite-direction rate, limited to non-negative values.
+
+The brine-to-slab heat exchanger is represented by a required, user-calibrated effectiveness
+\(\epsilon\). Its available heat extraction is
+\begin{equation}
+Q_{\mathrm{available}} =
+\epsilon \dot m c_p \max\left(T_{\mathrm{floor}}-T_{\mathrm{in}},0\right)
+\end{equation}
+where \(\dot m\) and \(c_p\) are the plant-loop mass flow rate and fluid specific heat and
+\(T_{\mathrm{in}}\) is the loop inlet temperature. The component requests the mass flow needed for
+the current setpoint load, subject to the design flow rate, and limits cooling to the lesser of
+the requested and available rates. The outlet temperature rises by
+\(Q_{\mathrm{cool}}/(\dot m c_p)\).
+
+For resurfacing, the model calculates event energy per unit water mass by cooling the supplied
+water to \(0\,^{\circ}\mathrm{C}\), freezing it, and cooling the resulting ice to the setpoint:
+\begin{equation}
+E_{\mathrm{resurface}} =
+m_w \left[c_{p,w} T_w + h_f - c_{p,i}T_{\mathrm{ice}}\right]
+\end{equation}
+The resurfacing heat rate is this energy multiplied by the schedule fraction and divided by the
+specified event duration. Water and ice heat capacities and the latent heat of fusion are fixed
+thermophysical constants; water mass, water temperature, event duration, and schedule are user
+inputs. This load is added to rink cooling demand while resurfacing is scheduled.
+
+\subsection{Assumptions and limitations}
+
+The model does not resolve slab thermal storage, slab bottom or edge heat transfer, pipe spacing,
+pipe-to-pipe or along-circuit temperature variation, spatial ice-temperature gradients, or changes
+in ice thickness and stored ice mass. It applies the calculated flux to the whole modeled floor
+surface; use one rink object per rink floor surface. The effectiveness input is a lumped
+calibration parameter, not a universal material property or default. Calibrate it for the actual
+rink, tubing, brine, and operating conditions; values reported for an individual rink are not
+portable defaults.
+
+The model basis is consistent with the steady ice-layer and heat-exchanger treatment described by
+Teyssedou, \emph{Computer Model of the Refrigeration System of an Ice Rink}, Concordia University,
+2007. The resurfacing energy balance is a lumped sensible-plus-latent calculation and does not
+model water spreading, drainage, meltwater, or nonuniform freeze times.
+
+\subsection{User guidance}
+
+Connect \emph{IceRink:Indoor} as a demand-side component on a plant loop, with its node names
+matching the branch component nodes. Select the floor surface that represents the rink and provide
+an ice thickness, conductivity, design flow rate, availability schedule, and ice-surface
+temperature schedule. The setpoint schedule is in degrees Celsius and must remain below freezing.
+The availability schedule is a fraction from zero to one. The effectiveness has no default and
+must be supplied from calibration or other rink-specific evidence.
+
+Resurfacing is optional. When used, provide the event schedule, water mass per event, water
+temperature, and event duration in minutes. The schedule is a zero-to-one activity fraction, not a
+count of events. A value of one applies one event's load over the configured duration; do not use
+site-specific observations as generic defaults.

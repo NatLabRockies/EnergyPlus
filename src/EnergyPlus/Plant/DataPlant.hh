@@ -188,7 +188,8 @@ namespace DataPlant {
         "HeatPump:AirToWater:Heating",
         "HeatPump:AirToWater",
         "DistrictHeating:Steam",
-        "Coil:Cooling:ITE:ColdPlate"};
+        "Coil:Cooling:ITE:ColdPlate",
+        "IceRink:Indoor"};
 
     static constexpr std::array<std::string_view, static_cast<size_t>(PlantEquipmentType::Num)> PlantEquipTypeNamesUC{
         "BOILER:HOTWATER",
@@ -296,7 +297,8 @@ namespace DataPlant {
         "HEATPUMP:AIRTOWATER:HEATING",
         "HEATPUMP:AIRTOWATER",
         "DISTRICTHEATING:STEAM",
-        "COIL:COOLING:ITE:COLDPLATE"};
+        "COIL:COOLING:ITE:COLDPLATE",
+        "ICERINK:INDOOR"};
 
     static constexpr std::array<LoopType, static_cast<size_t>(PlantEquipmentType::Num)> ValidLoopEquipTypes{
         LoopType::Plant, //	"Boiler:HotWater"
@@ -404,7 +406,8 @@ namespace DataPlant {
         LoopType::Plant, // "HEATPUMP:AIRTOWATER:HEATING",
         LoopType::Plant, // "HEATPUMP:AIRTOWATER",
         LoopType::Both,  //	"DistrictHeating:Steam"
-        LoopType::Plant  //	"Coil:Cooling:ITE:ColdPlate"
+        LoopType::Plant, //	"Coil:Cooling:ITE:ColdPlate"
+        LoopType::Plant  // "IceRink:Indoor"
     };
 } // namespace DataPlant
 
