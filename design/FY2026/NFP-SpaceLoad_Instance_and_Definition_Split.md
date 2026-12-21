@@ -4,7 +4,7 @@ SpaceLoad Instance and Definition Objects
 **Kyle Benne, National Laboratory of the Rockies**
 
  - Original Date: 04/29/2026
- - Revision Date: 04/29/2026
+ - Revision Date: 12/01/2026
 
 
 ## Justification for New Feature ##
@@ -1386,6 +1386,106 @@ ElectricEquipment:ITE:AirCooled:Definition,
 ```
 
 
+### Addendum: WaterUse:Equipment
+
+`WaterUse:Equipment` is not one of the SpaceLoad objects handled by `InternalHeatGains.cc` (it belongs to the *Water Systems* group and is processed in `WaterUse.cc`), although it can add sensible and latent internal gains to a zone or space.
+OpenStudio also splits it into `OS:WaterUse:Equipment` / `OS:WaterUse:Equipment:Definition`, so for the same alignment reasons the pattern is applied as `WaterUse:Equipment:Instance` / `WaterUse:Equipment:Definition`.
+The existing `WaterUse:Equipment` is left untouched.
+
+| Field Name                                  | New Location                                         |
+|---------------------------------------------|------------------------------------------------------|
+| Name                                        | WaterUse:Equipment:Instance                          |
+| End-Use Subcategory                         | WaterUse:Equipment:Instance                          |
+| Peak Flow Rate                              | WaterUse:Equipment:Definition                        |
+| Flow Rate Fraction Schedule Name            | WaterUse:Equipment:Instance                          |
+| Target Temperature Schedule Name            | WaterUse:Equipment:Definition                        |
+| Hot Water Supply Temperature Schedule Name  | WaterUse:Equipment:Definition                        |
+| Cold Water Supply Temperature Schedule Name | WaterUse:Equipment:Definition                        |
+| Zone Name                                   | WaterUse:Equipment:Instance (as Zone or Space Name)  |
+| Sensible Fraction Schedule Name             | WaterUse:Equipment:Definition                        |
+| Latent Fraction Schedule Name               | WaterUse:Equipment:Definition                        |
+| Multiplier (new)                            | WaterUse:Equipment:Instance                          |
+
+Differences with the SpaceLoad pairs above:
+
+- **Zone or Space Name, no ZoneList/SpaceList**: `WaterUse:Connections` references water use equipment by name, so expanding an instance into one per space would break that link. Only a single Zone or Space is accepted. A Zone name takes precedence over a Space with the same name.
+- The Flow Rate Fraction Schedule is optional (defaults to 1.0), like in the legacy object.
+- The Multiplier scales the Definition's Peak Flow Rate.
+- The Hot/Cold Water Supply Temperature Schedules live on the Definition, with the Target Temperature Schedule.
+- The Instance shares the `WaterUseEquipmentNames` reference with `WaterUse:Equipment`, so a `WaterUse:Connections` can list either; names must be unique across both object types.
+
+```
+WaterUse:Equipment:Instance,
+       \memo A generalized object for simulating all water end uses.
+       \memo The physical characteristics are given by the referenced WaterUse:Equipment:Definition object.
+       \memo Can be used stand-alone, or referenced by a WaterUse:Connections object.
+       \min-fields 3
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentNames
+  A2 , \field Water Use Equipment Definition Name
+       \required-field
+       \type object-list
+       \object-list WaterUseEquipmentDefinitionNames
+  A3 , \field Zone or Space Name
+       \note ZoneList and SpaceList names are not allowed.
+       \required-field
+       \type object-list
+       \object-list ZoneNames
+       \object-list SpaceNames
+  A4 , \field Flow Rate Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 1.0 at all times
+  N1 , \field Multiplier
+       \note Multiplies the peak flow rate from the referenced definition.
+       \type real
+       \minimum 0
+       \default 1
+  A5 ; \field End-Use Subcategory
+       \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.
+       \type alpha
+       \retaincase
+       \default General
+
+WaterUse:Equipment:Definition,
+       \memo Defines the physical characteristics (peak flow rate and temperature/heat gain schedules) for water use equipment.
+       \memo Referenced by one or more WaterUse:Equipment:Instance objects.
+       \min-fields 2
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentDefinitionNames
+  N1 , \field Peak Flow Rate
+       \required-field
+       \units m3/s
+       \ip-units gal/min
+       \type real
+       \minimum 0.0
+  A2 , \field Target Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to hot water supply temperature
+  A3 , \field Hot Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to cold water supply temperature
+  A4 , \field Cold Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to water temperatures calculated by Site:WaterMainsTemperature object
+  A5 , \field Sensible Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+  A6 ; \field Latent Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+```
+
+
 ### C++ changes (`InternalHeatGains.cc`)
 
 A helper `GetSpaceLoadDefinition` function is introduced. It reads all objects of a given Definition type from the IDD and returns a vector of `ZoneEquipDefinitionData` structs containing the pre-parsed physical fields.
@@ -1394,6 +1494,8 @@ The existing per-type `GetInternalHeatGains*` logic then looks up the matching d
 No changes are needed to the downstream simulation code — the internal `ZoneEquip*` structs remain unchanged; only input parsing is affected.
 
 The `ZoneEquipDefinitionData` and similar structs are Plain Old Data (POD) structs, which are populated directly from epJSON without allocating any arrays, and are scoped only to the relevant portion of GetInternalHeatGains, therefore not increasing the memory burden of the `EnergyPlusData state`.
+
+For WaterUse (`WaterUse.cc`), `getWaterEquipmentDefinitions` reads the `WaterUse:Equipment:Definition` objects from epJSON. Instances are appended after the legacy objects in the `WaterEquipment` array, so `WaterUse:Connections`, simulation and reporting are unchanged. The heat gain is registered on the Space if a Space is entered, on the Zone otherwise.
 
 
 ### Backward compatibility / Transition
@@ -1412,6 +1514,8 @@ A new IDF file is added as a regression case.
 A new subsection, **SpaceLoad Instance and Definition Objects**, is added to the *Group -- Internal Gains* section of the Input Output Reference, placed immediately after *Specifying Applicable Zone(s) or Space(s)*. It describes the pairing pattern, distinguishes what belongs in each object, and gives a short example showing a shared definition referenced by multiple instances.
 
 A new entry is added to document each new object pair added (`People:Instance`, `People:Definition`, `Lights:Instance`, `Lights:Definition`, etc)
+
+`WaterUse:Equipment:Instance` and `WaterUse:Equipment:Definition` are documented in *Group -- Water Systems*, after `WaterUse:Equipment`.
 
 
 ## Input Description ##
@@ -1440,7 +1544,10 @@ No existing testfiles IDFs nor unit tests need to be updated.
 
 A new IDF test file is added to demonstrate the usage of the new Instance and Definition objects.
 
+`SpaceLoadInstanceDefinition.idf` is also extended with a `WaterUse:Equipment:Definition` (shower head) and three `WaterUse:Equipment:Instance` (two assigned to a Space, one to a Zone).
+
 
 ## References ##
 
 - OpenStudio Model API — `OS:ElectricEquipment` / `OS:ElectricEquipment:Definition` and analogous types.
+- OpenStudio Model API — `OS:WaterUse:Equipment` / `OS:WaterUse:Equipment:Definition`.
