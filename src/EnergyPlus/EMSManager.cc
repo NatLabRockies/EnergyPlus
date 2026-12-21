@@ -474,14 +474,8 @@ namespace EMSManager {
 
                     sensorValue = state.dataRuntimeLang->Sensor(SensorNum).sched->getCurrentVal();
                 }
-                // Same as Value = SetErlValueNumber(sensorValue, Value), without copying Value unless it holds an error to clear
                 auto &erlValue = state.dataRuntimeLang->ErlVariable(ErlVariableNum).Value;
-                if (erlValue.Type == DataRuntimeLanguage::Value::Error) {
-                    erlValue = RuntimeLanguageProcessor::SetErlValueNumber(sensorValue, erlValue);
-                } else {
-                    erlValue.Number = sensorValue;
-                    erlValue.initialized = true;
-                }
+                erlValue = RuntimeLanguageProcessor::SetErlValueNumber(sensorValue, erlValue);
             }
         }
     }
