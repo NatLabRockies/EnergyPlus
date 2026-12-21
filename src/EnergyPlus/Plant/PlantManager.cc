@@ -267,7 +267,6 @@ void ManagePlantLoops(EnergyPlusData &state,
             if (this_loop_side.SimZoneEquipNeeded) {
                 SimZoneEquipment = true;
             }
-            //  IF (this_loop_side.SimNonZoneEquipNeeded) SimNonZoneEquipment = .TRUE.
             if (this_loop_side.SimElectLoadCentrNeeded) {
                 SimElecCircuits = true;
             }
@@ -312,7 +311,7 @@ void GetPlantLoopData(EnergyPlusData &state)
     int IOStat;    // IO Status when calling get input subroutine
     int PlantLoopNum;
     int CondLoopNum;
-    Array1D_string Alpha(19); // dimension to num of alpha fields in input
+    Array1D_string Alpha(18); // dimension to num of alpha fields in input
     Array1D<Real64> Num(30);  // dimension to num of numeric data fields in input
     bool ErrorsFound(false);
     std::string CurrentModuleObject; // for ease in renaming.
@@ -617,7 +616,6 @@ void GetPlantLoopData(EnergyPlusData &state)
         } else {
             PressSimAlphaIndex = 15;
         }
-        this_loop.TypeOfWaterLoop = static_cast<DataPlant::WaterLoopType>(getEnumValue(DataPlant::waterLoopTypeNamesUC, Util::makeUPPER(Alpha(19))));
 
         if (NumAlphas >= PressSimAlphaIndex) {
             MatchedPressureString = false;
@@ -1448,9 +1446,7 @@ void GetPlantInput(EnergyPlusData &state)
                     }
 
                     this_comp.Name = CompNames(CompNum);
-                    this_comp.NodeNameIn = InletNodeNames(CompNum);
                     this_comp.NodeNumIn = InletNodeNumbers(CompNum);
-                    this_comp.NodeNameOut = OutletNodeNames(CompNum);
                     this_comp.NodeNumOut = OutletNodeNumbers(CompNum);
                 }
 
@@ -1761,11 +1757,6 @@ void GetPlantInput(EnergyPlusData &state)
         auto const &this_plant_demand = this_plant_loop.LoopSide(LoopSideLocation::Demand);
         auto &this_vent_plant_demand = state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Demand)](LoopNum);
 
-        this_vent_plant_supply.Name = this_plant_loop.Name;
-        this_vent_plant_supply.NodeNumIn = this_plant_supply.NodeNumIn;
-        this_vent_plant_supply.NodeNameIn = this_plant_supply.NodeNameIn;
-        this_vent_plant_supply.NodeNumOut = this_plant_supply.NodeNumOut;
-        this_vent_plant_supply.NodeNameOut = this_plant_supply.NodeNameOut;
         this_vent_plant_supply.TotalBranches = this_plant_supply.TotalBranches;
 
         if (this_vent_plant_supply.TotalBranches > 0) {
@@ -1777,9 +1768,6 @@ void GetPlantInput(EnergyPlusData &state)
             auto const &this_plant_supply_branch = state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Supply).Branch(BranchNum);
             auto &this_vent_plant_supply_branch = state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Supply)](LoopNum).Branch(BranchNum);
 
-            this_vent_plant_supply_branch.Name = this_plant_supply_branch.Name;
-            this_vent_plant_supply_branch.NodeNumIn = this_plant_supply_branch.NodeNumIn;
-            this_vent_plant_supply_branch.NodeNumOut = this_plant_supply_branch.NodeNumOut;
             this_vent_plant_supply_branch.TotalComponents = this_plant_supply_branch.TotalComponents;
             if (this_vent_plant_supply_branch.TotalComponents > 0) {
                 TotCompsOnBranch = this_vent_plant_supply_branch.TotalComponents;
@@ -1797,20 +1785,11 @@ void GetPlantInput(EnergyPlusData &state)
 
                 this_vent_plant_supply_comp.Name = this_plant_supply_comp.Name;
                 this_vent_plant_supply_comp.TypeOf = this_plant_supply_comp.TypeOf;
-                this_vent_plant_supply_comp.NodeNameIn = this_plant_supply_comp.NodeNameIn;
-                this_vent_plant_supply_comp.NodeNameOut = this_plant_supply_comp.NodeNameOut;
-                this_vent_plant_supply_comp.NodeNumIn = this_plant_supply_comp.NodeNumIn;
-                this_vent_plant_supply_comp.NodeNumOut = this_plant_supply_comp.NodeNumOut;
 
             } // loop over components in branches on the loop (ventilation report data)
 
         } // loop over branches on the loop (ventilation report data)
 
-        this_vent_plant_demand.Name = this_plant_loop.Name;
-        this_vent_plant_demand.NodeNumIn = this_plant_demand.NodeNumIn;
-        this_vent_plant_demand.NodeNameIn = this_plant_demand.NodeNameIn;
-        this_vent_plant_demand.NodeNumOut = this_plant_demand.NodeNumOut;
-        this_vent_plant_demand.NodeNameOut = this_plant_demand.NodeNameOut;
         this_vent_plant_demand.TotalBranches = this_plant_demand.TotalBranches;
 
         if (this_vent_plant_demand.TotalBranches > 0) {
@@ -1822,9 +1801,6 @@ void GetPlantInput(EnergyPlusData &state)
             auto const &this_plant_demand_branch = state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).Branch(BranchNum);
             auto &this_vent_plant_demand_branch = state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Demand)](LoopNum).Branch(BranchNum);
 
-            this_vent_plant_demand_branch.Name = this_plant_demand_branch.Name;
-            this_vent_plant_demand_branch.NodeNumIn = this_plant_demand_branch.NodeNumIn;
-            this_vent_plant_demand_branch.NodeNumOut = this_plant_demand_branch.NodeNumOut;
             this_vent_plant_demand_branch.TotalComponents = this_plant_demand_branch.TotalComponents;
             if (this_vent_plant_demand_branch.TotalComponents > 0) {
                 TotCompsOnBranch = this_vent_plant_demand_branch.TotalComponents;
@@ -1840,10 +1816,6 @@ void GetPlantInput(EnergyPlusData &state)
 
                 this_vent_plant_demand_comp.Name = this_plant_demand_comp.Name;
                 this_vent_plant_demand_comp.TypeOf = this_plant_demand_comp.TypeOf;
-                this_vent_plant_demand_comp.NodeNameIn = this_plant_demand_comp.NodeNameIn;
-                this_vent_plant_demand_comp.NodeNameOut = this_plant_demand_comp.NodeNameOut;
-                this_vent_plant_demand_comp.NodeNumIn = this_plant_demand_comp.NodeNumIn;
-                this_vent_plant_demand_comp.NodeNumOut = this_plant_demand_comp.NodeNumOut;
 
             } // loop over components in branches on the loop (ventilation report data)
 
@@ -1869,11 +1841,6 @@ void GetPlantInput(EnergyPlusData &state)
         auto &this_cond_demand(this_cond_loop.LoopSide(LoopSideLocation::Demand));
         auto &this_vent_cond_demand(state.dataPlnt->VentRepCond[static_cast<int>(LoopSideLocation::Demand)](LoopNum));
 
-        this_vent_cond_supply.Name = this_cond_loop.Name;
-        this_vent_cond_supply.NodeNumIn = this_cond_supply.NodeNumIn;
-        this_vent_cond_supply.NodeNameIn = this_cond_supply.NodeNameIn;
-        this_vent_cond_supply.NodeNumOut = this_cond_supply.NodeNumOut;
-        this_vent_cond_supply.NodeNameOut = this_cond_supply.NodeNameOut;
         this_vent_cond_supply.TotalBranches = this_cond_supply.TotalBranches;
         if (this_vent_cond_supply.TotalBranches > 0) {
             this_vent_cond_supply.Branch.allocate(this_vent_cond_supply.TotalBranches);
@@ -1884,9 +1851,6 @@ void GetPlantInput(EnergyPlusData &state)
             auto const &this_cond_supply_branch(this_cond_supply.Branch(BranchNum));
             auto &this_vent_cond_supply_branch(this_vent_cond_supply.Branch(BranchNum));
 
-            this_vent_cond_supply_branch.Name = this_cond_supply_branch.Name;
-            this_vent_cond_supply_branch.NodeNumIn = this_cond_supply_branch.NodeNumIn;
-            this_vent_cond_supply_branch.NodeNumOut = this_cond_supply_branch.NodeNumOut;
             this_vent_cond_supply_branch.TotalComponents = this_cond_supply_branch.TotalComponents;
             if (this_vent_cond_supply_branch.TotalComponents > 0) {
                 TotCompsOnBranch = this_vent_cond_supply_branch.TotalComponents;
@@ -1900,20 +1864,11 @@ void GetPlantInput(EnergyPlusData &state)
 
                 this_vent_cond_supply_comp.Name = this_cond_supply_comp.Name;
                 this_vent_cond_supply_comp.TypeOf = this_cond_supply_comp.TypeOf;
-                this_vent_cond_supply_comp.NodeNameIn = this_cond_supply_comp.NodeNameIn;
-                this_vent_cond_supply_comp.NodeNameOut = this_cond_supply_comp.NodeNameOut;
-                this_vent_cond_supply_comp.NodeNumIn = this_cond_supply_comp.NodeNumIn;
-                this_vent_cond_supply_comp.NodeNumOut = this_cond_supply_comp.NodeNumOut;
 
             } // loop over components in branches on the loop (ventilation report data)
 
         } // loop over branches on the loop (ventilation report data)
 
-        this_vent_cond_demand.Name = this_cond_loop.Name;
-        this_vent_cond_demand.NodeNumIn = this_cond_demand.NodeNumIn;
-        this_vent_cond_demand.NodeNameIn = this_cond_demand.NodeNameIn;
-        this_vent_cond_demand.NodeNumOut = this_cond_demand.NodeNumOut;
-        this_vent_cond_demand.NodeNameOut = this_cond_demand.NodeNameOut;
         this_vent_cond_demand.TotalBranches = this_cond_demand.TotalBranches;
         if (this_vent_cond_demand.TotalBranches > 0) {
             this_vent_cond_demand.Branch.allocate(this_vent_cond_demand.TotalBranches);
@@ -1924,9 +1879,6 @@ void GetPlantInput(EnergyPlusData &state)
             auto &this_cond_demand_branch(this_cond_demand.Branch(BranchNum));
             auto &this_vent_cond_demand_branch(this_vent_cond_demand.Branch(BranchNum));
 
-            this_vent_cond_demand_branch.Name = this_cond_demand_branch.Name;
-            this_vent_cond_demand_branch.NodeNumIn = this_cond_demand_branch.NodeNumIn;
-            this_vent_cond_demand_branch.NodeNumOut = this_cond_demand_branch.NodeNumOut;
             this_vent_cond_demand_branch.TotalComponents = this_cond_demand_branch.TotalComponents;
             if (this_vent_cond_demand_branch.TotalComponents > 0) {
                 TotCompsOnBranch = this_vent_cond_demand_branch.TotalComponents;
@@ -1940,10 +1892,6 @@ void GetPlantInput(EnergyPlusData &state)
 
                 this_vent_cond_demand_comp.Name = this_cond_demand_comp.Name;
                 this_vent_cond_demand_comp.TypeOf = this_cond_demand_comp.TypeOf;
-                this_vent_cond_demand_comp.NodeNameIn = this_cond_demand_comp.NodeNameIn;
-                this_vent_cond_demand_comp.NodeNameOut = this_cond_demand_comp.NodeNameOut;
-                this_vent_cond_demand_comp.NodeNumIn = this_cond_demand_comp.NodeNumIn;
-                this_vent_cond_demand_comp.NodeNumOut = this_cond_demand_comp.NodeNumOut;
 
             } // loop over components in branches on the loop (ventilation report data)
 
@@ -1983,12 +1931,7 @@ void SetupReports(EnergyPlusData &state)
     // This subroutine initializes the plant supply side reports.
     // It was created during the splitting of supply and demand side functions.
 
-    int MaxBranches = 0; // Maximum number of branches on any plant loop (used for allocating arrays)
-
     for (auto &loop : state.dataPlnt->PlantLoop) {
-        MaxBranches = max(MaxBranches, loop.LoopSide(LoopSideLocation::Demand).TotalBranches);
-        MaxBranches = max(MaxBranches, loop.LoopSide(LoopSideLocation::Supply).TotalBranches);
-        loop.MaxBranch = MaxBranches;
         loop.CoolingDemand = 0.0;
         loop.HeatingDemand = 0.0;
         loop.DemandNotDispatched = 0.0;
@@ -2744,7 +2687,6 @@ void ReInitPlantLoopsAtFirstHVACIteration(EnergyPlusData &state)
     Real64 LoopSetPointTemp = 0.0;    // the loop control or setpoint temperature
     Real64 LoopMaxTemp;               // maximum allowable loop temperature
     Real64 LoopMinTemp;               // minimum allowable loop temperature
-    Real64 LoopSetPointTempLo = 0.0;  // the loop control or setpoint temperature
     Real64 LoopSetPointTempHi = 0.0;  // the loop control or setpoint temperature
     Real64 SecondaryLoopSetPointTemp; // loop setpoint temperature for common pipes with different secondary setpt
     int BranchNum;                    // branch loop counter
@@ -2947,16 +2889,12 @@ void ReInitPlantLoopsAtFirstHVACIteration(EnergyPlusData &state)
         state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Supply).TempSetPoint = LoopSetPointTemp;
         state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPoint = LoopSetPointTemp;
 
-        // Update supply side hi-lo setpoints for dual SP control
+        // Update supply side high setpoint for dual SP control
         if (state.dataPlnt->PlantLoop(LoopNum).LoopDemandCalcScheme == DataPlant::LoopDemandCalcScheme::DualSetPointDeadBand) {
             LoopSetPointTempHi = state.dataLoopNodes->Node(state.dataPlnt->PlantLoop(LoopNum).TempSetPointNodeNum).TempSetPointHi;
-            LoopSetPointTempLo = state.dataLoopNodes->Node(state.dataPlnt->PlantLoop(LoopNum).TempSetPointNodeNum).TempSetPointLo;
             LoopSetPointTempHi = min(LoopMaxTemp, LoopSetPointTempHi);
             LoopSetPointTempHi = max(LoopMinTemp, LoopSetPointTempHi);
-            LoopSetPointTempLo = min(LoopMaxTemp, LoopSetPointTempLo);
-            LoopSetPointTempLo = max(LoopMinTemp, LoopSetPointTempLo);
             state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Supply).TempSetPointHi = LoopSetPointTempHi;
-            state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Supply).TempSetPointLo = LoopSetPointTempLo;
         }
 
         // update demand side loop setpoint in plant data structure
@@ -2969,13 +2907,9 @@ void ReInitPlantLoopsAtFirstHVACIteration(EnergyPlusData &state)
                 SecondaryLoopSetPointTemp = min(LoopMaxTemp, SecondaryLoopSetPointTemp);
                 SecondaryLoopSetPointTemp = max(LoopMinTemp, SecondaryLoopSetPointTemp);
                 state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPoint = SecondaryLoopSetPointTemp;
-                // Since Dual setpoint not explicitly available for demand side, we can't do the
-                // bounding check on hi/lo setpoint.  IF we did we would over-write
-                // the SensedNodeFlagValue of -999 for no dual setpoint case.
+                // Preserve the sensed node flag when the demand side has no high setpoint.
                 state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPointHi =
                     state.dataLoopNodes->Node(state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).NodeNumIn).TempSetPointHi;
-                state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPointLo =
-                    state.dataLoopNodes->Node(state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).NodeNumIn).TempSetPointLo;
             }
 
             // initialize common pipe flows to zero.
@@ -2989,7 +2923,6 @@ void ReInitPlantLoopsAtFirstHVACIteration(EnergyPlusData &state)
             state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPoint = LoopSetPointTemp;
             if (state.dataPlnt->PlantLoop(LoopNum).LoopDemandCalcScheme == DataPlant::LoopDemandCalcScheme::DualSetPointDeadBand) {
                 state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPointHi = LoopSetPointTempHi;
-                state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideLocation::Demand).TempSetPointLo = LoopSetPointTempLo;
             }
         }
 
