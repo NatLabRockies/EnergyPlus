@@ -56,7 +56,6 @@
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
-#include <ObjexxFCL/Array2D.hh>
 
 #include <nlohmann/json.hpp>
 
@@ -67,8 +66,6 @@
 // EnergyPlus Headers
 #include <EnergyPlus/Data/BaseData.hh>
 #include <EnergyPlus/DataBranchAirLoopPlant.hh>
-#include <EnergyPlus/DataGlobals.hh>
-#include <EnergyPlus/EPVector.hh>
 #include <EnergyPlus/EnergyPlus.hh>
 #include <EnergyPlus/EnergyPlusLogger.hh>
 #include <EnergyPlus/FileSystem.hh>

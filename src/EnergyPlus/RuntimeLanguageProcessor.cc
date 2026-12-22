@@ -847,7 +847,6 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
     int InstructionNum;
     int InstructionNum2;
     int ExpressionNum;
-    int ESVariableNum;
     int WhileLoopExitCounter;      // to avoid infinite loop in While loop
     bool seriousErrorFound(false); // once it gets set true (inside EvaluateExpresssion) it will trigger a fatal (in WriteTrace)
 
@@ -861,119 +860,106 @@ ErlValueType EvaluateStack(EnergyPlusData &state, int const StackNum)
 
         auto const &thisInstruction = thisErlStack.Instruction(InstructionNum);
 
-        {
-            DataRuntimeLanguage::ErlKeywordParam const SELECT_CASE_var = thisInstruction.Keyword;
-
-            if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::None) {
-                // There probably shouldn't be any of these
-
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Return) {
-                if (thisInstruction.Argument1 > 0) {
-                    ReturnValue = EvaluateExpression(state, thisInstruction.Argument1, seriousErrorFound, StackNum, InstructionNum);
-                }
-                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-                break; // RETURN always terminates an instruction stack
-
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Set) {
-
-                ESVariableNum = thisInstruction.Argument1;
-                auto &thisErlVar = state.dataRuntimeLang->ErlVariable(ESVariableNum);
-                ReturnValue = EvaluateExpression(state, thisInstruction.Argument2, seriousErrorFound, StackNum, InstructionNum);
-                if (!thisErlVar.ReadOnly) {
-                    // Preserve the destination's trend registration and setup initialization rules (#10279).
-                    thisErlVar.Value.Type = ReturnValue.Type;
-                    thisErlVar.Value.Number = ReturnValue.Number;
-                    thisErlVar.Value.Error = ReturnValue.Error;
-                    thisErlVar.Value.errorSource = ReturnValue.errorSource;
-                    if (ReturnValue.Type == Value::Error) {
-                        auto &source = thisErlVar.Value.errorSource;
-                        if (source.stackNum == 0) {
-                            source.stackNum = StackNum;
-                            source.lineNum = thisInstruction.LineNum;
-                        }
-                        source.variableNum = ESVariableNum;
+        switch (thisInstruction.Keyword) {
+        [[likely]] case ErlKeywordParam::Set: {
+            int const ESVariableNum = thisInstruction.Argument1;
+            auto &thisErlVar = state.dataRuntimeLang->ErlVariable(ESVariableNum);
+            ReturnValue = EvaluateExpression(state, thisInstruction.Argument2, seriousErrorFound, StackNum, InstructionNum);
+            if (!thisErlVar.ReadOnly) {
+                // Preserve the destination's trend registration and setup initialization rules (#10279).
+                thisErlVar.Value.Type = ReturnValue.Type;
+                thisErlVar.Value.Number = ReturnValue.Number;
+                thisErlVar.Value.Error = ReturnValue.Error;
+                thisErlVar.Value.errorSource = ReturnValue.errorSource;
+                if (ReturnValue.Type == Value::Error) {
+                    auto &source = thisErlVar.Value.errorSource;
+                    if (source.stackNum == 0) {
+                        source.stackNum = StackNum;
+                        source.lineNum = thisInstruction.LineNum;
                     }
-                    thisErlVar.Value.initialized = thisErlVar.Value.TrendVariable || ReturnValue.initialized;
-                    if (thisErlVar.IsActuator) {
-                        state.dataRuntimeLang->anyActuatorWritten = true;
-                    }
+                    source.variableNum = ESVariableNum;
                 }
-
-                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Run) {
-                ReturnValue.Type = Value::String;
-                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-                ReturnValue = EvaluateStack(state, thisInstruction.Argument1);
-            } else if ((SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::If) ||
-                       (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Else)) { // same???
-                ExpressionNum = thisInstruction.Argument1;
-                InstructionNum2 = thisInstruction.Argument2;
-                if (ExpressionNum > 0) { // could be 0 if this was an ELSE
-                    ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
-                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-                    if (ReturnValue.Number == 0.0) { //  This is the FALSE case
-                        // Eventually should handle strings and arrays too
-                        InstructionNum = InstructionNum2;
-                        continue;
-                    }
-                } else {
-                    // KeywordELSE  -- kind of a kludge
-                    ReturnValue.Type = Value::Number;
-                    ReturnValue.Number = 1.0;
-                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+                thisErlVar.Value.initialized = thisErlVar.Value.TrendVariable || ReturnValue.initialized;
+                if (thisErlVar.IsActuator) {
+                    state.dataRuntimeLang->anyActuatorWritten = true;
                 }
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::Goto) {
-                InstructionNum = thisInstruction.Argument1;
+            }
 
-                // For debug purposes only...
-                ReturnValue.Type = Value::String;
-
-                continue;
-                // PE if this ever went out of bounds, would the DO loop save it?  or need check here?
-
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::EndIf) {
-                ReturnValue.Type = Value::String;
-                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::While) {
-                // evaluate expression at while, skip to past endwhile if not true
-                ExpressionNum = thisInstruction.Argument1;
-                InstructionNum2 = thisInstruction.Argument2;
+            WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+        } break;
+        case ErlKeywordParam::If:
+        case ErlKeywordParam::Else:
+            ExpressionNum = thisInstruction.Argument1;
+            InstructionNum2 = thisInstruction.Argument2;
+            if (ExpressionNum > 0) { // could be 0 if this was an ELSE
                 ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
                 WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 if (ReturnValue.Number == 0.0) { //  This is the FALSE case
-                    // Eventually should handle strings and arrays too
                     InstructionNum = InstructionNum2;
-                    // CYCLE
-                }
-            } else if (SELECT_CASE_var == DataRuntimeLanguage::ErlKeywordParam::EndWhile) {
-
-                // reevaluate expression at While and goto there if true, otherwise continue
-                ExpressionNum = thisInstruction.Argument1;
-                InstructionNum2 = thisInstruction.Argument2;
-                ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum2);
-                if (ReturnValue.Type == Value::Error) {
-                    WriteTrace(state, StackNum, InstructionNum2, ReturnValue, seriousErrorFound);
-                } else if ((ReturnValue.Number != 0.0) && (WhileLoopExitCounter <= MaxWhileLoopIterations)) {
-                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-                    InstructionNum = InstructionNum2;
-                    ++WhileLoopExitCounter;
                     continue;
-                } else if (WhileLoopExitCounter > MaxWhileLoopIterations) {
-                    ReturnValue.Type = Value::Error;
-                    ReturnValue.Error = "Maximum WHILE loop iteration limit reached";
-                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
-                } else {
-                    ReturnValue.Type = Value::Number;
-                    ReturnValue.Number = 0.0;
-                    WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
                 }
-                WhileLoopExitCounter = 0;
-
             } else {
-                ShowFatalError(state, "Fatal error in RunStack:  Unknown keyword.");
+                ReturnValue.Type = Value::Number;
+                ReturnValue.Number = 1.0;
+                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
             }
+            break;
+        case ErlKeywordParam::Goto:
+            InstructionNum = thisInstruction.Argument1;
+            ReturnValue.Type = Value::String;
+            continue;
+        case ErlKeywordParam::EndIf:
+            ReturnValue.Type = Value::String;
+            WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            break;
+        case ErlKeywordParam::While:
+            // evaluate expression at while, skip to past endwhile if not true
+            ExpressionNum = thisInstruction.Argument1;
+            InstructionNum2 = thisInstruction.Argument2;
+            ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum);
+            WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            if (ReturnValue.Number == 0.0) { //  This is the FALSE case
+                InstructionNum = InstructionNum2;
+            }
+            break;
+        case ErlKeywordParam::EndWhile:
+            // reevaluate expression at While and goto there if true, otherwise continue
+            ExpressionNum = thisInstruction.Argument1;
+            InstructionNum2 = thisInstruction.Argument2;
+            ReturnValue = EvaluateExpression(state, ExpressionNum, seriousErrorFound, StackNum, InstructionNum2);
+            if (ReturnValue.Type == Value::Error) {
+                WriteTrace(state, StackNum, InstructionNum2, ReturnValue, seriousErrorFound);
+            } else if ((ReturnValue.Number != 0.0) && (WhileLoopExitCounter <= MaxWhileLoopIterations)) {
+                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+                InstructionNum = InstructionNum2;
+                ++WhileLoopExitCounter;
+                continue;
+            } else if (WhileLoopExitCounter > MaxWhileLoopIterations) {
+                ReturnValue.Type = Value::Error;
+                ReturnValue.Error = "Maximum WHILE loop iteration limit reached";
+                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            } else {
+                ReturnValue.Type = Value::Number;
+                ReturnValue.Number = 0.0;
+                WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            }
+            WhileLoopExitCounter = 0;
+            break;
+        case ErlKeywordParam::Run:
+            ReturnValue.Type = Value::String;
+            WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            ReturnValue = EvaluateStack(state, thisInstruction.Argument1);
+            break;
+        case ErlKeywordParam::Return:
+            if (thisInstruction.Argument1 > 0) {
+                ReturnValue = EvaluateExpression(state, thisInstruction.Argument1, seriousErrorFound, StackNum, InstructionNum);
+            }
+            WriteTrace(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
+            return ReturnValue;
+        case ErlKeywordParam::None:
+            break;
+        default:
+            ShowFatalError(state, "Fatal error in RunStack:  Unknown keyword.");
         }
 
         ++InstructionNum;
