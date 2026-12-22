@@ -3834,7 +3834,8 @@ namespace AirflowNetwork {
             UniqueAirflowNetworkSurfaceName.reserve(IntraZoneNumOfLinks);
             auto const &linkageSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int linkageIndex = 0;
-            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
+                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
                 int const i = ++linkageIndex;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const linkageName = Util::makeUPPER(objectKey);
