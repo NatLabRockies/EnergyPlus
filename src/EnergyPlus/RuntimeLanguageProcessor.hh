@@ -188,10 +188,8 @@ namespace RuntimeLanguageProcessor {
 
 struct RuntimeLanguageProcessorData : BaseGlobalStruct
 {
-    bool AlreadyDidOnce = false;
     bool GetInput = true;
     bool InitializeOnce = true;
-    bool MyEnvrnFlag = true;
     int NullVariableNum = 0;
     int FalseVariableNum = 0;
     int TrueVariableNum = 0;
@@ -240,12 +238,10 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
 
     void clear_state() override
     {
-        this->AlreadyDidOnce = false;
         this->OperandPool.clear();
         this->OperandPoolDepth = 0;
         this->GetInput = true;
         this->InitializeOnce = true;
-        this->MyEnvrnFlag = true;
         this->NullVariableNum = 0;
         this->FalseVariableNum = 0;
         this->TrueVariableNum = 0;
