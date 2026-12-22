@@ -62,7 +62,8 @@ import pytest
 import wheel_version
 
 
-def test_rc_and_final_tags_on_the_same_commit(tmp_path, monkeypatch):
+@pytest.fixture
+def git(tmp_path, monkeypatch):
     cmake = tmp_path / "cmake"
     cmake.mkdir()
     (cmake / "Version.cmake").write_text(
@@ -70,25 +71,75 @@ def test_rc_and_final_tags_on_the_same_commit(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(wheel_version, "__file__", str(cmake / "wheel_version.py"))
     monkeypatch.delenv("GITHUB_REF", raising=False)
+    monkeypatch.delenv("ENERGYPLUS_TESTPYPI_RELEASE_ID", raising=False)
 
-    def git(*args):
+    def run(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
 
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    git("init", "--quiet")
-    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "Fixture")
+    run("init", "--quiet")
+    run("config", "user.name", "Test")
+    run("config", "user.email", "test@example.invalid")
+    run("commit", "--allow-empty", "-m", "Fixture")
+    return run
+
+
+def test_rc_and_final_tags_on_the_same_commit(git, monkeypatch):
     assert wheel_version.dynamic_metadata({}, {})["version"] == "26.2.0"
 
     git("tag", "v26.2.0-RC3.1")
     assert wheel_version.dynamic_metadata({}, {})["version"] == "26.2.0rc3.post1"
 
     git("tag", "v26.2.0")
+    with pytest.raises(ValueError, match="Multiple release versions"):
+        wheel_version.dynamic_metadata({}, {})
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/v26.2.0")
     assert wheel_version.dynamic_metadata({}, {})["version"] == "26.2.0"
     monkeypatch.setenv("GITHUB_REF", "refs/tags/v26.2.0-RC3.1")
     assert wheel_version.dynamic_metadata({}, {})["version"] == "26.2.0rc3.post1"
 
+
+def test_mismatched_release_tag(git, monkeypatch):
     git("tag", "v26.1.0")
     monkeypatch.setenv("GITHUB_REF", "refs/tags/v26.1.0")
     with pytest.raises(ValueError, match="does not match EnergyPlus"):
         wheel_version.dynamic_metadata({}, {})
+
+
+def test_missing_or_wrong_commit_release_tag(git, monkeypatch):
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/v26.2.0-RC1")
+    with pytest.raises(ValueError, match="does not point at HEAD"):
+        wheel_version.dynamic_metadata({}, {})
+
+    git("tag", "v26.2.0-RC1")
+    git("commit", "--allow-empty", "-m", "Later")
+    git("tag", "v26.2.0")
+    with pytest.raises(ValueError, match="does not point at HEAD"):
+        wheel_version.dynamic_metadata({}, {})
+
+
+def test_release_without_git(git, monkeypatch):
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/v26.2.0-RC1")
+    monkeypatch.setattr(wheel_version.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="Cannot verify"):
+        wheel_version.dynamic_metadata({}, {})
+
+
+@pytest.mark.parametrize(
+    ("project", "tag", "version"),
+    [
+        ("energyplus", "v26.2.0-RC1", "26.2.0rc1"),
+        ("energyplus", "v26.2.0", "26.2.0"),
+        ("energyplus", "v26.2.0_WithPyReadVars_3", "26.2.0.dev123"),
+        ("mitchute-energyplus-sandbox", "v26.2.0", "26.2.0.dev123"),
+        ("mitchute-energyplus-sandbox", "trial", "26.2.0.dev123"),
+    ],
+)
+def test_testpypi_release_version(git, monkeypatch, project, tag, version):
+    monkeypatch.setenv("GITHUB_REF", f"refs/tags/{tag}")
+    monkeypatch.setenv("ENERGYPLUS_TESTPYPI_RELEASE_ID", "123")
+    with pytest.raises(ValueError, match="does not point at HEAD"):
+        wheel_version.dynamic_metadata({}, {"name": project})
+    git("tag", tag)
+    assert wheel_version.dynamic_metadata({}, {"name": project})["version"] == version

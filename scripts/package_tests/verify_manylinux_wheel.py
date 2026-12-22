@@ -65,7 +65,7 @@ from email.parser import BytesParser
 from pathlib import Path
 from zipfile import ZipFile
 
-from packaging.utils import parse_wheel_filename
+from packaging.utils import canonicalize_name, parse_wheel_filename
 
 
 def verify_elf(binary: Path, install_dir: Path) -> None:
@@ -93,10 +93,10 @@ def verify_elf(binary: Path, install_dir: Path) -> None:
     print(f"{binary.relative_to(install_dir)}\n{dependencies}", end="")
 
 
-def verify(wheel: Path, manifest: Path) -> None:
+def verify(wheel: Path, manifest: Path, expected_distribution: str = "energyplus") -> None:
     expected_tag = "py3-none-manylinux_2_28_x86_64"
-    distribution, _, _, tags = parse_wheel_filename(wheel.name)
-    if distribution != "energyplus" or {str(tag) for tag in tags} != {expected_tag}:
+    distribution, version, _, tags = parse_wheel_filename(wheel.name)
+    if distribution != canonicalize_name(expected_distribution) or {str(tag) for tag in tags} != {expected_tag}:
         raise ValueError(f"Unexpected wheel name: {wheel.name}")
 
     # The CMake manifest lists absolute paths under scikit-build-core's temporary platlib prefix.
@@ -129,6 +129,11 @@ def verify(wheel: Path, manifest: Path) -> None:
         if metadata.get_all("Tag") != [expected_tag] or metadata["Root-Is-Purelib"] != "false":
             raise ValueError(f"Unexpected wheel metadata:\n{metadata}")
         dist_info = wheel_metadata.rsplit("/", 1)[0]
+        project = BytesParser().parsebytes(archive.read(dist_info + "/METADATA"), headersonly=True)
+        if canonicalize_name(project["Name"]) != distribution or project["Version"] != str(version):
+            raise ValueError("Wheel filename and project metadata disagree")
+        if "Requires-Dist" in project or "Provides-Extra" in project:
+            raise ValueError("The base wheel must be installable without dependencies or extras")
         scripts = configparser.ConfigParser()
         scripts.read_string(archive.read(dist_info + "/entry_points.txt").decode())
         if scripts["console_scripts"]["energyplus"] != "pyenergyplus.cli:main":
@@ -160,4 +165,4 @@ def verify(wheel: Path, manifest: Path) -> None:
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]), Path(sys.argv[2]))
+    verify(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:])

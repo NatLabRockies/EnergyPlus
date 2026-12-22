@@ -71,14 +71,26 @@ def dynamic_metadata(settings, project):
     parts = dict(re.findall(r"^set\(CMAKE_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)\)", cmake, re.MULTILINE))
     base = ".".join(parts[key] for key in ("MAJOR", "MINOR", "PATCH"))
 
-    selected_tag = os.environ.get("GITHUB_REF", "").removeprefix("refs/tags/")
+    ref = os.environ.get("GITHUB_REF", "")
+    selected_tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else None
+    test_release_id = os.environ.get("ENERGYPLUS_TESTPYPI_RELEASE_ID")
+    if test_release_id and (not selected_tag or not test_release_id.isdecimal()):
+        raise ValueError("TestPyPI builds require a release tag and numeric release ID")
     if (root / ".git").exists() and shutil.which("git"):
+        pattern = "*" if test_release_id else "v[0-9]*"
         tags = subprocess.check_output(
-            ["git", "tag", "--points-at", "HEAD", "--list", "v[0-9]*"], cwd=root, text=True
+            ["git", "tag", "--points-at", "HEAD", "--list", pattern], cwd=root, text=True
         ).splitlines()
         # A final release and its last RC can both point at the same commit.
-        if selected_tag in tags:
+        if selected_tag is not None:
+            if selected_tag not in tags:
+                raise ValueError(f"Release tag {selected_tag} is missing or does not point at HEAD")
+            # Each disposable fork release needs a distinct version, even for repeated engine builds.
+            if test_release_id and project["name"] != "energyplus":
+                return {"version": f"{base}.dev{test_release_id}"}
             tags = [selected_tag]
+    elif selected_tag is not None:
+        raise ValueError(f"Cannot verify {ref} without a Git checkout")
     elif (root / "PKG-INFO").is_file():
         # An unpacked sdist carries the version determined on the tagged checkout.
         with (root / "PKG-INFO").open(encoding="utf-8") as stream:
@@ -86,17 +98,22 @@ def dynamic_metadata(settings, project):
     else:
         return {"version": base}
 
-    versions = []
+    versions = set()
     for tag in tags:
         # EnergyPlus has also issued revised candidates such as v26.2.0-RC3.1.
         normalized = re.sub(r"(rc\d+)\.(\d+)$", r"\1.post\2", tag, flags=re.IGNORECASE)
         try:
             version = Version(normalized)
         except InvalidVersion:
+            # Some upstream test releases use descriptive tags such as v26.2.0_WithPyReadVars_3.
+            if test_release_id:
+                return {"version": f"{base}.dev{test_release_id}"}
             if tag == selected_tag:
                 raise
             continue
         if version.base_version != base:
             raise ValueError(f"Release tag {tag} does not match EnergyPlus {base}")
-        versions.append(version)
-    return {"version": str(max(versions)) if versions else base}
+        versions.add(version)
+    if len(versions) > 1:
+        raise ValueError("Multiple release versions point at HEAD. Set GITHUB_REF to the intended refs/tags/<tag>")
+    return {"version": str(versions.pop()) if versions else base}

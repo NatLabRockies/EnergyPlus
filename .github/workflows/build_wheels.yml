@@ -1,55 +1,139 @@
-name: Build wheels
+name: Publish EnergyPlus wheel
 
 on:
-  # push:
-  #  branches:
-  #    - develop
-  #    - wheel
-  #  tags:
-  #    - "*"
+  release:
+    types: [published]
 
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: 'The branch, tag, or SHA for which to run (eg: v22.1.0 or develop)'
-        required: true
+permissions:
+  contents: read
+
+concurrency: energyplus-wheel-${{ github.event.release.id }}
 
 jobs:
-  build_wheel:
-    name: Build Python Wheels
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.9"]
-        os: [ubuntu-22.04]  # , macos-15-intel, macos-15, windows-2022]
-
-    runs-on: ${{ matrix.os }}
+  build:
+    if: >-
+      github.ref_type == 'tag' &&
+      (github.repository == 'NatLabRockies/EnergyPlus' || github.repository == 'mitchute/EnergyPlus')
+    runs-on: ubuntu-24.04
+    outputs:
+      environment: ${{ steps.release.outputs.environment }}
+      sha256: ${{ steps.test.outputs.sha256 }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
-    - name: Checkout EnergyPlus
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ github.event.inputs.ref }}
+      # A stable release can be published without making it Latest.
+      - &release
+        name: Check the published release and its tag
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NODE: ${{ github.event.release.node_id }}
+          RELEASE_QUERY: |
+            query($id: ID!) {
+              node(id: $id) {
+                ... on Release { tagName tagCommit { oid } isDraft isLatest }
+              }
+            }
+        shell: bash
+        run: |
+          latest=$(gh api graphql -f id="$RELEASE_NODE" -f query="$RELEASE_QUERY" |
+            jq -er '
+              .data.node
+              | select(.isDraft == false and .tagName == env.GITHUB_REF_NAME and .tagCommit.oid == env.GITHUB_SHA)
+              | .isLatest | booleans | tostring')
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
-      with:
-        python-version: ${{ matrix.python-version }}
+          if [[ "$GITHUB_REPOSITORY" == mitchute/EnergyPlus ]]; then
+            environment=testpypi-pilot
+          elif [[ "$latest" == true ]]; then
+            environment=pypi
+          else
+            environment=testpypi
+          fi
+          echo "Publishing $GITHUB_REF_NAME to $environment"
+          echo "environment=$environment" >> "$GITHUB_OUTPUT"
 
-    - name: build wheels
-      run: |
-        pip install wheel
-        python setup.py bdist_wheel
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
-    - uses: actions/upload-artifact@v7
-      with:
-        name: energyplus-wheel-${{ matrix.os }}
-        path: ./dist
+      - name: Build and audit the tagged Linux wheel
+        env:
+          TARGET: ${{ steps.release.outputs.environment }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        shell: bash
+        run: |
+          test "$(git rev-parse --verify "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
+          distribution=energyplus
+          if [[ "$TARGET" == testpypi-pilot ]]; then
+            distribution=mitchute-energyplus-sandbox
+            sed -i "s/^name = \"energyplus\"$/name = \"$distribution\"/" pyproject.toml
+          fi
+          if [[ "$TARGET" != pypi ]]; then
+            export ENERGYPLUS_TESTPYPI_RELEASE_ID="$RELEASE_ID"
+          fi
+          echo "DISTRIBUTION=$distribution" >> "$GITHUB_ENV"
+          mkdir wheelhouse
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e CMAKE_BUILD_PARALLEL_LEVEL=4 -e GITHUB_REF \
+            -e ENERGYPLUS_TESTPYPI_RELEASE_ID \
+            -e SOURCE_DATE_EPOCH="$(git for-each-ref --format='%(creatordate:unix)' "$GITHUB_REF")" \
+            -v "$PWD:/src:ro" -v "$PWD/wheelhouse:/wheelhouse" -w /src \
+            quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e \
+            bash scripts/package_tests/build_manylinux_wheel.sh /wheelhouse "$distribution"
 
-    - name: Deploy on Test PyPi
-      uses: pypa/gh-action-pypi-publish@v1.14.3
-      with:
-        repository-url: https://test.pypi.org/legacy/
-        user: __token__
-        password: ${{ secrets.TESTPYPIPW }}
-        verbose: true
+      - name: Verify an offline install, CLI simulations and Python API
+        id: test
+        shell: bash
+        run: |
+          wheels=(wheelhouse/*.whl)
+          test "${#wheels[@]}" -eq 1
+          bash scripts/package_tests/test_manylinux_wheel.sh "${wheels[0]}" "$GITHUB_SHA" "$DISTRIBUTION"
+          echo "sha256=$(sha256sum "${wheels[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: energyplus-wheel-${{ github.run_attempt }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: ${{ needs.build.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+
+      # Check again after compilation and any environment approval.
+      - *release
+
+      - name: Verify the destination and tested wheel
+        env:
+          TARGET: ${{ needs.build.outputs.environment }}
+          CURRENT_TARGET: ${{ steps.release.outputs.environment }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        shell: bash
+        run: |
+          test "$CURRENT_TARGET" = "$TARGET"
+          files=(dist/*)
+          test "${#files[@]}" -eq 1
+          printf '%s  %s\n' "$SHA256" "${files[0]}" | sha256sum --check -
+
+      - name: Publish to PyPI
+        if: github.repository == 'NatLabRockies/EnergyPlus' && steps.release.outputs.environment == 'pypi'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+      - name: Publish to TestPyPI
+        if: steps.release.outputs.environment == 'testpypi' || steps.release.outputs.environment == 'testpypi-pilot'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/

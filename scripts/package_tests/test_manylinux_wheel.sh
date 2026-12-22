@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # From the repository root:
-#   bash scripts/package_tests/test_manylinux_wheel.sh path/to/repaired.whl SOURCE_REVISION
+#   bash scripts/package_tests/test_manylinux_wheel.sh path/to/repaired.whl SOURCE_REVISION [DISTRIBUTION]
 set -euo pipefail
 
-if (( $# != 2 )); then
-    echo "Usage: $0 WHEEL SOURCE_REVISION" >&2
+if (( $# < 2 || $# > 3 )); then
+    echo "Usage: $0 WHEEL SOURCE_REVISION [DISTRIBUTION]" >&2
     exit 2
 fi
 wheel=$(realpath -- "$1")
 revision=$(git rev-parse --verify --end-of-options "$2^{commit}")
+distribution=${3:-energyplus}
 name=${wheel##*/}
-if [[ ! -f $wheel || ! $name =~ ^energyplus-([0-9]+\.[0-9]+\.[0-9]+)[^-]*-py3-none-manylinux_2_28_x86_64\.whl$ ]]; then
+if [[ ! -f $wheel || ! $name =~ ^"${distribution//-/_}"-([0-9]+\.[0-9]+\.[0-9]+)[^-]*-py3-none-manylinux_2_28_x86_64\.whl$ ]]; then
     echo "Expected a repaired manylinux_2_28_x86_64 EnergyPlus wheel: $wheel" >&2
     exit 1
 fi
@@ -30,7 +31,7 @@ sha256sum "/wheelhouse/$1"
 /opt/python/cp312-cp312/bin/python -m venv venv
 export PATH="$PWD/venv/bin:$PATH"
 python --version
-python -m pip --isolated install --no-index --find-links=/wheelhouse energyplus
+python -m pip --isolated install --no-index --find-links=/wheelhouse "$3"
 
 [[ $(command -v energyplus) == "$PWD/venv/bin/energyplus" ]]
 actual_version=$(energyplus --version)
@@ -80,4 +81,4 @@ tar -cf - -C "$fixture_dir" Minimal.idf acceptance.sh -C "$(dirname "$wheel")" "
             tar -xf -
             mv -- "$1" /wheelhouse/
             exec bash acceptance.sh "$@"
-        ' acceptance "$name" "$expected_version"
+        ' acceptance "$name" "$expected_version" "$distribution"
