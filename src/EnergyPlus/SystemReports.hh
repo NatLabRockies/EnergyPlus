@@ -317,18 +317,6 @@ namespace SystemReports {
     //        End of Reporting subroutines for the SimAir Module
     // *****************************************************************************
 
-    struct IdentifyLoop
-    {
-        // Members
-        int LoopNum;
-        int LoopType;
-
-        // Default Constructor
-        IdentifyLoop() : LoopNum(0), LoopType(0)
-        {
-        }
-    };
-
 } // namespace SystemReports
 
 struct SystemReportsData : BaseGlobalStruct
@@ -344,18 +332,13 @@ struct SystemReportsData : BaseGlobalStruct
 
     bool AirLoopLoadsReportEnabled = true;
     bool VentLoadsReportEnabled = true;
-    bool VentEnergyReportEnabled = false;
     bool VentReportStructureCreated = false;
-    int TotalLoopConnects = 0; // Total number of loop connections
-    int MaxLoopArraySize = 100;
-    int MaxCompArraySize = 500;
 
     EPVector<SystemReports::ZoneVentReportVariables> ZoneVentRepVars;
     EPVector<SystemReports::SysVentReportVariables> SysVentRepVars;
     EPVector<SystemReports::SysLoadReportVariables> SysLoadRepVars;
     EPVector<SystemReports::SysPreDefRepType> SysPreDefRep;
 
-    bool OneTimeFlag_FindFirstLastPtr = true;
     bool OneTimeFlag_InitEnergyReports = true;
     bool OneTimeFlag_UpdateZoneCompPtrArray = true;
     int ArrayLimit_UpdateZoneCompPtrArray = 100;
@@ -397,16 +380,11 @@ struct SystemReportsData : BaseGlobalStruct
         this->AnyZoneTimeAboveVozDynOcc = 0.0;
         this->AirLoopLoadsReportEnabled = true;
         this->VentLoadsReportEnabled = true;
-        this->VentEnergyReportEnabled = false;
         this->VentReportStructureCreated = false;
-        this->TotalLoopConnects = 0;
-        this->MaxLoopArraySize = 100;
-        this->MaxCompArraySize = 500;
         this->ZoneVentRepVars.deallocate();
         this->SysVentRepVars.deallocate();
         this->SysLoadRepVars.deallocate();
         this->SysPreDefRep.deallocate();
-        this->OneTimeFlag_FindFirstLastPtr = true;
         this->OneTimeFlag_InitEnergyReports = true;
         this->OneTimeFlag_UpdateZoneCompPtrArray = true;
         this->ArrayLimit_UpdateZoneCompPtrArray = 100;

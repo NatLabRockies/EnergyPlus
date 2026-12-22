@@ -352,7 +352,6 @@ void GetSetPointManagerInputData(EnergyPlusData &state, bool &ErrorsFound)
     // Use the Get routines from the InputProcessor module.
 
     // Using/Aliasing
-    using DataZoneEquipment::GetSystemNodeNumberForZone;
     using General::FindNumberInList;
 
     using Node::GetNodeNums;
@@ -1223,7 +1222,6 @@ void GetSetPointManagerInputData(EnergyPlusData &state, bool &ErrorsFound)
                     ShowSevereItemNotFound(state, eoh, "control_zone_name", ctrlZoneName);
                     ErrorsFound = true;
                 } else {
-                    spmSZOSC->zoneNodeNum = GetSystemNodeNumberForZone(state, spmSZOSC->ctrlZoneNum);
                     if (allocated(state.dataZoneCtrls->StageZoneLogic)) {
                         if (!state.dataZoneCtrls->StageZoneLogic(spmSZOSC->ctrlZoneNum)) {
                             ShowSevereError(state, std::format("{}: {}=\"{}\", invalid field.", routineName, cCurrentModuleObject, spmSZOSC->Name));
@@ -1260,7 +1258,6 @@ void GetSetPointManagerInputData(EnergyPlusData &state, bool &ErrorsFound)
                     ShowSevereItemNotFound(state, eoh, "control_zone_name", ctrlZoneName);
                     ErrorsFound = true;
                 } else {
-                    spmSZOSH->zoneNodeNum = GetSystemNodeNumberForZone(state, spmSZOSH->ctrlZoneNum);
                     if (allocated(state.dataZoneCtrls->StageZoneLogic)) {
                         if (!state.dataZoneCtrls->StageZoneLogic(spmSZOSH->ctrlZoneNum)) {
                             ShowSevereError(state, std::format("{}: {}=\"{}\", invalid field.", routineName, cCurrentModuleObject, spmSZOSH->Name));
@@ -1888,7 +1885,6 @@ void InitSetPointManagers(EnergyPlusData &state)
 
                     spmSZR->fanInNodeNum = FanNodeIn;
                     spmSZR->fanOutNodeNum = FanNodeOut;
-                    spmSZR->mixedAirNodeNum = MixedAirNode;
                     spmSZR->oaInNodeNum = primaryAirSystem.OAMixOAInNodeNum;
                     // this next line assumes that OA system is the first thing on the branch, what if there is a relief fan or heat recovery coil
                     // or other component in there first? does it matter?

@@ -582,7 +582,6 @@ namespace SolarCollectors {
 
                     // calculate the collector side heat transfer area and loss coefficient
                     state.dataSolarCollectors->Collector(CollectorNum).Area = state.dataSolarCollectors->Parameters(ParametersNum).Area;
-                    state.dataSolarCollectors->Collector(CollectorNum).Volume = state.dataSolarCollectors->Parameters(ParametersNum).Volume;
                     state.dataSolarCollectors->Collector(CollectorNum).SideArea =
                         Perimeter * state.dataSolarCollectors->Parameters(ParametersNum).SideHeight;
                     state.dataSolarCollectors->Collector(CollectorNum).AreaRatio =

@@ -5185,22 +5185,6 @@ void GetATMixers(EnergyPlusData &state)
 
         atMixer.type = static_cast<HVAC::MixerType>(getEnumValue(HVAC::mixerTypeLocNamesUC, ipsc->cAlphaArgs(7)));
 
-        if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:WATERTOAIRHEATPUMP") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 1;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:FOURPIPEFANCOIL") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 2;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:PACKAGEDTERMINALAIRCONDITIONER") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 3;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:PACKAGEDTERMINALHEATPUMP") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 4;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:VARIABLEREFRIGERANTFLOW") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 5;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "AIRLOOPHVAC:UNITARYSYSTEM") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 6;
-        } else if (state.dataIPShortCut->cAlphaArgs(2) == "ZONEHVAC:UNITVENTILATOR") {
-            state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitType = 7;
-        }
-
         state.dataSingleDuct->SysATMixer(ATMixerNum).ZoneHVACUnitName = state.dataIPShortCut->cAlphaArgs(3);
 
         ValidateComponent(

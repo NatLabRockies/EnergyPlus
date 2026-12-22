@@ -129,8 +129,6 @@ public:
 
     ZoneTimestepObject GetLogVariableDataMax(EnergyPlusData &state);
 
-    Real64 GetLogVariableDataAtTimestamp(ZoneTimestepObject tmpztStepStamp);
-
     void ReInitLogForIteration();
 
     void SetupNewEnvironment(int const seedEnvrnNum, int const newEnvrnNum);
@@ -171,17 +169,11 @@ public:
     int plantSizingIndex = 0;
     int numTimeStepsInAvg = 0;
     ZoneTimestepObject newFoundMassFlowRateTimeStamp; // result for max mass flow, as a timestamp object
-    Real64 peakMdotCoincidentReturnTemp;
-    Real64 peakMdotCoincidentDemand;
     bool anotherIterationDesired = false;
     int supplyInletNodeFlow_LogIndex; // loop flow rate index for vector of log objects in the logger framework
-    int supplyInletNodeTemp_LogIndex; // loop return temperature index for vector of log objects in the logger framework
     // variables related to loop demand
     int loopDemand_LogIndex;                       // Loop demand load index for vector of log objects in the logger framework
     ZoneTimestepObject NewFoundMaxDemandTimeStamp; // result for max loop demand, as a timestamp object
-
-    Real64 peakDemandReturnTemp;
-    Real64 peakDemandMassFlow;
 
     PlantCoinicidentAnalysis(std::string loopName, int loopIndex, int nodeNum, Real64 density, Real64 cp, int numStepsInAvg, int sizingIndex);
 

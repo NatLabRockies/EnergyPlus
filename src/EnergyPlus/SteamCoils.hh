@@ -89,20 +89,11 @@ namespace SteamCoils {
         Real64 OutletAirTemp;                  // Outlet Air Temperature Operating Condition [C]
         Real64 InletAirHumRat;                 // Inlet Air Humidity Ratio Operating Condition
         Real64 OutletAirHumRat;                // Outlet Air Humidity Ratio Calculated Condition
-        Real64 InletAirEnthalpy;               // Inlet Air enthalpy [J/kg]
         Real64 OutletAirEnthalpy;              // Outlet Air enthalpy [J/kg]
-        Real64 TotSteamCoilLoad;               // Total Load on the Coil [W]
-        Real64 SenSteamCoilLoad;               // Sensible Load on the Coil [W]
         Real64 TotSteamHeatingCoilEnergy;      // Total Heating Coil energy of the Coil [J]
-        Real64 TotSteamCoolingCoilEnergy;      // Total Cooling Coil energy of the Coil [J]
-        Real64 SenSteamCoolingCoilEnergy;      // Sensible Cooling Coil energy of the Coil [J]
         Real64 TotSteamHeatingCoilRate;        // Total Heating Coil Rate on the Coil [W]
         Real64 LoopLoss;                       // Loss in loop due to cond return to atm pressure
-        Real64 TotSteamCoolingCoilRate;        // Total Cooling Coil Rate on the Coil [W]
-        Real64 SenSteamCoolingCoilRate;        // Sensible Cooling Coil Rate on the Coil [W]
-        Real64 LeavingRelHum;                  // Simple Coil Latent Model requires User input for leaving RH
         Real64 DesiredOutletTemp;              // Temp desired at the outlet (C)
-        Real64 DesiredOutletHumRat;            // Humudity Ratio desired at outlet (C)
         Real64 InletSteamTemp;                 // Inlet Steam Temperature [C]
         Real64 OutletSteamTemp;                // Outlet Steam Temperature [C]
         Real64 InletSteamMassFlowRate;         // Inlet Steam Mass Flow Rate [Kg/s]
@@ -112,7 +103,6 @@ namespace SteamCoils {
         Real64 InletSteamEnthalpy;             // Inlet Water Enthalpy (J/Kg)
         Real64 OutletWaterEnthalpy;            // Outlet Water Enthalpy (J/kg)
         Real64 InletSteamPress;                // Pressure at steam inlet (Pa)
-        Real64 InletSteamQuality;              // Quality of steam at inlet
         Real64 OutletSteamQuality;             // Quality of steam at outlet
         Real64 DegOfSubcooling;
         Real64 LoopSubcoolReturn;
@@ -131,22 +121,16 @@ namespace SteamCoils {
         bool FaultyCoilSATFlag;         // True if the coil has SAT sensor fault
         int FaultyCoilSATIndex;         // Index of the fault object corresponding to the coil
         Real64 FaultyCoilSATOffset;     // Coil SAT sensor offset
-        bool reportCoilFinalSizes;      // one time report of sizes to coil selection report
-        Real64 DesCoilCapacity;         // store design load
-        Real64 DesAirVolFlow;           // store design air flow
 
         // Default Constructor
         SteamCoilEquipConditions()
             : InletAirMassFlowRate(0.0), OutletAirMassFlowRate(0.0), InletAirTemp(0.0), OutletAirTemp(0.0), InletAirHumRat(0.0), OutletAirHumRat(0.0),
-              InletAirEnthalpy(0.0), OutletAirEnthalpy(0.0), TotSteamCoilLoad(0.0), SenSteamCoilLoad(0.0), TotSteamHeatingCoilEnergy(0.0),
-              TotSteamCoolingCoilEnergy(0.0), SenSteamCoolingCoilEnergy(0.0), TotSteamHeatingCoilRate(0.0), LoopLoss(0.0),
-              TotSteamCoolingCoilRate(0.0), SenSteamCoolingCoilRate(0.0), LeavingRelHum(0.0), DesiredOutletTemp(0.0), DesiredOutletHumRat(0.0),
+              OutletAirEnthalpy(0.0), TotSteamHeatingCoilEnergy(0.0), TotSteamHeatingCoilRate(0.0), LoopLoss(0.0), DesiredOutletTemp(0.0),
               InletSteamTemp(0.0), OutletSteamTemp(0.0), InletSteamMassFlowRate(0.0), OutletSteamMassFlowRate(0.0), MaxSteamVolFlowRate(0.0),
-              MaxSteamMassFlowRate(0.0), InletSteamEnthalpy(0.0), OutletWaterEnthalpy(0.0), InletSteamPress(0.0), InletSteamQuality(0.0),
-              OutletSteamQuality(0.0), DegOfSubcooling(0.0), LoopSubcoolReturn(0.0), AirInletNodeNum(0), AirOutletNodeNum(0), SteamInletNodeNum(0),
-              SteamOutletNodeNum(0), TempSetPointNodeNum(0), plantLoc{}, CoilType(DataPlant::PlantEquipmentType::Invalid), OperatingCapacity(0.0),
-              DesiccantRegenerationCoil(false), DesiccantDehumNum(0), FaultyCoilSATFlag(false), FaultyCoilSATIndex(0), FaultyCoilSATOffset(0.0),
-              reportCoilFinalSizes(true), DesCoilCapacity(0.0), DesAirVolFlow(0.0)
+              MaxSteamMassFlowRate(0.0), InletSteamEnthalpy(0.0), OutletWaterEnthalpy(0.0), InletSteamPress(0.0), OutletSteamQuality(0.0),
+              DegOfSubcooling(0.0), LoopSubcoolReturn(0.0), AirInletNodeNum(0), AirOutletNodeNum(0), SteamInletNodeNum(0), SteamOutletNodeNum(0),
+              TempSetPointNodeNum(0), plantLoc{}, CoilType(DataPlant::PlantEquipmentType::Invalid), OperatingCapacity(0.0),
+              DesiccantRegenerationCoil(false), DesiccantDehumNum(0), FaultyCoilSATFlag(false), FaultyCoilSATIndex(0), FaultyCoilSATOffset(0.0)
         {
         }
     };

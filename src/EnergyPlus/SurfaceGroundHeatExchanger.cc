@@ -241,7 +241,6 @@ namespace SurfaceGroundHeatExchanger {
             }
 
             // get inlet node data
-            state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).InletNode = state.dataIPShortCut->cAlphaArgs(3);
             state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).InletNodeNum =
                 GetOnlySingleNode(state,
                                   state.dataIPShortCut->cAlphaArgs(3),
@@ -259,7 +258,6 @@ namespace SurfaceGroundHeatExchanger {
             }
 
             // get outlet node data
-            state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).OutletNode = state.dataIPShortCut->cAlphaArgs(4);
             state.dataSurfaceGroundHeatExchangers->SurfaceGHE(Item).OutletNodeNum =
                 GetOnlySingleNode(state,
                                   state.dataIPShortCut->cAlphaArgs(4),
@@ -472,7 +470,6 @@ namespace SurfaceGroundHeatExchanger {
                 if (Util::SameString(state.dataConstruction->Construct(Cons).Name, this->ConstructionName)) {
                     // some error checking ??
                     // CTF stuff
-                    int LayerNum = state.dataConstruction->Construct(Cons).TotLayers; // material layer number for bottom
                     auto &s_mat = state.dataMaterial;
                     this->NumCTFTerms = state.dataConstruction->Construct(Cons).NumCTFTerms;
                     this->CTFin = state.dataConstruction->Construct(Cons).CTFInside;   // Z coefficients
@@ -489,10 +486,6 @@ namespace SurfaceGroundHeatExchanger {
                     this->CTFTSourceQ = state.dataConstruction->Construct(Cons).CTFTSourceQ;     // w coefficients
                     this->ConstructionNum = Cons;
                     // surface properties
-                    auto const *thisMaterialLayer = s_mat->materials(state.dataConstruction->Construct(Cons).LayerPoint(LayerNum));
-                    assert(thisMaterialLayer != nullptr);
-                    this->BtmRoughness = thisMaterialLayer->Roughness;
-                    this->BtmThermAbs = thisMaterialLayer->AbsorpThermalIn;
                     auto const *thisMaterial1 = s_mat->materials(state.dataConstruction->Construct(Cons).LayerPoint(1));
                     assert(thisMaterial1 != nullptr);
                     this->TopRoughness = thisMaterial1->Roughness;

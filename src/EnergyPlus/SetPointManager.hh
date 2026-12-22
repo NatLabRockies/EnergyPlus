@@ -206,7 +206,6 @@ namespace SetPointManager {
         int ctrlZoneNum = 0;      // number (index into Zone array) of control zone
         int zoneNodeNum = 0;      // zone node number
         int zoneInletNodeNum = 0; // inlet node number for the SZRH air
-        int mixedAirNodeNum = 0;  // mixed air node number
         int fanInNodeNum = 0;     // fan inlet node number
         int fanOutNodeNum = 0;    // fan outlet node number
         int oaInNodeNum = 0;      // outside airstream inlet node to the OA mixer
@@ -398,7 +397,6 @@ namespace SetPointManager {
     {
         // Members
         int ctrlZoneNum = 0;          // number (index into Zone array) of control zone
-        int zoneNodeNum = 0;          // zone node number
         Real64 coolingOnSetPt = 0.0;  // minimum supply air setpoint temperature
         Real64 coolingOffSetPt = 0.0; // maximum supply air setpoint temperature
 
@@ -409,7 +407,6 @@ namespace SetPointManager {
     {
         // Members
         int ctrlZoneNum = 0;          // number (index into Zone array) of control zone
-        int zoneNodeNum = 0;          // zone node number
         Real64 heatingOnSetPt = 0.0;  // minimum supply air setpoint temperature
         Real64 heatingOffSetPt = 0.0; // maximum supply air setpoint temperature
 

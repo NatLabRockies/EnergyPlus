@@ -388,11 +388,7 @@ TEST_F(SizingAnalysisObjectsTest, PlantCoincidentAnalyObjTest)
     sizingLoggerFrameObj.logObjs[logIndex].FillZoneStep(tmpztStepStamp1);
 
     TestAnalysisObj.newFoundMassFlowRateTimeStamp = tmpztStepStamp1;
-    TestAnalysisObj.peakMdotCoincidentDemand = 1000.0;
-    TestAnalysisObj.peakMdotCoincidentReturnTemp = 10.0;
     TestAnalysisObj.NewFoundMaxDemandTimeStamp = tmpztStepStamp1;
-    TestAnalysisObj.peakDemandMassFlow = 1.5;
-    TestAnalysisObj.peakDemandReturnTemp = 10.0;
 
     EXPECT_DOUBLE_EQ(0.002, state->dataPlnt->PlantLoop(1).MaxVolFlowRate); //  m3/s
 
@@ -577,11 +573,7 @@ TEST_F(SizingAnalysisObjectsTest, PlantCoincidentAnalyObjTestNullMassFlowRateTim
     ZoneTimestepObject tmpNullztStep2; // call default constructor
 
     TestAnalysisObj.newFoundMassFlowRateTimeStamp = tmpNullztStep2; // use null timestamp and check to logic works with a valid max demand timestamp
-    TestAnalysisObj.peakMdotCoincidentDemand = 1000.0;
-    TestAnalysisObj.peakMdotCoincidentReturnTemp = 10.0;
     TestAnalysisObj.NewFoundMaxDemandTimeStamp = tmpztStepStamp1;
-    TestAnalysisObj.peakDemandMassFlow = 1.5;
-    TestAnalysisObj.peakDemandReturnTemp = 10.0;
 
     EXPECT_DOUBLE_EQ(0.002, state->dataPlnt->PlantLoop(1).MaxVolFlowRate); //  m3/s
 

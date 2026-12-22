@@ -265,7 +265,6 @@ struct SimAirServingZonesData : BaseGlobalStruct
     int ErrCountSWCC = 0;
     // Number of times that the maximum iterations was exceeded
     int MaxErrCountSWCC = 0;
-    int AirLoopPassSWCC;
     bool BypassOAControllerSWCC;
     bool BypassOAControllerRSALC; // logical to bypass HVAC controller calcs
     Real64 EpSSOA = 1.0;          // zone primary air fraction

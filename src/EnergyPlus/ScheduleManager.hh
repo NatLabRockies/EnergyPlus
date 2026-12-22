@@ -522,7 +522,6 @@ namespace Sched {
 
 struct ScheduleManagerData : BaseGlobalStruct
 {
-    bool CheckScheduleValMinMaxRunOnceOnly = true;
     bool DoScheduleReportingSetup = true;
     std::map<fs::path, nlohmann::json> UniqueProcessedExternalFiles;
 
@@ -555,7 +554,6 @@ struct ScheduleManagerData : BaseGlobalStruct
 
     void clear_state() override
     {
-        CheckScheduleValMinMaxRunOnceOnly = true;
         UniqueProcessedExternalFiles.clear();
         DoScheduleReportingSetup = true;
 
