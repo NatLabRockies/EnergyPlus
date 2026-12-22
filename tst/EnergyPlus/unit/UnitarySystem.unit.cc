@@ -10012,7 +10012,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 Real64 onOffAirFlowRatio = 1.0;
                 Real64 sensibleOutput = 0.0;
                 Real64 latentOutput = 0.0;
-                auto simulate = [&](Real64 const primaryPLR = 0.0) {
+                auto simulate = [&](Real64 const primaryPLR = 0.0, Real64 const supplementalLoad = 2500.0) {
                     thisSys.calcUnitarySystemToLoad(*state,
                                                     0,
                                                     false,
@@ -10023,7 +10023,7 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                                                     latentOutput,
                                                     false,
                                                     0.0,
-                                                    2500.0,
+                                                    supplementalLoad,
                                                     HVAC::CompressorOp::Off);
                 };
 
@@ -10071,6 +10071,27 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 EXPECT_GT(coil.RTF, 0.25);
                 EXPECT_LT(coil.HeatingCoilRate, 2500.0);
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
+
+                {
+                    SCOPED_TRACE("Fan heat comparable to supplemental capacity");
+                    // A 1 kW fan and a 1 kW coil share 950 W of heating below the outlet-temperature limit: 1000 * RTF + 800 * RTF = 950.
+                    // Each watt of fan heat displaces more than a watt's worth of coil runtime, so repeated substitution alternates forever.
+                    Real64 const nominalCapacity = coil.NominalCapacity;
+                    Real64 const fanPressureRise = fan->deltaPress;
+                    coil.NominalCapacity = 1000.0;
+                    fan->deltaPress = 500.0;
+                    thisSys.m_SuppHeatPartLoadFrac = 0.5;
+                    thisSys.DesignMaxOutletTemp = inlet.Temp + 950.0 / (0.5 * Psychrometrics::PsyCpAirFnW(inlet.HumRat));
+                    simulate(0.0, 500.0);
+                    EXPECT_NEAR(0.5, inlet.MassFlowRate, 0.000001);
+                    EXPECT_NEAR(950.0 / 1800.0, coil.RTF, 0.0001);
+                    EXPECT_NEAR(1000.0 * coil.RTF, fan->totalPower, 0.01);
+                    EXPECT_NEAR(950.0, fan->totalPower + coil.HeatingCoilRate, 0.1);
+                    EXPECT_EQ(0, thisSys.warnIndex.m_SuppFanRuntimeIter);
+                    coil.NominalCapacity = nominalCapacity;
+                    fan->deltaPress = fanPressureRise;
+                    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+                }
 
                 // Removing cycling losses must restore PLR-based fan power, without a stale correction.
                 thisSys.DesignMaxOutletTemp = 100.0;

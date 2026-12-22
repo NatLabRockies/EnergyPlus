@@ -12121,7 +12121,13 @@ namespace UnitarySystems {
             // Reconcile fan heat and any supplemental outlet-temperature limit without changing requested airflow.
             // Both placements leave the supplemental coil downstream of the fan; each pass uses the previous
             // supplemental RTF and recomputes the primary coils before applying the next fan correction.
+            // Substitution settles quickly unless fan heat is comparable to the supplemental capacity: under an outlet-temperature limit, more
+            // fan runtime then lowers coil runtime by a similar or larger amount and the passes alternate. Bisect the runtime in that case.
             constexpr int maxIterations = 50;
+            constexpr int maxSubstitutions = 10;
+            constexpr Real64 runtimeTolerance = 1.0e-6;
+            Real64 lowerRuntime = 0.0;
+            Real64 upperRuntime = 1.0;
             Real64 previousFanPower = -1.0;
             for (int iteration = 0; iteration < maxIterations; ++iteration) {
                 state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
@@ -12130,13 +12136,23 @@ namespace UnitarySystems {
                 state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
                 Real64 const requestedRuntime = state.dataUnitarySystems->m_runTimeFraction1;
                 Real64 const fanPower = state.dataFans->fans(this->m_FanIndex)->totalPower;
+                Real64 const trialRuntime = max(supplementalRuntime, requestedRuntime);
+                Real64 const runtimeResidual = max(nextRuntime, requestedRuntime) - trialRuntime;
                 // Fan power must also settle because updated fan heat can change primary DX capacity and RTF.
-                if (std::abs(max(nextRuntime, requestedRuntime) - max(supplementalRuntime, requestedRuntime)) < 1.0e-6 &&
-                    std::abs(fanPower - previousFanPower) < 0.001) {
+                if (std::abs(runtimeResidual) < runtimeTolerance && std::abs(fanPower - previousFanPower) < 0.001) {
                     break;
                 }
                 previousFanPower = fanPower;
-                supplementalRuntime = nextRuntime;
+                if (iteration < maxSubstitutions || std::abs(runtimeResidual) < runtimeTolerance) {
+                    supplementalRuntime = nextRuntime;
+                } else {
+                    if (runtimeResidual > 0.0) {
+                        lowerRuntime = trialRuntime;
+                    } else {
+                        upperRuntime = trialRuntime;
+                    }
+                    supplementalRuntime = 0.5 * (lowerRuntime + upperRuntime);
+                }
                 // This runs inside the part-load solvers, many times per timestep: report once, then summarize as a recurring warning.
                 if (iteration == maxIterations - 1 && !state.dataGlobal->WarmupFlag) {
                     if (this->warnIndex.m_SuppFanRuntimeIter < 1) {
