@@ -110,13 +110,10 @@ namespace TranspiredCollector {
         Real64 TcollLast;  // Old value for modeled surface temperature for collector [C]
         Real64 HrPlen;     // Modeled radiation coef for OSCM [W/m2-C]
         Real64 HcPlen;     // Modeled Convection coef for OSCM [W/m2-C]
-        Real64 MdotVent;   // air mass flow exchanging with ambient when passive.
         Real64 HdeltaNPL;  // length scale for buoyancy-driven vent when Passive [m]
         Real64 TairHX;     // air drybulb of air leaving collector when Active [C]
         Real64 InletMDot;  // flow rate from outdoor mixer controller
-        Real64 InletTempDB;
         Real64 Tilt;       // Tilt from area weighted average of underlying surfaces
-        Real64 Azimuth;    // Azimuth from area weighted average of underlying surfaces
         Real64 QdotSource; // Source/sink term
         // reporting data
         Real64 Isc;               // total incident solar on collector [W]
@@ -126,15 +123,12 @@ namespace TranspiredCollector {
         Real64 PassiveMdotVent;   // Total Nat Vent air change rate  [kg/s]
         Real64 PassiveMdotWind;   // Nat Vent air change rate from Wind-driven [kg/s]
         Real64 PassiveMdotTherm;  // Nat. Vent air change rate from buoyancy-driven flow [kg/s]
-        Real64 PlenumVelocity;    // effective velocity inside plenum [m/s]
         Real64 SupOutTemp;        // supply air outlet temperature [C]
         Real64 SupOutHumRat;      // supply air outlet humidity ratio [kg water/kg dry air]
         Real64 SupOutEnth;        // supply air outlet enthalpy [J/kg]
         Real64 SupOutMassFlow;    // supply air outlet mass flow rate [kg/s]
         Real64 SensHeatingRate;   // rate of sensible heat being added to the supply (primary) air [W]
         Real64 SensHeatingEnergy; // sensible heat added to the supply (primary) air [J]
-        Real64 SensCoolingRate;   // rate of sensible heat being removed from the supply (primary) air [W]
-        Real64 SensCoolingEnergy; // sensible heat removed from the supply (primary) air [J]
         Real64 UTSCEfficiency;    // Total Efficiency (with wall) SensHeatingRate/IncidentRadiation[--]
         Real64 UTSCCollEff;       // Collector-only Efficiency [--]
 
@@ -143,11 +137,10 @@ namespace TranspiredCollector {
             : OSCMPtr(0), Layout(0), Correlation(0), HoleDia(0.0), Pitch(0.0), LWEmitt(0.0), SolAbsorp(0.0),
               CollRoughness(Material::SurfaceRoughness::VeryRough), PlenGapThick(0.0), PlenCrossArea(0.0), NumSurfs(0), Height(0.0), AreaRatio(0.0),
               CollectThick(0.0), Cv(0.0), Cd(0.0), NumOASysAttached(0), VsucErrIndex(0), ActualArea(0.0), ProjArea(0.0), Centroid(0.0, 0.0, 0.0),
-              Porosity(0.0), IsOn(false), Tplen(0.0), Tcoll(0.0), TplenLast(22.5), TcollLast(22.0), HrPlen(0.0), HcPlen(0.0), MdotVent(0.0),
-              HdeltaNPL(0.0), TairHX(0.0), InletMDot(0.0), InletTempDB(0.0), Tilt(0.0), Azimuth(0.0), QdotSource(0.0), Isc(0.0), HXeff(0.0),
-              Vsuction(0.0), PassiveACH(0.0), PassiveMdotVent(0.0), PassiveMdotWind(0.0), PassiveMdotTherm(0.0), PlenumVelocity(0.0), SupOutTemp(0.0),
-              SupOutHumRat(0.0), SupOutEnth(0.0), SupOutMassFlow(0.0), SensHeatingRate(0.0), SensHeatingEnergy(0.0), SensCoolingRate(0.0),
-              SensCoolingEnergy(0.0), UTSCEfficiency(0.0), UTSCCollEff(0.0)
+              Porosity(0.0), IsOn(false), Tplen(0.0), Tcoll(0.0), TplenLast(22.5), TcollLast(22.0), HrPlen(0.0), HcPlen(0.0), HdeltaNPL(0.0),
+              TairHX(0.0), InletMDot(0.0), Tilt(0.0), QdotSource(0.0), Isc(0.0), HXeff(0.0), Vsuction(0.0), PassiveACH(0.0), PassiveMdotVent(0.0),
+              PassiveMdotWind(0.0), PassiveMdotTherm(0.0), SupOutTemp(0.0), SupOutHumRat(0.0), SupOutEnth(0.0), SupOutMassFlow(0.0),
+              SensHeatingRate(0.0), SensHeatingEnergy(0.0), UTSCEfficiency(0.0), UTSCCollEff(0.0)
         {
         }
     };

@@ -687,7 +687,6 @@ namespace TranspiredCollector {
                 // endif
             }
             state.dataTranspiredCollector->UTSC(Item).Tilt = AvgTilt;
-            state.dataTranspiredCollector->UTSC(Item).Azimuth = AvgAzimuth;
 
             // find area weighted centroid.
             //    UTSC(Item)%Centroid%x = SUM(Surface(UTSC(Item)%SurfPtrs)%Centroid%x*Surface(UTSC(Item)%SurfPtrs)%Area) &
@@ -999,7 +998,6 @@ namespace TranspiredCollector {
         state.dataTranspiredCollector->UTSC(UTSCNum).Tplen = state.dataTranspiredCollector->UTSC(UTSCNum).TplenLast;
         state.dataTranspiredCollector->UTSC(UTSCNum).Tcoll = state.dataTranspiredCollector->UTSC(UTSCNum).TcollLast;
         state.dataTranspiredCollector->UTSC(UTSCNum).TairHX = Tamb;
-        state.dataTranspiredCollector->UTSC(UTSCNum).MdotVent = 0.0;
         state.dataTranspiredCollector->UTSC(UTSCNum).HXeff = 0.0;
         state.dataTranspiredCollector->UTSC(UTSCNum).Isc = 0.0;
 
@@ -1319,9 +1317,7 @@ namespace TranspiredCollector {
         state.dataTranspiredCollector->UTSC(UTSCNum).HcPlen = HcPlen;
         state.dataTranspiredCollector->UTSC(UTSCNum).TairHX = TaHX;
         state.dataTranspiredCollector->UTSC(UTSCNum).InletMDot = Mdot;
-        state.dataTranspiredCollector->UTSC(UTSCNum).InletTempDB = Tamb;
         state.dataTranspiredCollector->UTSC(UTSCNum).Vsuction = Vsuction;
-        state.dataTranspiredCollector->UTSC(UTSCNum).PlenumVelocity = Vplen;
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutTemp = Taplen;
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutHumRat = state.dataEnvrn->OutHumRat; // stays the same with sensible heating
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutEnth =
@@ -1440,9 +1436,7 @@ namespace TranspiredCollector {
         state.dataTranspiredCollector->UTSC(UTSCNum).HcPlen = HcPlen;
         state.dataTranspiredCollector->UTSC(UTSCNum).TairHX = Tamb;
         state.dataTranspiredCollector->UTSC(UTSCNum).InletMDot = 0.0;
-        state.dataTranspiredCollector->UTSC(UTSCNum).InletTempDB = Tamb;
         state.dataTranspiredCollector->UTSC(UTSCNum).Vsuction = 0.0;
-        state.dataTranspiredCollector->UTSC(UTSCNum).PlenumVelocity = 0.0;
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutTemp = TmpTaPlen;
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutHumRat = OutHumRatAmb;
         state.dataTranspiredCollector->UTSC(UTSCNum).SupOutEnth = PsyHFnTdbW(TmpTaPlen, OutHumRatAmb);
