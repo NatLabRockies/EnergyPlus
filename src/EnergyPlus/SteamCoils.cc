@@ -518,11 +518,7 @@ namespace SteamCoils {
         if (state.dataGlobal->BeginEnvrnFlag && state.dataSteamCoils->MyEnvrnFlag(CoilNum)) {
             // Initialize all report variables to a known state at beginning of simulation
             steamCoil.TotSteamHeatingCoilEnergy = 0.0;
-            steamCoil.TotSteamCoolingCoilEnergy = 0.0;
-            steamCoil.SenSteamCoolingCoilEnergy = 0.0;
             steamCoil.TotSteamHeatingCoilRate = 0.0;
-            steamCoil.TotSteamCoolingCoilRate = 0.0;
-            steamCoil.SenSteamCoolingCoilRate = 0.0;
             // Initialize other module level variables
             steamCoil.InletAirMassFlowRate = 0.0;
             steamCoil.OutletAirMassFlowRate = 0.0;
@@ -530,14 +526,9 @@ namespace SteamCoils {
             steamCoil.OutletAirTemp = 0.0;
             steamCoil.InletAirHumRat = 0.0;
             steamCoil.OutletAirHumRat = 0.0;
-            steamCoil.InletAirEnthalpy = 0.0;
             steamCoil.OutletAirEnthalpy = 0.0;
-            steamCoil.TotSteamCoilLoad = 0.0;
-            steamCoil.SenSteamCoilLoad = 0.0;
             steamCoil.LoopLoss = 0.0;
-            steamCoil.LeavingRelHum = 0.0;
             steamCoil.DesiredOutletTemp = 0.0;
-            steamCoil.DesiredOutletHumRat = 0.0;
             steamCoil.InletSteamTemp = 0.0;
             steamCoil.OutletSteamTemp = 0.0;
             steamCoil.InletSteamMassFlowRate = 0.0;
@@ -545,7 +536,6 @@ namespace SteamCoils {
             steamCoil.InletSteamEnthalpy = 0.0;
             steamCoil.OutletWaterEnthalpy = 0.0;
             steamCoil.InletSteamPress = 0.0;
-            steamCoil.InletSteamQuality = 0.0;
             steamCoil.OutletSteamQuality = 0.0;
 
             // More Environment initializations
@@ -600,7 +590,6 @@ namespace SteamCoils {
         steamCoil.InletAirMassFlowRate = state.dataLoopNodes->Node(AirInletNode).MassFlowRate;
         steamCoil.InletAirTemp = state.dataLoopNodes->Node(AirInletNode).Temp;
         steamCoil.InletAirHumRat = state.dataLoopNodes->Node(AirInletNode).HumRat;
-        steamCoil.InletAirEnthalpy = state.dataLoopNodes->Node(AirInletNode).Enthalpy;
         if (FirstHVACIteration) {
             steamCoil.InletSteamMassFlowRate = steamCoil.MaxSteamMassFlowRate;
         } else {
@@ -609,10 +598,7 @@ namespace SteamCoils {
         steamCoil.InletSteamTemp = state.dataLoopNodes->Node(SteamInletNode).Temp;
         steamCoil.InletSteamEnthalpy = state.dataLoopNodes->Node(SteamInletNode).Enthalpy;
         steamCoil.InletSteamPress = state.dataLoopNodes->Node(SteamInletNode).Press;
-        steamCoil.InletSteamQuality = state.dataLoopNodes->Node(SteamInletNode).Quality;
         steamCoil.TotSteamHeatingCoilRate = 0.0;
-        steamCoil.TotSteamCoolingCoilRate = 0.0;
-        steamCoil.SenSteamCoolingCoilRate = 0.0;
         //   Node(SteamInletNode)%MassFlowRateMaxAvail = MIN(Node(SteamInletNode)%MassFlowRateMaxAvail,&
         //                                                   SteamCoil(CoilNum)%MaxSteamMassFlowRate)
     }
@@ -824,14 +810,11 @@ namespace SteamCoils {
                         }
                         // if coil is part of a zonal unit, calc coil load to get hot Steam flow rate
                         DesCoilLoad = TermUnitSizing(state.dataSize->CurTermUnitSizingNum).DesHeatingLoad; // coil report
-                        DesVolFlow = TermUnitSizing(state.dataSize->CurTermUnitSizingNum).AirVolFlow *
-                                     TermUnitSizing(state.dataSize->CurTermUnitSizingNum).ReheatAirFlowMult; // coil report
                     } else {
                         CoilInTemp = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).DesHeatCoilInTemp;
                         CoilOutTemp = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).HeatDesTemp;
                         CoilOutHumRat = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).HeatDesHumRat;
                         DesMassFlow = state.dataSize->FinalZoneSizing(state.dataSize->CurZoneEqNum).DesHeatMassFlow;
-                        DesVolFlow = DesMassFlow / RhoAirStd;
                         DesCoilLoad = PsyCpAirFnW(CoilOutHumRat) * DesMassFlow * (CoilOutTemp - CoilInTemp);
                         if (DesCoilLoad >= HVAC::SmallLoad) {
                             TempSteamIn = 100.0;
@@ -904,8 +887,6 @@ namespace SteamCoils {
         ReportCoilSelection::setCoilLvgWaterTemp(state, steamCoil.coilReportNum, TempSteamIn - steamCoil.DegOfSubcooling);
         ReportCoilSelection::setCoilWaterDeltaT(state, steamCoil.coilReportNum, steamCoil.DegOfSubcooling);
 
-        steamCoil.DesCoilCapacity = DesCoilLoad;
-        steamCoil.DesAirVolFlow = DesVolFlow;
         if (ErrorsFound) {
             ShowFatalError(state, "Preceding Steam coil sizing errors cause program termination");
         }

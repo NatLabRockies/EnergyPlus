@@ -717,11 +717,9 @@ TEST_F(EnergyPlusFixture, SysAvailManager_NightCycleZone_CalcNCycSysAvailMgr)
     auto *fanSched = state->dataAvail->NightCycleData(1).fanSched = Sched::AddScheduleConstant(*state, "FAN");
     state->dataAvail->NightCycleData(1).TempTolRange = 0.4;
     state->dataAvail->NightCycleData(1).CyclingTimeSteps = 4;
-    state->dataAvail->NightCycleData(1).CtrlZoneListName = state->dataHeatBal->Zone(1).Name;
     state->dataAvail->NightCycleData(1).NumOfCtrlZones = NumZones;
     state->dataAvail->NightCycleData(1).CtrlZonePtrs.allocate(1);
     state->dataAvail->NightCycleData(1).CtrlZonePtrs(1) = 1;
-    state->dataAvail->NightCycleData(1).CoolingZoneListName = state->dataHeatBal->Zone(1).Name;
     state->dataAvail->NightCycleData(1).NumOfCoolingZones = NumZones;
     state->dataAvail->NightCycleData(1).CoolingZonePtrs = NumZones;
 
@@ -847,11 +845,9 @@ TEST_F(EnergyPlusFixture, SysAvailManager_NightCycleSys_CalcNCycSysAvailMgr)
     auto *fanSched = state->dataAvail->NightCycleData(1).fanSched = Sched::AddScheduleConstant(*state, "FAN");
     state->dataAvail->NightCycleData(1).TempTolRange = 0.4;
     state->dataAvail->NightCycleData(1).CyclingTimeSteps = 4;
-    state->dataAvail->NightCycleData(1).CtrlZoneListName = state->dataHeatBal->Zone(1).Name;
     state->dataAvail->NightCycleData(1).NumOfCtrlZones = NumZones;
     state->dataAvail->NightCycleData(1).CtrlZonePtrs.allocate(1);
     state->dataAvail->NightCycleData(1).CtrlZonePtrs(1) = 1;
-    state->dataAvail->NightCycleData(1).CoolingZoneListName = state->dataHeatBal->Zone(1).Name;
     state->dataAvail->NightCycleData(1).NumOfCoolingZones = NumZones;
     state->dataAvail->NightCycleData(1).CoolingZonePtrs = NumZones;
     availSched->currentVal = 1;

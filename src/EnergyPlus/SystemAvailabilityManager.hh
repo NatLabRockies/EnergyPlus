@@ -171,16 +171,12 @@ namespace Avail {
         Real64 TempTolRange;                                                          // range in degrees C of thermostat tolerance
         int CyclingTimeSteps;                                                         // period (in Loads time steps) system will cycle on.
         Status priorAvailStatus = Status::NoAction;                                   // prior status of availability manager
-        std::string CtrlZoneListName;                                                 // controlled zone or zonelist name
         int NumOfCtrlZones;                                                           // number of controlled zones
         Array1D_int CtrlZonePtrs;                                                     // pointers to controlled zone(s)
-        std::string CoolingZoneListName;                                              // coolin zone or zonelist name
         int NumOfCoolingZones;                                                        // number of cooling zones
         Array1D_int CoolingZonePtrs;                                                  // pointers to cooling zone(s)
-        std::string HeatingZoneListName;                                              // heatig zone or zonelist name
         int NumOfHeatingZones;                                                        // number of heatig zones
         Array1D_int HeatingZonePtrs;                                                  // pointers to heating zone(s)
-        std::string HeatZnFanZoneListName;                                            // heating zone fans only zone or zonelist name
         int NumOfHeatZnFanZones;                                                      // number of heating zone fans only zones
         Array1D_int HeatZnFanZonePtrs;                                                // pointers to heating zone fans only zone(s)
         CyclingRunTimeControl cyclingRunTimeControl = CyclingRunTimeControl::Invalid; // Cycling Run Time Control Type
@@ -199,7 +195,6 @@ namespace Avail {
         bool isSimulated; // true after availability manager is simulated
 
         Sched::Schedule *fanSched = nullptr; // Fan schedule
-        std::string CtrlZoneName;            // Name of the control zone
         int ZoneNum;                         // zone number of control zone
         std::string ZoneListName;            // Zone List name
         int NumOfZones;                      // Number of zones in the list
@@ -207,14 +202,12 @@ namespace Avail {
         Real64 MaxOptStartTime;              // Maximum value of start time in hours
         ControlAlgorithm controlAlgorithm;   // Control algorithm: ConstantTemperatureGradient,
         // AdaptiveTemperatureGradient, AdaptiveASHRAE, ConstantStartTime
-        Real64 ConstTGradCool;    // Constant temperature gradient in cooling mode, unit: degC per hour
-        Real64 ConstTGradHeat;    // Constant temperature gradient in heating mode, unit: degC per hour
-        Real64 InitTGradCool;     // Initial value for temperature gradient in cooling mode, unit: degC per hour
-        Real64 InitTGradHeat;     // Initial value for temperature gradient in heating mode, unit: degC per hour
-        Real64 AdaptiveTGradCool; // Calculated adaptive temperature gradient in cooling mode, unit: degC per hour
-        Real64 AdaptiveTGradHeat; // Calculated adaptive temperature gradient in heating mode, unit: degC per hour
-        Real64 ConstStartTime;    // Constant start time in hours
-        int NumPreDays;           // Number of previous days for adaptive control
+        Real64 ConstTGradCool; // Constant temperature gradient in cooling mode, unit: degC per hour
+        Real64 ConstTGradHeat; // Constant temperature gradient in heating mode, unit: degC per hour
+        Real64 InitTGradCool;  // Initial value for temperature gradient in cooling mode, unit: degC per hour
+        Real64 InitTGradHeat;  // Initial value for temperature gradient in heating mode, unit: degC per hour
+        Real64 ConstStartTime; // Constant start time in hours
+        int NumPreDays;        // Number of previous days for adaptive control
         Real64 NumHoursBeforeOccupancy;
         Real64 TempDiffHi;   // temperature difference for cooling mode
         Real64 TempDiffLo;   // temperature difference for heating mode
@@ -240,29 +233,14 @@ namespace Avail {
         // Default Constructor
         SysAvailManagerOptimumStart()
             : isSimulated(false), ZoneNum(0), NumOfZones(0), MaxOptStartTime(6.0), controlAlgorithm(ControlAlgorithm::Invalid), ConstTGradCool(1.0),
-              ConstTGradHeat(1.0), InitTGradCool(1.0), InitTGradHeat(1.0), AdaptiveTGradCool(1.0), AdaptiveTGradHeat(1.0), ConstStartTime(2.0),
-              NumPreDays(1), NumHoursBeforeOccupancy(0.0), TempDiffHi(0.0), TempDiffLo(0.0), ATGWCZoneNumLo(0), ATGWCZoneNumHi(0), CycleOnFlag(false),
-              ATGUpdateFlag1(false), ATGUpdateFlag2(false), FirstTimeATGFlag(true), OverNightStartFlag(false), OSReportVarFlag(false),
-              AdaTempGradHeat(0.0), AdaTempGradCool(0.0), ATGUpdateTime1(0.0), ATGUpdateTime2(0.0), ATGUpdateTemp1(0.0), ATGUpdateTemp2(0.0)
+              ConstTGradHeat(1.0), InitTGradCool(1.0), InitTGradHeat(1.0), ConstStartTime(2.0), NumPreDays(1), NumHoursBeforeOccupancy(0.0),
+              TempDiffHi(0.0), TempDiffLo(0.0), ATGWCZoneNumLo(0), ATGWCZoneNumHi(0), CycleOnFlag(false), ATGUpdateFlag1(false),
+              ATGUpdateFlag2(false), FirstTimeATGFlag(true), OverNightStartFlag(false), OSReportVarFlag(false), AdaTempGradHeat(0.0),
+              AdaTempGradCool(0.0), ATGUpdateTime1(0.0), ATGUpdateTime2(0.0), ATGUpdateTemp1(0.0), ATGUpdateTemp2(0.0)
         {
         }
 
         void SetOptStartFlag(EnergyPlusData &state, int const AirLoopNum, int const zoneNum);
-    };
-
-    struct DefineASHRAEAdaptiveOptimumStartCoeffs // Derived type for Differential Thermostat Sys Avail Managers
-    {
-        // Members
-        std::string Name; // Name of the object
-        Real64 Coeff1;    // 1st Coefficient of the equation
-        Real64 Coeff2;    // 2nd Coefficient of the equation
-        Real64 Coeff3;    // 3rd Coefficient of the equation
-        Real64 Coeff4;    // 4th Coefficient of the equation
-
-        // Default Constructor
-        DefineASHRAEAdaptiveOptimumStartCoeffs() : Coeff1(0.0), Coeff2(0.0), Coeff3(0.0), Coeff4(0.0)
-        {
-        }
     };
 
     struct SysAvailManagerDiffThermo : SysAvailManager // Derived type for Differential Thermostat Sys Avail Managers
@@ -298,7 +276,6 @@ namespace Avail {
         Sched::Schedule *ventTempSched = nullptr; // Ventilation temperature schedule
         Real64 VentDelT;                          // Ventilation delta T [deltaC]
         Real64 VentTempLowLim;                    // ventilation temperature low limit
-        std::string CtrlZoneName;                 // Name of the control zone
         int ZoneNum;                              // zome number of control zone
         Real64 VentFlowFrac;                      // the night venting flow fraction
 
@@ -338,7 +315,6 @@ namespace Avail {
         std::string AirLoopName;                              // Name of HVAC Air Loop
         int AirLoopNum;                                       // HVAC Air Loop number
         std::string ControlZoneName;                          // Controlled zone name
-        int NodeNumOfControlledZone;                          // Controlled zone node number
         int ControlledZoneNum;                                // Controlled zone number
         Sched::Schedule *controlModeSched = nullptr;          // Ventilation control mode schedule
         VentCtrlType ctrlType = VentCtrlType::No;             // hybrid ventilation control mode
@@ -379,17 +355,16 @@ namespace Avail {
         Real64 minAdaTem;        // minimum adaptive temperature for adaptive temperature control [C]
         Real64 maxAdaTem;        // maximum adaptive temperature for adaptive temperature control [C]
 
-        int afnControlStatus = 0;
         int Master = 0;
         Real64 WindModifier = 0.0;
 
         // Default Constructor
         SysAvailManagerHybridVent()
-            : AirLoopNum(0), NodeNumOfControlledZone(0), ControlledZoneNum(0), MinOutdoorTemp(-100.0), MaxOutdoorTemp(100.0), MinOutdoorEnth(0.1),
-              MaxOutdoorEnth(300000.0), MinOutdoorDewPoint(-100.0), MaxOutdoorDewPoint(100.0), MaxWindSpeed(0.0), UseRainIndicator(true),
-              DewPointNoRHErrCount(0), DewPointNoRHErrIndex(0), DewPointErrCount(0), DewPointErrIndex(0), SingleHCErrCount(0), SingleHCErrIndex(0),
-              OpeningFactorFWS(0), VentilationPtr(0), HybridVentMgrConnectedToAirLoop(true), SimHybridVentSysAvailMgr(false), OperativeTemp(0.0),
-              CO2(0.0), MinOperTime(0.0), MinVentTime(0.0), TimeOperDuration(0.0), TimeVentDuration(0.0), minAdaTem(0.0), maxAdaTem(0.0)
+            : AirLoopNum(0), ControlledZoneNum(0), MinOutdoorTemp(-100.0), MaxOutdoorTemp(100.0), MinOutdoorEnth(0.1), MaxOutdoorEnth(300000.0),
+              MinOutdoorDewPoint(-100.0), MaxOutdoorDewPoint(100.0), MaxWindSpeed(0.0), UseRainIndicator(true), DewPointNoRHErrCount(0),
+              DewPointNoRHErrIndex(0), DewPointErrCount(0), DewPointErrIndex(0), SingleHCErrCount(0), SingleHCErrIndex(0), OpeningFactorFWS(0),
+              VentilationPtr(0), HybridVentMgrConnectedToAirLoop(true), SimHybridVentSysAvailMgr(false), OperativeTemp(0.0), CO2(0.0),
+              MinOperTime(0.0), MinVentTime(0.0), TimeOperDuration(0.0), TimeVentDuration(0.0), minAdaTem(0.0), maxAdaTem(0.0)
         {
         }
     };
@@ -556,8 +531,6 @@ namespace Avail {
         // Members
         int NumAvailManagers = 0;               // number of availability managers for this plant loop
         Status availStatus = Status::NoAction;  // system availability status
-        int StartTime = 0;                      // cycle on time (in SimTimeSteps)
-        int StopTime = 0;                       // cycle off time (in SimTimeSteps)
         Array1D<AvailManagerNTN> availManagers; // type of availability manager
     };
 
@@ -608,8 +581,6 @@ struct SystemAvailabilityManagerData : BaseGlobalStruct
     EPVector<Avail::SysAvailManagerHybridVent> HybridVentData;
     EPVector<Avail::List> ListData;
     EPVector<Avail::SysAvailManagerOptimumStart> OptimumStartData;
-    EPVector<Avail::DefineASHRAEAdaptiveOptimumStartCoeffs> ASHRAEOptSCoeffCooling;
-    EPVector<Avail::DefineASHRAEAdaptiveOptimumStartCoeffs> ASHRAEOptSCoeffHeating;
 
     Array1D<Avail::ZoneCompTypeData> ZoneComp;
     Array1D<Avail::PlantAvailMgrData> PlantAvailMgr;
@@ -666,8 +637,6 @@ struct SystemAvailabilityManagerData : BaseGlobalStruct
         HybridVentData.deallocate();
         ListData.deallocate();
         OptimumStartData.deallocate();
-        ASHRAEOptSCoeffCooling.deallocate();
-        ASHRAEOptSCoeffHeating.deallocate();
         BeginOfDayResetFlag = true;
         OptStart_AdaTempGradTrdHeat.deallocate();
         OptStart_AdaTempGradTrdCool.deallocate();

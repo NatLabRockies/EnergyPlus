@@ -171,7 +171,6 @@ namespace SolarCollectors {
         Real64 SinTilt = 0.0;                // sine of 1.8 times collector tilt angle [-]
         Real64 SideArea = 0.0;               // weighted collector side area (m2)
         Real64 Area = 0.0;                   // collector area (m2)
-        Real64 Volume = 0.0;                 // collector net volume (m3)
         bool OSCM_ON = false;                // Boundary condition is OSCM
         bool InitICS = false;                // used to initialize ICS variables only
         bool SetLoopIndexFlag = true;
