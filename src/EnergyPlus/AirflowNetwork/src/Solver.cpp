@@ -2382,7 +2382,8 @@ namespace AirflowNetwork {
             AirflowNetworkZoneFlag.dimension(m_state.dataGlobal->NumOfZones, false); // AirflowNetwork zone flag
             auto const &zoneSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
+                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const zoneName = inputProcessor->getAlphaFieldValue(fields, zoneSchema, "zone_name");
@@ -2652,7 +2653,8 @@ namespace AirflowNetwork {
                 auto const externalInstances = inputProcessor->epJSON.find(CurrentModuleObject);
                 if (externalInstances != inputProcessor->epJSON.end()) {
                     int i = 0;
-                    for (auto const &[objectKey, fields] : externalInstances.value().items()) {
+                    for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
+                        auto const &fields = externalInstances.value().at(objectKey);
                         ++i;
                         inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                         auto const nodeName = Util::makeUPPER(objectKey);
@@ -3756,7 +3758,8 @@ namespace AirflowNetwork {
             IntraZoneNodeData.allocate(IntraZoneNumOfNodes);
             auto const &intraSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
+                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const nodeName = Util::makeUPPER(objectKey);
@@ -4089,7 +4092,8 @@ namespace AirflowNetwork {
             DisSysNodeData.allocate(DisSysNumOfNodes);
             auto const &distributionSchema = inputProcessor->getObjectSchemaProps(m_state, CurrentModuleObject);
             int i = 0;
-            for (auto const &[objectKey, fields] : inputProcessor->epJSON.at(CurrentModuleObject).items()) {
+            for (auto const &objectKey : inputProcessor->getIDFOrderedKeys(m_state, CurrentModuleObject)) {
+                auto const &fields = inputProcessor->epJSON.at(CurrentModuleObject).at(objectKey);
                 ++i;
                 inputProcessor->markObjectAsUsed(CurrentModuleObject, objectKey);
                 auto const nodeName = Util::makeUPPER(objectKey);
