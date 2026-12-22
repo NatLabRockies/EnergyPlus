@@ -81,6 +81,7 @@
 #include <EnergyPlus/FanCoilUnits.hh>
 #include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/FluidProperties.hh>
+#include <EnergyPlus/Furnaces.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/GlobalNames.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
@@ -1757,9 +1758,9 @@ TEST_F(WaterCoilsTest, FanCoilCoolingWaterFlowTest)
 }
 
 namespace {
-// Single zone with a cycling fan AirLoopHVAC:UnitarySystem and a Coil:Heating:Water served by a plant loop with a ConstantFlow
-// boiler and no demand side bypass (the coil is the only demand side component)
-std::string hotWaterLoopWithoutDemandBypassIdf(bool const continuousPump)
+// Single zone with a cycling fan AirLoopHVAC:UnitarySystem (or AirLoopHVAC:Unitary:Furnace:HeatOnly when useFurnace is true) and a
+// Coil:Heating:Water served by a plant loop with a ConstantFlow boiler and no demand side bypass (the coil is the only demand side component)
+std::string hotWaterLoopWithoutDemandBypassIdf(bool const continuousPump, bool const useFurnace = false)
 {
     std::vector<std::string_view> lines = {
         "  Timestep,6;",
@@ -1829,50 +1830,6 @@ std::string hotWaterLoopWithoutDemandBypassIdf(bool const continuousPump)
         "  AirLoopHVAC,Air Loop,,,0.326847,Air Loop Branches,,Air Loop Inlet Node,Return Air Mixer Outlet,Zone Equipment Inlet Node,Air Loop Outlet "
         "Node;",
         "  BranchList,Air Loop Branches,Air Loop Main Branch;",
-        "  Branch,Air Loop Main Branch,,AirLoopHVAC:UnitarySystem,Unitary,Air Loop Inlet Node,Air Loop Outlet Node;",
-        "  AirLoopHVAC:UnitarySystem,",
-        "    Unitary,                 !- Name",
-        "    Load,                    !- Control Type",
-        "    Zone1,                   !- Controlling Zone or Thermostat Location",
-        "    None,                    !- Dehumidification Control Type",
-        "    always_avail,            !- Availability Schedule Name",
-        "    Air Loop Inlet Node,     !- Air Inlet Node Name",
-        "    Air Loop Outlet Node,    !- Air Outlet Node Name",
-        "    Fan:SystemModel,         !- Supply Fan Object Type",
-        "    Supply Fan,              !- Supply Fan Name",
-        "    BlowThrough,             !- Fan Placement",
-        "    fan_cycle,               !- Supply Air Fan Operating Mode Schedule Name",
-        "    Coil:Heating:Water,      !- Heating Coil Object Type",
-        "    HW Coil,                 !- Heating Coil Name",
-        "    ,                        !- DX Heating Coil Sizing Ratio",
-        "    ,                        !- Cooling Coil Object Type",
-        "    ,                        !- Cooling Coil Name",
-        "    ,                        !- Use DOAS DX Cooling Coil",
-        "    ,                        !- Minimum Supply Air Temperature {C}",
-        "    ,                        !- Latent Load Control",
-        "    ,                        !- Supplemental Heating Coil Object Type",
-        "    ,                        !- Supplemental Heating Coil Name",
-        "    None,                    !- Cooling Supply Air Flow Rate Method",
-        "    ,                        !- Cooling Supply Air Flow Rate {m3/s}",
-        "    ,                        !- Cooling Supply Air Flow Rate Per Floor Area {m3/s-m2}",
-        "    ,                        !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate",
-        "    ,                        !- Cooling Supply Air Flow Rate Per Unit of Capacity {m3/s-W}",
-        "    SupplyAirFlowRate,       !- Heating Supply Air Flow Rate Method",
-        "    0.326847,                !- Heating Supply Air Flow Rate {m3/s}",
-        "    ,                        !- Heating Supply Air Flow Rate Per Floor Area {m3/s-m2}",
-        "    ,                        !- Heating Fraction of Autosized Heating Supply Air Flow Rate",
-        "    ,                        !- Heating Supply Air Flow Rate Per Unit of Capacity {m3/s-W}",
-        "    SupplyAirFlowRate,       !- No Load Supply Air Flow Rate Method",
-        "    0,                       !- No Load Supply Air Flow Rate {m3/s}",
-        "    ,                        !- No Load Supply Air Flow Rate Per Floor Area {m3/s-m2}",
-        "    ,                        !- No Load Fraction of Autosized Cooling Supply Air Flow Rate",
-        "    ,                        !- No Load Fraction of Autosized Heating Supply Air Flow Rate",
-        "    ,                        !- No Load Supply Air Flow Rate Per Unit of Capacity During Cooling Operation {m3/s-W}",
-        "    ,                        !- No Load Supply Air Flow Rate Per Unit of Capacity During Heating Operation {m3/s-W}",
-        "    ,                        !- No Load Supply Air Flow Rate Control Set To Low Speed",
-        "    50;                      !- Maximum Supply Air Temperature {C}",
-        "  Fan:SystemModel,Supply Fan,always_avail,Air Loop Inlet Node,HW Coil Air Inlet "
-        "Node,0.326847,Discrete,1,500,0.85,1,200,PowerPerFlow,805.1744,;",
         "  Coil:Heating:Water,",
         "    HW Coil,                 !- Name",
         "    always_avail,            !- Availability Schedule Name",
@@ -1973,6 +1930,75 @@ std::string hotWaterLoopWithoutDemandBypassIdf(bool const continuousPump)
                          "    Intermittent;            !- Pump Control Type",
                      });
     }
+    if (useFurnace) {
+        lines.insert(lines.end(),
+                     {
+                         "  Branch,Air Loop Main Branch,,AirLoopHVAC:Unitary:Furnace:HeatOnly,Unitary,Air Loop Inlet Node,Air Loop Outlet Node;",
+                         "  AirLoopHVAC:Unitary:Furnace:HeatOnly,",
+                         "    Unitary,                 !- Name",
+                         "    always_avail,            !- Availability Schedule Name",
+                         "    Air Loop Inlet Node,     !- Furnace Air Inlet Node Name",
+                         "    Air Loop Outlet Node,    !- Furnace Air Outlet Node Name",
+                         "    fan_cycle,               !- Supply Air Fan Operating Mode Schedule Name",
+                         "    50,                      !- Maximum Supply Air Temperature {C}",
+                         "    0.326847,                !- Heating Supply Air Flow Rate {m3/s}",
+                         "    Zone1,                   !- Controlling Zone or Thermostat Location",
+                         "    Fan:OnOff,               !- Supply Fan Object Type",
+                         "    Supply Fan,              !- Supply Fan Name",
+                         "    BlowThrough,             !- Fan Placement",
+                         "    Coil:Heating:Water,      !- Heating Coil Object Type",
+                         "    HW Coil;                 !- Heating Coil Name",
+                         "  Fan:OnOff,Supply Fan,always_avail,0.7,500,0.326847,0.9,1,Air Loop Inlet Node,HW Coil Air Inlet Node;",
+                     });
+    } else {
+        lines.insert(lines.end(),
+                     {
+                         "  Branch,Air Loop Main Branch,,AirLoopHVAC:UnitarySystem,Unitary,Air Loop Inlet Node,Air Loop Outlet Node;",
+                         "  AirLoopHVAC:UnitarySystem,",
+                         "    Unitary,                 !- Name",
+                         "    Load,                    !- Control Type",
+                         "    Zone1,                   !- Controlling Zone or Thermostat Location",
+                         "    None,                    !- Dehumidification Control Type",
+                         "    always_avail,            !- Availability Schedule Name",
+                         "    Air Loop Inlet Node,     !- Air Inlet Node Name",
+                         "    Air Loop Outlet Node,    !- Air Outlet Node Name",
+                         "    Fan:SystemModel,         !- Supply Fan Object Type",
+                         "    Supply Fan,              !- Supply Fan Name",
+                         "    BlowThrough,             !- Fan Placement",
+                         "    fan_cycle,               !- Supply Air Fan Operating Mode Schedule Name",
+                         "    Coil:Heating:Water,      !- Heating Coil Object Type",
+                         "    HW Coil,                 !- Heating Coil Name",
+                         "    ,                        !- DX Heating Coil Sizing Ratio",
+                         "    ,                        !- Cooling Coil Object Type",
+                         "    ,                        !- Cooling Coil Name",
+                         "    ,                        !- Use DOAS DX Cooling Coil",
+                         "    ,                        !- Minimum Supply Air Temperature {C}",
+                         "    ,                        !- Latent Load Control",
+                         "    ,                        !- Supplemental Heating Coil Object Type",
+                         "    ,                        !- Supplemental Heating Coil Name",
+                         "    None,                    !- Cooling Supply Air Flow Rate Method",
+                         "    ,                        !- Cooling Supply Air Flow Rate {m3/s}",
+                         "    ,                        !- Cooling Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+                         "    ,                        !- Cooling Fraction of Autosized Cooling Supply Air Flow Rate",
+                         "    ,                        !- Cooling Supply Air Flow Rate Per Unit of Capacity {m3/s-W}",
+                         "    SupplyAirFlowRate,       !- Heating Supply Air Flow Rate Method",
+                         "    0.326847,                !- Heating Supply Air Flow Rate {m3/s}",
+                         "    ,                        !- Heating Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+                         "    ,                        !- Heating Fraction of Autosized Heating Supply Air Flow Rate",
+                         "    ,                        !- Heating Supply Air Flow Rate Per Unit of Capacity {m3/s-W}",
+                         "    SupplyAirFlowRate,       !- No Load Supply Air Flow Rate Method",
+                         "    0,                       !- No Load Supply Air Flow Rate {m3/s}",
+                         "    ,                        !- No Load Supply Air Flow Rate Per Floor Area {m3/s-m2}",
+                         "    ,                        !- No Load Fraction of Autosized Cooling Supply Air Flow Rate",
+                         "    ,                        !- No Load Fraction of Autosized Heating Supply Air Flow Rate",
+                         "    ,                        !- No Load Supply Air Flow Rate Per Unit of Capacity During Cooling Operation {m3/s-W}",
+                         "    ,                        !- No Load Supply Air Flow Rate Per Unit of Capacity During Heating Operation {m3/s-W}",
+                         "    ,                        !- No Load Supply Air Flow Rate Control Set To Low Speed",
+                         "    50;                      !- Maximum Supply Air Temperature {C}",
+                         "  Fan:SystemModel,Supply Fan,always_avail,Air Loop Inlet Node,HW Coil Air Inlet "
+                         "Node,0.326847,Discrete,1,500,0.85,1,200,PowerPerFlow,805.1744,;",
+                     });
+    }
     std::string idf;
     for (auto const &line : lines) {
         idf += std::string(line) + "\n";
@@ -2012,4 +2038,48 @@ TEST_F(EnergyPlusFixture, WaterCoils_CyclingHeatingCoil_ContinuousPumpWithoutDem
     ASSERT_TRUE(process_idf(hotWaterLoopWithoutDemandBypassIdf(true)));
     SimulationManager::ManageSimulation(*state);
     checkHotWaterCoilEnergyBalance(*state, state->dataPumps->PumpEquip(1).MassFlowRateMin);
+}
+
+TEST_F(EnergyPlusFixture, WaterCoils_FurnaceHeatOnly_FirstHVACIterationCapacityUsesOwnAirFlow)
+{
+    // On FirstHVACIteration, InitFurnace evaluates the hot water coil capacity (DesignHeatingCapacity) at full water flow. The coil air
+    // flow used for that evaluation must be the furnace's own heating air flow, not the module-level CompOnMassFlow, which still holds the
+    // value left by the previously simulated furnace. With several furnaces, a cycling-fan neighbor that was off left CompOnMassFlow = 0,
+    // which zeroed DesignHeatingCapacity, so the furnace requested no heating coil load (zero water flow) while its fan ran at PLR = 1.
+    ASSERT_TRUE(process_idf(hotWaterLoopWithoutDemandBypassIdf(false, true)));
+    SimulationManager::ManageSimulation(*state);
+
+    auto &furnace = state->dataFurnaces->Furnace(1);
+    auto const &coil = state->dataWaterCoils->WaterCoil(1);
+    ASSERT_EQ(HVAC::CoilType::HeatingWater, furnace.heatCoilType);
+    ASSERT_GT(furnace.DesignMassFlowRate, 0.0);
+
+    auto initFurnaceFirstHVACIteration = [this, &furnace](Real64 const staleCompOnMassFlow) {
+        // emulate the CompOnMassFlow left behind by another furnace simulated just before this one
+        state->dataFurnaces->CompOnMassFlow = staleCompOnMassFlow;
+        Real64 OnOffAirFlowRatio = 1.0;
+        HVAC::FanOp fanOp = furnace.fanOp;
+        Real64 ZoneLoad = 5000.0;
+        Real64 MoistureLoad = 0.0;
+        int constexpr AirLoopNum = 1; // the only air loop in the model
+        Furnaces::InitFurnace(*state, 1, AirLoopNum, OnOffAirFlowRatio, fanOp, ZoneLoad, MoistureLoad, true);
+        return furnace.DesignHeatingCapacity;
+    };
+
+    // previous furnace was off with a cycling fan
+    Real64 const capacityAfterOffNeighbor = initFurnaceFirstHVACIteration(0.0);
+    EXPECT_GT(capacityAfterOffNeighbor, 1000.0);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
+
+    // previous furnace was a much larger unit
+    Real64 const capacityAfterLargeNeighbor = initFurnaceFirstHVACIteration(10.0 * furnace.DesignMassFlowRate);
+    EXPECT_NEAR(capacityAfterOffNeighbor, capacityAfterLargeNeighbor, 1.0e-6);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
+
+    // Emulate an EMS override of the heat-only supply airflow. MaxHeatAirMassFlow retains the original autosized value.
+    furnace.DesignMassFlowRate *= 0.5;
+    Real64 const capacityAfterOverride = initFurnaceFirstHVACIteration(0.0);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
+    EXPECT_GT(capacityAfterOverride, 0.0);
+    EXPECT_LT(capacityAfterOverride, capacityAfterOffNeighbor);
 }
