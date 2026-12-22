@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -85,7 +86,7 @@ namespace WaterUse {
     //       DATE WRITTEN   August 2006
     //       MODIFIED       Brent Griffith, plant upgrade
 
-    void SimulateWaterUse(EnergyPlusData &state, bool FirstHVACIteration)
+    void SimulateWaterUse(EnergyPlusData &state)
     {
 
         // SUBROUTINE INFORMATION:
@@ -155,7 +156,7 @@ namespace WaterUse {
             while (true) {
                 ++NumIteration;
 
-                waterConnection.CalcConnectionsFlowRates(state, FirstHVACIteration);
+                waterConnection.CalcConnectionsFlowRates(state);
                 waterConnection.CalcConnectionsDrainTemp(state);
                 waterConnection.CalcConnectionsHeatRecovery(state);
 
@@ -205,7 +206,7 @@ namespace WaterUse {
 
     void WaterConnectionsType::simulate(EnergyPlusData &state,
                                         [[maybe_unused]] const PlantLocation &calledFromLocation,
-                                        bool FirstHVACIteration,
+                                        [[maybe_unused]] bool FirstHVACIteration,
                                         [[maybe_unused]] Real64 &CurLoad,
                                         [[maybe_unused]] bool RunFlag)
     {
@@ -251,7 +252,7 @@ namespace WaterUse {
         while (true) {
             ++NumIteration;
 
-            this->CalcConnectionsFlowRates(state, FirstHVACIteration);
+            this->CalcConnectionsFlowRates(state);
             this->CalcConnectionsDrainTemp(state);
             this->CalcConnectionsHeatRecovery(state);
 
@@ -276,6 +277,65 @@ namespace WaterUse {
         this->ReportWaterUse(state);
     }
 
+    std::vector<WaterEquipmentDefinitionData> getWaterEquipmentDefinitions(EnergyPlusData &state, bool &ErrorsFound)
+    {
+        static constexpr std::string_view routineName = "getWaterEquipmentDefinitions";
+        static std::string const objectType = "WaterUse:Equipment:Definition";
+
+        std::vector<WaterEquipmentDefinitionData> defs;
+
+        auto &ip = state.dataInputProcessing->inputProcessor;
+        auto const instances = ip->epJSON.find(objectType);
+        if (instances == ip->epJSON.end()) {
+            return defs;
+        }
+
+        auto const &objectSchemaProps = ip->getObjectSchemaProps(state, objectType);
+        auto &instancesValue = instances.value();
+        defs.reserve(instancesValue.size());
+
+        for (auto instance = instancesValue.begin(); instance != instancesValue.end(); ++instance) {
+            auto const &objectFields = instance.value();
+            ip->markObjectAsUsed(objectType, instance.key());
+
+            std::string const defName = Util::makeUPPER(instance.key());
+            ErrorObjectHeader const eoh{routineName, objectType, defName};
+
+            // epJSON keys are case-sensitive, names are not
+            if (std::any_of(defs.begin(), defs.end(), [&defName](WaterEquipmentDefinitionData const &d) { return d.Name == defName; })) {
+                ShowSevereDuplicateName(state, eoh);
+                ErrorsFound = true;
+                continue;
+            }
+
+            auto &def = defs.emplace_back();
+            def.Name = defName;
+
+            // Optional schedule field: blank is OK, missing schedule is an error
+            auto getOptionalSchedule = [&](std::string const &fieldName, std::string_view const fieldDisplayName) -> Sched::Schedule * {
+                std::string const schedName = ip->getAlphaFieldValue(objectFields, objectSchemaProps, fieldName);
+                if (schedName.empty()) {
+                    return nullptr;
+                }
+                Sched::Schedule *sched = Sched::GetSchedule(state, schedName);
+                if (sched == nullptr) {
+                    ShowSevereItemNotFound(state, eoh, fieldDisplayName, schedName);
+                    ErrorsFound = true;
+                }
+                return sched;
+            };
+
+            def.PeakVolFlowRate = ip->getRealFieldValue(objectFields, objectSchemaProps, "peak_flow_rate");
+            def.targetTempSched = getOptionalSchedule("target_temperature_schedule_name", "Target Temperature Schedule Name");
+            def.hotTempSched = getOptionalSchedule("hot_water_supply_temperature_schedule_name", "Hot Water Supply Temperature Schedule Name");
+            def.coldTempSched = getOptionalSchedule("cold_water_supply_temperature_schedule_name", "Cold Water Supply Temperature Schedule Name");
+            def.sensibleFracSched = getOptionalSchedule("sensible_fraction_schedule_name", "Sensible Fraction Schedule Name");
+            def.latentFracSched = getOptionalSchedule("latent_fraction_schedule_name", "Latent Fraction Schedule Name");
+        }
+
+        return defs;
+    }
+
     void GetWaterUseInput(EnergyPlusData &state)
     {
 
@@ -296,13 +356,18 @@ namespace WaterUse {
             "PLANT", "EQUIPMENT", "PLANTANDEQUIPMENT"};
 
         state.dataIPShortCut->cCurrentModuleObject = "WaterUse:Equipment";
-        state.dataWaterUse->numWaterEquipment =
+        int const numLegacyWaterEquipment =
             state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, state.dataIPShortCut->cCurrentModuleObject);
+        static std::string const instanceType = "WaterUse:Equipment:Instance";
+        auto &ip = state.dataInputProcessing->inputProcessor;
+        int const numWaterEquipmentInstances = ip->getNumObjectsFound(state, instanceType);
+        // Legacy objects first, then instances
+        state.dataWaterUse->numWaterEquipment = numLegacyWaterEquipment + numWaterEquipmentInstances;
 
         if (state.dataWaterUse->numWaterEquipment > 0) {
             state.dataWaterUse->WaterEquipment.allocate(state.dataWaterUse->numWaterEquipment);
 
-            for (int WaterEquipNum = 1; WaterEquipNum <= state.dataWaterUse->numWaterEquipment; ++WaterEquipNum) {
+            for (int WaterEquipNum = 1; WaterEquipNum <= numLegacyWaterEquipment; ++WaterEquipNum) {
                 auto &thisWEq = state.dataWaterUse->WaterEquipment(WaterEquipNum);
                 state.dataInputProcessing->inputProcessor->getObjectItem(state,
                                                                          state.dataIPShortCut->cCurrentModuleObject,
@@ -371,6 +436,80 @@ namespace WaterUse {
 
             if (ErrorsFound) {
                 ShowFatalError(state, std::format("Errors found in processing input for {}", state.dataIPShortCut->cCurrentModuleObject));
+            }
+        }
+
+        if (numWaterEquipmentInstances > 0) {
+            // WaterUse:Equipment:Instance objects: the physical characteristics come from the referenced
+            // WaterUse:Equipment:Definition, with the peak flow rate scaled by the instance's Multiplier.
+            std::vector<WaterEquipmentDefinitionData> const waterEquipDefs = getWaterEquipmentDefinitions(state, ErrorsFound);
+
+            auto const &instances = ip->getObjectInstances(instanceType);
+            auto const &schemaProps = ip->getObjectSchemaProps(state, instanceType);
+            bool const isEpJSON = state.dataGlobal->isEpJSON;
+            int waterEquipNum = numLegacyWaterEquipment;
+            for (auto const &name : ip->getIDFOrderedKeys(state, instanceType)) {
+                auto const &fields = instances.at(name);
+                ip->markObjectAsUsed(instanceType, name);
+
+                auto &thisWEq = state.dataWaterUse->WaterEquipment(++waterEquipNum);
+                thisWEq.Name = Util::makeUPPER(name);
+                ErrorObjectHeader const eoh{routineName, instanceType, thisWEq.Name};
+                if (Util::FindItemInList(thisWEq.Name, state.dataWaterUse->WaterEquipment, waterEquipNum - 1) > 0) {
+                    ShowSevereDuplicateName(state, eoh);
+                    ErrorsFound = true;
+                }
+
+                std::string const defName = ip->getAlphaFieldValue(fields, schemaProps, "water_use_equipment_definition_name");
+                auto const itDef = std::find_if(waterEquipDefs.begin(), waterEquipDefs.end(), [&defName](WaterEquipmentDefinitionData const &def) {
+                    return def.Name == defName;
+                });
+                if (itDef == waterEquipDefs.end()) {
+                    ShowSevereItemNotFound(
+                        state, eoh, isEpJSON ? "water_use_equipment_definition_name" : "Water Use Equipment Definition Name", defName);
+                    ErrorsFound = true;
+                    continue;
+                }
+
+                // Zone takes precedence over a Space with the same name
+                std::string const zoneOrSpaceName = ip->getAlphaFieldValue(fields, schemaProps, "zone_or_space_name");
+                thisWEq.Zone = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->Zone);
+                if (thisWEq.Zone == 0) {
+                    thisWEq.spaceIndex = Util::FindItemInList(zoneOrSpaceName, state.dataHeatBal->space);
+                    if (thisWEq.spaceIndex > 0) {
+                        thisWEq.Zone = state.dataHeatBal->space(thisWEq.spaceIndex).zoneNum;
+                    } else {
+                        ShowSevereItemNotFound(state, eoh, isEpJSON ? "zone_or_space_name" : "Zone or Space Name", zoneOrSpaceName);
+                        ErrorsFound = true;
+                    }
+                }
+
+                std::string const flowSchedName = ip->getAlphaFieldValue(fields, schemaProps, "flow_rate_fraction_schedule_name");
+                if (!flowSchedName.empty()) {
+                    thisWEq.flowRateFracSched = Sched::GetSchedule(state, flowSchedName);
+                    if (thisWEq.flowRateFracSched == nullptr) {
+                        ShowSevereItemNotFound(
+                            state, eoh, isEpJSON ? "flow_rate_fraction_schedule_name" : "Flow Rate Fraction Schedule Name", flowSchedName);
+                        ErrorsFound = true;
+                    }
+                }
+
+                thisWEq.EndUseSubcatName = ip->getAlphaFieldValue(fields, schemaProps, "end_use_subcategory");
+                if (thisWEq.EndUseSubcatName.empty()) {
+                    ip->getDefaultValue(state, instanceType, "end_use_subcategory", thisWEq.EndUseSubcatName);
+                }
+
+                Real64 const multiplier = ip->getRealFieldValue(fields, schemaProps, "multiplier");
+                thisWEq.PeakVolFlowRate = itDef->PeakVolFlowRate * multiplier;
+                thisWEq.targetTempSched = itDef->targetTempSched;
+                thisWEq.hotTempSched = itDef->hotTempSched;
+                thisWEq.coldTempSched = itDef->coldTempSched;
+                thisWEq.sensibleFracSched = itDef->sensibleFracSched;
+                thisWEq.latentFracSched = itDef->latentFracSched;
+            }
+
+            if (ErrorsFound) {
+                ShowFatalError(state, std::format("Errors found in processing input for {}", instanceType));
             }
         }
 
@@ -553,10 +692,9 @@ namespace WaterUse {
         // need a good place to set a bool to calculate WaterUse hot and cold flow rates in CalcEquipmentFlowRates
         // WaterUse can be used with or without WaterUse:Connections, with or without WaterUse:Equipment hot temp schedule
         for (auto &waterEquipment : state.dataWaterUse->WaterEquipment) {
-            // set logical if either hot water temp or target temp schedule are missing (will use cold water otherwise)
-            // if a connections object is used then don't need to hot temp schedule
-            waterEquipment.allowHotControl =
-                (waterEquipment.targetTempSched != nullptr && waterEquipment.hotTempSched != nullptr) || (waterEquipment.Connections != 0);
+            // Hot water is available from a connections object, or from the hot water temp schedule when stand-alone (cold water only otherwise).
+            // A blank target temp schedule then defaults to the hot water temperature
+            waterEquipment.allowHotControl = (waterEquipment.hotTempSched != nullptr) || (waterEquipment.Connections != 0);
         }
     }
 
@@ -783,14 +921,26 @@ namespace WaterUse {
                                 OutputProcessor::StoreType::Sum,
                                 this->Name);
 
-            SetupZoneInternalGain(state,
-                                  this->Zone,
-                                  this->Name,
-                                  DataHeatBalance::IntGainType::WaterUseEquipment,
-                                  &this->SensibleRateNoMultiplier,
-                                  nullptr,
-                                  nullptr,
-                                  &this->LatentRateNoMultiplier);
+            if (this->spaceIndex > 0) {
+                SetupSpaceInternalGain(state,
+                                       this->spaceIndex,
+                                       1.0,
+                                       this->Name,
+                                       DataHeatBalance::IntGainType::WaterUseEquipment,
+                                       &this->SensibleRateNoMultiplier,
+                                       nullptr,
+                                       nullptr,
+                                       &this->LatentRateNoMultiplier);
+            } else {
+                SetupZoneInternalGain(state,
+                                      this->Zone,
+                                      this->Name,
+                                      DataHeatBalance::IntGainType::WaterUseEquipment,
+                                      &this->SensibleRateNoMultiplier,
+                                      nullptr,
+                                      nullptr,
+                                      &this->LatentRateNoMultiplier);
+            }
         }
     }
 
@@ -1186,7 +1336,12 @@ namespace WaterUse {
             this->DrainMassFlowRate = this->TotalMassFlowRate;
 
         } else {
-            auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(this->Zone);
+            // Use the space air state when the gain is assigned to a space and space heat balance is active
+            bool const useSpaceHB = state.dataHeatBal->doSpaceHeatBalance && (this->spaceIndex > 0);
+            ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData const &thisZoneHB =
+                useSpaceHB ? static_cast<ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData const &>(
+                                 state.dataZoneTempPredictorCorrector->spaceHeatBalance(this->spaceIndex))
+                           : state.dataZoneTempPredictorCorrector->zoneHeatBalance(this->Zone);
 
             if (this->sensibleFracSched == nullptr) {
                 this->SensibleRate = 0.0;
@@ -1208,9 +1363,12 @@ namespace WaterUse {
                                                                      state.dataEnvrn->OutBaroPress,
                                                                      RoutineName); // Humidratio at 100% relative humidity
                 Real64 RhoAirDry = Psychrometrics::PsyRhoAirFnPbTdbW(state, state.dataEnvrn->OutBaroPress, thisZoneHB.MAT, 0.0);
-                Real64 ZoneMassMax =
-                    (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * state.dataHeatBal->Zone(this->Zone).Volume; // Max water that can be evaporated to zone
-                Real64 FlowMassMax = this->TotalMassFlowRate * state.dataHVACGlobal->TimeStepSysSec;       // Max water in flow
+                // TotalMassFlowRate includes all copies of the zone, so use their combined air volume for the evaporation limit.
+                auto const &zone = state.dataHeatBal->Zone(this->Zone);
+                Real64 const airVolume = useSpaceHB ? state.dataHeatBal->space(this->spaceIndex).Volume : zone.Volume;
+                Real64 const totalAirVolume = airVolume * zone.Multiplier * zone.ListMultiplier;
+                Real64 const ZoneMassMax = (ZoneHumRatSat - ZoneHumRat) * RhoAirDry * totalAirVolume;
+                Real64 FlowMassMax = this->TotalMassFlowRate * state.dataHVACGlobal->TimeStepSysSec; // Max water in flow
                 Real64 MoistureMassMax = min(ZoneMassMax, FlowMassMax);
 
                 this->MoistureMass = this->latentFracSched->getCurrentVal() * MoistureMassMax;
@@ -1335,7 +1493,7 @@ namespace WaterUse {
         }
     }
 
-    void WaterConnectionsType::CalcConnectionsFlowRates(EnergyPlusData &state, bool FirstHVACIteration)
+    void WaterConnectionsType::CalcConnectionsFlowRates(EnergyPlusData &state)
     {
 
         // SUBROUTINE INFORMATION:
@@ -1344,9 +1502,12 @@ namespace WaterUse {
 
         // PURPOSE OF THIS SUBROUTINE:
         // Calculate summed values for WATER USE CONNECTIONS (to prepare to request flow from plant, and for reporting).
+        // When connected to a plant loop, request the hot water flow and rescale the connection and equipment flows to the hot water the
+        // plant delivers.
 
         this->ColdMassFlowRate = 0.0;
         this->HotMassFlowRate = 0.0;
+        this->PlantMassFlowRate = 0.0;
 
         for (int Loop = 1; Loop <= this->NumWaterEquipment; ++Loop) {
             auto &thisWEq = state.dataWaterUse->WaterEquipment(this->myWaterEquipArr(Loop));
@@ -1361,37 +1522,42 @@ namespace WaterUse {
 
         if (!this->StandAlone) { // Interact with the plant loop
             if (this->InletNode > 0) {
-                if (FirstHVACIteration) {
-                    // Request the mass flow rate from the demand side manager
-                    PlantUtilities::SetComponentFlowRate(state, this->HotMassFlowRate, this->InletNode, this->OutletNode, this->plantLoc);
+                // Request the mass flow rate from the demand side manager
+                Real64 const DesiredHotWaterMassFlow = this->HotMassFlowRate;
+                Real64 DeliveredHotWaterMassFlow = DesiredHotWaterMassFlow;
+                PlantUtilities::SetComponentFlowRate(state, DeliveredHotWaterMassFlow, this->InletNode, this->OutletNode, this->plantLoc);
+                this->PlantMassFlowRate = DeliveredHotWaterMassFlow;
+                // A locked loop, a SeriesActive branch, or MinAvail can deliver more than was requested, but the fixtures cannot use more hot
+                // water than their total draw
+                DeliveredHotWaterMassFlow = min(DeliveredHotWaterMassFlow, this->TotalMassFlowRate);
 
-                } else {
-                    Real64 DesiredHotWaterMassFlow = this->HotMassFlowRate;
-                    PlantUtilities::SetComponentFlowRate(state, DesiredHotWaterMassFlow, this->InletNode, this->OutletNode, this->plantLoc);
-                    // readjust if more than actual available mass flow rate determined by the demand side manager
-                    if ((this->HotMassFlowRate != DesiredHotWaterMassFlow) && (this->HotMassFlowRate > 0.0)) { // plant didn't give what was asked for
+                if (DeliveredHotWaterMassFlow != DesiredHotWaterMassFlow) { // plant didn't give what was asked for
+                    this->HotMassFlowRate = DeliveredHotWaterMassFlow;      // SetComponentFlowRate returned the flow the plant actually delivered
+                    this->ColdMassFlowRate = this->TotalMassFlowRate - this->HotMassFlowRate; // Preserve the total mass flow rate
 
-                        Real64 AvailableFraction = DesiredHotWaterMassFlow / this->HotMassFlowRate;
+                    // Shift hot and cold water proportionally for all WATER USE EQUIPMENT so their sums match the connection.
+                    // A shortfall reduces each equipment's hot water by the available fraction; a surplus replaces the same fraction of each
+                    // equipment's cold water (Desired < Delivered <= Total there, so the denominator is positive).
+                    bool const plantLimited = DeliveredHotWaterMassFlow < DesiredHotWaterMassFlow;
+                    Real64 const hotFraction = plantLimited ? DeliveredHotWaterMassFlow / DesiredHotWaterMassFlow : 1.0;
+                    Real64 const coldToHotFraction =
+                        plantLimited ? 0.0
+                                     : (DeliveredHotWaterMassFlow - DesiredHotWaterMassFlow) / (this->TotalMassFlowRate - DesiredHotWaterMassFlow);
 
-                        this->ColdMassFlowRate = this->TotalMassFlowRate - this->HotMassFlowRate; // Preserve the total mass flow rate
+                    for (int Loop = 1; Loop <= this->NumWaterEquipment; ++Loop) {
+                        auto &thisWEq = state.dataWaterUse->WaterEquipment(this->myWaterEquipArr(Loop));
 
-                        // Proportionally reduce hot water and increase cold water for all WATER USE EQUIPMENT
-                        for (int Loop = 1; Loop <= this->NumWaterEquipment; ++Loop) {
-                            auto &thisWEq = state.dataWaterUse->WaterEquipment(this->myWaterEquipArr(Loop));
+                        thisWEq.HotMassFlowRate = thisWEq.HotMassFlowRate * hotFraction + thisWEq.ColdMassFlowRate * coldToHotFraction;
+                        thisWEq.ColdMassFlowRate = thisWEq.TotalMassFlowRate - thisWEq.HotMassFlowRate;
 
-                            // Recalculate flow rates for water equipment within connection
-                            thisWEq.HotMassFlowRate *= AvailableFraction;
-                            thisWEq.ColdMassFlowRate = thisWEq.TotalMassFlowRate - thisWEq.HotMassFlowRate;
-
-                            // Recalculate mixed water temperature
-                            if (thisWEq.TotalMassFlowRate > 0.0) {
-                                thisWEq.MixedTemp = (thisWEq.ColdMassFlowRate * thisWEq.ColdTemp + thisWEq.HotMassFlowRate * thisWEq.HotTemp) /
-                                                    thisWEq.TotalMassFlowRate;
-                            } else {
-                                thisWEq.MixedTemp = thisWEq.TargetTemp;
-                            }
-                        } // Loop
-                    }
+                        // Recalculate mixed water temperature
+                        if (thisWEq.TotalMassFlowRate > 0.0) {
+                            thisWEq.MixedTemp =
+                                (thisWEq.ColdMassFlowRate * thisWEq.ColdTemp + thisWEq.HotMassFlowRate * thisWEq.HotTemp) / thisWEq.TotalMassFlowRate;
+                        } else {
+                            thisWEq.MixedTemp = thisWEq.TargetTemp;
+                        }
+                    } // Loop
                 }
             }
         }
@@ -1453,11 +1619,13 @@ namespace WaterUse {
             this->WasteTemp = this->DrainTemp;
 
         } else if (this->TotalMassFlowRate == 0.0) {
+            this->RecoveryMassFlowRate = 0.0;
             this->Effectiveness = 0.0;
             this->RecoveryRate = 0.0;
             this->RecoveryTemp = this->ColdSupplyTemp;
             this->ReturnTemp = this->ColdSupplyTemp;
             this->WasteTemp = this->DrainTemp;
+            this->TempError = 0.0;
 
         } else { // WaterConnections(WaterConnNum)%TotalMassFlowRate > 0.0
 
@@ -1479,32 +1647,42 @@ namespace WaterUse {
             Real64 DrainCapacityRate = Psychrometrics::CPHW(Constant::InitConvTemp) * this->DrainMassFlowRate;
             Real64 MinCapacityRate = min(DrainCapacityRate, HXCapacityRate);
 
-            switch (this->HeatRecoveryHX) {
-            case HeatRecovHX::Ideal: {
-                this->Effectiveness = 1.0;
-            } break;
-            case HeatRecovHX::CounterFlow: { // Unmixed
-                Real64 CapacityRatio = MinCapacityRate / max(DrainCapacityRate, HXCapacityRate);
-                Real64 NTU = this->HXUA / MinCapacityRate;
-                if (CapacityRatio == 1.0) {
-                    this->Effectiveness = NTU / (1.0 + NTU);
-                } else {
-                    Real64 ExpVal = std::exp(-NTU * (1.0 - CapacityRatio));
-                    this->Effectiveness = (1.0 - ExpVal) / (1.0 - CapacityRatio * ExpVal);
-                }
-            } break;
-            case HeatRecovHX::CrossFlow: { // Unmixed
-                Real64 CapacityRatio = MinCapacityRate / max(DrainCapacityRate, HXCapacityRate);
-                Real64 NTU = this->HXUA / MinCapacityRate;
-                this->Effectiveness = 1.0 - std::exp((std::pow(NTU, 0.22) / CapacityRatio) * (std::exp(-CapacityRatio * std::pow(NTU, 0.78)) - 1.0));
-            } break;
-            default:
-                break;
-            }
+            if (MinCapacityRate <= 0.0) {
+                // No flow on one side of the heat exchanger (e.g., no hot water flow with Plant destination), so nothing can be recovered
+                this->Effectiveness = 0.0;
+                this->RecoveryRate = 0.0;
+                this->RecoveryTemp = this->ColdSupplyTemp;
+                this->WasteTemp = this->DrainTemp;
+            } else {
+                Real64 const CapacityRatio = MinCapacityRate / max(DrainCapacityRate, HXCapacityRate);
+                Real64 const NTU = this->HXUA / MinCapacityRate;
 
-            this->RecoveryRate = this->Effectiveness * MinCapacityRate * (this->DrainTemp - this->ColdSupplyTemp);
-            this->RecoveryTemp = this->ColdSupplyTemp + this->RecoveryRate / (Psychrometrics::CPHW(Constant::InitConvTemp) * this->TotalMassFlowRate);
-            this->WasteTemp = this->DrainTemp - this->RecoveryRate / (Psychrometrics::CPHW(Constant::InitConvTemp) * this->TotalMassFlowRate);
+                switch (this->HeatRecoveryHX) {
+                case HeatRecovHX::Ideal: {
+                    this->Effectiveness = 1.0;
+                } break;
+                case HeatRecovHX::CounterFlow: { // Unmixed
+                    // Use the balanced-flow limit near CapacityRatio = 1, where round-off in the flows makes the general formula cancel badly
+                    if (std::abs(1.0 - CapacityRatio) < 1.0e-6) {
+                        this->Effectiveness = NTU / (1.0 + NTU);
+                    } else {
+                        Real64 ExpVal = std::exp(-NTU * (1.0 - CapacityRatio));
+                        this->Effectiveness = (1.0 - ExpVal) / (1.0 - CapacityRatio * ExpVal);
+                    }
+                } break;
+                case HeatRecovHX::CrossFlow: { // Unmixed
+                    this->Effectiveness =
+                        1.0 - std::exp((std::pow(NTU, 0.22) / CapacityRatio) * (std::exp(-CapacityRatio * std::pow(NTU, 0.78)) - 1.0));
+                } break;
+                default:
+                    break;
+                }
+
+                this->RecoveryRate = this->Effectiveness * MinCapacityRate * (this->DrainTemp - this->ColdSupplyTemp);
+                // Only the water passing through each side of the heat exchanger changes temperature
+                this->RecoveryTemp = this->ColdSupplyTemp + this->RecoveryRate / HXCapacityRate;
+                this->WasteTemp = this->DrainTemp - this->RecoveryRate / DrainCapacityRate;
+            }
 
             if (this->RecoveryTankNum > 0) {
                 state.dataWaterData->WaterStorage(this->RecoveryTankNum).VdotAvailSupply(this->TankSupplyID) = this->DrainVolFlowRate;
@@ -1544,12 +1722,21 @@ namespace WaterUse {
         // PURPOSE OF THIS SUBROUTINE:
         // Updates the node variables with local variables.
 
+        // A locked loop, a SeriesActive branch, or MinAvail can force more plant flow through this component than the fixtures use. The
+        // surplus bypasses the fixtures and returns at the inlet temperature, so mix it with the fixture makeup before setting the plant outlet.
+        if (this->PlantMassFlowRate > this->HotMassFlowRate) {
+            Real64 const bypassMassFlowRate = this->PlantMassFlowRate - this->HotMassFlowRate;
+            this->PlantReturnTemp = (this->HotMassFlowRate * this->ReturnTemp + bypassMassFlowRate * this->HotTemp) / this->PlantMassFlowRate;
+        } else {
+            this->PlantReturnTemp = this->ReturnTemp;
+        }
+
         if (this->InletNode > 0 && this->OutletNode > 0) {
             // Pass all variables from inlet to outlet node
             PlantUtilities::SafeCopyPlantNode(state, this->InletNode, this->OutletNode, this->plantLoc.loopNum);
 
             // Set outlet node variables that are possibly changed
-            state.dataLoopNodes->Node(this->OutletNode).Temp = this->ReturnTemp;
+            state.dataLoopNodes->Node(this->OutletNode).Temp = this->PlantReturnTemp;
             // should add enthalpy update to return?
         }
     }

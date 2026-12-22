@@ -1433,8 +1433,6 @@ void InitAirLoops(EnergyPlusData &state, bool const FirstHVACIteration) // TRUE 
     int const numPrimaryAirSys = state.dataHVACGlobal->NumPrimaryAirSys;
 
     bool ErrorsFound = false;
-    state.dataHVACGlobal->AirLoopInit = true;
-
     // Do the one time initializations
     if (state.dataSimAirServingZones->InitAirLoopsOneTimeFlag) {
 
@@ -1683,9 +1681,6 @@ void InitAirLoops(EnergyPlusData &state, bool const FirstHVACIteration) // TRUE 
                                 cooledZone(NumZonesCool).termUnitSizingIndex =
                                     state.dataZoneEquip->ZoneEquipConfig(CtrlZoneNum).AirDistUnitCool(ZoneInNum).TermUnitSizingIndex;
                                 if (AirLoopNum > 0) {
-                                    if (thisPrimaryAirSys.OASysExists) {
-                                        state.dataZoneEquip->ZoneEquipConfig(CtrlZoneNum).ZoneHasAirLoopWithOASys = true;
-                                    }
                                 }
                                 state.dataZoneEquip->ZoneEquipConfig(CtrlZoneNum).InletNodeAirLoopNum(ZoneInNum) = AirLoopNum;
                                 FoundSupPathZoneConnect = true;
@@ -2308,7 +2303,6 @@ void ConnectReturnNodes(EnergyPlusData &state)
         return;
     }
 
-    bool returnPathFound = false;
     // Loop over all controlled zones
     for (int ctrlZoneNum = 1; ctrlZoneNum <= state.dataGlobal->NumOfZones; ++ctrlZoneNum) {
         auto &thisZoneEquip = state.dataZoneEquip->ZoneEquipConfig(ctrlZoneNum);
@@ -2317,12 +2311,12 @@ void ConnectReturnNodes(EnergyPlusData &state)
         }
         // Loop over each return node for this zone
         for (int zoneOutNum = 1; zoneOutNum <= thisZoneEquip.NumReturnNodes; ++zoneOutNum) {
-            returnPathFound = false;
-            int airLoopNum = 0;
+            bool returnPathFound = false;
             int thisReturnNode = thisZoneEquip.ReturnNode(zoneOutNum);
             // Loop over all return paths
             for (int retPathNum = 1; retPathNum <= state.dataZoneEquip->NumReturnAirPaths; ++retPathNum) {
                 auto const &thisRetPath = state.dataZoneEquip->ReturnAirPath(retPathNum);
+                int airLoopNum = 0;
                 // Find which airloop this return path is on
                 for (int sysNum = 1; sysNum <= NumPrimaryAirSys; ++sysNum) {
                     if (AirToZoneNodeInfo(sysNum).NumReturnNodes > 0) {
@@ -2351,6 +2345,7 @@ void ConnectReturnNodes(EnergyPlusData &state)
                         auto const &thisPlenum = state.dataZonePlenum->ZoneRetPlenCond(thisRetPath.ComponentIndex(compNum));
                         for (int inNode = 1; inNode <= thisPlenum.NumInletNodes; ++inNode) {
                             if (thisReturnNode == thisPlenum.InletNode(inNode)) {
+                                thisZoneEquip.ReturnNodePlenumNum(zoneOutNum) = thisRetPath.ComponentIndex(compNum);
                                 thisZoneEquip.ReturnNodeAirLoopNum(zoneOutNum) = airLoopNum; // set the return node airloop num
                                 thisZoneEquip.ReturnNodeRetPathNum(zoneOutNum) = retPathNum;
                                 thisZoneEquip.ReturnNodeRetPathCompNum(zoneOutNum) = compNum;
@@ -2368,6 +2363,7 @@ void ConnectReturnNodes(EnergyPlusData &state)
                 }
             }
 
+            int const airLoopNum = thisZoneEquip.ReturnNodeAirLoopNum(zoneOutNum);
             if (airLoopNum > 0) {
                 // Find matching inlet node connected to the same air loop
                 for (int inletNum = 1; inletNum <= thisZoneEquip.NumInletNodes; ++inletNum) {
@@ -2405,6 +2401,36 @@ void ConnectReturnNodes(EnergyPlusData &state)
                     }
                 }
             }
+        }
+    }
+
+    // Terminal initialization may not have set the ADU's AirLoopNum yet. Its zone inlet already identifies the supply loop.
+    for (int aduNum = 1; aduNum <= state.dataDefineEquipment->AirDistUnit.isize(); ++aduNum) {
+        auto &adu = state.dataDefineEquipment->AirDistUnit(aduNum);
+        if (adu.ZoneEqNum == 0) {
+            continue;
+        }
+        auto &zone = state.dataZoneEquip->ZoneEquipConfig(adu.ZoneEqNum);
+        int const inletNum = Util::FindIntInList(zone.InletNode, adu.OutletNodeNum) + 1;
+        int const supplyLoop = inletNum > 0 ? zone.InletNodeAirLoopNum(inletNum) : 0;
+        for (int retNum = 1; supplyLoop > 0 && retNum <= zone.NumReturnNodes; ++retNum) {
+            int const plenumNum = zone.ReturnNodePlenumNum(retNum);
+            if (plenumNum > 0 && zone.ReturnNodeAirLoopNum(retNum) == supplyLoop) {
+                adu.RetPlenumNum = plenumNum;
+                auto &plenum = state.dataZonePlenum->ZoneRetPlenCond(plenumNum);
+                plenum.ADUIndex.push_back(aduNum);
+                ++plenum.NumADUs;
+                break;
+            }
+        }
+        if ((adu.UpStreamLeak || adu.DownStreamLeak) && adu.RetPlenumNum == 0) {
+            ShowWarningError(state,
+                             std::format("No return plenum found for simple duct leakage for ZoneHVAC:AirDistributionUnit={} in Zone={}",
+                                         adu.Name,
+                                         zone.ZoneName));
+            ShowContinueError(state,
+                              "The leaked air is not recovered by a return path on this air loop. It is treated as lost from the air loop and is not "
+                              "included in the system return flow.");
         }
     }
 }
@@ -2585,6 +2611,7 @@ void SimAirLoops(EnergyPlusData &state, bool const FirstHVACIteration, bool &Sim
 
     } // End of Air Loop iteration
 
+    state.dataHVACGlobal->NightVentOn = false;
     if ((int)state.dataAirLoopHVACDOAS->airloopDOAS.size() > 0) {
         int index;
         Real64 OAMassFLowrate = 0.0;
@@ -2671,6 +2698,7 @@ void SimAirLoops(EnergyPlusData &state, bool const FirstHVACIteration, bool &Sim
             AirLoopHVACDOAS::CheckConvergence(state);
         }
     }
+    state.dataHVACGlobal->NightVentOn = false;
     // Reset current system number for sizing routines
     state.dataSize->CurSysNum = 0;
 }
@@ -3396,7 +3424,6 @@ void SimAirLoopComponents(EnergyPlusData &state,
     // (1) update branch connection with (BeforeBranchSim)
     // (2) simulate each component
     // (3) update branch connection with (AfterBranchSim) to enforce continuity through splitter
-    // Sets current branch number to CurBranchNum defined in MODULE DataSizing
     // Sets duct type of current branch to CurDuctType defined in MODULE DataSizing
     // Upon exiting, resets both counters to 0.
 
@@ -3406,7 +3433,6 @@ void SimAirLoopComponents(EnergyPlusData &state,
 
         UpdateBranchConnections(state, AirLoopNum, BranchNum, BeforeBranchSim);
 
-        state.dataSize->CurBranchNum = BranchNum;
         state.dataSize->CurDuctType = primaryAirSystems.Branch(BranchNum).DuctType;
 
         // Loop over components in branch
@@ -3433,7 +3459,6 @@ void SimAirLoopComponents(EnergyPlusData &state,
 
     } // End of branch loop
 
-    state.dataSize->CurBranchNum = 0;
     state.dataSize->CurDuctType = HVAC::AirDuctType::Invalid;
 }
 
@@ -4234,7 +4259,6 @@ void SetUpSysSizingArrays(EnergyPlusData &state)
             sysSizing.AirPriLoopName = primaryAirSystems.Name;
             sysSizing.loadSizingType = sysSizInput.loadSizingType;
             sysSizing.coolingPeakLoad = sysSizInput.coolingPeakLoad;
-            sysSizing.CoolCapControl = sysSizInput.CoolCapControl;
             sysSizing.heatCoilSizingMethod = sysSizInput.heatCoilSizingMethod;
             sysSizing.maxHeatCoilToCoolingLoadSizingRatio = sysSizInput.maxHeatCoilToCoolingLoadSizingRatio;
             sysSizing.DesOutAirVolFlow = sysSizInput.DesOutAirVolFlow;
@@ -4297,7 +4321,6 @@ void SetUpSysSizingArrays(EnergyPlusData &state)
         // move data from system sizing input
         finalSysSizing.loadSizingType = sysSizInput.loadSizingType;
         finalSysSizing.coolingPeakLoad = sysSizInput.coolingPeakLoad;
-        finalSysSizing.CoolCapControl = sysSizInput.CoolCapControl;
         finalSysSizing.heatCoilSizingMethod = sysSizInput.heatCoilSizingMethod;
         finalSysSizing.maxHeatCoilToCoolingLoadSizingRatio = sysSizInput.maxHeatCoilToCoolingLoadSizingRatio;
         finalSysSizing.DesOutAirVolFlow = sysSizInput.DesOutAirVolFlow;
@@ -4346,7 +4369,6 @@ void SetUpSysSizingArrays(EnergyPlusData &state)
 
         calcSysSizing.loadSizingType = sysSizInput.loadSizingType;
         calcSysSizing.coolingPeakLoad = sysSizInput.coolingPeakLoad;
-        calcSysSizing.CoolCapControl = sysSizInput.CoolCapControl;
         calcSysSizing.heatCoilSizingMethod = sysSizInput.heatCoilSizingMethod;
         calcSysSizing.maxHeatCoilToCoolingLoadSizingRatio = sysSizInput.maxHeatCoilToCoolingLoadSizingRatio;
         calcSysSizing.DesOutAirVolFlow = sysSizInput.DesOutAirVolFlow;
@@ -6459,7 +6481,6 @@ void UpdateSysSizing(EnergyPlusData &state, Constant::CallIndicator const CallIn
                 if (sysSizing.CoinCoolMassFlow > state.dataSize->CalcSysSizing(AirLoopNum).CoinCoolMassFlow) {
                     state.dataSize->CalcSysSizing(AirLoopNum).CoinCoolMassFlow = sysSizing.CoinCoolMassFlow;
                     state.dataSize->SysSizPeakDDNum(AirLoopNum).CoolFlowPeakDD = DDNum;
-                    state.dataSize->SysSizPeakDDNum(AirLoopNum).cCoolFlowPeakDDDate = state.dataSize->DesDayWeath(DDNum).DateString;
                 }
 
                 if (sysSizing.HeatCap > state.dataSize->CalcSysSizing(AirLoopNum).HeatCap) {

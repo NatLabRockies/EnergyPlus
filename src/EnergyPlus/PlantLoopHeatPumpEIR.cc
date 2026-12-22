@@ -63,9 +63,7 @@
 #include <EnergyPlus/DataPrecisionGlobals.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/EMSManager.hh>
-#include <EnergyPlus/General.hh>
 #include <EnergyPlus/NodeInputManager.hh>
-#include <EnergyPlus/OutAirNodeManager.hh>
 #include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
@@ -77,7 +75,7 @@
 
 namespace EnergyPlus::EIRPlantLoopHeatPumps {
 
-constexpr Real64 Fahrenheit2Celsius(Real64 F)
+static constexpr Real64 Fahrenheit2Celsius(Real64 F)
 {
     return (F - 32.0) * 5.0 / 9.0;
 }
@@ -157,28 +155,36 @@ void EIRPlantLoopHeatPump::simulate(
     this->report(state);
 }
 
+int EIRPlantLoopHeatPump::getActiveLoadSideSetPointNodeNum() const
+{
+    auto const &component = *this->loadSidePlantLoc.comp;
+    if (component.CurCompLevelOpNum > 0) {
+        auto const &componentOpScheme = component.OpScheme(component.CurCompLevelOpNum);
+        auto const &equipListPtr = componentOpScheme.EquipList(1);
+        return this->loadSidePlantLoc.loop->OpScheme(componentOpScheme.OpSchemePtr)
+            .EquipList(equipListPtr.ListPtr)
+            .Comp(equipListPtr.CompPtr)
+            .SetPointNodeNum;
+    }
+    return this->setPointNodeNum;
+}
+
 Real64 EIRPlantLoopHeatPump::getLoadSideOutletSetPointTemp(EnergyPlusData &state) const
 {
+    auto const &component = *this->loadSidePlantLoc.comp;
+    int const selectedSetPointNodeNum = component.CurOpSchemeType == DataPlant::OpScheme::CompSetPtBased
+                                            ? this->getActiveLoadSideSetPointNodeNum()
+                                            : this->loadSidePlantLoc.loop->TempSetPointNodeNum;
     if (this->loadSidePlantLoc.loop->LoopDemandCalcScheme == DataPlant::LoopDemandCalcScheme::SingleSetPoint) {
-        if (this->loadSidePlantLoc.comp->CurOpSchemeType == DataPlant::OpScheme::CompSetPtBased) {
-            // there will be a valid set-point on outlet
-            return state.dataLoopNodes->Node(this->setPointNodeNum).TempSetPoint;
-        } // use plant loop overall set-point
-        return state.dataLoopNodes->Node(this->loadSidePlantLoc.loop->TempSetPointNodeNum).TempSetPoint;
+        return state.dataLoopNodes->Node(selectedSetPointNodeNum).TempSetPoint;
     }
     if (this->loadSidePlantLoc.loop->LoopDemandCalcScheme == DataPlant::LoopDemandCalcScheme::DualSetPointDeadBand) {
-        if (this->loadSidePlantLoc.comp->CurOpSchemeType == DataPlant::OpScheme::CompSetPtBased) {
-            // there will be a valid set-point on outlet
-            if (this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRCooling) {
-                return state.dataLoopNodes->Node(this->setPointNodeNum).TempSetPointHi;
-            }
-            return state.dataLoopNodes->Node(this->setPointNodeNum).TempSetPointLo;
-
-        } // use plant loop overall set-point
-        if (this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRCooling) {
-            return state.dataLoopNodes->Node(this->loadSidePlantLoc.loop->TempSetPointNodeNum).TempSetPointHi;
+        bool const isCooling = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRCooling ||
+                               this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling;
+        if (isCooling) {
+            return state.dataLoopNodes->Node(selectedSetPointNodeNum).TempSetPointHi;
         }
-        return state.dataLoopNodes->Node(this->loadSidePlantLoc.loop->TempSetPointNodeNum).TempSetPointLo;
+        return state.dataLoopNodes->Node(selectedSetPointNodeNum).TempSetPointLo;
 
     } // there's no other enums for loop demand calcs, so I don't have a reasonable unit test for these
     // lines, they simply should not be able to get here.  But a fatal is here anyway just in case,
@@ -640,14 +646,50 @@ void HeatPumpAirToWater::calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 
 
     // note loadSideHeatTransfer is non-negative, currentLoad is negative for cooling
     this->loadSideHeatTransfer = min(availableCapacity, std::fabs(currentLoad));
-    auto minLoad = this->minimumPLR * availableCapacity;
-    if (fabs(currentLoad) < minLoad) {
-        this->loadSideHeatTransfer = minLoad;
+    // Modulated flow is based on the timestep-average load. Below the minimum PLR the compressor
+    // cycles, so use that same average load for the water temperature calculation.
+    if (this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
+        this->loadSideHeatTransfer = std::max(this->loadSideHeatTransfer, this->minimumPLR * availableCapacity);
     }
 
     // calculate load side outlet conditions
     Real64 const loadMCp = this->loadSideMassFlowRate * CpLoad;
     this->loadSideOutletTemp = this->calcLoadOutletTemp(this->loadSideInletTemp, this->loadSideHeatTransfer / loadMCp);
+}
+
+void HeatPumpAirToWater::setOperatingFlowRatesASHP(EnergyPlusData &state, bool FirstHVACIteration, Real64 const currentLoad)
+{
+    // the base class handles the off, out of range and no load cases, and requests the rated flow otherwise
+    EIRPlantLoopHeatPump::setOperatingFlowRatesASHP(state, FirstHVACIteration, currentLoad);
+    if (!this->running || FirstHVACIteration || this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
+        return;
+    }
+
+    // modulate the load side flow so that the leaving water temperature meets the setpoint
+    bool const isCooling = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling;
+    Real64 const leavingSetpoint = this->getLoadSideOutletSetPointTemp(state);
+    Real64 const deltaTemp = isCooling ? this->loadSideInletTemp - leavingSetpoint : leavingSetpoint - this->loadSideInletTemp;
+
+    if (deltaTemp > 0.0 && std::abs(currentLoad) > 0.0) {
+        Real64 const CpLoad =
+            this->loadSidePlantLoc.loop->glycol->getSpecificHeat(state, this->loadSideInletTemp, "HeatPumpAirToWater::setOperatingFlowRatesASHP()");
+        this->loadSideMassFlowRate = min(this->loadSideDesignMassFlowRate, std::abs(currentLoad) / (CpLoad * deltaTemp));
+        if (this->loadVSBranchPump) {
+            this->loadSideMassFlowRate = std::max(this->loadSideMassFlowRate, this->loadVSPumpMinLimitMassFlow);
+        }
+        PlantUtilities::SetComponentFlowRate(
+            state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
+        if (this->loadSideMassFlowRate > 0.0) {
+            return;
+        }
+    }
+
+    // Stop the compressor even if the plant maintains flow through the heat pump.
+    this->running = false;
+    this->sourceSideMassFlowRate = 0.0;
+    this->loadSideMassFlowRate = 0.0;
+    PlantUtilities::SetComponentFlowRate(
+        state, this->loadSideMassFlowRate, this->loadSideNodes.inlet, this->loadSideNodes.outlet, this->loadSidePlantLoc);
 }
 
 void HeatPumpAirToWater::calcPowerUsage(EnergyPlusData &state, Real64 availableCapacityBeforeMultiplier)
@@ -1132,7 +1174,9 @@ void EIRPlantLoopHeatPump::onInitLoopEquip(EnergyPlusData &state, [[maybe_unused
             }
         }
 
-        if (this->flowMode == DataPlant::FlowMode::VariableSpeedPump) {
+        bool const isAWHP = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling ||
+                            this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterHeating;
+        if (this->flowMode == DataPlant::FlowMode::VariableSpeedPump || (isAWHP && this->flowMode == DataPlant::FlowMode::LeavingSetpointModulated)) {
             this->loadVSPumpMinLimitMassFlow =
                 PlantUtilities::MinFlowIfBranchHasVSPump(state, this->loadSidePlantLoc, this->loadVSBranchPump, this->loadVSLoopPump, true);
             if (this->waterSource) {
@@ -2835,14 +2879,14 @@ void HeatPumpAirToWater::oneTimeInit(EnergyPlusData &state)
     this->oneTimeInitFlagAWHP = false;
 }
 
-// TODO: sizeLoadSide() is not virtual, and the only production call site (EIRPlantLoopHeatPump::onInitLoopEquip,
-// via `this->sizeLoadSide(state);`) is compiled in the base class's own scope, so it always statically resolves to
-// EIRPlantLoopHeatPump::sizeLoadSide. This override is therefore unreachable dead code today; the
-// referenceCapacityOneUnit recompute below never runs. Pre-existing issue, unrelated to the Wshadow-field cleanup.
 void HeatPumpAirToWater::sizeLoadSide(EnergyPlusData &state)
 {
     EIRPlantLoopHeatPump::sizeLoadSide(state);
     this->referenceCapacityOneUnit = this->referenceCapacity / this->heatPumpMultiplier;
+    if (this->referenceCapacityWasAutoSized) {
+        // only the highest speed can be autosized, keep it in sync with the sized value
+        this->ratedCapacity[this->numSpeeds - 1] = this->referenceCapacityOneUnit;
+    }
 }
 
 bool EIRPlantLoopHeatPump::thermosiphonDisabled(EnergyPlusData &state)
@@ -2865,13 +2909,17 @@ bool EIRPlantLoopHeatPump::thermosiphonDisabled(EnergyPlusData &state)
     return true;
 }
 
-Real64 EIRPlantLoopHeatPump::getDynamicMaxCapacity(EnergyPlusData &state)
+Real64 EIRPlantLoopHeatPump::getDynamicMaxCapacity(EnergyPlusData &state, Real64 &minLoad, Real64 &optLoad)
 {
     Real64 sourceInletTemp = state.dataLoopNodes->Node(this->sourceSideNodes.inlet).Temp;
     Real64 loadSideOutletSetpointTemp = this->getLoadSideOutletSetPointTemp(state);
     // evaluate capacity modifier curve and determine load side heat transfer
-    Real64 capacityModifierFuncTemp = Curve::CurveValue(state, this->capFuncTempCurveIndex, loadSideOutletSetpointTemp, sourceInletTemp);
-    return this->referenceCapacity * capacityModifierFuncTemp * heatingCapacityModifierASHP(state);
+    Real64 capacityModifierFuncTemp =
+        (this->capFuncTempCurveIndex > 0) ? Curve::CurveValue(state, this->capFuncTempCurveIndex, loadSideOutletSetpointTemp, sourceInletTemp) : 1.0;
+    Real64 maxLoad = this->referenceCapacity * capacityModifierFuncTemp * heatingCapacityModifierASHP(state);
+    minLoad = maxLoad * this->minimumPLR;
+    optLoad = maxLoad;
+    return maxLoad;
 }
 
 void EIRPlantLoopHeatPump::report(EnergyPlusData &state)
@@ -2998,7 +3046,7 @@ void EIRFuelFiredHeatPump::doPhysics(EnergyPlusData &state, Real64 currentLoad)
     // evaluate the actual current operating load side heat transfer rate
 
     // this->loadSideHeatTransfer = availableCapacity * localPartLoadRatio;
-    this->loadSideHeatTransfer = availableCapacity * localPartLoadRatio; // (localPartLoadRatio >= this->minPLR ? localPartLoadRatio : 0.0);
+    this->loadSideHeatTransfer = availableCapacity * localPartLoadRatio; // (localPartLoadRatio >= this->minimumPLR ? localPartLoadRatio : 0.0);
 
     // calculate load side outlet conditions
     Real64 const loadMCp = this->loadSideMassFlowRate * CpLoad;
@@ -3031,7 +3079,7 @@ void EIRFuelFiredHeatPump::doPhysics(EnergyPlusData &state, Real64 currentLoad)
         eirModifierFuncTemp = 0.0;
     }
 
-    Real64 miniPLR_mod = this->minPLR;
+    Real64 miniPLR_mod = this->minimumPLR;
     Real64 PLFf = max(miniPLR_mod, localPartLoadRatio);
 
     Real64 eirModifierFuncPLR = Curve::CurveValue(state, this->powerRatioFuncPLRCurveIndex, PLFf);
@@ -3552,19 +3600,21 @@ void EIRFuelFiredHeatPump::processInputForEIRPLHP(EnergyPlusData &state)
             }
 
             // N7 min PLR
-            auto minPLRFound = fields.find("minimum_part_load_ratio");
-            if (minPLRFound != fields.end()) {
-                thisPLHP.minPLR = minPLRFound.value().get<Real64>();
+            auto minimumPLRFound = fields.find("minimum_part_load_ratio");
+            if (minimumPLRFound != fields.end()) {
+                thisPLHP.minimumPLR = minimumPLRFound.value().get<Real64>();
             } else {
-                state.dataInputProcessing->inputProcessor->getDefaultValue(state, cCurrentModuleObject, "minimum_part_load_ratio", thisPLHP.minPLR);
+                state.dataInputProcessing->inputProcessor->getDefaultValue(
+                    state, cCurrentModuleObject, "minimum_part_load_ratio", thisPLHP.minimumPLR);
             }
 
             // N8 max PLR
             auto maxPLRFound = fields.find("maximum_part_load_ratio");
             if (maxPLRFound != fields.end()) {
-                thisPLHP.maxPLR = maxPLRFound.value().get<Real64>();
+                thisPLHP.maximumPLR = maxPLRFound.value().get<Real64>();
             } else {
-                state.dataInputProcessing->inputProcessor->getDefaultValue(state, cCurrentModuleObject, "maximum_part_load_ratio", thisPLHP.maxPLR);
+                state.dataInputProcessing->inputProcessor->getDefaultValue(
+                    state, cCurrentModuleObject, "maximum_part_load_ratio", thisPLHP.maximumPLR);
             }
 
             // A14 fuel_energy_input_ratio_defrost_adjustment_curve_name
@@ -3708,7 +3758,7 @@ void EIRFuelFiredHeatPump::processInputForEIRPLHP(EnergyPlusData &state)
                 state.dataInputProcessing->inputProcessor->getDefaultValue(
                     state, cCurrentModuleObject, "minimum_unloading_ratio", thisPLHP.minimumUnloadingRatio);
             }
-            if (thisPLHP.minimumUnloadingRatio < thisPLHP.minPLR) {
+            if (thisPLHP.minimumUnloadingRatio < thisPLHP.minimumPLR) {
                 ShowSevereError(state, "EIR FFHP: the minimum unloading ratio cannot be lower than the minimum part load ratio.");
                 errorsFound = true;
             }
@@ -3887,6 +3937,9 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                         fields, schemaProps, "maximum_ambient_temperature_for_crankcase_heater_operation");
                 }
                 thisAWHP.minimumPLR = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "minimum_part_load_ratio");
+                thisAWHP.flowMode = static_cast<DataPlant::FlowMode>(
+                    getEnumValue(DataPlant::FlowModeNamesUC,
+                                 Util::makeUPPER(state.dataInputProcessing->inputProcessor->getAlphaFieldValue(fields, schemaProps, "flow_mode"))));
 
                 // read heating/cooling specific fields
                 thisAWHP.EIRHPType = classToInput.thisType;
@@ -4148,7 +4201,7 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                     std::string const capFtName = Util::makeUPPER(fields.at(capFtFieldName).get<std::string>());
                     thisAWHP.ratedCapacity[i] = state.dataInputProcessing->inputProcessor->getRealFieldValue(
                         fields, schemaProps, std::format("rated_{}_capacity_at_speed_{}", modeKeyWord, i + 1));
-                    if (i != thisAWHP.numSpeeds - 1 && thisAWHP.ratedCapacity[i] == DataSizing::AutoSize) {
+                    if ((i != thisAWHP.numSpeeds - 1 || thisAWHP.boosterOn) && thisAWHP.ratedCapacity[i] == DataSizing::AutoSize) {
                         ShowSevereError(state,
                                         std::format("cannot autosize capacity below maximum speed (name={}, field={})",
                                                     thisAWHP.name,
@@ -4512,7 +4565,7 @@ void EIRFuelFiredHeatPump::report(EnergyPlusData &state)
     state.dataLoopNodes->Node(this->sourceSideNodes.outlet).Temp = this->sourceSideOutletTemp;
 }
 
-Real64 EIRFuelFiredHeatPump::getDynamicMaxCapacity(EnergyPlusData &state)
+Real64 EIRFuelFiredHeatPump::getDynamicMaxCapacity(EnergyPlusData &state, Real64 &minLoad, Real64 &optLoad)
 {
     // Source (air) side temperature variable
     auto &thisSourceSideInletNode = state.dataLoopNodes->Node(this->sourceSideNodes.inlet);
@@ -4544,7 +4597,10 @@ Real64 EIRFuelFiredHeatPump::getDynamicMaxCapacity(EnergyPlusData &state)
 
     // evaluate capacity modifier curve and determine load side heat transfer
     Real64 capacityModifierFuncTemp = Curve::CurveValue(state, this->capFuncTempCurveIndex, waterTempforCurve, oaTempforCurve);
-    return this->referenceCapacity * capacityModifierFuncTemp;
+    Real64 maxLoad = this->referenceCapacity * capacityModifierFuncTemp;
+    minLoad = maxLoad * this->minimumPLR;
+    optLoad = maxLoad;
+    return maxLoad;
 }
 
 void HeatPumpAirToWater::calcOpMode(EnergyPlus::EnergyPlusData &state, Real64 currentLoad, OperatingModeControlOptionMultipleUnit modeCalcMethod)
@@ -4577,8 +4633,9 @@ void HeatPumpAirToWater::calcOpMode(EnergyPlus::EnergyPlusData &state, Real64 cu
         auto capacityModifierFuncTemp = Curve::CurveValue(state, curveIndex, this->loadSideOutletTemp, this->sourceSideInletTemp);
         auto availableCapacityOneUnit = this->referenceCapacityOneUnit * capacityModifierFuncTemp;
 
+        auto companionCurveIndex = companionCoil.capFuncTempCurveIndices[companionCoil.numSpeeds - 1];
         auto companionCapacityModifierFuncTemp =
-            Curve::CurveValue(state, curveIndex, companionCoil.loadSideOutletTemp, companionCoil.sourceSideInletTemp);
+            Curve::CurveValue(state, companionCurveIndex, companionCoil.loadSideOutletTemp, companionCoil.sourceSideInletTemp);
         auto companionAvailableCapacityOneUnit = companionCoil.referenceCapacityOneUnit * companionCapacityModifierFuncTemp;
         if (this->OperationModeEMSOverrideOn) {
             if (this->OperationModeEMSOverrideValue > 0) {

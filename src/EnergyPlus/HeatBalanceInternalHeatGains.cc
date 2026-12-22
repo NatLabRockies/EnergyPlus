@@ -56,6 +56,12 @@
 
 namespace EnergyPlus {
 
+Real64 zoneInternalGainSpaceFraction(EnergyPlusData const &state, int const zoneNum, int const spaceNum)
+{
+    auto const &zone = state.dataHeatBal->Zone(zoneNum);
+    return zone.numSpaces > 1 ? state.dataHeatBal->space(spaceNum).FloorArea / zone.FloorArea : 1.0;
+}
+
 void SetupZoneInternalGain(EnergyPlusData &state,
                            int const ZoneNum,
                            std::string_view const cComponentName, // user unique name for device
@@ -71,14 +77,10 @@ void SetupZoneInternalGain(EnergyPlusData &state,
 )
 {
     // Distribute zone internal gain across all spaces in the zone weighted by floor area
-    Real64 gainFrac = 1.0;
     for (int spaceNum : state.dataHeatBal->Zone(ZoneNum).spaceIndexes) {
-        if (state.dataHeatBal->Zone(ZoneNum).numSpaces > 1) {
-            gainFrac = state.dataHeatBal->space(spaceNum).FloorArea / state.dataHeatBal->Zone(ZoneNum).FloorArea;
-        }
         SetupSpaceInternalGain(state,
                                spaceNum,
-                               gainFrac,
+                               zoneInternalGainSpaceFraction(state, ZoneNum, spaceNum),
                                cComponentName,
                                IntGainCompType,
                                ConvectionGainRate,
@@ -91,19 +93,19 @@ void SetupZoneInternalGain(EnergyPlusData &state,
                                RetNodeNum);
     }
 }
-void SetupSpaceInternalGain(EnergyPlusData &state,
-                            int const spaceNum,
-                            Real64 spaceGainFraction,              // Fraction of gain value assigned to this space
-                            std::string_view const cComponentName, // user unique name for device
-                            DataHeatBalance::IntGainType const IntGainCompType,
-                            Real64 *ConvectionGainRate, // pointer target for remote convection gain value to be accessed
-                            Real64 *ReturnAirConvectionGainRate,
-                            Real64 *ThermalRadiationGainRate, // pointer target for remote IR radiation gain value to be accessed
-                            Real64 *LatentGainRate,
-                            Real64 *ReturnAirLatentGainRate,
-                            Real64 *CarbonDioxideGainRate,
-                            Real64 *GenericContamGainRate,
-                            int RetNodeNum // for return air heat gains
+int SetupSpaceInternalGain(EnergyPlusData &state,
+                           int const spaceNum,
+                           Real64 spaceGainFraction,              // Fraction of gain value assigned to this space
+                           std::string_view const cComponentName, // user unique name for device
+                           DataHeatBalance::IntGainType const IntGainCompType,
+                           Real64 *ConvectionGainRate, // pointer target for remote convection gain value to be accessed
+                           Real64 *ReturnAirConvectionGainRate,
+                           Real64 *ThermalRadiationGainRate, // pointer target for remote IR radiation gain value to be accessed
+                           Real64 *LatentGainRate,
+                           Real64 *ReturnAirLatentGainRate,
+                           Real64 *CarbonDioxideGainRate,
+                           Real64 *GenericContamGainRate,
+                           int RetNodeNum // for return air heat gains
 )
 {
 
@@ -139,7 +141,7 @@ void SetupSpaceInternalGain(EnergyPlusData &state,
         ShowContinueError(state,
                           std::format("The duplicate object type = {}", DataHeatBalance::IntGainTypeNamesCC[static_cast<int>(IntGainCompType)]));
         ShowContinueError(state, "This internal gain will not be modeled, and the simulation continues");
-        return;
+        return 0;
     }
 
     if (thisIntGain.numberOfDevices == 0) {
@@ -202,6 +204,7 @@ void SetupSpaceInternalGain(EnergyPlusData &state,
         thisIntGain.device(thisIntGain.numberOfDevices).PtrGenericContamGainRate = &state.dataHeatBal->zeroPointerVal;
     }
     thisIntGain.device(thisIntGain.numberOfDevices).ReturnAirNodeNum = RetNodeNum;
+    return thisIntGain.numberOfDevices;
 }
 
 } // namespace EnergyPlus

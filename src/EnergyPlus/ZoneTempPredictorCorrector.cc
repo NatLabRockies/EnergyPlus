@@ -49,6 +49,7 @@
 #include <cmath>
 #include <format>
 #include <numeric>
+#include <span>
 #include <string>
 
 // ObjexxFCL Headers
@@ -327,8 +328,7 @@ void GetZoneAirSetPoints(EnergyPlusData &state)
     auto &s_ip = state.dataInputProcessing->inputProcessor;
 
     s_ipsc->cCurrentModuleObject = cZControlTypes(static_cast<int>(ZoneControlTypes::TStat));
-    // Update Num in state and make local convenience copy
-    int NumTStatStatements = state.dataZoneCtrls->NumTStatStatements = s_ip->getNumObjectsFound(state, s_ipsc->cCurrentModuleObject);
+    int NumTStatStatements = s_ip->getNumObjectsFound(state, s_ipsc->cCurrentModuleObject);
     TStatObjects.allocate(NumTStatStatements);
 
     // Pre-scan for use of Zone lists in TStat statements (i.e. Global application of TStat)
@@ -905,14 +905,12 @@ void GetZoneAirSetPoints(EnergyPlusData &state)
         }
         ComfortTStatObjects(Item).Name = s_ipsc->cAlphaArgs(1);
         if (Item1 > 0) {
-            ComfortTStatObjects(Item).ComfortControlledZoneStartPtr = state.dataZoneCtrls->NumComfortControlledZones + 1;
             ++state.dataZoneCtrls->NumComfortControlledZones;
             ComfortTStatObjects(Item).NumOfZones = 1;
             ComfortTStatObjects(Item).ZoneListActive = false;
             ComfortTStatObjects(Item).ZoneOrZoneListPtr = Item1;
         } else if (ZLItem > 0) {
             auto const &ZnList = state.dataHeatBal->ZoneList(ZLItem);
-            ComfortTStatObjects(Item).ComfortControlledZoneStartPtr = state.dataZoneCtrls->NumComfortControlledZones + 1;
             state.dataZoneCtrls->NumComfortControlledZones += ZnList.NumOfZones;
             ComfortTStatObjects(Item).NumOfZones = ZnList.NumOfZones;
             ComfortTStatObjects(Item).ZoneListActive = true;
@@ -1020,7 +1018,6 @@ void GetZoneAirSetPoints(EnergyPlusData &state)
                         ShowSevereInvalidKey(state, eoh, s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3));
                         ErrorsFound = true;
                     } else if (comfortZone.averageMethod == DataZoneControls::AverageMethod::SPE) {
-                        comfortZone.AverageObjectName = s_ipsc->cAlphaArgs(4);
                         if (Util::FindItem(s_ipsc->cAlphaArgs(4), state.dataHeatBal->People) == 0) {
                             ShowSevereItemNotFound(state, eoh, s_ipsc->cAlphaFieldNames(4), s_ipsc->cAlphaArgs(4));
                             ErrorsFound = true;
@@ -1947,13 +1944,11 @@ void GetZoneAirSetPoints(EnergyPlusData &state)
             ZLItem = Util::FindItemInList(s_ipsc->cAlphaArgs(2), ZoneList);
         }
         if (Item1 > 0) {
-            state.dataZoneCtrls->StagedTStatObjects(Item).StageControlledZoneStartPtr = s_ztpc->NumStageCtrZone + 1;
             ++s_ztpc->NumStageCtrZone;
             state.dataZoneCtrls->StagedTStatObjects(Item).NumOfZones = 1;
             state.dataZoneCtrls->StagedTStatObjects(Item).ZoneListActive = false;
             state.dataZoneCtrls->StagedTStatObjects(Item).ZoneOrZoneListPtr = Item1;
         } else if (ZLItem > 0) {
-            state.dataZoneCtrls->StagedTStatObjects(Item).TempControlledZoneStartPtr = s_ztpc->NumStageCtrZone + 1;
             s_ztpc->NumStageCtrZone += ZoneList(ZLItem).NumOfZones;
             state.dataZoneCtrls->StagedTStatObjects(Item).NumOfZones = ZoneList(ZLItem).NumOfZones;
             state.dataZoneCtrls->StagedTStatObjects(Item).ZoneListActive = true;
@@ -3910,7 +3905,7 @@ Real64 correctZoneAirTemps(EnergyPlusData &state,
         CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->zoneHeatBalance(zoneNum), state.dataHeatBal->ZnAirRpt(zoneNum));
         if (state.dataHeatBal->doSpaceHeatBalanceSimulation) {
             for (int spaceNum : thisZone.spaceIndexes) {
-                CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->spaceHeatBalance(spaceNum), state.dataHeatBal->spaceAirRpt(spaceNum));
+                CalcZoneComponentLoadSums(state, zoneNum, &s_ztpc->spaceHeatBalance(spaceNum), state.dataHeatBal->spaceAirRpt(spaceNum), spaceNum);
             }
         }
     }
@@ -4867,8 +4862,6 @@ void InverseModelTemperature(EnergyPlusData &state,
             Real64 CpAir = Psychrometrics::PsyCpAirFnW(state.dataEnvrn->OutHumRat);
             Real64 AirDensity = Psychrometrics::PsyRhoAirFnPbTdbW(
                 state, state.dataEnvrn->OutBaroPress, zone.OutDryBulbTemp, state.dataEnvrn->OutHumRat, RoutineNameInfiltration);
-            zone.delta_T = delta_T;
-
             // s4 - Set ACH to 0 when delta_T <= 0.5, add max and min limits to ach
             Real64 M_inf = 0.0;
             if (std::abs(delta_T) > 0.5) {
@@ -5471,7 +5464,8 @@ SumHATOutput SpaceHeatBalanceData::calcSumHAT(EnergyPlusData &state, int const z
 void CalcZoneComponentLoadSums(EnergyPlusData &state,
                                int ZoneNum, // Zone number
                                ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData *thisHB,
-                               DataHeatBalance::AirReportVars &thisAirRpt)
+                               DataHeatBalance::AirReportVars &thisAirRpt,
+                               int const reportSpaceNum)
 {
 
     // SUBROUTINE INFORMATION:
@@ -5509,15 +5503,6 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
 
     Real64 TimeStepSysSec = state.dataHVACGlobal->TimeStepSysSec;
 
-    // Sum all convective internal gains: SumIntGain
-    thisAirRpt.SumIntGains = InternalHeatGains::zoneSumAllInternalConvectionGains(state, ZoneNum);
-
-    // Add heat to return air if zonal system (no return air) or cycling system (return air frequently very
-    // low or zero)
-    if (thisZone.NoHeatToReturnAir) {
-        thisAirRpt.SumIntGains += InternalHeatGains::zoneSumAllReturnAirConvectionGains(state, ZoneNum, 0);
-    }
-
     // sum non-system air flow transfers between zones
     thisAirRpt.SumMCpDTzones = thisHB->MCPTM - thisHB->MCPM * thisHB->MAT; // but maybe it should be ZTAV(ZoneNum)
 
@@ -5538,20 +5523,18 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
         thisAirRpt.SumMCpDTzones = state.afn->exchangeData(ZoneNum).SumMMCpT - state.afn->exchangeData(ZoneNum).SumMMCp * thisHB->MAT;
     }
 
-    // Sum all system air flow: reusing how SumSysMCp, SumSysMCpT are calculated in CalcZoneSums
-    // Plenum and controlled zones have a different set of inlet nodes which must be calculated.
+    // Use the same supply nodes and airflow allocation as the zone or space temperature corrector.
+    bool const isSpaceControlled = reportSpaceNum > 0 && thisZone.IsControlled && state.dataZoneEquip->spaceEquipConfig(reportSpaceNum).IsControlled;
     Real64 QSensRate = 0.0;
     if (thisZone.IsControlled) {
-        auto &zoneEquipConfig = state.dataZoneEquip->ZoneEquipConfig(ZoneNum);
-        for (int NodeNum = 1; NodeNum <= zoneEquipConfig.NumInletNodes; ++NodeNum) {
-            // Get node conditions
-            Real64 const NodeTemp = state.dataLoopNodes->Node(zoneEquipConfig.InletNode(NodeNum)).Temp;
-            Real64 const MassFlowRate = state.dataLoopNodes->Node(zoneEquipConfig.InletNode(NodeNum)).MassFlowRate;
-            QSensRate = calcZoneSensibleOutput(MassFlowRate, NodeTemp, thisHB->MAT, thisHB->airHumRat);
-            thisAirRpt.SumMCpDTsystem += QSensRate;
+        auto const &equipConfig =
+            isSpaceControlled ? state.dataZoneEquip->spaceEquipConfig(reportSpaceNum) : state.dataZoneEquip->ZoneEquipConfig(ZoneNum);
+        for (int NodeNum = 1; NodeNum <= equipConfig.NumInletNodes; ++NodeNum) {
+            auto const &inlet = state.dataLoopNodes->Node(equipConfig.InletNode(NodeNum));
+            thisAirRpt.SumMCpDTsystem += calcZoneSensibleOutput(inlet.MassFlowRate, inlet.Temp, thisHB->MAT, thisHB->airHumRat);
 
-            if (zoneEquipConfig.InletNodeADUNum(NodeNum) > 0) {
-                auto &airDistUnit = state.dataDefineEquipment->AirDistUnit(zoneEquipConfig.InletNodeADUNum(NodeNum));
+            if (reportSpaceNum == 0 && equipConfig.InletNodeADUNum(NodeNum) > 0) {
+                auto &airDistUnit = state.dataDefineEquipment->AirDistUnit(equipConfig.InletNodeADUNum(NodeNum));
                 Real64 ADUHeatAddRate = calcZoneSensibleOutput(state.dataLoopNodes->Node(airDistUnit.OutletNodeNum).MassFlowRate,
                                                                state.dataLoopNodes->Node(airDistUnit.OutletNodeNum).Temp,
                                                                thisHB->MAT,
@@ -5610,12 +5593,29 @@ void CalcZoneComponentLoadSums(EnergyPlusData &state,
         }
     }
 
+    if (reportSpaceNum > 0) {
+        // Space heat balances use flow per zone copy. The zone total also feeds the building sensible heat summary.
+        thisAirRpt.SumMCpDTsystem /= thisZone.Multiplier * thisZone.ListMultiplier;
+        if (!isSpaceControlled) {
+            thisAirRpt.SumMCpDTsystem *= state.dataHeatBal->space(reportSpaceNum).fracZoneVolume;
+        }
+    }
+
     // non air system response.
     thisAirRpt.SumNonAirSystem =
         thisHB->NonAirSystemResponse + state.dataHeatBalFanSys->SumConvHTRadSys(ZoneNum) + state.dataHeatBalFanSys->SumConvPool(ZoneNum);
 
-    // Sum all surface convection: SumHA, SumHATsurf, SumHATref (and additional contributions to SumIntGain)
-    for (int spaceNum : state.dataHeatBal->Zone(ZoneNum).spaceIndexes) {
+    // Sum the internal and surface gains for the spaces included in this report.
+    std::span<const int> reportSpaces = thisZone.spaceIndexes;
+    if (reportSpaceNum > 0) {
+        reportSpaces = {&reportSpaceNum, 1};
+    }
+    for (int spaceNum : reportSpaces) {
+        thisAirRpt.SumIntGains += InternalHeatGains::spaceSumAllInternalConvectionGains(state, spaceNum);
+        if (thisZone.NoHeatToReturnAir) {
+            thisAirRpt.SumIntGains += InternalHeatGains::spaceSumAllReturnAirConvectionGains(state, spaceNum, 0);
+        }
+
         auto const &thisSpace = state.dataHeatBal->space(spaceNum);
         for (int SurfNum = thisSpace.HTSurfaceFirst; SurfNum <= thisSpace.HTSurfaceLast; ++SurfNum) {
 
@@ -6063,25 +6063,21 @@ void CalcZoneAirComfortSetPoints(EnergyPlusData &state)
         } break;
 
         case HVAC::SetptType::SingleHeat: {
-            zoneComfortControlsFanger.FangerType = (int)HVAC::SetptType::SingleHeat;
             zoneComfortControlsFanger.LowPMV = comfortZone.setpts[(int)HVAC::SetptType::SingleHeat].heatSetptSched->getCurrentVal();
             zoneComfortControlsFanger.HighPMV = -999.0;
         } break;
 
         case HVAC::SetptType::SingleCool: {
-            zoneComfortControlsFanger.FangerType = (int)HVAC::SetptType::SingleCool;
             zoneComfortControlsFanger.LowPMV = -999.0;
             zoneComfortControlsFanger.HighPMV = comfortZone.setpts[(int)HVAC::SetptType::SingleCool].coolSetptSched->getCurrentVal();
         } break;
 
         case HVAC::SetptType::SingleHeatCool: {
-            zoneComfortControlsFanger.FangerType = (int)HVAC::SetptType::SingleHeatCool;
             zoneComfortControlsFanger.LowPMV = zoneComfortControlsFanger.HighPMV =
                 comfortZone.setpts[(int)HVAC::SetptType::SingleHeatCool].coolSetptSched->getCurrentVal();
         } break;
 
         case HVAC::SetptType::DualHeatCool: {
-            zoneComfortControlsFanger.FangerType = (int)HVAC::SetptType::DualHeatCool;
             zoneComfortControlsFanger.LowPMV = comfortZone.setpts[(int)HVAC::SetptType::DualHeatCool].heatSetptSched->getCurrentVal();
             zoneComfortControlsFanger.HighPMV = comfortZone.setpts[(int)HVAC::SetptType::DualHeatCool].coolSetptSched->getCurrentVal();
             if (zoneComfortControlsFanger.LowPMV > zoneComfortControlsFanger.HighPMV) {

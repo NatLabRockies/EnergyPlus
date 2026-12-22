@@ -48,6 +48,9 @@
 #ifndef WaterUse_hh_INCLUDED
 #define WaterUse_hh_INCLUDED
 
+// C++ Headers
+#include <vector>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 
@@ -83,6 +86,18 @@ namespace WaterUse {
         Num
     };
 
+    // Physical characteristics from a WaterUse:Equipment:Definition, referenced by WaterUse:Equipment:Instance objects
+    struct WaterEquipmentDefinitionData
+    {
+        std::string Name;
+        Real64 PeakVolFlowRate = 0.0; // Peak volumetric flow rate (m3/s), before the instance Multiplier
+        Sched::Schedule *targetTempSched = nullptr;
+        Sched::Schedule *hotTempSched = nullptr;
+        Sched::Schedule *coldTempSched = nullptr;
+        Sched::Schedule *sensibleFracSched = nullptr;
+        Sched::Schedule *latentFracSched = nullptr;
+    };
+
     struct WaterEquipmentType
     {
         std::string Name; // Name of DHW
@@ -112,6 +127,7 @@ namespace WaterUse {
         int TargetCWTempErrorCount = 0;               // - counter for target water temp error
         int TargetCWTempErrIndex = 0;                 // - index to recurring error structure for target water temp
         int Zone = 0;                                 // Index for zone object
+        int spaceIndex = 0;                           // Index for space object, if a Space was entered (WaterUse:Equipment:Instance only)
         Sched::Schedule *sensibleFracSched = nullptr; // schedule object
         Real64 SensibleRate = 0.0;
         Real64 SensibleEnergy = 0.0;
@@ -172,6 +188,7 @@ namespace WaterUse {
         Real64 TankMassFlowRate = 0.0;  // Mass flow rate (kg/s)
         Real64 ColdMassFlowRate = 0.0;  // Mass flow rate (kg/s)  cold = mains + tank
         Real64 HotMassFlowRate = 0.0;   // Mass flow rate (kg/s)
+        Real64 PlantMassFlowRate = 0.0; // Actual mass flow rate through the plant branch (kg/s)
         Real64 TotalMassFlowRate = 0.0; // Mass flow rate (kg/s) total = cold + hot
         Real64 DrainMassFlowRate = 0.0;
         Real64 RecoveryMassFlowRate = 0.0;
@@ -190,6 +207,7 @@ namespace WaterUse {
         Real64 DrainTemp = 0.0;
         Real64 RecoveryTemp = 0.0;
         Real64 ReturnTemp = 0.0;
+        Real64 PlantReturnTemp = 0.0; // Plant outlet temperature after mixing in any bypass flow (C)
         Real64 WasteTemp = 0.0;
         Real64 TempError = 0.0;
         Real64 ColdVolume = 0.0;  // Water consumption (m3)
@@ -213,7 +231,7 @@ namespace WaterUse {
 
         void InitConnections(EnergyPlusData &state);
 
-        void CalcConnectionsFlowRates(EnergyPlusData &state, bool FirstHVACIteration);
+        void CalcConnectionsFlowRates(EnergyPlusData &state);
 
         void CalcConnectionsDrainTemp(EnergyPlusData &state);
 
@@ -232,9 +250,11 @@ namespace WaterUse {
         void FillPredefinedTable(EnergyPlusData &state);
     };
 
-    void SimulateWaterUse(EnergyPlusData &state, bool FirstHVACIteration);
+    void SimulateWaterUse(EnergyPlusData &state);
 
     void GetWaterUseInput(EnergyPlusData &state);
+
+    std::vector<WaterEquipmentDefinitionData> getWaterEquipmentDefinitions(EnergyPlusData &state, bool &ErrorsFound);
 
     void ReportStandAloneWaterUse(EnergyPlusData &state);
 

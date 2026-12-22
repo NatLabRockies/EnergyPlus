@@ -51,6 +51,7 @@
 #include <gtest/gtest.h>
 
 // C++ Headers
+#include <cmath>
 #include <memory>
 
 // EnergyPlus Headers
@@ -61,11 +62,51 @@
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/General.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
 
 using namespace EnergyPlus;
+
+TEST_F(EnergyPlusFixture, InverterFunctionOfPower_MinimumAndMaximumPowerOutput)
+{
+    std::string const idf_objects = delimited_string({
+        "ElectricLoadCenter:Inverter:FunctionOfPower,",
+        "  Test Inverter,            !- Name",
+        "  ,                         !- Availability Schedule Name",
+        "  ,                         !- Zone Name",
+        "  0.0,                      !- Radiative Fraction",
+        "  Constant Efficiency,      !- Efficiency Function of Power Curve Name",
+        "  1000.0,                   !- Rated Maximum Continuous Input Power",
+        "  0.0,                      !- Minimum Efficiency",
+        "  1.0,                      !- Maximum Efficiency",
+        "  200.0,                    !- Minimum Power Output",
+        "  400.0,                    !- Maximum Power Output",
+        "  0.0;                      !- Ancillary Power Consumed In Standby",
+
+        "Curve:Linear,",
+        "  Constant Efficiency,      !- Name",
+        "  0.5,                      !- Coefficient1 Constant",
+        "  0.0,                      !- Coefficient2 x",
+        "  0.0,                      !- Minimum Value of x",
+        "  1.0;                      !- Maximum Value of x",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    state->init_state(*state);
+    DCtoACInverter inverter(*state, "Test Inverter");
+
+    inverter.simulate(*state, 200.0);
+    EXPECT_DOUBLE_EQ(0.0, inverter.aCPowerOut());
+
+    inverter.simulate(*state, 600.0);
+    EXPECT_DOUBLE_EQ(300.0, inverter.aCPowerOut());
+
+    inverter.simulate(*state, 1000.0);
+    EXPECT_DOUBLE_EQ(400.0, inverter.aCPowerOut());
+}
 
 TEST_F(EnergyPlusFixture, ManageElectricPowerTest_BatteryDischargeTest)
 {
@@ -991,7 +1032,7 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Constructor)
         "  139,            !- Number of Cells in Series",
         "  8,              !- Number of Strings in Parallel",
         "  0.95,           !- Initial Fractional State of Charge",
-        "  ,               !- DC to DC Charging Efficiency",
+        "  ,               !- DC to DC Roundtrip Efficiency",
         "  100,            !- Battery Mass",
         "  0.75,           !- Battery Surface Area",
         "  1500,           !- Battery Specific Heat Capacity",
@@ -1006,7 +1047,7 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Constructor)
         "  139,            !- Number of Cells in Series",
         "  10,             !- Number of Strings in Parallel",
         "  0.5,            !- Initial Fractional State of Charge",
-        "  ,               !- DC to DC Charging Efficiency",
+        "  ,               !- DC to DC Roundtrip Efficiency",
         "  100,            !- Battery Mass",
         "  0.75,           !- Battery Surface Area",
         "  ,               !- Battery Specific Heat Capacity",
@@ -1057,7 +1098,7 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Simulate)
         "  139,            !- Number of Cells in Series",
         "  8,              !- Number of Strings in Parallel",
         "  0.95,           !- Initial Fractional State of Charge",
-        "  ,               !- DC to DC Charging Efficiency",
+        "  ,               !- DC to DC Roundtrip Efficiency",
         "  100,            !- Battery Mass",
         "  0.75,           !- Battery Surface Area",
         "  ,               !- Battery Specific Heat Capacity",
@@ -1091,16 +1132,19 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Simulate)
 
     state->dataHVACGlobal->SysTimeElapsed += state->dataHVACGlobal->TimeStepSys;
     powerDischarge = 0.0;
-    powerCharge = 5000.0;
+    Real64 constexpr requestedChargePower = 5000.0;
+    powerCharge = requestedChargePower;
     charging = true;
     discharging = false;
 
     battery.timeCheckAndUpdate(*state);
     battery.simulate(*state, powerCharge, powerDischarge, charging, discharging, socMax, socMin);
 
-    // Doesn't accept all the power, because the battery will be at capacity.
-    ASSERT_NEAR(battery.storedPower(), 3148.85, 0.1);
-    ASSERT_NEAR(battery.storedEnergy(), 2833963.14, 0.1);
+    // The battery reaches its SOC limit before accepting the full request. The round-trip efficiency
+    // defaults to 0.95, so the cell-side power is sqrt(0.95) times the accepted bus-side power.
+    ASSERT_LT(powerCharge, requestedChargePower);
+    ASSERT_NEAR(powerCharge * std::sqrt(0.95), battery.liIonCellChargePower(), 0.1);
+    ASSERT_NEAR(battery.storedEnergy(), powerCharge * state->dataHVACGlobal->TimeStepSysSec, 0.1);
     ASSERT_NEAR(battery.drawnPower(), 0.0, 0.1);
     ASSERT_NEAR(battery.drawnEnergy(), 0.0, 0.1);
     ASSERT_NEAR(battery.stateOfChargeFraction(), socMax, 0.01);
@@ -1124,6 +1168,117 @@ TEST_F(EnergyPlusFixture, Battery_LiIonNmc_Simulate)
     discharging = false;
     battery.simulate(*state, powerCharge, powerDischarge, charging, discharging, socMax, socMin);
     ASSERT_NEAR(battery.stateOfChargeFraction(), 0.95, 0.1);
+}
+
+TEST_F(EnergyPlusFixture, Battery_LiIonNmc_RoundtripEfficiency)
+{
+    std::string const idf_objects = delimited_string({
+        "ElectricLoadCenter:Storage:LiIonNMCBattery,",
+        "  Battery100,     !- Name",
+        "  ,               !- Availability Schedule Name",
+        "  ,               !- Zone Name",
+        "  0.0,            !- Radiative Fraction",
+        "  None,           !- Lifetime Model",
+        "  139,            !- Number of Cells in Series",
+        "  8,              !- Number of Strings in Parallel",
+        "  0.5,            !- Initial Fractional State of Charge",
+        "  1.0,            !- DC to DC Roundtrip Efficiency",
+        "  100,            !- Battery Mass",
+        "  0.75,           !- Battery Surface Area",
+        "  ,               !- Battery Specific Heat Capacity",
+        "  ;               !- Heat Transfer Coefficient Between Battery and Ambient",
+
+        "ElectricLoadCenter:Storage:LiIonNMCBattery,",
+        "  Battery64,      !- Name",
+        "  ,               !- Availability Schedule Name",
+        "  ,               !- Zone Name",
+        "  0.0,            !- Radiative Fraction",
+        "  None,           !- Lifetime Model",
+        "  139,            !- Number of Cells in Series",
+        "  8,              !- Number of Strings in Parallel",
+        "  0.5,            !- Initial Fractional State of Charge",
+        "  0.64,           !- DC to DC Roundtrip Efficiency",
+        "  100,            !- Battery Mass",
+        "  0.75,           !- Battery Surface Area",
+        "  ,               !- Battery Specific Heat Capacity",
+        "  ;               !- Heat Transfer Coefficient Between Battery and Ambient",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    state->dataHVACGlobal->TimeStepSys = 0.25;
+    state->dataHVACGlobal->TimeStepSysSec = state->dataHVACGlobal->TimeStepSys * Constant::rSecsInHour;
+    state->init_state(*state);
+    state->dataEnvrn->OutDryBulbTemp = 23.0;
+
+    ElectricStorage battery100{*state, "Battery100"};
+    ElectricStorage battery64{*state, "Battery64"};
+
+    Real64 constexpr roundtripEfficiency = 0.64;
+    Real64 const oneWayEfficiency = std::sqrt(roundtripEfficiency);
+    Real64 constexpr cellPower = 800.0;
+
+    // Both charging requests deliver the same power to the cells.
+    Real64 powerCharge100 = cellPower;
+    Real64 powerDischarge100 = 0.0;
+    bool charging100 = true;
+    bool discharging100 = false;
+    battery100.simulate(*state, powerCharge100, powerDischarge100, charging100, discharging100, 0.95, 0.1);
+
+    Real64 powerCharge64 = cellPower / oneWayEfficiency;
+    Real64 powerDischarge64 = 0.0;
+    bool charging64 = true;
+    bool discharging64 = false;
+    battery64.simulate(*state, powerCharge64, powerDischarge64, charging64, discharging64, 0.95, 0.1);
+
+    // The returned power and storedPower() are bus-side values used by load-center dispatch.
+    EXPECT_NEAR(cellPower, powerCharge100, 0.1);
+    EXPECT_NEAR(cellPower, battery100.storedPower(), 0.1);
+    EXPECT_NEAR(cellPower / oneWayEfficiency, powerCharge64, 0.1);
+    EXPECT_NEAR(cellPower / oneWayEfficiency, battery64.storedPower(), 0.1);
+
+    // The SSC battery model receives cell-side power after applying the one-way efficiency.
+    EXPECT_NEAR(cellPower, battery100.liIonCellChargePower(), 0.1);
+    EXPECT_NEAR(cellPower, battery64.liIonCellChargePower(), 0.1);
+    EXPECT_NEAR(battery100.stateOfChargeFraction(), battery64.stateOfChargeFraction(), 1.0e-9);
+
+    // With identical cell-side conditions, the difference in thermal loss is the DC-to-DC charging loss.
+    Real64 const powerChargeAccepted100 = battery100.storedPower();
+    Real64 const powerChargeAccepted64 = battery64.storedPower();
+    Real64 const expectedChargingConversionLoss = cellPower / oneWayEfficiency - cellPower;
+    EXPECT_NEAR(expectedChargingConversionLoss, battery64.storedPower() - battery64.liIonCellChargePower(), 0.1);
+    EXPECT_NEAR(expectedChargingConversionLoss, battery64.thermalLossRate() - battery100.thermalLossRate(), 0.1);
+
+    state->dataHVACGlobal->SysTimeElapsed += state->dataHVACGlobal->TimeStepSys;
+    battery100.timeCheckAndUpdate(*state);
+    battery64.timeCheckAndUpdate(*state);
+
+    // Request the same power from the cells; the 80% one-way converter delivers
+    // 80% of that power to the bus.
+    powerCharge100 = 0.0;
+    powerDischarge100 = cellPower;
+    charging100 = false;
+    discharging100 = true;
+    battery100.simulate(*state, powerCharge100, powerDischarge100, charging100, discharging100, 0.95, 0.1);
+
+    powerCharge64 = 0.0;
+    powerDischarge64 = cellPower * oneWayEfficiency;
+    charging64 = false;
+    discharging64 = true;
+    battery64.simulate(*state, powerCharge64, powerDischarge64, charging64, discharging64, 0.95, 0.1);
+
+    EXPECT_NEAR(cellPower, powerDischarge100, 0.1);
+    EXPECT_NEAR(cellPower, battery100.drawnPower(), 0.1);
+    EXPECT_NEAR(cellPower * oneWayEfficiency, powerDischarge64, 0.1);
+    EXPECT_NEAR(cellPower * oneWayEfficiency, battery64.drawnPower(), 0.1);
+    EXPECT_NEAR(battery100.stateOfChargeFraction(), battery64.stateOfChargeFraction(), 1.0e-9);
+
+    Real64 const expectedDischargingConversionLoss = cellPower - cellPower * oneWayEfficiency;
+    EXPECT_NEAR(expectedDischargingConversionLoss, battery100.drawnPower() - battery64.drawnPower(), 0.1);
+    EXPECT_NEAR(expectedDischargingConversionLoss, battery64.thermalLossRate() - battery100.thermalLossRate(), 0.1);
+
+    // Relative to the ideal converter, the bus-side discharge/charge ratio is the input round-trip efficiency.
+    Real64 const relativeRoundtripEfficiency = (battery64.drawnPower() / powerChargeAccepted64) / (battery100.drawnPower() / powerChargeAccepted100);
+    EXPECT_NEAR(roundtripEfficiency, relativeRoundtripEfficiency, 1.0e-9);
 }
 
 TEST_F(EnergyPlusFixture, Battery_checkUserEfficiencyInputTest)
@@ -1276,4 +1431,190 @@ TEST_F(EnergyPlusFixture, Battery_checkChargeDischargeVoltageCurves)
         "   **   ~~~   ** Charged fraction = 1.00, Charging voltage = 12.410 V, Discharging voltage = 12.600 V",
     });
     EXPECT_TRUE(compare_err_stream(error_string2, true));
+}
+
+namespace {
+
+// Registers an InteriorLights electricity output variable, which creates the ELECTRICITY:FACILITY and INTERIORLIGHTS:ELECTRICITY meters
+void setupLightsElectricityMeters(EnergyPlus::EnergyPlusData &state, Real64 &lightsEnergy)
+{
+    SetupOutputVariable(state,
+                        "Lights Electricity Energy",
+                        Constant::Units::J,
+                        lightsEnergy,
+                        OutputProcessor::TimeStepType::Zone,
+                        OutputProcessor::StoreType::Sum,
+                        "BOX LIGHTS",
+                        Constant::eResource::Electricity,
+                        OutputProcessor::Group::Building,
+                        OutputProcessor::EndUseCat::InteriorLights,
+                        "General");
+}
+
+std::vector<std::string> transformerPowerInFromGridIDF(std::string_view meterName)
+{
+    return {
+        "ElectricLoadCenter:Transformer,",
+        "  Transformer 1,                          !- Name",
+        "  CONSTANT-1.0,                           !- Availability Schedule Name",
+        "  PowerInFromGrid,                        !- Transformer Usage",
+        "  ,                                       !- Zone Name",
+        "  0,                                      !- Radiative Fraction",
+        "  15000,                                  !- Rated Capacity {VA}",
+        "  3,                                      !- Phase",
+        "  Aluminum,                               !- Conductor Material",
+        "  150,                                    !- Full Load Temperature Rise {C}",
+        "  0.1,                                    !- Fraction of Eddy Current Losses",
+        "  NominalEfficiency,                      !- Performance Input Method",
+        "  ,                                       !- Rated No Load Loss {W}",
+        "  ,                                       !- Rated Load Loss {W}",
+        "  0.98,                                   !- Nameplate Efficiency",
+        "  0.35,                                   !- Per Unit Load for Nameplate Efficiency",
+        "  75,                                     !- Reference Temperature for Nameplate Efficiency {C}",
+        "  ,                                       !- Per Unit Load for Maximum Efficiency",
+        "  Yes,                                    !- Consider Transformer Loss for Utility Cost",
+        std::format("  {};                                     !- Meter Name 1", meterName),
+    };
+}
+
+std::vector<std::string> loadCenterIDF(std::string_view genOperationScheme,
+                                       std::string_view demandMeterName,
+                                       std::string_view storageOperationScheme,
+                                       std::string_view storageTrackMeterName)
+{
+    return {
+        "ElectricLoadCenter:Distribution,",
+        "  Test Load Center,                        !- Name",
+        "  ,                                        !- Generator List Name",
+        std::format("  {},                                     !- Generator Operation Scheme Type", genOperationScheme),
+        "  ,                                        !- Generator Demand Limit Scheme Purchased Electric Demand Limit {W}",
+        "  ,                                        !- Generator Track Schedule Name Scheme Schedule Name",
+        std::format("  {},                                     !- Generator Track Meter Scheme Meter Name", demandMeterName),
+        "  AlternatingCurrent,                      !- Electrical Buss Type",
+        "  ,                                        !- Inverter Name",
+        "  ,                                        !- Electrical Storage Object Name",
+        "  ,                                        !- Transformer Object Name",
+        std::format("  {},                                     !- Storage Operation Scheme", storageOperationScheme),
+        std::format("  {};                                     !- Storage Control Track Meter Name", storageTrackMeterName),
+    };
+}
+
+} // namespace
+
+TEST_F(EnergyPlusFixture, ElectricTransformer_setupMeterIndices_ValidMeter)
+{
+    ASSERT_TRUE(process_idf(delimited_string(transformerPowerInFromGridIDF("InteriorLights:Electricity"))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+    ASSERT_NE(-1, GetMeterIndex(*state, "INTERIORLIGHTS:ELECTRICITY"));
+
+    ElectricTransformer transformer(*state, "TRANSFORMER 1");
+    EXPECT_NO_THROW(transformer.setupMeterIndices(*state));
+    EXPECT_TRUE(compare_err_stream(""));
+}
+
+TEST_F(EnergyPlusFixture, ElectricTransformer_setupMeterIndices_MeterNotFound)
+{
+    // #11872: a PowerInFromGrid transformer wired to a meter that does not exist must fatal with an input error, not segfault
+    ASSERT_TRUE(process_idf(delimited_string(transformerPowerInFromGridIDF("No_Such_Meter"))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+    ASSERT_EQ(-1, GetMeterIndex(*state, "NO_SUCH_METER"));
+
+    ElectricTransformer transformer(*state, "TRANSFORMER 1");
+    EXPECT_THROW(transformer.setupMeterIndices(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("NO_SUCH_METER, item not found", false));
+    EXPECT_TRUE(compare_err_stream_substring("ElectricLoadCenter:Transformer = TRANSFORMER 1"));
+}
+
+TEST_F(EnergyPlusFixture, ElectricTransformer_setupMeterIndices_EmptyCustomMeter)
+{
+    // #11872 - a PowerInFromGrid transformer wired to a Meter:Custom that was never created because none of its items resolved
+    // must fatal not segfault
+    std::vector<std::string> idf_lines = transformerPowerInFromGridIDF("Empty_Custom_Meter");
+    idf_lines.insert(idf_lines.end(),
+                     {
+                         "Meter:Custom,",
+                         "  Empty_Custom_Meter,      !- Name",
+                         "  Electricity,             !- Resource Type",
+                         "  ,                        !- Key Name 1",
+                         "  Removed_EMS_Variable;    !- Output Variable or Meter Name 1",
+                     });
+    ASSERT_TRUE(process_idf(delimited_string(idf_lines)));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+
+    bool errorsFound = false;
+    OutputProcessor::GetCustomMeterInput(*state, errorsFound);
+    EXPECT_FALSE(errorsFound);
+    ASSERT_EQ(-1, GetMeterIndex(*state, "EMPTY_CUSTOM_METER"));
+    EXPECT_TRUE(compare_err_stream_substring("no items assigned", false));
+
+    ElectricTransformer transformer(*state, "TRANSFORMER 1");
+    EXPECT_THROW(transformer.setupMeterIndices(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("EMPTY_CUSTOM_METER, item not found"));
+}
+
+TEST_F(EnergyPlusFixture, ElectPowerLoadCenter_setupLoadCenterMeterIndices_DemandMeterNotFound)
+{
+    // #11872 - GetMeterIndex returns -1 when not found: a missing TrackMeter demand meter must fatal
+    ASSERT_TRUE(process_idf(delimited_string(loadCenterIDF("TrackMeter", "No_Such_Meter", "", ""))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    EXPECT_THROW(loadCenter.setupLoadCenterMeterIndices(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Did not find Meter named: NO_SUCH_METER"));
+}
+
+TEST_F(EnergyPlusFixture, ElectPowerLoadCenter_setupLoadCenterMeterIndices_DemandMeterAtIndexZero)
+{
+    // #11872 - Meter indices are 0-based: a TrackMeter demand meter at index 0 is valid and must not fatal
+    ASSERT_TRUE(process_idf(delimited_string(loadCenterIDF("TrackMeter", "Electricity:Facility", "", ""))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+    ASSERT_EQ(0, GetMeterIndex(*state, "ELECTRICITY:FACILITY"));
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    EXPECT_NO_THROW(loadCenter.setupLoadCenterMeterIndices(*state));
+    EXPECT_TRUE(compare_err_stream(""));
+}
+
+TEST_F(EnergyPlusFixture, ElectPowerLoadCenter_setupLoadCenterMeterIndices_StorageTrackMeterNotFound)
+{
+    // #11872 - GetMeterIndex returns -1 when not found: a missing storage track meter must fatal
+    ASSERT_TRUE(process_idf(delimited_string(loadCenterIDF("Baseload", "", "TrackMeterDemandStoreExcessOnSite", "No_Such_Meter"))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    EXPECT_THROW(loadCenter.setupLoadCenterMeterIndices(*state), std::runtime_error);
+    EXPECT_TRUE(compare_err_stream_substring("Did not find Meter named: NO_SUCH_METER"));
+}
+
+TEST_F(EnergyPlusFixture, ElectPowerLoadCenter_setupLoadCenterMeterIndices_StorageTrackMeterAtIndexZero)
+{
+    // #11872 - Meter indices are 0-based: a storage track meter at index 0 is valid and must not fatal
+    ASSERT_TRUE(process_idf(delimited_string(loadCenterIDF("Baseload", "", "TrackMeterDemandStoreExcessOnSite", "Electricity:Facility"))));
+    state->init_state(*state);
+
+    Real64 lightsEnergy = 0.0;
+    setupLightsElectricityMeters(*state, lightsEnergy);
+    ASSERT_EQ(0, GetMeterIndex(*state, "ELECTRICITY:FACILITY"));
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    EXPECT_NO_THROW(loadCenter.setupLoadCenterMeterIndices(*state));
+    EXPECT_TRUE(compare_err_stream(""));
 }

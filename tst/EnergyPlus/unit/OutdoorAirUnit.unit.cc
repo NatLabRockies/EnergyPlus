@@ -511,8 +511,10 @@ TEST_F(EnergyPlusFixture, OutdoorAirUnit_WaterCoolingCoilAutoSizeTest)
         "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "    0.50,                    !- Fan Total Efficiency",
         "    ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "    ,                        !- Night Ventilation Mode Pressure Rise",
-        "    ,                        !- Night Ventilation Mode Flow Fraction",
+        "    ,                        !- Night Ventilation Mode Motor Efficiency",
+        "    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "    ,                        !- Motor Loss Zone Name",
         "    ,                        !- Motor Loss Radiative Fraction ",
         "    ,                        !- End-Use Subcategory",
@@ -537,8 +539,10 @@ TEST_F(EnergyPlusFixture, OutdoorAirUnit_WaterCoolingCoilAutoSizeTest)
         "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "    0.50,                    !- Fan Total Efficiency",
         "    ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "    ,                        !- Night Ventilation Mode Pressure Rise",
-        "    ,                        !- Night Ventilation Mode Flow Fraction",
+        "    ,                        !- Night Ventilation Mode Motor Efficiency",
+        "    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "    ,                        !- Motor Loss Zone Name",
         "    ,                        !- Motor Loss Radiative Fraction ",
         "    ,                        !- End-Use Subcategory",
@@ -697,8 +701,8 @@ TEST_F(EnergyPlusFixture, OutdoorAirUnit_WaterCoolingCoilAutoSizeTest)
     Real64 rho = state->dataPlnt->PlantLoop(1).glycol->getDensity(*state, Constant::CWInitConvTemp, " ");
     Real64 DesCoolingCoilWaterVolFlowRate = DesWaterCoolingCoilLoad / (CoilDesWaterDeltaT * Cp * rho);
     // check water coil water flow rate calc
-    EXPECT_EQ(DesWaterCoolingCoilLoad, state->dataWaterCoils->WaterCoil(1).DesWaterCoolingCoilRate);
-    EXPECT_EQ(DesCoolingCoilWaterVolFlowRate, state->dataWaterCoils->WaterCoil(1).MaxWaterVolFlowRate);
+    EXPECT_DOUBLE_EQ(DesWaterCoolingCoilLoad, state->dataWaterCoils->WaterCoil(1).DesWaterCoolingCoilRate);
+    EXPECT_DOUBLE_EQ(DesCoolingCoilWaterVolFlowRate, state->dataWaterCoils->WaterCoil(1).MaxWaterVolFlowRate);
 }
 
 TEST_F(EnergyPlusFixture, OutdoorAirUnit_SteamHeatingCoilAutoSizeTest)
@@ -822,8 +826,10 @@ TEST_F(EnergyPlusFixture, OutdoorAirUnit_SteamHeatingCoilAutoSizeTest)
         "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "    0.50,                    !- Fan Total Efficiency",
         "    ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "    ,                        !- Night Ventilation Mode Pressure Rise",
-        "    ,                        !- Night Ventilation Mode Flow Fraction",
+        "    ,                        !- Night Ventilation Mode Motor Efficiency",
+        "    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "    ,                        !- Motor Loss Zone Name",
         "    ,                        !- Motor Loss Radiative Fraction ",
         "    ,                        !- End-Use Subcategory",
@@ -848,8 +854,10 @@ TEST_F(EnergyPlusFixture, OutdoorAirUnit_SteamHeatingCoilAutoSizeTest)
         "    ,                        !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "    0.50,                    !- Fan Total Efficiency",
         "    ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "    ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "    ,                        !- Night Ventilation Mode Pressure Rise",
-        "    ,                        !- Night Ventilation Mode Flow Fraction",
+        "    ,                        !- Night Ventilation Mode Motor Efficiency",
+        "    ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "    ,                        !- Motor Loss Zone Name",
         "    ,                        !- Motor Loss Radiative Fraction ",
         "    ,                        !- End-Use Subcategory",

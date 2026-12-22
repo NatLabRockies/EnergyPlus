@@ -824,6 +824,10 @@ int AssignReverseConstructionNumber(EnergyPlusData &state,
 
     auto &thisConstruct = state.dataConstruction->Construct(ConstrNum);
     thisConstruct.IsUsed = true;
+    // An air boundary has no layers to reverse. Matching on (no) layers would return the first air boundary, which may have different mixing settings
+    if (thisConstruct.TypeIsAirBoundary) {
+        return ConstrNum;
+    }
     int nLayer = 0;
     state.dataConstruction->LayerPoint = 0;
     for (int Loop = thisConstruct.TotLayers; Loop >= 1; --Loop) {

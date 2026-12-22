@@ -293,7 +293,7 @@ TEST_F(EnergyPlusFixture, ParallelPIUTest1)
     state->dataHVACGlobal->TurnFansOn = true;
     PoweredInductionUnits::CalcParallelPIU(*state, SysNum, ZoneNum, ZoneNodeNum, FirstHVACIteration);
     EXPECT_EQ(SecMaxMassFlow, state->dataLoopNodes->Node(SecNodeNum).MassFlowRate);
-    EXPECT_EQ(0.2, state->dataPowerInductionUnits->PIU(SysNum).PriDamperPosition);
+    EXPECT_DOUBLE_EQ(0.2, state->dataPowerInductionUnits->PIU(SysNum).PriDamperPosition);
 
     // Seventh test - Heating load TurnFansOn is true, yes primary flow - expecting secondary flow
     state->dataLoopNodes->Node(PriNodeNum).MassFlowRate = state->dataPowerInductionUnits->PIU(SysNum).MaxPriAirMassFlow;
@@ -304,7 +304,7 @@ TEST_F(EnergyPlusFixture, ParallelPIUTest1)
     state->dataHVACGlobal->TurnFansOn = true;
     PoweredInductionUnits::CalcParallelPIU(*state, SysNum, ZoneNum, ZoneNodeNum, FirstHVACIteration);
     EXPECT_EQ(SecMaxMassFlow, state->dataLoopNodes->Node(SecNodeNum).MassFlowRate);
-    EXPECT_EQ(0.2, state->dataPowerInductionUnits->PIU(SysNum).PriDamperPosition);
+    EXPECT_DOUBLE_EQ(0.2, state->dataPowerInductionUnits->PIU(SysNum).PriDamperPosition);
 
     // Eighth test - Cooling load TurnFansOn is true, yes primary flow - expecting secondary flow
     state->dataLoopNodes->Node(PriNodeNum).MassFlowRate = state->dataPowerInductionUnits->PIU(SysNum).MaxPriAirMassFlow;
@@ -1325,8 +1325,10 @@ TEST_F(EnergyPlusFixture, PIU_InducedAir_Plenums)
         "  1.66667,                                !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.7,                                    !- Fan Total Efficiency",
         "  ,                                       !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                                       !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                                       !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                                       !- Night Ventilation Mode Flow Fraction",
+        "  ,                                       !- Night Ventilation Mode Motor Efficiency",
+        "  ,                                       !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                                       !- Motor Loss Zone Name",
         "  0,                                      !- Motor Loss Radiative Fraction",
         "  General,                                !- End-Use Subcategory",

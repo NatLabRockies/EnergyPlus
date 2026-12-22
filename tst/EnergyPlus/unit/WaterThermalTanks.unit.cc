@@ -2878,7 +2878,7 @@ TEST_F(EnergyPlusFixture, DesuperheaterTimeAdvanceCheck)
     EXPECT_EQ(state->dataLoopNodes->Node(Desuperheater.WaterInletNode).Temp, 50);
     EXPECT_EQ(Tank.SavedTankTemp, 50);
     // No loss no source, Tank temperature supposed to be 50
-    EXPECT_EQ(Tank.TankTemp, 50);
+    EXPECT_DOUBLE_EQ(Tank.TankTemp, 50);
 
     // Assumed next iteration with FirstHVAC condition not changed
     state->dataHeatBal->HeatReclaimDXCoil(DXNum).AvailCapacity = 500;
@@ -4906,8 +4906,10 @@ TEST_F(EnergyPlusFixture, HPWH_Both_Pumped_and_Wrapped_InputProcessing)
         "  1.66667,                 !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.7,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  0,                       !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",
@@ -5123,8 +5125,10 @@ TEST_F(EnergyPlusFixture, HPWH_Both_Pumped_and_Wrapped_InputProcessing)
         "  1.66667,                 !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.7,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  0,                       !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",
@@ -5650,8 +5654,10 @@ TEST_F(EnergyPlusFixture, HPWH_Wrapped_Stratified_Simultaneous)
         "  1.66667,                 !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.7,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  0,                       !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",
@@ -5947,8 +5953,10 @@ TEST_F(EnergyPlusFixture, HPWH_Pumped_Stratified_Simultaneous)
         "  1.66667,                 !- Electric Power Per Unit Flow Rate Per Unit Pressure {W/((m3/s)-Pa)}",
         "  0.7,                     !- Fan Total Efficiency",
         "  ,                        !- Electric Power Function of Flow Fraction Curve Name",
+        "  ,                        !- Night Ventilation Mode Fan Total Efficiency",
         "  ,                        !- Night Ventilation Mode Pressure Rise {Pa}",
-        "  ,                        !- Night Ventilation Mode Flow Fraction",
+        "  ,                        !- Night Ventilation Mode Motor Efficiency",
+        "  ,                        !- Night Ventilation Mode Motor In Air Stream Fraction",
         "  ,                        !- Motor Loss Zone Name",
         "  0,                       !- Motor Loss Radiative Fraction",
         "  General,                 !- End-Use Subcategory",

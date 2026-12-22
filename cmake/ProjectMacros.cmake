@@ -68,13 +68,15 @@ endmacro()
 # ANNUAL_SIMULATION force annual simulation
 # EXPECT_FATAL Expect simulation to fail
 # PERFORMANCE Tag test as performance analysis
-# COST <integer> Cost of this simulation relative to other simulations.
+# COST <integer> Cost of this simulation in non-Debug configurations (roughly its duration in seconds).
 #                Higher cost simulations run earlier in an attempt to enhance
 #                test parallelization and reduce overall test run time.
+# DEBUG_COST <integer> Same as COST, for the Debug configuration. COST does not apply to Debug.
+# Both are maintained by scripts/dev/adjust_ctests_costs.py from measured CTestCostData.txt files.
 
 function(ADD_SIMULATION_TEST)
   set(options ANNUAL_SIMULATION DESIGN_DAY_ONLY EXPECT_FATAL PERFORMANCE)
-  set(oneValueArgs IDF_FILE EPW_FILE COST)
+  set(oneValueArgs IDF_FILE EPW_FILE COST DEBUG_COST)
   set(multiValueArgs ENERGYPLUS_FLAGS)
   # CMake Parse Arguments: will set the value of variables starting with 'ADD_SIM_TEST_', eg: 'ADD_SIM_TEST_IDF_FILE'
   cmake_parse_arguments(ADD_SIM_TEST "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -88,24 +90,19 @@ function(ADD_SIMULATION_TEST)
     set(ANNUAL_SIMULATION false)
   endif()
 
-  # Note JM 2018-11-23: -r means "Call ReadVarEso", which unless you actually have BUILD_FORTRAN=TRUE shouldn't exist
+  # -r means "Call ReadVarsESO".
   if(ANNUAL_SIMULATION)
     set(ENERGYPLUS_FLAGS "${ADD_SIM_TEST_ENERGYPLUS_FLAGS} -a")
   else()
     set(ENERGYPLUS_FLAGS "${ADD_SIM_TEST_ENERGYPLUS_FLAGS} -D")
   endif()
 
-  # Add -r flag if BUILD_FORTRAN is on, regardless of whether we run regression/performance tests
-  # So that it'll produce the CSV output automatically for convenience
+  # Ask EnergyPlus to produce CSV output when the Fortran ReadVarsESO executable is available.
   if(BUILD_FORTRAN)
     set(ENERGYPLUS_FLAGS "${ENERGYPLUS_FLAGS} -r")
-  else()
-    # Now, if you don't have BUILD_FORTRAN, but you actually need that because of regression/performance testing, we issue messages
-
-    if(ADD_SIM_TEST_PERFORMANCE)
-      # For performance testing, it's more problematic, because that'll cut on the ReadVarEso time
-      message(WARNING "Will not be able to call ReadVarEso unless BUILD_FORTRAN=TRUE, skipping flag -r.")
-    endif()
+  elseif(ADD_SIM_TEST_PERFORMANCE)
+    # For performance testing, changing whether ReadVarsESO is included changes the measured time.
+    message(WARNING "BUILD_FORTRAN=OFF, skipping automatic ReadVarsESO execution.")
   endif()
 
   get_filename_component(IDF_NAME "${ADD_SIM_TEST_IDF_FILE}" NAME_WE)
@@ -140,8 +137,14 @@ function(ADD_SIMULATION_TEST)
       -DPERF=${PERF} -DPython_EXECUTABLE=${Python_EXECUTABLE}
       -P ${PROJECT_SOURCE_DIR}/cmake/RunSimulation.cmake)
 
-  if(ADD_SIM_TEST_COST AND NOT ADD_SIM_TEST_COST STREQUAL "")
-    set_tests_properties("${TEST_CATEGORY}.${IDF_NAME}" PROPERTIES COST ${ADD_SIM_TEST_COST})
+  if(ADD_SIM_TEST_COST OR ADD_SIM_TEST_DEBUG_COST)
+    if(NOT ADD_SIM_TEST_COST)
+      set(ADD_SIM_TEST_COST 0)
+    endif()
+    if(NOT ADD_SIM_TEST_DEBUG_COST)
+      set(ADD_SIM_TEST_DEBUG_COST 0)
+    endif()
+    set_tests_properties("${TEST_CATEGORY}.${IDF_NAME}" PROPERTIES COST "$<IF:$<CONFIG:Debug>,${ADD_SIM_TEST_DEBUG_COST},${ADD_SIM_TEST_COST}>")
   endif()
 
   # Added the expect_fatal here to detect files that are expected to fatal error properly

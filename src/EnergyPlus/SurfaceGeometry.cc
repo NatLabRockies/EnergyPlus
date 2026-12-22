@@ -128,6 +128,8 @@ namespace SurfaceGeometry {
         state.dataSurface->SurfWinFrameQRadInAbs.dimension(NumSurfaces, 0);
         state.dataSurface->SurfWinDividerQRadOutAbs.dimension(NumSurfaces, 0);
         state.dataSurface->SurfWinDividerQRadInAbs.dimension(NumSurfaces, 0);
+        state.dataSurface->SurfWinFrameNetLWInPerArea.dimension(NumSurfaces, 0);
+        state.dataSurface->SurfWinDividerNetLWInPerArea.dimension(NumSurfaces, 0);
         state.dataSurface->SurfWinExtBeamAbsByShade.dimension(NumSurfaces, 0);
         state.dataSurface->SurfWinExtDiffAbsByShade.dimension(NumSurfaces, 0);
         state.dataSurface->SurfWinIntBeamAbsByShade.dimension(NumSurfaces, 0);
@@ -402,8 +404,6 @@ namespace SurfaceGeometry {
                     (thisSurface.Class != SurfaceClass::TDD_Dome)) {
                     thisZone.ExtWindowArea += thisSurface.GrossArea;
                     thisSpace.extWindowArea += thisSurface.GrossArea;
-                    thisZone.ExtWindowArea_Multiplied =
-                        thisZone.ExtWindowArea + thisSurface.GrossArea * thisSurface.Multiplier * thisZone.Multiplier * thisZone.ListMultiplier;
                     if (DetailedWWR) {
                         print(state.files.debug,
                               "{},Window,{:.2f},{:.1f}\n",
@@ -817,9 +817,6 @@ namespace SurfaceGeometry {
         // Allocation is dependent on the user input file.
 
         state.dataSurface->ShadeV.allocate(state.dataSurface->TotSurfaces);
-        for (auto &e : state.dataSurface->ShadeV) {
-            e.NVert = 0;
-        }
         // Individual components (XV,YV,ZV) allocated in routine ProcessSurfaceVertices
         state.dataSurface->X0.dimension(state.dataSurface->TotSurfaces, 0.0);
         state.dataSurface->Y0.dimension(state.dataSurface->TotSurfaces, 0.0);
@@ -1440,6 +1437,135 @@ namespace SurfaceGeometry {
 
         CreateMissingSpaces(state, state.dataSurfaceGeometry->SurfaceTmp);
 
+        // Resolve inherited construction assignments for surfaces with no explicit construction assigned.
+        // Done before reordering, so a surface that inherits a Construction:AirBoundary is grouped like an explicit one. Spaces are
+        // all assigned (CreateMissingSpaces), and the "iz-" surfaces exist, so the adjacent surface is found by ExtBoundCondName.
+        //
+        // This is done in two passes so that resolving one surface's construction can never be mistaken for
+        // a hard-assigned value when its still-unresolved interzone neighbor is looked at later in the same
+        // pass (resolveConstructionWithSearchDistance treats Surface.Construction != 0 as "hard assigned").
+        // Mirrors the side-effect-free query used by OpenStudio's Surface_Impl::constructionWithSearchDistance().
+        {
+            auto &surfacesTmp = state.dataSurfaceGeometry->SurfaceTmp;
+            int const totSurfaces = state.dataSurface->TotSurfaces;
+
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                auto &surfTemp = surfacesTmp(SurfNum);
+                // Subsurface resolution switches on OriginalClass. Class is unchanged until OriginalClass is set again after reordering.
+                surfTemp.OriginalClass = surfTemp.Class;
+            }
+
+            // Adjacent surface index in SurfaceTmp: the surface itself if adiabatic, 0 if none
+            std::vector<int> adjSurfNums(totSurfaces + 1, 0);
+            std::vector<int> resolvedConstrNum(totSurfaces + 1, 0);
+            std::vector<ConstructionAssignments::SearchDistanceType> resolvedSource(totSurfaces + 1,
+                                                                                    ConstructionAssignments::SearchDistanceType::Invalid);
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                auto const &surfTemp = surfacesTmp(SurfNum);
+                if (!surfTemp.HeatTransSurf || surfTemp.Construction != 0) {
+                    continue;
+                }
+                if (surfTemp.ExtBoundCond == unreconciledZoneSurface && not_blank(surfTemp.ExtBoundCondName)) {
+                    adjSurfNums[SurfNum] = (surfTemp.ExtBoundCondName == surfTemp.Name)
+                                               ? SurfNum
+                                               : Util::FindItemInList(surfTemp.ExtBoundCondName, surfacesTmp, totSurfaces);
+                }
+                DataSurfaces::SurfaceData const *otherSurface = (adjSurfNums[SurfNum] > 0) ? &surfacesTmp(adjSurfNums[SurfNum]) : nullptr;
+                ConstructionAssignments::ConstructionWithSearchDistance const cwsd =
+                    ConstructionAssignments::resolveConstructionWithSearchDistance(state, surfTemp, otherSurface, SurfError);
+                resolvedConstrNum[SurfNum] = cwsd.constructionNum;
+                resolvedSource[SurfNum] = cwsd.searchDistance;
+            }
+
+            // If both sides of an interzone pair were auto-resolved to the identical (non-reversed)
+            // construction, mirror OpenStudio's ForwardTranslator::resolveMatchedSurfaceConstructionConflicts:
+            // give one side (the alphabetically-later name, for repeatability) a generated reverse-layer
+            // construction instead, so the two sides aren't physically inconsistent with each other.
+            std::vector<bool> pairHandled(totSurfaces + 1, false);
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                if (resolvedConstrNum[SurfNum] == 0 || pairHandled[SurfNum]) {
+                    continue;
+                }
+                int const adjSurfNum = adjSurfNums[SurfNum];
+                if (adjSurfNum <= 0 || adjSurfNum == SurfNum) {
+                    continue;
+                }
+                pairHandled[SurfNum] = true;
+                pairHandled[adjSurfNum] = true;
+                if (resolvedConstrNum[adjSurfNum] != resolvedConstrNum[SurfNum]) {
+                    continue;
+                }
+                int &laterSideConstrNum =
+                    (surfacesTmp(SurfNum).Name > surfacesTmp(adjSurfNum).Name) ? resolvedConstrNum[SurfNum] : resolvedConstrNum[adjSurfNum];
+                laterSideConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, laterSideConstrNum, SurfError);
+            }
+
+            for (int SurfNum = 1; SurfNum <= totSurfaces; ++SurfNum) {
+                if (resolvedConstrNum[SurfNum] == 0) {
+                    continue;
+                }
+                auto &surfTemp = surfacesTmp(SurfNum);
+                surfTemp.Construction = resolvedConstrNum[SurfNum];
+                surfTemp.ConstructionStoredInputValue = resolvedConstrNum[SurfNum];
+                surfTemp.ConstructionAssignmentSource = resolvedSource[SurfNum];
+                state.dataConstruction->Construct(surfTemp.Construction).IsUsed = true;
+            }
+        }
+
+        // Reject air boundaries on internal mass and on base surfaces with subsurfaces before reordering.
+        // Otherwise the internal mass or subsurfaces would be missing from AllSurfaceListReportOrder.
+        {
+            auto const &surfacesTmp = state.dataSurfaceGeometry->SurfaceTmp;
+            bool airBoundaryErrors = false;
+            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
+                auto const &surfTemp = surfacesTmp(SurfNum);
+                bool const isInternalMass = surfTemp.Class == SurfaceClass::IntMass;
+                if (surfTemp.BaseSurf <= 0 || (surfTemp.BaseSurf == SurfNum && !isInternalMass)) {
+                    continue;
+                }
+                auto const &baseSurf = surfacesTmp(surfTemp.BaseSurf);
+                if (baseSurf.Construction <= 0 || !state.dataConstruction->Construct(baseSurf.Construction).TypeIsAirBoundary) {
+                    continue;
+                }
+                airBoundaryErrors = true;
+                auto const &constructionName = state.dataConstruction->Construct(baseSurf.Construction).Name;
+                if (isInternalMass) {
+                    ShowSevereError(
+                        state,
+                        std::format(
+                            R"({}InternalMass="{}" cannot use Construction:AirBoundary="{}".)", RoutineName, surfTemp.Name, constructionName));
+                } else {
+                    ShowSevereError(state,
+                                    std::format(R"({}Subsurface="{}" is on base surface="{}", which has Construction:AirBoundary="{}".)",
+                                                RoutineName,
+                                                surfTemp.Name,
+                                                baseSurf.Name,
+                                                constructionName));
+                }
+                // Inherited constructions have a source, input ones are still Invalid here
+                switch (baseSurf.ConstructionAssignmentSource) {
+                case ConstructionAssignments::SearchDistanceType::Space:
+                    ShowContinueError(state, "The air boundary is inherited from the Space ConstructionAssignmentSet.");
+                    break;
+                case ConstructionAssignments::SearchDistanceType::Building:
+                    ShowContinueError(state, "The air boundary is inherited from the Building ConstructionAssignmentSet.");
+                    break;
+                case ConstructionAssignments::SearchDistanceType::Explicit:
+                    ShowContinueError(state,
+                                      std::format(R"(The air boundary is inherited from the adjacent surface="{}".)", baseSurf.ExtBoundCondName));
+                    break;
+                default:
+                    break;
+                }
+                if (!isInternalMass) {
+                    ShowContinueError(state, "A base surface with Construction:AirBoundary cannot hold subsurfaces.");
+                }
+            }
+            if (airBoundaryErrors) {
+                ShowFatalError(state, std::format("{}Errors discovered, program terminates.", RoutineName));
+            }
+        }
+
         // Old SurfNum to New SurfNum
         // Old = order in state.dataSurfaceGeometry->SurfaceTmp
         // New = order in state.dataSurface->Surface
@@ -1832,6 +1958,18 @@ namespace SurfaceGeometry {
                             int ConstrNum = state.dataSurface->Surface(SurfNum).Construction;
                             int ConstrNumFound = state.dataSurface->Surface(Found).Construction;
                             if (ConstrNum <= 0 || ConstrNumFound <= 0) {
+                                continue;
+                            }
+                            // Inherited constructions used to be resolved after reconciliation, so these pairs were skipped by the check above.
+                            // Keep skipping them: a construction from a ConstructionAssignmentSet has a ConstructionAssignmentSource (Explicit if
+                            // it took its neighbor's), while an input construction stays Invalid until marked Explicit after reconciliation.
+                            // TODO: only skip the layer check, and run the other checks below for all pairs, including the reset of the adjacent
+                            // surface's ExtBoundCond. This changes results (exposure reset) and can fail runs (layer check when two space-level sets
+                            // tie on search distance, interzone subsurface on a non interzone base surface).
+                            if (state.dataSurface->Surface(SurfNum).ConstructionAssignmentSource !=
+                                    ConstructionAssignments::SearchDistanceType::Invalid ||
+                                state.dataSurface->Surface(Found).ConstructionAssignmentSource !=
+                                    ConstructionAssignments::SearchDistanceType::Invalid) {
                                 continue;
                             }
                             if (state.dataConstruction->Construct(ConstrNum).ReverseConstructionNumLayersWarning &&
@@ -2312,48 +2450,42 @@ namespace SurfaceGeometry {
                     }
                     if (thisSurf.Class == SurfaceClass::Roof) {
                         thisZone.CeilingArea += thisSurf.Area;
-                        thisZone.HasRoof = true;
                     }
                 }
-                if (thisSpace.userEnteredFloorArea != Constant::AutoCalculate) {
-                    // Check entered vs calculated
-                    if (thisSpace.userEnteredFloorArea > 0.0) { // User entered Space floor area,
-                        // produce message if not near calculated
-                        if (calcFloorArea > 0.0) {
-                            Real64 diffp = std::abs(calcFloorArea - thisSpace.userEnteredFloorArea) / thisSpace.userEnteredFloorArea;
-                            if (diffp > floorAreaTolerance) {
-                                ++ErrCount;
-                                if (ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
-                                    ShowWarningError(
-                                        state,
-                                        std::format("{}Entered Space Floor Area(s) differ more than {:.0f}% from calculated Space Floor Area(s).",
-                                                    std::string(RoutineName),
-                                                    floorAreaPercentTolerance));
-                                    ShowContinueError(state,
-                                                      "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on individual Spaces.");
-                                }
-                                if (state.dataGlobal->DisplayExtraWarnings) {
-                                    // Warn user of using specified Space Floor Area
-                                    ShowWarningError(
-                                        state,
-                                        std::format("{}Entered Floor Area for Space=\"{}\" is {:.1f}% different from the calculated Floor Area.",
-                                                    std::string(RoutineName),
-                                                    thisSpace.Name,
-                                                    diffp * 100.0));
-                                    ShowContinueError(state,
-                                                      std::format("Entered Space Floor Area={:.2f}, Calculated Space Floor Area={:.2f}, entered "
-                                                                  "Floor Area will be used.",
-                                                                  thisSpace.userEnteredFloorArea,
-                                                                  calcFloorArea));
-                                }
-                            }
-                        }
-                        thisSpace.FloorArea = thisSpace.userEnteredFloorArea;
-                        thisSpace.hasFloor = true;
-                    }
-                } else {
+                if (thisSpace.userEnteredFloorArea <= 0.0) {
                     thisSpace.FloorArea = calcFloorArea;
+                    continue;
                 }
+
+                if (calcFloorArea > 0.0) {
+                    Real64 diffp = std::abs(calcFloorArea - thisSpace.userEnteredFloorArea) / thisSpace.userEnteredFloorArea;
+                    if (diffp > floorAreaTolerance) {
+                        ++ErrCount;
+                        if (ErrCount == 1 && !state.dataGlobal->DisplayExtraWarnings) {
+                            ShowWarningError(
+                                state,
+                                std::format("{}Entered Space Floor Area(s) differ more than {:.0f}% from calculated Space Floor Area(s).",
+                                            std::string(RoutineName),
+                                            floorAreaPercentTolerance));
+                            ShowContinueError(state, "...use Output:Diagnostics,DisplayExtraWarnings; to show more details on individual Spaces.");
+                        }
+                        if (state.dataGlobal->DisplayExtraWarnings) {
+                            // Warn user of using specified Space Floor Area
+                            ShowWarningError(state,
+                                             std::format("{}Entered Floor Area for Space=\"{}\" is {:.1f}% different from the calculated Floor Area.",
+                                                         std::string(RoutineName),
+                                                         thisSpace.Name,
+                                                         diffp * 100.0));
+                            ShowContinueError(state,
+                                              std::format("Entered Space Floor Area={:.2f}, Calculated Space Floor Area={:.2f}, entered "
+                                                          "Floor Area will be used.",
+                                                          thisSpace.userEnteredFloorArea,
+                                                          calcFloorArea));
+                        }
+                    }
+                }
+                thisSpace.FloorArea = thisSpace.userEnteredFloorArea;
+                thisSpace.hasFloor = true;
             }
             ErrCount = 0;
             for (auto &thisZone : state.dataHeatBal->Zone) {
@@ -2432,15 +2564,6 @@ namespace SurfaceGeometry {
                 } else {
                     thisZone.FloorArea = zoneCalcFloorArea;
                 }
-                Real64 totSpacesFloorArea = 0.0;
-                for (int spaceNum : thisZone.spaceIndexes) {
-                    totSpacesFloorArea += state.dataHeatBal->space(spaceNum).FloorArea;
-                }
-                if (totSpacesFloorArea > 0.0) {
-                    for (int spaceNum : thisZone.spaceIndexes) {
-                        state.dataHeatBal->space(spaceNum).fracZoneFloorArea = state.dataHeatBal->space(spaceNum).FloorArea / totSpacesFloorArea;
-                    }
-                } // else leave fractions at zero
             }
         }
 
@@ -2485,71 +2608,13 @@ namespace SurfaceGeometry {
             }
         }
 
-        // Resolve inherited construction assignments for surfaces with no explicit construction assigned.
-        // Done after BC reconciliation (ExtBoundCond is a real surface index, enabling adjacent-surface DCS
-        // lookup) and after OriginalClass is populated above (subsurface resolution switches on OriginalClass).
-        //
-        // This is done in two passes so that resolving one surface's construction can never be mistaken for
-        // a hard-assigned value when its still-unresolved interzone neighbor is looked at later in the same
-        // pass (resolveConstructionWithSearchDistance treats Surface.Construction != 0 as "hard assigned").
-        // Mirrors the side-effect-free query used by OpenStudio's Surface_Impl::constructionWithSearchDistance().
-        {
-            // Surfaces with an explicit (input) construction are reported as "Explicit" in the
-            // EnvelopeSummary's Construction Assignment Source column.
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                auto &surf = state.dataSurface->Surface(SurfNum);
-                if (surf.HeatTransSurf && surf.Construction != 0) {
-                    surf.ConstructionAssignmentSource = ConstructionAssignments::SearchDistanceType::Explicit;
-                }
-            }
-
-            std::vector<int> resolvedConstrNum(state.dataSurface->TotSurfaces + 1, 0);
-            std::vector<ConstructionAssignments::SearchDistanceType> resolvedSource(state.dataSurface->TotSurfaces + 1,
-                                                                                    ConstructionAssignments::SearchDistanceType::Invalid);
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                auto const &surf = state.dataSurface->Surface(SurfNum);
-                if (!surf.HeatTransSurf || surf.Construction != 0) {
-                    continue;
-                }
-                ConstructionAssignments::ConstructionWithSearchDistance cwsd =
-                    ConstructionAssignments::resolveConstructionWithSearchDistance(state, surf, SurfError);
-                resolvedConstrNum[SurfNum] = cwsd.constructionNum;
-                resolvedSource[SurfNum] = cwsd.searchDistance;
-            }
-
-            // If both sides of an interzone pair were auto-resolved to the identical (non-reversed)
-            // construction, mirror OpenStudio's ForwardTranslator::resolveMatchedSurfaceConstructionConflicts:
-            // give one side (the alphabetically-later name, for repeatability) a generated reverse-layer
-            // construction instead, so the two sides aren't physically inconsistent with each other.
-            std::vector<bool> pairHandled(state.dataSurface->TotSurfaces + 1, false);
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                if (resolvedConstrNum[SurfNum] == 0 || pairHandled[SurfNum]) {
-                    continue;
-                }
-                int adjSurfNum = state.dataSurface->Surface(SurfNum).ExtBoundCond;
-                if (adjSurfNum <= 0 || adjSurfNum > state.dataSurface->TotSurfaces || adjSurfNum == SurfNum) {
-                    continue;
-                }
-                pairHandled[SurfNum] = true;
-                pairHandled[adjSurfNum] = true;
-                if (resolvedConstrNum[adjSurfNum] != resolvedConstrNum[SurfNum]) {
-                    continue;
-                }
-                int &laterSideConstrNum = (state.dataSurface->Surface(SurfNum).Name > state.dataSurface->Surface(adjSurfNum).Name)
-                                              ? resolvedConstrNum[SurfNum]
-                                              : resolvedConstrNum[adjSurfNum];
-                laterSideConstrNum = DataHeatBalance::AssignReverseConstructionNumber(state, laterSideConstrNum, SurfError);
-            }
-
-            for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
-                if (resolvedConstrNum[SurfNum] == 0) {
-                    continue;
-                }
-                auto &surf = state.dataSurface->Surface(SurfNum);
-                surf.Construction = resolvedConstrNum[SurfNum];
-                surf.ConstructionStoredInputValue = resolvedConstrNum[SurfNum];
-                surf.ConstructionAssignmentSource = resolvedSource[SurfNum];
-                state.dataConstruction->Construct(surf.Construction).IsUsed = true;
+        // Surfaces with an explicit (input) construction are reported as "Explicit" in the
+        // EnvelopeSummary's Construction Assignment Source column.
+        // This must stay after interzone surface reconciliation, which relies on these still being Invalid.
+        for (int SurfNum = 1; SurfNum <= state.dataSurface->TotSurfaces; ++SurfNum) {
+            auto &surf = state.dataSurface->Surface(SurfNum);
+            if (surf.HeatTransSurf && surf.ConstructionAssignmentSource == ConstructionAssignments::SearchDistanceType::Invalid) {
+                surf.ConstructionAssignmentSource = ConstructionAssignments::SearchDistanceType::Explicit;
             }
         }
 
@@ -3153,7 +3218,6 @@ namespace SurfaceGeometry {
                         if (thisSpace.TDDDomeFirst == 0) {
                             thisSpace.TDDDomeFirst = SurfNum;
                         }
-                        thisSpace.TDDDomeLast = SurfNum;
                     } else {
                         thisSpace.OpaqOrWinSurfaceLast = SurfNum;
                     }
@@ -7128,7 +7192,6 @@ namespace SurfaceGeometry {
             }
 
             if (!s_ipsc->lAlphaFieldBlanks(4)) {
-                state.dataSurface->IntMassObjects(Item).spaceOrSpaceListName = s_ipsc->cAlphaArgs(4);
                 Item1 = Util::FindItemInList(s_ipsc->cAlphaArgs(4), state.dataHeatBal->space);
                 int SLItem = 0;
                 if (Item1 == 0 && int(state.dataHeatBal->spaceList.size()) > 0) {
@@ -7730,7 +7793,6 @@ namespace SurfaceGeometry {
                 // endif
             }
             state.dataHeatBal->ExtVentedCavity(Item).Tilt = AvgTilt;
-            state.dataHeatBal->ExtVentedCavity(Item).Azimuth = AvgAzimuth;
 
             // find area weighted centroid.
             //            ExtVentedCavity( Item ).Centroid.z = sum( Surface( ExtVentedCavity( Item ).SurfPtrs ).Centroid.z * Surface(
@@ -13347,7 +13409,6 @@ namespace SurfaceGeometry {
 
         // Transfer to XV,YV,ZV arrays
 
-        state.dataSurface->ShadeV(ThisSurf).NVert = surf.Sides;
         state.dataSurface->ShadeV(ThisSurf).XV.allocate(surf.Sides);
         state.dataSurface->ShadeV(ThisSurf).YV.allocate(surf.Sides);
         state.dataSurface->ShadeV(ThisSurf).ZV.allocate(surf.Sides);
@@ -14496,11 +14557,9 @@ namespace SurfaceGeometry {
                 }
                 state.dataSurfaceGeometry->firstTime = false;
                 state.dataSurfaceGeometry->noTransform = false;
-                state.dataSurface->AspectTransform = true;
                 if (state.dataSurface->WorldCoordSystem) {
                     ShowWarningError(state, std::format("{}: must use Relative Coordinate System.  Transform request ignored.", CurrentModuleObject));
                     state.dataSurfaceGeometry->noTransform = true;
-                    state.dataSurface->AspectTransform = false;
                 }
             } else {
                 state.dataSurfaceGeometry->firstTime = false;

@@ -49,7 +49,9 @@
 #define CurveManager_hh_INCLUDED
 
 // C++ Headers
+#include <array>
 #include <map>
+#include <utility>
 #include <vector>
 
 // ObjexxFCL Headers
@@ -152,10 +154,10 @@ namespace Curve {
         std::string contextString; // For passing to callback
 
         // input coefficients
-        std::array<Real64, 27> coeff = {0.0}; // curve coefficients
+        std::array<Real64, 27> coeff{}; // curve coefficients
         // independent variables
-        std::array<Real64, 6> inputs = {0.0}; // curve inputs
-        std::array<Limits, 6> inputLimits;    // min/max of independent variables
+        std::array<Real64, 6> inputs{};    // curve inputs
+        std::array<Limits, 6> inputLimits; // min/max of independent variables
         // dependent (output) variable
         Real64 output = 0.0; // curve output or result
         Limits outputLimits; // min/max of curve output
@@ -400,6 +402,21 @@ namespace Curve {
                               Real64 &Var6Min,      // Minimum values of 6th independent variable
                               Real64 &Var6Max       // Maximum values of 6th independent variable
     );
+
+    struct CurveOutputRange
+    {
+        Real64 minOutput = 0.0;                    // lowest sampled curve output
+        std::array<Real64, 6> inputsAtMinOutput{}; // values of the independent variables at the lowest output
+        Real64 maxOutput = 0.0;                    // highest sampled curve output
+        std::array<Real64, 6> inputsAtMaxOutput{}; // values of the independent variables at the highest output
+    };
+
+    // Samples a curve on a grid of evenly spaced values of each independent variable between its minimum and maximum values,
+    // narrowed to the optional (lower, upper) bounds of each variable, and returns the lowest and highest output
+    CurveOutputRange GetCurveOutputRange(EnergyPlusData &state,
+                                         int const CurveIndex, // index of curve in curve array
+                                         int const numPoints,  // number of sampled values of each independent variable
+                                         std::vector<std::pair<Real64, Real64>> const &bounds = {});
 
     void SetCurveOutputMinValue(EnergyPlusData &state,
                                 int CurveIndex,       // index of curve in curve array

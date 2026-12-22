@@ -111,7 +111,7 @@ namespace Fans {
                               ObjexxFCL::Optional<Real64 const> pressureRise = _,     // Pressure difference to use for DeltaPress
                               ObjexxFCL::Optional<Real64 const> flowFraction = _,     // Flow fraction in operating mode 1
                               ObjexxFCL::Optional<Real64 const> massFlowRate1 = _,    // Mass flow rate in operating mode 1 [kg/s]
-                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Run time fraction in operating mode 1
+                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Mode 1 runtime, or fan on-time when using average airflow
                               ObjexxFCL::Optional<Real64 const> massFlowRate2 = _,    // Mass flow rate in operating mode 2 [kg/s]
                               ObjexxFCL::Optional<Real64 const> runTimeFraction2 = _, // Run time fraction in operating mode 2
                               ObjexxFCL::Optional<Real64 const> pressureRise2 = _     // Pressure difference to use for operating mode 2
@@ -317,13 +317,11 @@ namespace Fans {
     struct NightVentPerfData
     {
         // Members
-        std::string FanName;             // Name of the fan that will use this data
-        Real64 FanEff = 0.0;             // Fan total efficiency; motor and mechanical
-        Real64 DeltaPress = 0.0;         // Delta Pressure Across the Fan [N/m2]
-        Real64 MaxAirFlowRate = 0.0;     // Max Specified Volume Flow Rate of Fan [m3/s]
-        Real64 MaxAirMassFlowRate = 0.0; // Max flow rate of fan in kg/sec
-        Real64 MotEff = 0.0;             // Fan motor efficiency
-        Real64 MotInAirFrac = 0.0;       // Fraction of motor heat entering air stream
+        std::string FanName;       // Name of the fan that will use this data
+        Real64 FanEff = 0.0;       // Fan total efficiency; motor and mechanical
+        Real64 DeltaPress = 0.0;   // Delta Pressure Across the Fan [N/m2]
+        Real64 MotEff = 0.0;       // Fan motor efficiency
+        Real64 MotInAirFrac = 0.0; // Fraction of motor heat entering air stream
     };
 
     void GetFanInput(EnergyPlusData &state);
@@ -418,6 +416,8 @@ namespace Fans {
                             ObjexxFCL::Optional<Real64 const> pressureRise2 // Pressure difference to use for operating mode 2
         );
 
+        void setRuntimeFractionFromParent(EnergyPlusData const &state, Real64 fraction);
+
         void update(EnergyPlusData &state) override;
 
         void report(EnergyPlusData &state) override;
@@ -430,7 +430,10 @@ namespace Fans {
         Real64 elecPowerPerFlowRate = 0.0;                    // scaling factor for PowerPerFlow method
         Real64 elecPowerPerFlowRatePerPressure = 0.0;         // scaling factor for PowerPerFlowPerPressure
         Real64 nightVentPressureDelta = 0.0;                  // fan pressure rise during night ventilation mode
-        Real64 nightVentFlowFraction = 0.0;                   // fan's flow fraction during night ventilation mode, not used
+        Real64 nightVentTotalEff = 0.0;                       // fan total efficiency during night ventilation mode, 0.0 means not specified
+        Real64 nightVentMotorEff = 0.0;                       // fan motor efficiency during night ventilation mode, 0.0 means not specified
+        Real64 nightVentMotorInAirFrac = 0.0;                 // motor in air stream fraction during night ventilation mode
+        bool nightVentMotorInAirFracSpecified = false;        // true if a night ventilation motor in air stream fraction was input
         Real64 zoneRadFract = 0.0;                            // thermal radiation split for motor losses
         Real64 qdotConvZone = 0.0;                            // fan power lost to surrounding zone by convection to air (W)
         Real64 qdotRadZone = 0.0;                             // fan power lost to surrounding zone by radiation to zone surfaces(W)
@@ -439,6 +442,7 @@ namespace Fans {
         // calculation variables
         std::vector<Real64> totalEffAtSpeed;
         std::vector<Real64> runtimeFracAtSpeed;
+        Real64 runtimeFrac = 0.0;
 
         Real64 designPointFEI = 0.0; // Fan Energy Index for the fan at the design operating point
 
