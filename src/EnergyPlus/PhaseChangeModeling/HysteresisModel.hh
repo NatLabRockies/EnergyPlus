@@ -51,7 +51,6 @@
 #include <string>
 #include <vector>
 
-#include <EnergyPlus/Data/BaseData.hh>
 #include <EnergyPlus/EnergyPlus.hh>
 #include <EnergyPlus/Material.hh>
 
@@ -137,25 +136,6 @@ namespace Material {
     void GetHysteresisData(EnergyPlusData &state, bool &ErrorsFound);
 
 } // namespace Material
-
-struct HysteresisPhaseChangeData : BaseGlobalStruct
-{
-
-    bool getHysteresisModels = true;
-
-    void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
-    {
-    }
-
-    void init_state([[maybe_unused]] EnergyPlusData &state) override
-    {
-    }
-
-    void clear_state() override
-    {
-        getHysteresisModels = true;
-    }
-};
 
 } // namespace EnergyPlus
 

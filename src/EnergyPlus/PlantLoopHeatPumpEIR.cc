@@ -748,7 +748,6 @@ void HeatPumpAirToWater::calcPowerUsage(EnergyPlusData &state, Real64 availableC
     this->powerUsage = (1 - interpRatio) * powerUsageLow + interpRatio * powerUsageHigh;
     this->powerUsage += (numHeatPumpUsed - 1) * (availableCapacityBeforeMultiplier / this->ratedCOP[this->numSpeeds - 1]) *
                         (eirModifierFuncPLRHigh * eirModifierFuncTempHigh) * this->defrostPowerMultiplier * this->cyclingRatio;
-    this->numUnitUsed = numHeatPumpUsed;
     if (localSpeedLevel == 0) {
         this->speedLevel = 0;
         this->cyclingRatio = interpRatio;
@@ -3538,22 +3537,6 @@ void EIRFuelFiredHeatPump::processInputForEIRPLHP(EnergyPlusData &state)
             Real64 defDummyASDesVolFlowRate = 1.0;
             thisPLHP.sourceSideDesignVolFlowRate = defDummyASDesVolFlowRate;
 
-            // N4 Design supply temperature
-            auto &tmpDesSupTemp = fields.at("design_supply_temperature");
-            if (tmpDesSupTemp == "Autosize") {
-                // sizing
-            } else {
-                thisPLHP.desSupplyTemp = tmpDesSupTemp.get<Real64>();
-            }
-
-            // N5 Design temperature lift
-            auto &tmpDesTempLift = fields.at("design_temperature_lift");
-            if (tmpDesTempLift == "Autosize") {
-                // sizing
-            } else {
-                thisPLHP.desTempLift = tmpDesTempLift.get<Real64>();
-            }
-
             // N6 Sizing factor
             auto sizeFactorFound = fields.find("sizing_factor");
             if (sizeFactorFound != fields.end()) {
@@ -3957,15 +3940,11 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                 if (fields.find(std::format("{}_water_inlet_node_name", waterNodePrefix)) == fields.end()) {
                     continue;
                 }
-                auto availSchedFound = fields.find(std::format("availability_schedule_name_{}", modeKeyWord));
-                if (availSchedFound == fields.end()) {
-                    thisAWHP.availSchedName = "";
-                    thisAWHP.availSched = Sched::GetScheduleAlwaysOn(state);
-                } else {
-                    thisAWHP.availSchedName =
-                        Util::makeUPPER(fields.at(std::format("availability_schedule_name_{}", modeKeyWord)).get<std::string>());
-                    if ((thisAWHP.availSched = Sched::GetSchedule(state, thisAWHP.availSchedName)) == nullptr) {
-                        ShowSevereItemNotFound(state, eoh, std::format("availability_schedule_name_{}", modeKeyWord), thisAWHP.availSchedName);
+                auto const availSchedField = std::format("availability_schedule_name_{}", modeKeyWord);
+                if (auto const schedule = fields.find(availSchedField); schedule != fields.end()) {
+                    auto const availSchedName = Util::makeUPPER(schedule.value().get<std::string>());
+                    if (Sched::GetSchedule(state, availSchedName) == nullptr) {
+                        ShowSevereItemNotFound(state, eoh, availSchedField, availSchedName);
                         errorsFound = true;
                     }
                 }
@@ -3979,18 +3958,6 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                     }
                 }
 
-                auto const boosterMultCap = fields.find(std::format("booster_mode_{}_capacity_multiplier", modeKeyWord));
-                if (boosterMultCap != fields.end()) {
-                    thisAWHP.boosterMultCap = boosterMultCap.value().get<Real64>();
-                } else {
-                    thisAWHP.boosterMultCap = 1.0;
-                }
-                auto const boosterMultCOP = fields.find(std::format("booster_mode_{}_cop_multiplier", modeKeyWord));
-                if (boosterMultCOP != fields.end()) {
-                    thisAWHP.boosterMultCOP = boosterMultCOP.value().get<Real64>();
-                } else {
-                    thisAWHP.boosterMultCOP = 1.0;
-                }
                 auto sourceSideDesignInletTemp = fields.find(std::format("rated_inlet_air_temperature_in_{}_mode", modeKeyWord));
                 if (sourceSideDesignInletTemp != fields.end()) {
                     thisAWHP.sourceSideDesignInletTemp = sourceSideDesignInletTemp.value().get<Real64>();

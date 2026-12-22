@@ -122,10 +122,7 @@ namespace PlantHeatExchangerFluidToFluid {
         Real64 MassFlowRateMax;                // maximum (hardware) flow rate for component [kg/s]
         Real64 DesignVolumeFlowRate;           // design flow rate [m3/s]
         bool DesignVolumeFlowRateWasAutoSized; // true if design flow rate was autosize on input
-        Real64 MyLoad;                         // current load request of supply equip for op scheme control[W]
-        Real64 MinLoad;                        // reports back size for load dispatch routines [W]
         Real64 MaxLoad;                        // reports back size for load dispatch [W]
-        Real64 OptLoad;                        // reports back size for load dispatch [W]
         Real64 InletTemp;                      // current inlet fluid temperature [C]
         Real64 InletMassFlowRate;              // current inlet mass flow rate [kg/s]
         Real64 OutletTemp;                     // component outlet temperature [C]
@@ -133,8 +130,7 @@ namespace PlantHeatExchangerFluidToFluid {
         // Default Constructor
         PlantConnectionStruct()
             : inletNodeNum(0), outletNodeNum(0), MassFlowRateMin(0.0), MassFlowRateMax(0.0), DesignVolumeFlowRate(0.0),
-              DesignVolumeFlowRateWasAutoSized(false), MyLoad(0.0), MinLoad(0.0), MaxLoad(0.0), OptLoad(0.0), InletTemp(0.0), InletMassFlowRate(0.0),
-              OutletTemp(0.0)
+              DesignVolumeFlowRateWasAutoSized(false), MaxLoad(0.0), InletTemp(0.0), InletMassFlowRate(0.0), OutletTemp(0.0)
         {
         }
     };

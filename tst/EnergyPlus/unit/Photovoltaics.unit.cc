@@ -59,7 +59,6 @@
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataPhotovoltaics.hh>
 #include <EnergyPlus/DataSurfaces.hh>
-#include <EnergyPlus/PhotovoltaicThermalCollectors.hh>
 #include <EnergyPlus/Photovoltaics.hh>
 #include <EnergyPlus/TranspiredCollector.hh>
 
@@ -233,20 +232,17 @@ TEST_F(EnergyPlusFixture, PV_IntegrationSourceRequestsResimulation)
     EXPECT_TRUE(state->dataHVACGlobal->SimAirLoopsFlag);
     EXPECT_TRUE(state->dataHVACGlobal->SimPlantLoopsFlag);
 
-    // PVT collectors receive the sink through the collector source term. They
-    // need air, plant, and electric resimulation, but no separate surface pass.
+    // PVT coupling requests air, plant, and electric resimulation without a separate surface pass.
     state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag = false;
     state->dataHVACGlobal->SimElecCircuitsFlag = false;
     state->dataHVACGlobal->SimAirLoopsFlag = false;
     state->dataHVACGlobal->SimPlantLoopsFlag = false;
-    state->dataPhotovoltaicThermalCollector->PVT.allocate(1);
-    state->dataPhotovoltaicThermalCollector->PVT(1).AreaCol = 2.0;
     state->dataPhotovoltaic->PVarray(1).CellIntegrationMode = DataPhotovoltaics::CellIntegration::PVTSolarCollector;
-    state->dataPhotovoltaic->PVarray(1).PVTPtr = 1;
     state->dataPhotovoltaic->PVarray(1).SurfaceSink = 40.0;
     Photovoltaics::UpdatePVIntegrationSource(*state, 1);
 
-    EXPECT_DOUBLE_EQ(state->dataPhotovoltaicThermalCollector->PVT(1).QdotSource, -20.0);
+    EXPECT_DOUBLE_EQ(state->dataPhotovoltaic->PVarray(1).SurfaceCouplingSource, 40.0);
+    EXPECT_TRUE(state->dataPhotovoltaic->PVarray(1).SurfaceCouplingNeedsResim);
     EXPECT_FALSE(state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag);
     EXPECT_TRUE(state->dataHVACGlobal->SimElecCircuitsFlag);
     EXPECT_TRUE(state->dataHVACGlobal->SimAirLoopsFlag);

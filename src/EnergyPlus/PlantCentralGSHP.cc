@@ -630,7 +630,6 @@ void GetWrapperInput(EnergyPlusData &state)
                                                           Node::ConnectionType::Outlet,
                                                           Node::CompFluidStream::Tertiary,
                                                           Node::ObjectIsNotParent);
-        wrapper.HeatSetPointTempNode = wrapper.HWOutletNodeNum;
         Node::TestCompSet(state,
                           state.dataIPShortCut->cCurrentModuleObject,
                           state.dataIPShortCut->cAlphaArgs(1),
@@ -729,7 +728,6 @@ void GetWrapperInput(EnergyPlusData &state)
                     ShowContinueError(state, "Select the name of ChillerHeaterPerformance:Electric:EIR object(s) from the object list.");
                     ShowFatalError(state, "Program terminates due to preceding condition.");
                 }
-                wrapper.WrapperComp(Comp).WrapperPerformanceObjectIndex = CompIndex;
                 if (state.dataPlantCentralGSHP->ChillerHeater(CompIndex).VariableFlow) {
                     wrapper.VariableFlowCH = true;
                 }
@@ -1614,7 +1612,6 @@ void WrapperSpecs::initialize(EnergyPlusData &state,
                     }
                 }
             }
-            this->HeatSetPointTempNode = this->HWPlantLoc.loop->TempSetPointNodeNum;
         }
         this->MyWrapperFlag = false;
     }
@@ -1645,17 +1642,10 @@ void WrapperSpecs::initialize(EnergyPlusData &state,
         // Initialize nodes for individual chiller heaters
         for (int ChillerHeaterNum = 1; ChillerHeaterNum <= this->ChillerHeaterNums; ++ChillerHeaterNum) {
             auto &chillerHeater = this->ChillerHeater(ChillerHeaterNum);
-            chillerHeater.EvapInletNode.MassFlowRateMin = 0.0;
-            chillerHeater.EvapInletNode.MassFlowRateMinAvail = 0.0;
-            chillerHeater.EvapInletNode.MassFlowRateMax = rho * chillerHeater.EvapVolFlowRate;
             chillerHeater.EvapInletNode.MassFlowRateMaxAvail = rho * chillerHeater.EvapVolFlowRate;
             chillerHeater.EvapInletNode.MassFlowRate = 0.0;
-            chillerHeater.CondInletNode.MassFlowRateMin = 0.0;
-            chillerHeater.CondInletNode.MassFlowRateMinAvail = 0.0;
-            chillerHeater.CondInletNode.MassFlowRateMax = rho * chillerHeater.EvapVolFlowRate;
             chillerHeater.CondInletNode.MassFlowRateMaxAvail = rho * chillerHeater.EvapVolFlowRate;
             chillerHeater.CondInletNode.MassFlowRate = 0.0;
-            chillerHeater.CondInletNode.MassFlowRateRequest = 0.0;
         }
         this->MyWrapperEnvrnFlag = false;
     }
@@ -2067,7 +2057,6 @@ void WrapperSpecs::CalcChillerModel(EnergyPlusData &state)
             if (this->SimulClgDominant) {
                 chillerHeater.Report.QCondSimul = QCondenser;
                 chillerHeater.Report.CondOutletTempSimul = CondOutletTemp;
-                chillerHeater.Report.CondInletTempSimul = CondInletTemp;
                 chillerHeater.Report.CondmdotSimul = CondMassFlowRate;
             }
         }
@@ -2831,16 +2820,9 @@ void WrapperSpecs::CalcWrapperModel(EnergyPlusData &state, Real64 &MyLoad, int c
         if (this->SimulHtgDominant || this->SimulClgDominant) {
             state.dataLoopNodes->Node(this->CHWOutletNodeNum).Temp = CHWOutletTemp;
             this->Report.CHWInletTempSimul = CHWInletTemp;
-            this->Report.CHWOutletTempSimul = CHWOutletTemp;
             this->Report.CHWmdotSimul = CHWInletMassFlowRate;
             this->Report.GLHEInletTempSimul = GLHEInletTemp;
-            this->Report.GLHEOutletTempSimul = GLHEOutletTemp;
             this->Report.GLHEmdotSimul = GLHEInletMassFlowRate;
-            this->Report.TotElecCoolingSimul = WrapperElecEnergyCool;
-            this->Report.CoolingEnergySimul = WrapperCoolEnergy;
-            this->Report.TotElecCoolingPwrSimul = WrapperElecPowerCool;
-            this->Report.CoolingRateSimul = WrapperCoolRate;
-
         } else {
 
             state.dataLoopNodes->Node(this->CHWOutletNodeNum).Temp = CHWOutletTemp;
@@ -3306,7 +3288,6 @@ void WrapperSpecs::UpdateChillerRecords(EnergyPlusData &state) // Wrapper number
         chillerHeater.Report.EvapEnergy = chillerHeater.Report.QEvap * SecInTimeStep;
         chillerHeater.Report.CondEnergy = chillerHeater.Report.QCond * SecInTimeStep;
         if (this->SimulClgDominant || this->SimulHtgDominant) {
-            chillerHeater.Report.ChillerFalseLoadSimul = chillerHeater.Report.ChillerFalseLoad;
             chillerHeater.Report.CoolingEnergySimul = chillerHeater.Report.CoolingEnergy;
             chillerHeater.Report.EvapEnergySimul = chillerHeater.Report.EvapEnergy;
             chillerHeater.Report.CondEnergySimul = chillerHeater.Report.CondEnergy;
