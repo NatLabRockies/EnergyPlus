@@ -11709,6 +11709,7 @@ namespace UnitarySystems {
             localFanPartLoadRatio = this->m_EconoPartLoadRatio;
         }
         int SpeedNum = max(this->m_CoolingSpeedNum, this->m_HeatingSpeedNum, this->m_EconoSpeedNum);
+        bool supplementalOnlyAirFlow = false; // true when an unavailable DX heating coil leaves the cycling airflow to supplemental heat
         // Stop retained DX heating requests from running a cycling fan when the compressor is unavailable.
         // Supplemental heat can still require airflow through the same unitary system.
         // Limit both adjustments to heating: during dehumidification reheat the DX cooling coil divides average airflow by its own PLR.
@@ -11718,6 +11719,7 @@ namespace UnitarySystems {
             if (this->m_DXHeatingCoil) {
                 // An unavailable DX coil can retain a full-load request even though its actual runtime is zero.
                 if (this->dxHeatingCompressorUnavailable(state)) {
+                    supplementalOnlyAirFlow = true;
                     localFanPartLoadRatio = this->m_EconoPartLoadRatio;
                     // Use full heating airflow only during the on cycle, with zero off-cycle flow; ignore the retained DX speed.
                     SpeedNum = 1;
@@ -11802,7 +11804,10 @@ namespace UnitarySystems {
                     state.dataUnitarySystems->m_runTimeFraction2 = 0.0;
                 } else {
                     AverageUnitMassFlow = localFanPartLoadRatio * state.dataUnitarySystems->CompOnMassFlow;
-                    state.dataUnitarySystems->FanSpeedRatio = localFanPartLoadRatio * state.dataUnitarySystems->CompOnFlowRatio;
+                    // The cycling fraction is runtime, not speed: with supplemental heat alone the fan cycles at its on-cycle speed.
+                    state.dataUnitarySystems->FanSpeedRatio = supplementalOnlyAirFlow
+                                                                  ? state.dataUnitarySystems->CompOnFlowRatio
+                                                                  : localFanPartLoadRatio * state.dataUnitarySystems->CompOnFlowRatio;
                     state.dataUnitarySystems->m_runTimeFraction1 = localFanPartLoadRatio;
                     state.dataUnitarySystems->m_runTimeFraction2 = 0.0;
                 }

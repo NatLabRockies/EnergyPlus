@@ -9724,6 +9724,15 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
         "  Supplemental PLF,           !- Part Load Fraction Correlation Curve Name",
         "  0.0;                        !- Off Cycle Parasitic Fuel Load {W}",
         "",
+        "Curve:Cubic,",
+        "  Fan Speed Power,            !- Name",
+        "  0.0,                        !- Coefficient1 Constant",
+        "  0.0,                        !- Coefficient2 x",
+        "  0.0,                        !- Coefficient3 x**2",
+        "  1.0,                        !- Coefficient4 x**3",
+        "  0.0,                        !- Minimum Value of x",
+        "  1.0;                        !- Maximum Value of x",
+        "",
         "Fan:OnOff,",
         "  OnOff Fan,                  !- Name",
         "  ,                           !- Availability Schedule Name",
@@ -10084,6 +10093,46 @@ TEST_F(EnergyPlusFixture, UnitarySystemModel_HeatingCyclingFanPLF)
                 simulate(1.0);
                 EXPECT_NEAR(expectedFanPower(coil.RTF), fan->totalPower, 0.001);
                 EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
+
+                if (auto *onOffFan = dynamic_cast<Fans::FanComponent *>(fan); onOffFan != nullptr) {
+                    SCOPED_TRACE("Single mode operation with a fan speed-power curve");
+                    // During lockout the fan cycles at its on-cycle speed; the cycling fraction must not also lower its speed.
+                    int const powerRatioCurveNum = onOffFan->powerRatioAtSpeedRatioCurveNum;
+                    onOffFan->powerRatioAtSpeedRatioCurveNum = Curve::GetCurveIndex(*state, "FAN SPEED POWER");
+                    ASSERT_GT(onOffFan->powerRatioAtSpeedRatioCurveNum, 0);
+                    thisSys.m_SingleMode = true;
+                    thisSys.m_NumOfSpeedHeating = 3;
+                    thisSys.m_MultiOrVarSpeedHeatCoil = true;
+                    thisSys.m_HeatMassFlowRate = {0.0, 0.5, 0.75, 1.0};
+                    thisSys.m_MSHeatingSpeedRatio = {0.0, 0.5, 0.75, 1.0};
+                    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+                    simulate(1.0);
+                    EXPECT_NEAR(1.0, state->dataUnitarySystems->FanSpeedRatio, 0.000001);
+                    EXPECT_NEAR(0.3125, onOffFan->runtimeFrac, 0.000001);
+                    EXPECT_NEAR(187.5, fan->totalPower, 0.001);
+                    EXPECT_NEAR(0.25, inlet.MassFlowRate, 0.000001);
+
+                    // A heating airflow below the fan's design flow sets the on-cycle speed. Fan:OnOff applies the curve to its flow-based power.
+                    thisSys.MaxHeatAirMassFlow = 0.5;
+                    thisSys.m_HeatingFanSpeedRatio = 0.5;
+                    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+                    simulate(1.0);
+                    EXPECT_NEAR(0.5, state->dataUnitarySystems->FanSpeedRatio, 0.000001);
+                    EXPECT_NEAR(0.3125, onOffFan->runtimeFrac, 0.000001);
+                    EXPECT_NEAR(600.0 * 0.5 * 0.3125 * 0.125, fan->totalPower, 0.001);
+                    EXPECT_NEAR(0.125, inlet.MassFlowRate, 0.000001);
+
+                    onOffFan->powerRatioAtSpeedRatioCurveNum = powerRatioCurveNum;
+                    thisSys.MaxHeatAirMassFlow = 1.0;
+                    thisSys.m_HeatingFanSpeedRatio = 1.0;
+                    thisSys.m_SingleMode = false;
+                    thisSys.m_NumOfSpeedHeating = 0;
+                    thisSys.m_MultiOrVarSpeedHeatCoil = false;
+                    thisSys.m_SuppHeatPartLoadFrac = 0.25;
+                    state->dataUnitarySystems->CompOnMassFlow = 1.0;
+                    state->dataUnitarySystems->CompOnFlowRatio = 1.0;
+                    state->dataUnitarySystems->m_massFlow1 = 1.0;
+                }
 
                 // calcUnitaryHeatingSystem sets a variable-speed coil's compressor PLR to 1 above speed 1 even during lockout;
                 // the locked-out coil must still contribute no fan runtime.
