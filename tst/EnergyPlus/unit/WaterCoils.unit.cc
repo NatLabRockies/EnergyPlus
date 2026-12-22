@@ -2052,7 +2052,7 @@ TEST_F(EnergyPlusFixture, WaterCoils_FurnaceHeatOnly_FirstHVACIterationCapacityU
     auto &furnace = state->dataFurnaces->Furnace(1);
     auto const &coil = state->dataWaterCoils->WaterCoil(1);
     ASSERT_EQ(HVAC::CoilType::HeatingWater, furnace.heatCoilType);
-    ASSERT_GT(furnace.MaxHeatAirMassFlow, 0.0);
+    ASSERT_GT(furnace.DesignMassFlowRate, 0.0);
 
     auto initFurnaceFirstHVACIteration = [this, &furnace](Real64 const staleCompOnMassFlow) {
         // emulate the CompOnMassFlow left behind by another furnace simulated just before this one
@@ -2069,10 +2069,17 @@ TEST_F(EnergyPlusFixture, WaterCoils_FurnaceHeatOnly_FirstHVACIterationCapacityU
     // previous furnace was off with a cycling fan
     Real64 const capacityAfterOffNeighbor = initFurnaceFirstHVACIteration(0.0);
     EXPECT_GT(capacityAfterOffNeighbor, 1000.0);
-    EXPECT_NEAR(furnace.MaxHeatAirMassFlow, coil.InletAirMassFlowRate, 1.0e-8);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
 
     // previous furnace was a much larger unit
-    Real64 const capacityAfterLargeNeighbor = initFurnaceFirstHVACIteration(10.0 * furnace.MaxHeatAirMassFlow);
+    Real64 const capacityAfterLargeNeighbor = initFurnaceFirstHVACIteration(10.0 * furnace.DesignMassFlowRate);
     EXPECT_NEAR(capacityAfterOffNeighbor, capacityAfterLargeNeighbor, 1.0e-6);
-    EXPECT_NEAR(furnace.MaxHeatAirMassFlow, coil.InletAirMassFlowRate, 1.0e-8);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
+
+    // Emulate an EMS override of the heat-only supply airflow. MaxHeatAirMassFlow retains the original autosized value.
+    furnace.DesignMassFlowRate *= 0.5;
+    Real64 const capacityAfterOverride = initFurnaceFirstHVACIteration(0.0);
+    EXPECT_NEAR(furnace.DesignMassFlowRate, coil.InletAirMassFlowRate, 1.0e-8);
+    EXPECT_GT(capacityAfterOverride, 0.0);
+    EXPECT_LT(capacityAfterOverride, capacityAfterOffNeighbor);
 }

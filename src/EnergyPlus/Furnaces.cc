@@ -5270,8 +5270,9 @@ namespace Furnaces {
             }
         }
 
-        // Check for heat only furnace
-        if (thisFurnace.type != HVAC::UnitarySysType::Furnace_HeatOnly && thisFurnace.type != HVAC::UnitarySysType::Unitary_HeatOnly) {
+        bool const isHeatOnly =
+            thisFurnace.type == HVAC::UnitarySysType::Furnace_HeatOnly || thisFurnace.type == HVAC::UnitarySysType::Unitary_HeatOnly;
+        if (!isHeatOnly) {
 
             if (thisFurnace.availSched->getCurrentVal() > 0.0) {
                 if ((state.dataFurnaces->HeatingLoad || state.dataFurnaces->CoolingLoad) || (thisFurnace.Humidistat && MoistureLoad < 0.0)) {
@@ -5289,9 +5290,11 @@ namespace Furnaces {
         // get current time step operating capacity of water and steam coils
         // (dependent on entering water and steam temperature)
         if (FirstHVACIteration) {
+            // Match SetOnOffMassFlowRate. EMS can override the heat-only design airflow independently of MaxHeatAirMassFlow.
+            Real64 const primaryHeatingAirMassFlow = isHeatOnly ? thisFurnace.DesignMassFlowRate : thisFurnace.MaxHeatAirMassFlow;
+
             if (thisFurnace.heatCoilType == HVAC::CoilType::HeatingWater) {
-                // set water-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = primaryHeatingAirMassFlow;
                 mdot = thisFurnace.MaxHeatCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(state, mdot, thisFurnace.CoilControlNode, thisFurnace.CoilOutletNode, thisFurnace.plantLoc);
                 //     simulate water coil to find operating capacity
@@ -5303,7 +5306,7 @@ namespace Furnaces {
 
             if (thisFurnace.heatCoilType == HVAC::CoilType::HeatingSteam) {
                 // set air-side and steam-side mass flow rates
-                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = thisFurnace.MaxHeatAirMassFlow;
+                state.dataLoopNodes->Node(thisFurnace.HWCoilAirInletNode).MassFlowRate = primaryHeatingAirMassFlow;
                 mdot = thisFurnace.MaxHeatCoilFluidFlow;
                 PlantUtilities::SetComponentFlowRate(state, mdot, thisFurnace.CoilControlNode, thisFurnace.CoilOutletNode, thisFurnace.plantLoc);
 
