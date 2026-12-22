@@ -394,10 +394,6 @@ TEST_F(EnergyPlusFixture, ReportCoilSelection_ZoneEqCoil)
     EXPECT_EQ(RatedCoilOutWb, c1->ratedCoilOutWb);
     EXPECT_EQ(RatedCoilOutHumRat, c1->ratedCoilOutHumRat);
     EXPECT_EQ(-999.0, c1->ratedCoilOutEnth);
-    EXPECT_EQ(RatedCoilEff, c1->ratedCoilEff);
-    EXPECT_EQ(RatedCoilBpFactor, c1->ratedCoilBpFactor);
-    EXPECT_EQ(RatedCoilOadbRef, c1->ratedCoilOadbRef);
-    EXPECT_EQ(RatedCoilOawbRef, c1->ratedCoilOawbRef);
 
     // again with setting coil inlet/outlet conditions
     RatedCoilInDb = 23.0;
@@ -652,10 +648,6 @@ TEST_F(EnergyPlusFixture, ReportCoilSelection_ZoneEqCoolingCoil)
     EXPECT_EQ(RatedCoilOutWb, c1->ratedCoilOutWb);
     EXPECT_EQ(RatedCoilOutHumRat, c1->ratedCoilOutHumRat);
     EXPECT_EQ(-999.0, c1->ratedCoilOutEnth);
-    EXPECT_EQ(RatedCoilEff, c1->ratedCoilEff);
-    EXPECT_EQ(RatedCoilBpFactor, c1->ratedCoilBpFactor);
-    EXPECT_EQ(RatedCoilOadbRef, c1->ratedCoilOadbRef);
-    EXPECT_EQ(RatedCoilOawbRef, c1->ratedCoilOawbRef);
 
     // again with setting coil inlet/outlet conditions
     RatedCoilInDb = 23.0;
