@@ -904,15 +904,17 @@ void SwimmingPoolData::calculate(EnergyPlusData &state)
                                                                    thisZoneHB.MAT) /
                                    state.dataSurface->Surface(SurfNum).Area; // energy effect of evaporation rate per unit area in W/m2
     this->EvapHeatLossRate = EvapEnergyLossPerArea * state.dataSurface->Surface(SurfNum).Area;
-    // LW and SW radiation term modification: any "excess" radiation blocked by the cover gets convected
-    // to the air directly and added to the zone air heat balance
-    Real64 LWsum = (state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) + state.dataHeatBalSurf->SurfQdotRadNetLWInPerArea(SurfNum) +
-                    state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(SurfNum)); // summation of all long-wavelenth radiation going to surface
-    Real64 LWtotal = this->CurCoverLWRadFac * LWsum;                           // total flux from long-wavelength radiation to surface
-    Real64 SWtotal =
-        this->CurCoverSWRadFac * state.dataHeatBalSurf->SurfOpaqQRadSWInAbs(SurfNum); // total flux from short-wavelength radiation to surface
-    this->RadConvertToConvect =
-        ((1.0 - this->CurCoverLWRadFac) * LWsum) + ((1.0 - this->CurCoverSWRadFac) * state.dataHeatBalSurf->SurfOpaqQRadSWInAbs(SurfNum));
+
+    // Radiation transmitted through the cover enters the surface balance in W/m2.
+    Real64 const LWsum = state.dataHeatBal->SurfQdotRadIntGainsInPerArea(SurfNum) + state.dataHeatBalSurf->SurfQdotRadNetLWInPerArea(SurfNum) +
+                         state.dataHeatBalSurf->SurfQdotRadHVACInPerArea(SurfNum);
+    Real64 const SWsum = state.dataHeatBalSurf->SurfOpaqQRadSWInAbs(SurfNum);
+    Real64 const LWtotal = this->CurCoverLWRadFac * LWsum;
+    Real64 const SWtotal = this->CurCoverSWRadFac * SWsum;
+
+    // The zone heat balance and the output variable both use the total cover gain in W.
+    Real64 const blockedRadiationPerArea = (1.0 - this->CurCoverLWRadFac) * LWsum + (1.0 - this->CurCoverSWRadFac) * SWsum;
+    this->RadConvertToConvect = blockedRadiationPerArea * state.dataSurface->Surface(SurfNum).Area;
 
     // Heat gain from people (assumed to be all convective to pool water)
     Real64 PeopleGain =
@@ -1066,9 +1068,6 @@ void SwimmingPoolData::report(EnergyPlusData &state)
     } else {
         this->MiscEquipPower = 0.0;
     }
-
-    // Also the radiant exchange converted to convection by the pool cover
-    this->RadConvertToConvectRep = this->RadConvertToConvect * state.dataSurface->Surface(SurfNum).Area;
 
     // Finally calculate the summed up report variables
     Real64 thisTimeStepSysSec = state.dataHVACGlobal->TimeStepSysSec;

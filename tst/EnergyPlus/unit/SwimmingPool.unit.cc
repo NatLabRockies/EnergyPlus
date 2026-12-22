@@ -57,10 +57,13 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHeatBalFanSys.hh>
 #include <EnergyPlus/DataHeatBalSurface.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataSurfaces.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
+#include <EnergyPlus/PlantUtilities.hh>
 #include <EnergyPlus/SwimmingPool.hh>
+#include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 using namespace EnergyPlus;
 using namespace EnergyPlus::SwimmingPool;
@@ -493,6 +496,67 @@ TEST_F(EnergyPlusFixture, SwimmingPool_factoryTest)
     EXPECT_NE(factoryResult, nullptr);
 }
 
+TEST_F(EnergyPlusFixture, SwimmingPool_CoverRadiationToZone)
+{
+    state->init_state(*state);
+    state->dataGlobal->TimeStepZoneSec = 900.0;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+
+    SwimmingPoolData pool;
+    pool.glycol = Fluid::GetWater(*state);
+    pool.SurfacePtr = 1;
+    pool.ZonePtr = 1;
+    pool.WaterInletNode = 1;
+    pool.WaterOutletNode = 2;
+    pool.HWplantLoc = {1, LoopSideLocation::Demand, 1, 1};
+    state->dataLoopNodes->Node.allocate(2);
+    state->dataPlnt->PlantLoop.allocate(1);
+    auto &side = state->dataPlnt->PlantLoop(1).LoopSide(LoopSideLocation::Demand);
+    side.FlowLock = FlowLock::Locked;
+    side.Branch.allocate(1);
+    side.Branch(1).Comp.allocate(1);
+    PlantUtilities::SetPlantLocationLinks(*state, pool.HWplantLoc);
+
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Zone = 1;
+    state->dataSurface->Surface(1).Area = 5.0;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    auto &zone = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    zone.MAT = pool.PoolWaterTemp;
+    zone.airHumRat = 0.008;
+    state->dataHeatBalSurf->SurfInsideTempHist.allocate(2);
+    state->dataHeatBalSurf->SurfInsideTempHist(1).dimension(1, pool.PoolWaterTemp);
+    state->dataHeatBalSurf->SurfInsideTempHist(2).dimension(1, pool.PoolWaterTemp);
+    state->dataHeatBalFanSys->SumConvPool.dimension(1, 0.0);
+    state->dataHeatBalFanSys->SumLatentPool.dimension(1, 0.0);
+    state->dataHeatBalFanSys->QPoolSurfNumerator.allocate(1);
+    state->dataHeatBalFanSys->PoolHeatTransCoefs.allocate(1);
+
+    // Isolate radiation with 8 W/m2 of net longwave and 12 W/m2 of shortwave incident on the pool.
+    state->dataHeatBal->SurfQdotRadIntGainsInPerArea.dimension(1, 6.0);
+    state->dataHeatBalSurf->SurfQdotRadNetLWInPerArea.dimension(1, -2.0);
+    state->dataHeatBalSurf->SurfQdotRadHVACInPerArea.dimension(1, 4.0);
+    state->dataHeatBalSurf->SurfOpaqQRadSWInAbs.dimension(1, 12.0);
+    pool.CurCoverLWRadFac = 0.5;
+    pool.CurCoverSWRadFac = 0.25;
+    pool.calculate(*state);
+    pool.report(*state);
+
+    // The water receives 7 W/m2. The cover transfers the remaining 13 W/m2 over 5 m2 to the zone.
+    EXPECT_DOUBLE_EQ(7.0, state->dataHeatBalFanSys->QPoolSurfNumerator(1));
+    EXPECT_DOUBLE_EQ(65.0, state->dataHeatBalFanSys->SumConvPool(1));
+    EXPECT_DOUBLE_EQ(65.0, pool.RadConvertToConvect);
+
+    state->dataHeatBalFanSys->SumConvPool(1) = 0.0;
+    pool.CurCoverLWRadFac = 1.0;
+    pool.CurCoverSWRadFac = 1.0;
+    pool.calculate(*state);
+    EXPECT_DOUBLE_EQ(20.0, state->dataHeatBalFanSys->QPoolSurfNumerator(1));
+    EXPECT_DOUBLE_EQ(0.0, state->dataHeatBalFanSys->SumConvPool(1));
+    EXPECT_DOUBLE_EQ(0.0, pool.RadConvertToConvect);
+}
+
 TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
 {
     // Test of modified report routine as part of the move to make swimming pools a plant loop object called
@@ -512,9 +576,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     myPool.WaterMassFlowRate = 0.001;
     myPool.WaterInletTemp = 40.0;
     myPool.MiscPowerFactor = 1000.0;
-    myPool.RadConvertToConvect = 0.5;
-    state->dataSurface->Surface.allocate(1);
-    state->dataSurface->Surface(1).Area = 5.0;
     state->dataHVACGlobal->TimeStepSysSec = 60.0;
     myPool.MiscEquipPower = 0.12;
     myPool.MakeUpWaterMassFlowRate = 0.1;
@@ -524,7 +585,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     myPool.report(*state);
     Real64 expectedHeatPower = 125.73;
     Real64 expectedMiscEquipPower = 0.0010003;
-    Real64 expectedRadConvertToConvectRep = 2.5;
     Real64 expectedMiscEquipEnergy = 0.060018;
     Real64 expectedHeatEnergy = 7543.8;
     Real64 expectedMakeUpWaterMass = 6.0;
@@ -535,7 +595,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     EXPECT_NEAR(state->dataHeatBalSurf->SurfInsideTempHist(1)(1), myPool.PoolWaterTemp, closeEnough);
     EXPECT_NEAR(expectedHeatPower, myPool.HeatPower, closeEnough);
     EXPECT_NEAR(expectedMiscEquipPower, myPool.MiscEquipPower, closeEnough);
-    EXPECT_NEAR(expectedRadConvertToConvectRep, myPool.RadConvertToConvectRep, closeEnough);
     EXPECT_NEAR(expectedMiscEquipEnergy, myPool.MiscEquipEnergy, closeEnough);
     EXPECT_NEAR(expectedHeatEnergy, myPool.HeatEnergy, closeEnough);
     EXPECT_NEAR(expectedMakeUpWaterMass, myPool.MakeUpWaterMass, closeEnough);
