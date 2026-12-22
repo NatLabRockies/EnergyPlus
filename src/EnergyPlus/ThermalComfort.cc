@@ -1111,7 +1111,6 @@ namespace ThermalComfort {
             }
             ET += 0.1;
         }
-        s_tc->EffTemp = ET;
 
         // Standard effective temperature SET* standardized humidity.  Hc, CloUnit, StdAtm normalized for given ActLel AirVel
         // Standard environment
@@ -3051,7 +3050,6 @@ namespace ThermalComfort {
                 }
                 state.dataThermalComforts->runningAverageCEN *= (1.0 - alpha);
                 state.dataThermalComforts->avgDryBulbCEN = 0.0;
-                state.dataThermalComforts->useEpwDataCEN = true;
                 state.dataThermalComforts->firstDaySet = true;
             }
         } else if (initiate && !weathersimulation) {
