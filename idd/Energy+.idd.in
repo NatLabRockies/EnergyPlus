@@ -77683,13 +77683,19 @@ HeatPump:PlantLoop:EIR:Cooling,
    A15, \field Minimum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the minimum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note Cooling output is limited under both Load and Setpoint control.
+        \note The unit delivers no cooling if the load-side inlet is at or below the minimum.
    A16, \field Maximum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the maximum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note The unit delivers no cooling if the leaving water setpoint is above the maximum.
+        \note This applies under both Load and Setpoint control.
    N10, \field Maximum Heat Recovery Outlet Temperature
         \type real
         \units C
@@ -77884,13 +77890,19 @@ HeatPump:PlantLoop:EIR:Heating,
    A16, \field Minimum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the minimum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note The unit delivers no heating if the leaving water setpoint is below the minimum.
+        \note This applies under both Load and Setpoint control.
    A17, \field Maximum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the maximum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note Heating output is limited under both Load and Setpoint control, including during defrost.
+        \note The unit delivers no heating if the load-side inlet is at or above the maximum.
    A18, \field Dry Outdoor Correction Factor Curve Name
         \type object-list
         \object-list UnivariateFunctions
@@ -77924,7 +77936,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \object-list UnivariateFunctions
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note Timed Empirical Defrost Frequency fraction in hours = curve output
+        \note Curve output is defrost cycles per hour at full load.
+        \note The model scales this frequency by the operating part-load ratio.
         \note only applicable if TimedEmpirical defrost control is specified
    A22, \field Timed Empirical Defrost Heat Load Penalty Curve Name
         \type object-list
@@ -77933,8 +77946,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note WB = wet-bulb temperature (C) of air entering the indoor coil
-        \note Timed Empirical Defrost Heat Load Penalty in watts = hot load * curve output
+        \note WB = outdoor air wet-bulb temperature (C)
+        \note Curve output is the fraction of available heating capacity used per defrost cycle.
         \note only applicable if TimedEmpirical defrost control is specified
    A23, \field Timed Empirical Defrost Heat Input Energy Fraction Curve Name
         \type object-list
@@ -77943,8 +77956,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note WB = wet-bulb temperature (C) of air entering the indoor coil
-        \note Timed Empirical Defrost Heat Input Energy in watts = rated hot load * curve output
+        \note WB = outdoor air wet-bulb temperature (C)
+        \note Curve output is the fraction of rated electrical input per defrost cycle.
         \note only applicable if TimedEmpirical defrost control is specified
    N13, \field Minimum Heat Recovery Outlet Temperature
         \type real
@@ -78427,12 +78440,12 @@ HeatPump:AirToWater,
    A8,  \field Minimum Leaving Water Temperature Curve Name in Heating Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    A9,  \field Maximum Leaving Water Temperature Curve Name in Heating Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    N8, \field Sizing Factor for Heating
         \note Multiplies the autosized capacity and flow rates
@@ -78483,12 +78496,12 @@ HeatPump:AirToWater,
    A10, \field Minimum Leaving Water Temperature Curve Name in Cooling Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    A11, \field Maximum Leaving Water Temperature Curve Name in Cooling Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    N15, \field Sizing Factor for Cooling
         \note Multiplies the autosized capacity and flow rates
