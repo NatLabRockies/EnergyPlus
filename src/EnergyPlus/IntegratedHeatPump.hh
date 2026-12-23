@@ -217,6 +217,8 @@ namespace IntegratedHeatPump {
         // total source energy
         Real64 TotalCOP; // total COP
 
+        int waterHeatingCoilIndex() const;
+
         // Default Constructor
         IntegratedHeatPumpData()
             : SCCoilIndex(0), SHCoilIndex(0), SCWHCoilIndex(0), DWHCoilIndex(0), SCDWHCoolCoilIndex(0), SCDWHWHCoilIndex(0), SHDWHHeatCoilIndex(0),
