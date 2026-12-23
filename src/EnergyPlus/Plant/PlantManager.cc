@@ -1373,8 +1373,17 @@ void GetPlantInput(EnergyPlusData &state)
                         break;
                     }
                     case PlantEquipmentType::IceRink_Indoor: {
+                        if (LoopSideNum == LoopSideLocation::Supply) {
+                            ShowSevereError(state,
+                                            std::format("IceRink:Indoor=\"{}\" is on supply-side Branch=\"{}\" of loop=\"{}\". "
+                                                        "Place the ice rink on a demand-side branch.",
+                                                        CompNames(CompNum),
+                                                        branch.Name,
+                                                        plantLoop.Name));
+                            ErrorsFound = true;
+                        }
                         this_comp.CurOpSchemeType = OpScheme::Demand;
-                        this_comp.compPtr = IndoorIceRink::IceRinkData::factory(state, CompNames(CompNum));
+                        this_comp.compPtr = IndoorIceRink::IceRinkData::factory(state, CompNames(CompNum), this_comp.location);
                         break;
                     }
                     case PlantEquipmentType::PackagedTESCoolingCoil:
@@ -3161,7 +3170,8 @@ void CheckPlantOnAbort(EnergyPlusData &state)
                         case DataPlant::PlantEquipmentType::CoilSteamAirHeating:
                         case DataPlant::PlantEquipmentType::SolarCollectorFlatPlate:
                         case DataPlant::PlantEquipmentType::PlantLoadProfile:
-                        case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate: {
+                        case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate:
+                        case DataPlant::PlantEquipmentType::IceRink_Indoor: {
                             ShouldBeACTIVE = true;
                         } break;
                         default: {

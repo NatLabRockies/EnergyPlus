@@ -24966,75 +24966,105 @@ SwimmingPool:Indoor,
        \type object-list
        \object-list ScheduleNames
 
-  IceRink:Indoor,
-         \memo Models heat extraction from an indoor ice rink through a chilled-water plant loop.
-         \memo The rink surface is coupled to the zone heat balance as a surface heat flux.
-         \memo A constant effectiveness represents the calibrated brine-to-slab heat exchanger.
-         \memo The ice layer is treated as homogeneous with steady one-dimensional conduction.
-         \memo Slab heat storage, pipe-to-pipe temperature variation, and ice-mass transients are not modeled.
-         \min-fields 10
-    A1,  \field Name
-         \required-field
-         \type alpha
-         \reference-class-name validBranchEquipmentTypes
-         \reference validBranchEquipmentNames
-    A2,  \field Availability Schedule Name
-         \required-field
-         \type object-list
-         \object-list ScheduleNames
-         \note Values must be between 0 and 1; zero disables rink cooling.
-    A3,  \field Rink Surface Name
-         \required-field
-         \type object-list
-         \object-list FloorSurfaceNames
-    A4,  \field Chilled Water Inlet Node Name
-         \required-field
-         \type node
-    A5,  \field Chilled Water Outlet Node Name
-         \required-field
-         \type node
-    A6,  \field Ice Surface Temperature Setpoint Schedule Name
-         \required-field
-         \type object-list
-         \object-list ScheduleNames
-         \note Schedule values are in degrees C and must be below 0 C.
-    N1,  \field Design Water Flow Rate
-         \required-field
-         \type real
-         \units m3/s
-         \minimum 0.0
-    N2,  \field Ice Thickness
-         \required-field
-         \type real
-         \units m
-         \minimum 0.0
-    N3,  \field Ice Thermal Conductivity
-         \required-field
-         \type real
-         \units W/m-K
-         \minimum 0.0
-    N4,  \field Calibrated Brine-to-Slab Heat Exchanger Effectiveness
-         \required-field
-         \type real
-         \minimum> 0.0
-         \maximum 1.0
-         \note Required calibration input; no universal default is provided.
-    A7,  \field Resurfacing Schedule Name
-         \type object-list
-         \object-list ScheduleNames
-         \note Optional fraction schedule, from 0 to 1, indicating resurfacing activity.
-    N5,  \field Resurfacing Water Mass per Event
-         \type real
-         \units kg
-         \minimum 0.0
-    N6,  \field Resurfacing Water Temperature
-         \type real
-         \units C
-         \minimum 0.0
-    N7;  \field Resurfacing Event Duration
-         \type real
-         \units min
-         \minimum 0.0
+IceRink:Indoor,
+       \memo Indoor ice rink with a cold fluid in pipes in the floor. The rink floor is a zone surface that uses a
+       \memo ConstructionProperty:InternalHeatSource at the depth of the pipes. The inside layer of its construction is the ice.
+       \memo Connect the rink to the demand side of a PlantLoop with a glycol or a brine.
+       \min-fields 16
+  A1,  \field Name
+       \required-field
+       \type alpha
+       \reference-class-name validBranchEquipmentTypes
+       \reference validBranchEquipmentNames
+  A2,  \field Availability Schedule Name
+       \note Zero means that there is no ice: no fluid flow, resurfacing or vapor deposition.
+       \note Any other value means that the rink has ice. If this field is blank, the rink always has ice.
+       \type object-list
+       \object-list ScheduleNames
+  A3,  \field Rink Surface Name
+       \required-field
+       \note Floor surface of the rink. The area of the surface is the area of the ice.
+       \type object-list
+       \object-list FloorSurfaceNames
+  A4,  \field Fluid Inlet Node Name
+       \required-field
+       \type node
+  A5,  \field Fluid Outlet Node Name
+       \required-field
+       \type node
+  N1,  \field Design Fluid Flow Rate
+       \type real
+       \units m3/s
+       \ip-units gal/min
+       \minimum> 0.0
+       \autosizable
+       \default autosize
+  N2,  \field Design Heat Extraction Rate per Area
+       \note Per unit of ice area. It is only used to autosize the Design Fluid Flow Rate.
+       \type real
+       \units W/m2
+       \minimum> 0.0
+       \default 190.0
+  N3,  \field Minimum Fluid Flow Fraction
+       \note Fraction of the Design Fluid Flow Rate that circulates when the rink needs less cooling.
+       \type real
+       \minimum 0.0
+       \maximum 1.0
+       \default 0.0
+  N4,  \field Pipe Inside Diameter
+       \type real
+       \units m
+       \ip-units in
+       \minimum> 0.0
+       \default 0.0204
+  N5,  \field Pipe Outside Diameter
+       \type real
+       \units m
+       \ip-units in
+       \minimum> 0.0
+       \default 0.025
+  N6,  \field Pipe Thermal Conductivity
+       \type real
+       \units W/m-K
+       \minimum> 0.0
+       \default 0.33
+  N7,  \field Pipe Circuit Length
+       \note Length of pipe between the supply header and the return header.
+       \type real
+       \units m
+       \minimum> 0.0
+       \default 120.0
+  A6,  \field Temperature Control Type
+       \note ConstantFlow always uses the Design Fluid Flow Rate. The other types change the flow rate
+       \note to keep a temperature at the setpoint.
+       \type choice
+       \key ConstantFlow
+       \key IceSurfaceTemperature
+       \key SlabTemperature
+       \key FluidOutletTemperature
+       \default IceSurfaceTemperature
+  A7,  \field Temperature Setpoint Schedule Name
+       \note Required unless the Temperature Control Type is ConstantFlow. Values are in degrees C.
+       \type object-list
+       \object-list ScheduleNames
+  A8,  \field Resurfacing Schedule Name
+       \note Number of resurfacings per hour. If this field is blank, there is no resurfacing.
+       \type object-list
+       \object-list ScheduleNames
+  N8,  \field Resurfacing Water Depth
+       \note Volume of water for one resurfacing divided by the area of the ice.
+       \type real
+       \units m
+       \ip-units in
+       \minimum> 0.0
+       \default 0.00025
+  N9;  \field Resurfacing Water Temperature
+       \note Temperature of the water when it reaches the ice, which is lower than in the tank of the resurfacer.
+       \type real
+       \units C
+       \minimum 0.0
+       \maximum 100.0
+       \default 30.0
 
 ZoneContaminantSourceAndSink:CarbonDioxide,
    \memo Represents internal CO2 gains and sinks in the zone.
