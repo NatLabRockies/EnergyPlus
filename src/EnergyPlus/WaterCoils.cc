@@ -1531,7 +1531,7 @@ void InitWaterCoil(EnergyPlusData &state, int const CoilNum, bool const FirstHVA
 
         //@@@@ DESIGN CONDITION END HERE @@@@
 
-        // Calculate rated Total, latent, sensible capacity, SHR, effectiveness
+        // Calculate rated total, latent and sensible capacities and SHR
         if (waterCoil.WaterCoilType == DataPlant::PlantEquipmentType::CoilWaterSimpleHeating) {
             waterCoil.InletAirTemp = 16.6;
             waterCoil.InletAirHumRat = PsyWFnTdbRhPb(state, 16.6, 0.5, state.dataEnvrn->StdBaroPress, RoutineName);
@@ -1553,26 +1553,16 @@ void InitWaterCoil(EnergyPlusData &state, int const CoilNum, bool const FirstHVA
         if (state.dataWaterCoils->CMin > 0.0) {
             if (waterCoil.WaterCoilType == DataPlant::PlantEquipmentType::CoilWaterCooling) {
                 CoolingCoil(state, CoilNum, FirstHVACIteration, state.dataWaterCoils->DesignCalc, HVAC::FanOp::Continuous, 1.0);
-                state.dataWaterCoils->CoilEffectiveness = (waterCoil.InletAirTemp - waterCoil.OutletAirTemp) /
-                                                          (waterCoil.InletAirTemp - waterCoil.InletWaterTemp) *
-                                                          (CapacitanceAir / state.dataWaterCoils->CMin);
                 state.dataWaterCoils->RatedLatentCapacity = waterCoil.TotWaterCoolingCoilRate - waterCoil.SenWaterCoolingCoilRate;
                 state.dataWaterCoils->RatedSHR = waterCoil.SenWaterCoolingCoilRate / waterCoil.TotWaterCoolingCoilRate;
             } else if (waterCoil.WaterCoilType == DataPlant::PlantEquipmentType::CoilWaterDetailedFlatCooling) {
                 CalcDetailFlatFinCoolingCoil(state, CoilNum, state.dataWaterCoils->DesignCalc, HVAC::FanOp::Continuous, 1.0);
-                state.dataWaterCoils->CoilEffectiveness = (waterCoil.InletAirTemp - waterCoil.OutletAirTemp) /
-                                                          (waterCoil.InletAirTemp - waterCoil.InletWaterTemp) *
-                                                          (CapacitanceAir / state.dataWaterCoils->CMin);
                 state.dataWaterCoils->RatedLatentCapacity = waterCoil.TotWaterCoolingCoilRate - waterCoil.SenWaterCoolingCoilRate;
                 state.dataWaterCoils->RatedSHR = waterCoil.SenWaterCoolingCoilRate / waterCoil.TotWaterCoolingCoilRate;
             } else if (waterCoil.WaterCoilType == DataPlant::PlantEquipmentType::CoilWaterSimpleHeating) {
                 CalcSimpleHeatingCoil(state, CoilNum, HVAC::FanOp::Continuous, 1.0, state.dataWaterCoils->DesignCalc);
-                state.dataWaterCoils->CoilEffectiveness = (waterCoil.OutletAirTemp - waterCoil.InletAirTemp) /
-                                                          (waterCoil.InletWaterTemp - waterCoil.InletAirTemp) *
-                                                          (CapacitanceAir / state.dataWaterCoils->CMin);
             }
         } else {
-            state.dataWaterCoils->CoilEffectiveness = 0.0;
             waterCoil.TotWaterHeatingCoilRate = 0.0;
             waterCoil.TotWaterCoolingCoilRate = 0.0;
             waterCoil.SenWaterCoolingCoilRate = 0.0;

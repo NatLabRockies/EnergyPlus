@@ -1519,10 +1519,8 @@ void DecideWorkMode(EnergyPlusData &state,
         {
             int tankIDX = WaterThermalTanks::getTankIDX(state, ihp.WHtankName, ihp.WHtankID);
             auto &tank = state.dataWaterThermalTanks->WaterThermalTank(tankIDX);
-            tank.callerLoopNum = ihp.LoopNum;
             PlantLocation A(0, DataPlant::LoopSideLocation::Invalid, 0, 0);
             tank.simulate(state, A, true, MyLoad, true);
-            tank.callerLoopNum = 0;
 
             break;
         }
@@ -1532,13 +1530,9 @@ void DecideWorkMode(EnergyPlusData &state,
         {
             int hpIDX = WaterThermalTanks::getHPTankIDX(state, ihp.WHtankName, ihp.WHtankID);
             auto &HPWH = state.dataWaterThermalTanks->HPWaterHeater(hpIDX);
-            int tankIDX = HPWH.WaterHeaterTankNum;
-            auto &tank = state.dataWaterThermalTanks->WaterThermalTank(tankIDX);
-            tank.callerLoopNum = ihp.LoopNum;
             ihp.WHtankType = tankType;
             PlantLocation A(0, DataPlant::LoopSideLocation::Invalid, 0, 0);
             HPWH.simulate(state, A, true, MyLoad, true);
-            tank.callerLoopNum = 0;
             break;
         }
         default:

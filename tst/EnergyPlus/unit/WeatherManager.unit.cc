@@ -489,14 +489,12 @@ TEST_F(EnergyPlusFixture, WaterMainsCorrelationFromStatFileTest)
     EXPECT_EQ(state->dataWeather->WaterMainsTempsMaxDiffAirTemp, 0.0);
 
     Array1D<Real64> MonthlyDryBulbTempFromStatFile(12, {-4.60, -2.50, 3.80, 10.00, 15.30, 21.10, 24.10, 21.80, 18.10, 11.00, 4.70, -3.70});
-    state->dataWeather->OADryBulbAverage.MonthlyDailyAverageDryBulbTemp = MonthlyDryBulbTempFromStatFile;
 
     // calc water mains parameters for CorrelationFromWeatherFile method
     for (int i = 1; i <= 12; ++i) {
-        AnnualDailyAverageDryBulbTempSum +=
-            state->dataWeather->OADryBulbAverage.MonthlyDailyAverageDryBulbTemp(i) * state->dataWeather->EndDayOfMonth(i);
-        MonthlyDailyDryBulbMin = min(MonthlyDailyDryBulbMin, state->dataWeather->OADryBulbAverage.MonthlyDailyAverageDryBulbTemp(i));
-        MonthlyDailyDryBulbMax = max(MonthlyDailyDryBulbMax, state->dataWeather->OADryBulbAverage.MonthlyDailyAverageDryBulbTemp(i));
+        AnnualDailyAverageDryBulbTempSum += MonthlyDryBulbTempFromStatFile(i) * state->dataWeather->EndDayOfMonth(i);
+        MonthlyDailyDryBulbMin = min(MonthlyDailyDryBulbMin, MonthlyDryBulbTempFromStatFile(i));
+        MonthlyDailyDryBulbMax = max(MonthlyDailyDryBulbMax, MonthlyDryBulbTempFromStatFile(i));
         AnnualNumberOfDays += state->dataWeather->EndDayOfMonth(i);
     }
     state->dataWeather->OADryBulbAverage.AnnualAvgOADryBulbTemp = AnnualDailyAverageDryBulbTempSum / AnnualNumberOfDays;

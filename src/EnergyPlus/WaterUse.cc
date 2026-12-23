@@ -1566,12 +1566,6 @@ namespace WaterUse {
             // Set the demand request for supply water from water storage tank
             this->ColdVolFlowRate = this->ColdMassFlowRate / calcH2ODensity(state);
             state.dataWaterData->WaterStorage(this->SupplyTankNum).VdotRequestDemand(this->TankDemandID) = this->ColdVolFlowRate;
-
-            // Check if cold flow rate should be starved by restricted flow from tank
-            // Currently, the tank flow is not really starved--water continues to flow at the tank water temperature
-            // But the user can see the error by comparing report variables for TankVolFlowRate < ColdVolFlowRate
-            this->TankVolFlowRate = state.dataWaterData->WaterStorage(this->SupplyTankNum).VdotAvailDemand(this->TankDemandID);
-            this->TankMassFlowRate = this->TankVolFlowRate * calcH2ODensity(state);
         }
     }
 

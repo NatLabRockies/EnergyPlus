@@ -729,7 +729,7 @@ namespace WindowEquivalentLayer {
 
     void BuildGap(EnergyPlusData &state,
                   CFSGAP &G,       // returned
-                  int const GType, // gap type (gtyOPENin, gtyOPENout or gtySEALED)
+                  int const GType, // gap type (open to indoors, open to outdoors or sealed)
                   Real64 &TAS      // gap thickness, m
     );
 
@@ -799,7 +799,6 @@ struct WindowEquivalentLayerData : BaseGlobalStruct
     int const hipTAU;          // return transmittance
     Real64 const SMALL_ERROR;  // small number
                                // CFSGAP: space between layers (gap types)
-    int const gtySEALED;       // sealed
     int const gtyOPENin;       // open to indoor air  (re Open Channel Flow (OCF))
     int const gtyOPENout;      // open to outdoor air (re Open Channel Flow (OCF))
                                // shade control options
@@ -835,8 +834,8 @@ struct WindowEquivalentLayerData : BaseGlobalStruct
     }
     // Default Constructor
     WindowEquivalentLayerData()
-        : RadiansToDeg(180.0 / 3.141592653589793), PAtmSeaLevel(101325.0), hipRHO(1), hipTAU(2), SMALL_ERROR(0.000001), gtySEALED(1), gtyOPENin(2),
-          gtyOPENout(3), lscNONE(0), lscVBPROF(1), lscVBNOBM(2), hipRHO_BT0(1), hipTAU_BT0(2), hipTAU_BB0(3), hipDIM(3)
+        : RadiansToDeg(180.0 / 3.141592653589793), PAtmSeaLevel(101325.0), hipRHO(1), hipTAU(2), SMALL_ERROR(0.000001), gtyOPENin(2), gtyOPENout(3),
+          lscNONE(0), lscVBPROF(1), lscVBNOBM(2), hipRHO_BT0(1), hipTAU_BT0(2), hipTAU_BB0(3), hipDIM(3)
     {
     }
 };

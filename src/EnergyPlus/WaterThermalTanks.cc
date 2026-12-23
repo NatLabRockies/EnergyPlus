@@ -273,17 +273,17 @@ int getHPTankIDX(EnergyPlusData &state, std::string_view CompName, int &CompInde
     return CompNum;
 }
 
-void WaterThermalTankData::simulate(
-    EnergyPlusData &state, const PlantLocation &calledFromLocation, bool FirstHVACIteration, Real64 &CurLoad, [[maybe_unused]] bool RunFlag)
+void WaterThermalTankData::simulate(EnergyPlusData &state,
+                                    [[maybe_unused]] const PlantLocation &calledFromLocation,
+                                    bool FirstHVACIteration,
+                                    Real64 &CurLoad,
+                                    [[maybe_unused]] bool RunFlag)
 {
     // SUBROUTINE INFORMATION:
     //       AUTHOR         Brandon Anderson
     //       DATE WRITTEN   May 2000
     //       MODIFIED       FSEC, July 2005
     //       RE-ENGINEERED  na
-
-    // set the caller loop num to mimic what was happening in plant loop equip
-    this->callerLoopNum = calledFromLocation.loopNum;
 
     this->oneTimeInit(state);
 
@@ -318,8 +318,6 @@ void WaterThermalTankData::simulate(
     }
     this->UpdateWaterThermalTank(state);
     this->ReportWaterThermalTank(state);
-    // reset the caller loop num to mimic what was happening in PlantLoopEquip
-    this->callerLoopNum = 0;
 }
 
 PlantComponent *HeatPumpWaterHeaterData::factory(EnergyPlusData &state, std::string const &objectName)
@@ -357,8 +355,11 @@ void HeatPumpWaterHeaterData::getDesignCapacities([[maybe_unused]] EnergyPlusDat
     OptLoad = this->Capacity;
 }
 
-void HeatPumpWaterHeaterData::simulate(
-    EnergyPlusData &state, const PlantLocation &calledFromLocation, bool FirstHVACIteration, Real64 &CurLoad, [[maybe_unused]] bool RunFlag)
+void HeatPumpWaterHeaterData::simulate(EnergyPlusData &state,
+                                       [[maybe_unused]] const PlantLocation &calledFromLocation,
+                                       bool FirstHVACIteration,
+                                       Real64 &CurLoad,
+                                       [[maybe_unused]] bool RunFlag)
 {
     // SUBROUTINE INFORMATION:
     //       AUTHOR         Brandon Anderson
@@ -367,9 +368,6 @@ void HeatPumpWaterHeaterData::simulate(
     //       RE-ENGINEERED  na
 
     auto &Tank = state.dataWaterThermalTanks->WaterThermalTank(this->WaterHeaterTankNum);
-
-    // set caller loop num to mimic what plantloopequip was doing
-    Tank.callerLoopNum = calledFromLocation.loopNum;
 
     if (this->myOneTimeInitFlag) {
         if (Tank.myOneTimeInitFlag) {
@@ -445,8 +443,6 @@ void HeatPumpWaterHeaterData::simulate(
     this->FanNum = IHPFanIndexSav;
     this->FanName = IHPFanNameSave;
     this->fanPlace = IHPFanplaceSav;
-    // reset caller loop num to 0 to mimic what plantloopequip was doing
-    Tank.callerLoopNum = 0;
 }
 void HeatPumpWaterHeaterData::oneTimeInit([[maybe_unused]] EnergyPlusData &state)
 {
@@ -854,7 +850,6 @@ bool getDesuperHtrInput(EnergyPlusData &state)
 
         //       Find the Refrigeration equipment index associated with the desuperheater heating coil.
         bool errFlag = false;
-        DesupHtr.HeatingSourceType = heatSourceObjType;
         DesupHtr.HeatingSourceName = cAlphaArgs(10);
         if (Util::SameString(heatSourceObjType, "Refrigeration:CompressorRack")) {
             DesupHtr.ReclaimHeatingSource = ReclaimHeatObjectType::CompressorRackRefrigeratedCase;
@@ -2392,7 +2387,6 @@ bool getWaterHeaterMixedInputs(EnergyPlusData &state)
 
         Tank.VolFlowRateMin = state.dataIPShortCut->rNumericArgs(6);
         Tank.VolFlowRateMin = max(0.0, Tank.VolFlowRateMin);
-        Tank.IgnitionDelay = state.dataIPShortCut->rNumericArgs(7); // Not yet implemented
 
         // Validate Heater Fuel Type
         Tank.FuelType = static_cast<Constant::eFuel>(getEnumValue(Constant::eFuelNamesUC, state.dataIPShortCut->cAlphaArgs(4)));
@@ -2813,8 +2807,6 @@ bool getWaterHeaterStratifiedInput(EnergyPlusData &state)
         if (Tank.Volume == DataSizing::AutoSize) {
             Tank.VolumeWasAutoSized = true;
         }
-        Real64 rho = Tank.water->getDensity(state, Constant::InitConvTemp, routineName);
-        Tank.Mass = Tank.Volume * rho;
         Tank.Height = state.dataIPShortCut->rNumericArgs(2);
         if (Tank.Height == DataSizing::AutoSize) {
             Tank.HeightWasAutoSized = true;
@@ -3094,10 +3086,9 @@ bool getWaterHeaterStratifiedInput(EnergyPlusData &state)
         Tank.SkinLossCoeff = state.dataIPShortCut->rNumericArgs(18);
         Tank.SkinLossFracToZone = state.dataIPShortCut->rNumericArgs(19);
         Tank.OffCycFlueLossCoeff = state.dataIPShortCut->rNumericArgs(20);
-        Tank.OffCycFlueLossFracToZone = state.dataIPShortCut->rNumericArgs(21);
 
         // this is temporary until we know fluid type
-        rho = Tank.water->getDensity(state, Constant::InitConvTemp, routineName);
+        Real64 const rho = Tank.water->getDensity(state, Constant::InitConvTemp, routineName);
 
         Tank.MassFlowRateMax = state.dataIPShortCut->rNumericArgs(22) * rho;
 
@@ -3460,7 +3451,6 @@ bool getWaterTankMixedInput(EnergyPlusData &state)
         Tank.ControlType = HeaterControlMode::Cycle;
 
         Tank.MassFlowRateMin = 0.0;
-        Tank.IgnitionDelay = 0.0;
         Tank.FuelType = Constant::eFuel::Electricity;
         Tank.Efficiency = 1.0;
         Tank.PLFCurve = 0;
@@ -3719,9 +3709,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
             Tank.VolumeWasAutoSized = true;
         }
 
-        Real64 rho = Tank.water->getDensity(state, Constant::InitConvTemp, routineName);
-
-        Tank.Mass = Tank.Volume * rho;
         Tank.Height = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "tank_height");
         if (Tank.Height == DataSizing::AutoSize) {
             Tank.HeightWasAutoSized = true;
@@ -3778,7 +3765,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
                 ErrorsFound = true;
             }
             Tank.HeaterHeight1 = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "temperature_sensor_height");
-            Tank.TempSensorHeight1 = Tank.HeaterHeight1;
             kwHeatingCooling = "cooling";
         } else { // "ThermalStorage:HotWater:Stratified"
             Tank.WaterThermalTankType = DataPlant::PlantEquipmentType::HotWaterTankStratified;
@@ -3811,10 +3797,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
                 ErrorsFound = true;
             }
             Tank.HeaterHeight1 = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "top_temperature_sensor_height");
-            Tank.TempSensorHeight1 = Tank.HeaterHeight1;
-            Tank.HeaterHeight2 =
-                state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "bottom_temperature_sensor_height");
-            Tank.TempSensorHeight2 = Tank.HeaterHeight2;
             // use side
             auto const &UseFlowDirectionScheName = fields.find("use_side_flow_direction_schedule");
             if (UseFlowDirectionScheName == fields.end() || UseFlowDirectionScheName->empty()) {
@@ -3852,6 +3834,7 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
         Tank.Efficiency = 1.0;
         Tank.setptTemp2Sched = nullptr;
         Tank.MaxCapacity2 = 0.0;
+        // Both tank types use the bottom node regardless of the hot water tank's Bottom Temperature Sensor Height input.
         Tank.HeaterHeight2 = 0.0;
         Tank.FuelType = Constant::eFuel::Electricity;
 
@@ -3938,7 +3921,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
             fields, schemaProps, "uniform_skin_loss_coefficient_per_unit_area_to_ambient_temperature");
         Tank.SkinLossFracToZone = 1.0;
         Tank.OffCycFlueLossCoeff = 0.0;
-        Tank.OffCycFlueLossFracToZone = 0.0;
 
         Tank.MassFlowRateMax = 0.0;
         Tank.flowRateSched = nullptr;
@@ -6062,9 +6044,6 @@ void WaterThermalTankData::SetupStratifiedNodes(EnergyPlusData &state)
     Real64 NodeMass = this->Volume * rho / NumNodes;
     Real64 TankHeight;
 
-    // Mixing rate set to 50% of the max value for dt = 1.0
-    this->InversionMixingRate = NodeMass * 0.5 * 1.0;
-
     if ((this->Shape == TankShape::VertCylinder) || (this->Shape == TankShape::Other)) {
         TankHeight = this->Height;
         Real64 EndArea = this->Volume / TankHeight;
@@ -6312,7 +6291,6 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
         if ((this->UseInletNode > 0) && (this->HeatPumpNum == 0)) {
             Real64 rho = this->UseSidePlantLoc.loop->glycol->getDensity(state, Constant::InitConvTemp, GetTankInputString);
             this->PlantUseMassFlowRateMax = this->UseDesignVolFlowRate * rho;
-            this->Mass = this->Volume * rho;
             this->UseSidePlantSizNum = this->UseSidePlantLoc.loop->PlantSizNum;
             if ((this->UseDesignVolFlowRateWasAutoSized) && (this->UseSidePlantSizNum == 0)) {
                 ShowSevereError(
@@ -6323,7 +6301,6 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
         if ((this->UseInletNode > 0) && (this->HeatPumpNum > 0)) {
             Real64 rho = this->UseSidePlantLoc.loop->glycol->getDensity(state, Constant::InitConvTemp, GetTankInputString);
             this->PlantUseMassFlowRateMax = this->UseDesignVolFlowRate * rho;
-            this->Mass = this->Volume * rho;
             this->UseSidePlantSizNum = this->UseSidePlantLoc.loop->PlantSizNum;
             if ((this->UseDesignVolFlowRateWasAutoSized) && (this->UseSidePlantSizNum == 0)) {
                 ShowSevereError(
@@ -6404,7 +6381,6 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
             this->UseMassFlowRate = 0.0;
             this->SavedUseOutletTemp = 0.0;
 
-            this->Mass = this->Volume * rho;
             this->UseBranchControlType = DataPlant::CompData::getPlantComponent(state, this->UseSidePlantLoc).FlowCtrl;
         }
 
@@ -6477,7 +6453,6 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
         this->FirstRecoveryFuel = 0.0;
         this->UnmetEnergy = 0.0;
         this->LossEnergy = 0.0;
-        this->FlueLossEnergy = 0.0;
         this->UseEnergy = 0.0;
         this->TotalDemandEnergy = 0.0;
         this->SourceEnergy = 0.0;
@@ -6485,8 +6460,6 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
         this->HeaterEnergy1 = 0.0;
         this->HeaterEnergy2 = 0.0;
         this->FuelEnergy = 0.0;
-        this->FuelEnergy1 = 0.0;
-        this->FuelEnergy2 = 0.0;
         this->VentEnergy = 0.0;
         this->OffCycParaFuelEnergy = 0.0;
         this->OffCycParaEnergyToTank = 0.0;
@@ -12593,7 +12566,6 @@ void WaterThermalTankData::ReportWaterThermalTank(EnergyPlusData &state)
 
     this->UnmetEnergy = this->UnmetRate * SecInTimeStep;
     this->LossEnergy = this->LossRate * SecInTimeStep;
-    this->FlueLossEnergy = this->FlueLossRate * SecInTimeStep;
     this->UseEnergy = this->UseRate * SecInTimeStep;
     this->TotalDemandEnergy = this->TotalDemandRate * SecInTimeStep;
     this->SourceEnergy = this->SourceRate * SecInTimeStep;

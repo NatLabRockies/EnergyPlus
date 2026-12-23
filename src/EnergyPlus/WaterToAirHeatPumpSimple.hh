@@ -89,7 +89,6 @@ namespace WaterToAirHeatPumpSimple {
         WatertoAirHP WAHPType = WatertoAirHP::Invalid;                                        // Type of WatertoAirHP ie. Heating or Cooling
         DataPlant::PlantEquipmentType WAHPPlantType = DataPlant::PlantEquipmentType::Invalid; // type of component in plant
         bool SimFlag = false;                                                                 // Heat Pump Simulation Flag
-        Real64 AirVolFlowRate = 0.0;                                                          // Air Volumetric Flow Rate[m3/s]
         Real64 AirMassFlowRate = 0.0;                                                         // Air Mass Flow Rate[kg/s]
         Real64 InletAirDBTemp = 0.0;                                                          // Inlet Air Dry Bulb Temperature [C]
         Real64 InletAirHumRat = 0.0;                                                          // Inlet Air Humidity Ratio [kg/kg]
@@ -97,7 +96,6 @@ namespace WaterToAirHeatPumpSimple {
         Real64 OutletAirDBTemp = 0.0;                                                         // Outlet Air Dry Bulb Temperature [C]
         Real64 OutletAirHumRat = 0.0;                                                         // Outlet Air Humidity Ratio [kg/kg]
         Real64 OutletAirEnthalpy = 0.0;                                                       // Outlet Air Enthalpy [J/kg]
-        Real64 WaterVolFlowRate = 0.0;                                                        // Water Volumetric Flow Rate [m3/s]
         Real64 WaterMassFlowRate = 0.0;                                                       // Water Mass Flow Rate [kg/s]
         Real64 DesignWaterMassFlowRate = 0.0;
         Real64 InletWaterTemp = 0.0;                 // Inlet Water Temperature [C]
@@ -115,7 +113,6 @@ namespace WaterToAirHeatPumpSimple {
         Real64 EnergySensible = 0.0;                 // Sensible Load Side Heat Transferred [J]
         Real64 EnergyLatent = 0.0;                   // Latent Load Side Heat Transferred [J]
         Real64 EnergySource = 0.0;                   // Source Side Heat Transferred [J]
-        Real64 COP = 0.0;                            // Heat Pump Coefficient of Performance [-]
         Real64 RunFrac = 0.0;                        // Duty Factor
         Real64 PartLoadRatio = 0.0;                  // Part Load Ratio
         Real64 RatedWaterVolFlowRate = 0.0;          // Rated Water Volumetric Flow Rate [m3/s]

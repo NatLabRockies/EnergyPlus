@@ -253,8 +253,6 @@ namespace Weather {
         Real64 DailyWBRange = 0.0;                       // daily range of wetbulb (deltaC)
         bool PressureEntered = false;                    // true if a pressure was entered in design day data
         bool DewPointNeedsSet = false;                   // true if the Dewpoint humidicating value needs to be set (after location determined)
-        int maxWarmupDays = -1;                          // Maximum warmup days between sizing periods
-        bool suppressBegEnvReset = false; // true if this design day should be run without thermal history being reset at begin environment
     };
 
     struct ReportPeriodData
@@ -299,7 +297,6 @@ namespace Weather {
         int numSimYears = 1;                                           // Total Number of years of simulation to be performed
         bool isLeapYear = false;                                       // True if Begin Year is leap year.
         bool RollDayTypeOnRepeat = true;                               // If repeating run period, increment day type on repeat.
-        bool TreatYearsAsConsecutive = true;                           // When year rolls over, increment year and recalculate Leap Year
         bool actualWeather = false;                                    // true when using actual weather data
         bool firstHrInterpUsingHr1 = false;                            // true for using Hour 1 for first hour interpolate; false for using Hour 24
     };
@@ -328,13 +325,11 @@ namespace Weather {
         int Month = 0;                         // Start Month
         int Day = 0;                           // Start Day of month or Count for DateTypes=NthDayOfMonth
         int WeekDay = 0;                       // For Date types=NthDayOfMonth and LastDayOfMonth
-        int CompDate = 0;                      // Start Date in "compressed date" format, only if Month/Day
         bool WthrFile = false;                 // True if this Special Day came from weather file (EPW)
         int Duration = 0;                      // Number of days this special Day is used for
         int DayType = 0;                       // Day Type desigation for this Special Day period
         int ActStMon = 0;
         int ActStDay = 0;
-        bool Used = false; // Set to true in a run period after use (NthDayOfMonth and LastDayOfMonth only)
     };
 
     struct DataPeriodData
@@ -690,7 +685,6 @@ namespace Weather {
         bool OADryBulbWeatherDataProcessed = false;  // if false stat or weather file OA Dry-bulb temp is not processed yet
         Real64 AnnualAvgOADryBulbTemp = 0.0;         // annual average outdoor air temperature (C)
         Real64 MonthlyAvgOADryBulbTempMaxDiff = 0.0; // monthly daily average OA drybulb temperature maximum difference (deltaC)
-        Array1D<Real64> MonthlyDailyAverageDryBulbTemp = Array1D<Real64>(12, 0.0); // monthly-daily average outdoor air temperatures (C)
 
         void CalcAnnualAndMonthlyDryBulbTemp(EnergyPlusData &state); // true if this is CorrelationFromWeatherFile
     };
@@ -731,11 +725,7 @@ namespace Weather {
     struct ExtWeatherVars : public WeatherVars
     {
         // Members
-        Real64 Visibility = 0.0;  // Visibility (km)
-        Real64 Ceiling = 0.0;     // Ceiling Height (m)
-        Real64 AerOptDepth = 0.0; // Aerosol Optical Depth
-        Real64 SnowDepth = 0.0;   // Snow Depth (cm)
-        int DaysLastSnow = 0;     // Number of Days since last snow
+        Real64 SnowDepth = 0.0; // Snow Depth (cm)
     };
 
     struct DesDayMods
@@ -908,12 +898,8 @@ struct WeatherManagerData : BaseGlobalStruct
     std::vector<Weather::UnderwaterBoundary> underwaterBoundaries;
     Weather::AnnualMonthlyDryBulbWeatherData OADryBulbAverage; // processes outside air drybulb temperature
 
-    // SetCurrentWeather static vars
-    int NextHour = 1;
-
     // ReadEPlusWeatherForDay static vars
     int CurDayOfWeek = 1;
-    Real64 ReadEPlusWeatherCurTime = 1.0;
     bool LastHourSet = false;
 
     Weather::WeatherVars wvarsLastHr;
