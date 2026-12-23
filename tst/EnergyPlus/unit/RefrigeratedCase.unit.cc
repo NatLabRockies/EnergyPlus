@@ -58,6 +58,7 @@
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
@@ -395,6 +396,245 @@ Schedule:Compact,
     // ZoneAirLoopEquipmentManager::GetZoneAirLoopEquipment(*state);
     InternalHeatGains::ManageInternalHeatGains(*state, true);
     RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+}
+
+TEST_F(EnergyPlusFixture, RefrigeratedRackWithCaseInZone_ZoneMultiplier)
+{
+    // Issue #11856: a refrigerated case in a multiplied zone should be counted Multiplier times
+    // on the refrigeration side (case meters and rack load), the same as the HVAC side.
+    // The rack represents the whole building, so its heat rejected to the zone is divided by the multiplier.
+    std::string_view constexpr idf_objects = R"IDF(
+Refrigeration:CompressorRack,
+  SelfContainedDisplay,    !- Name
+  Zone,                    !- Heat Rejection Location
+  4.0,                     !- Design Compressor Rack COP {W/W}
+  RackCOPfTCurve2,         !- Compressor Rack COP Function of Temperature Curve Name
+  175.0,                   !- Design Condenser Fan Power {W}
+  ,                        !- Condenser Fan Power Function of Temperature Curve Name
+  AirCooled,               !- Condenser Type
+  ,                        !- Water-Cooled Condenser Inlet Node Name
+  ,                        !- Water-Cooled Condenser Outlet Node Name
+  ,                        !- Water-Cooled Loop Flow Type
+  ,                        !- Water-Cooled Condenser Outlet Temperature Schedule Name
+  ,                        !- Water-Cooled Condenser Design Flow Rate {m3/s}
+  ,                        !- Water-Cooled Condenser Maximum Flow Rate {m3/s}
+  ,                        !- Water-Cooled Condenser Maximum Water Outlet Temperature {C}
+  ,                        !- Water-Cooled Condenser Minimum Water Inlet Temperature {C}
+  ,                        !- Evaporative Condenser Availability Schedule Name
+  ,                        !- Evaporative Condenser Effectiveness {dimensionless}
+  ,                        !- Evaporative Condenser Air Flow Rate {m3/s}
+  ,                        !- Basin Heater Capacity {W/K}
+  ,                        !- Basin Heater Setpoint Temperature {C}
+  ,                        !- Design Evaporative Condenser Water Pump Power {W}
+  ,                        !- Evaporative Water Supply Tank Name
+  ,                        !- Condenser Air Inlet Node Name
+  ,                        !- End-Use Subcategory
+  SelfContainedDisplayCase,!- Refrigeration Case Name or WalkIn Name or CaseAndWalkInList Name
+  ZONE_1;                  !- Heat Rejection Zone Name
+
+Curve:Quadratic,
+  RackCOPfTCurve2,         !- Name
+  1.0,                     !- Coefficient1 Constant
+  0.0,                     !- Coefficient2 x
+  0.0,                     !- Coefficient3 x**2
+  0.0,                     !- Minimum Value of x
+  50.0,                    !- Maximum Value of x
+  ,                        !- Minimum Curve Output
+  ,                        !- Maximum Curve Output
+  Temperature,             !- Input Unit Type for X
+  Dimensionless;           !- Output Unit Type
+
+Refrigeration:Case,
+  SelfContainedDisplayCase,!- Name
+  ,                        !- Availability Schedule Name
+  ZONE_1,                  !- Zone Name
+  23.88,                   !- Rated Ambient Temperature {C}
+  55.0,                    !- Rated Ambient Relative Humidity {percent}
+  1000.0,                  !- Rated Total Cooling Capacity per Unit Length {W/m}
+  0.08,                    !- Rated Latent Heat Ratio
+  0.85,                    !- Rated Runtime Fraction
+  10.0,                    !- Case Length {m}
+  13.0,                    !- Case Operating Temperature {C}
+  CaseTemperatureMethod,   !- Latent Case Credit Curve Type
+  MultiShelfVertical_LatentEnergyMult,  !- Latent Case Credit Curve Name
+  40.0,                    !- Standard Case Fan Power per Unit Length {W/m}
+  40.0,                    !- Operating Case Fan Power per Unit Length {W/m}
+  75.0,                    !- Standard Case Lighting Power per Unit Length {W/m}
+  ,                        !- Installed Case Lighting Power per Unit Length {W/m}
+  Always On,               !- Case Lighting Schedule Name
+  0.9,                     !- Fraction of Lighting Energy to Case
+  0.0,                     !- Case Anti-Sweat Heater Power per Unit Length {W/m}
+  ,                        !- Minimum Anti-Sweat Heater Power per Unit Length {W/m}
+  None,                    !- Anti-Sweat Heater Control Type
+  0.0,                     !- Humidity at Zero Anti-Sweat Heater Energy {percent}
+  0.0,                     !- Case Height {m}
+  0.0,                     !- Fraction of Anti-Sweat Heater Energy to Case
+  0.0,                     !- Case Defrost Power per Unit Length {W/m}
+  None,                    !- Case Defrost Type
+  ,                        !- Case Defrost Schedule Name
+  ,                        !- Case Defrost Drip-Down Schedule Name
+  ,                        !- Defrost Energy Correction Curve Type
+  ,                        !- Defrost Energy Correction Curve Name
+  0.0,                     !- Under Case HVAC Return Air Fraction
+  SelfContainedCaseStockingSched;  !- Refrigerated Case Restocking Schedule Name
+
+Curve:Cubic,
+  MultiShelfVertical_LatentEnergyMult,  !- Name
+  0.026526281,             !- Coefficient1 Constant
+  0.001078032,             !- Coefficient2 x
+  -0.0000602558,           !- Coefficient3 x**2
+  0.00000123732,           !- Coefficient4 x**3
+  -35.0,                   !- Minimum Value of x
+  20.0;                    !- Maximum Value of x
+
+Schedule:Compact,
+  SelfContainedCaseStockingSched,  !- Name
+  AnyNumber,               !- Schedule Type Limits Name
+  Through: 12/31,          !- Field 1
+  For: AllDays,            !- Field 2
+  Until: 6:00,0.0,         !- Field 3
+  Until: 7:00,50.0,        !- Field 5
+  Until: 9:00,70.0,        !- Field 7
+  Until: 10:00,80.0,       !- Field 9
+  Until: 11:00,70.0,       !- Field 11
+  Until: 13:00,50.0,       !- Field 13
+  Until: 14:00,80.0,       !- Field 15
+  Until: 15:00,90.0,       !- Field 17
+  Until: 16:00,80.0,       !- Field 19
+  Until: 24:00,0.0;        !- Field 21
+)IDF";
+
+    // Same one-zone building as the other tests, but with a zone multiplier of 2
+    constexpr int MULTIPLIER = 2;
+    std::string building(oneZoneBuildingWithIdealLoads);
+    auto const multFieldPos = building.find("!- Multiplier");
+    ASSERT_NE(multFieldPos, std::string::npos);
+    auto const multValuePos = building.rfind("1,", multFieldPos);
+    ASSERT_NE(multValuePos, std::string::npos);
+    building.replace(multValuePos, 1, std::to_string(MULTIPLIER));
+
+    ASSERT_TRUE(process_idf(std::format("{}\n{}", building, idf_objects)));
+    state->init_state(*state);
+
+    state->dataZoneEquip->ZoneEquipInputsFilled = true;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    bool ErrorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    DataZoneEquipment::GetZoneEquipmentData(*state);
+    EXPECT_EQ(MULTIPLIER, state->dataHeatBal->Zone(1).Multiplier);
+
+    InternalHeatGains::ManageInternalHeatGains(*state, true);
+    RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+
+    auto const &thisCase = state->dataRefrigCase->RefrigCase(1);
+    auto const &thisRack = state->dataRefrigCase->RefrigRack(1);
+
+    // 1) The case stores its zone multiplier
+    EXPECT_EQ(MULTIPLIER, thisCase.ZoneMultiplier);
+
+    // 2) The rack design load counts the case MULTIPLIER times
+    EXPECT_NEAR(MULTIPLIER * thisCase.DesignRatedCap, thisRack.TotalRackLoad, 0.001);
+
+    // 3) The rack delivered capacity counts the case load MULTIPLIER times
+    // Zone air conditions are not fully initialized in this unit test, so only check that a load was calculated
+    // (a zero load would make the ratio check below trivially pass)
+    EXPECT_NE(0.0, thisCase.TotalCoolingLoad);
+    EXPECT_NEAR(MULTIPLIER * thisCase.TotalCoolingLoad, thisRack.RackCapacity, 0.001);
+
+    // 4) Case electricity meters carry the zone multiplier, like Lights
+    bool foundCaseLightingVar = false;
+    for (auto const *outVar : state->dataOutputProcessor->outVars) {
+        if (outVar->keyColonNameUC == "SELFCONTAINEDDISPLAYCASE:REFRIGERATION CASE LIGHTING ELECTRICITY ENERGY") {
+            foundCaseLightingVar = true;
+            EXPECT_EQ(MULTIPLIER, outVar->ZoneMult);
+            EXPECT_EQ(1, outVar->ZoneListMult);
+        }
+    }
+    EXPECT_TRUE(foundCaseLightingVar);
+
+    // 5) Zone gains: the case is "per copy" (not divided), the rack is "the total" (divided by the multiplier)
+    bool foundCaseGain = false;
+    bool foundRackGain = false;
+    auto const &spaceGains = state->dataHeatBal->spaceIntGainDevices(1);
+    for (int deviceNum = 1; deviceNum <= spaceGains.numberOfDevices; ++deviceNum) {
+        auto const &device = spaceGains.device(deviceNum);
+        if (device.CompType == DataHeatBalance::IntGainType::RefrigerationCase) {
+            foundCaseGain = true;
+            EXPECT_NEAR(1.0, device.spaceGainFrac, 0.0001);
+        } else if (device.CompType == DataHeatBalance::IntGainType::RefrigerationCompressorRack) {
+            foundRackGain = true;
+            EXPECT_NEAR(1.0 / MULTIPLIER, device.spaceGainFrac, 0.0001);
+        }
+    }
+    EXPECT_TRUE(foundCaseGain);
+    EXPECT_TRUE(foundRackGain);
+}
+
+TEST_F(EnergyPlusFixture, RefrigeratedWalkIn_ZoneMultiplierGainFraction)
+{
+    // Issue #11856: a walk-in is one physical unit for the whole building, like a water heater (#11240).
+    // Its heat gain to each adjacent zone is divided by that zone's multipliers, so the multipliers don't count it again.
+    // This also works when the walk-in touches zones with different multipliers.
+    // A display case is "per copy" of its zone, like Lights, so its gain is not divided.
+    constexpr int NUM_ZONES = 2;
+    constexpr int ZONE_1_MULTIPLIER = 2;
+    constexpr int ZONE_2_LIST_MULTIPLIER = 3;
+
+    state->dataHeatBal->Zone.allocate(NUM_ZONES);
+    state->dataHeatBal->space.allocate(NUM_ZONES);
+    state->dataHeatBal->spaceIntGainDevices.allocate(NUM_ZONES);
+
+    // One space per zone
+    for (int zoneNum = 1; zoneNum <= NUM_ZONES; ++zoneNum) {
+        auto &zone = state->dataHeatBal->Zone(zoneNum);
+        zone.numSpaces = 1;
+        zone.FloorArea = 100.0;
+        zone.spaceIndexes.allocate(1);
+        zone.spaceIndexes(1) = zoneNum;
+        state->dataHeatBal->space(zoneNum).zoneNum = zoneNum;
+        state->dataHeatBal->space(zoneNum).FloorArea = 100.0;
+    }
+    state->dataHeatBal->Zone(1).Multiplier = ZONE_1_MULTIPLIER;          // e.g., a repeated sales floor
+    state->dataHeatBal->Zone(2).ListMultiplier = ZONE_2_LIST_MULTIPLIER; // e.g., a zone in a ZoneGroup
+
+    // Register gains the same way RefrigeratedCase::SetupReportInput does
+    Real64 walkInSensGainZone1 = 0.0;
+    Real64 walkInLatGainZone1 = 0.0;
+    Real64 walkInSensGainZone2 = 0.0;
+    Real64 walkInLatGainZone2 = 0.0;
+    Real64 caseSensGain = 0.0;
+    SetupZoneInternalGain(*state,
+                          1,
+                          "WALKIN 1InZoneZONE 1",
+                          DataHeatBalance::IntGainType::RefrigerationWalkIn,
+                          &walkInSensGainZone1,
+                          nullptr,
+                          nullptr,
+                          &walkInLatGainZone1);
+    SetupZoneInternalGain(*state,
+                          2,
+                          "WALKIN 1InZoneZONE 2",
+                          DataHeatBalance::IntGainType::RefrigerationWalkIn,
+                          &walkInSensGainZone2,
+                          nullptr,
+                          nullptr,
+                          &walkInLatGainZone2);
+    SetupZoneInternalGain(*state, 1, "CASE 1", DataHeatBalance::IntGainType::RefrigerationCase, &caseSensGain);
+
+    // Zone 1: walk-in divided by the zone multiplier, case not divided
+    auto const &zone1Gains = state->dataHeatBal->spaceIntGainDevices(1);
+    ASSERT_EQ(2, zone1Gains.numberOfDevices);
+    EXPECT_EQ(DataHeatBalance::IntGainType::RefrigerationWalkIn, zone1Gains.device(1).CompType);
+    EXPECT_NEAR(1.0 / ZONE_1_MULTIPLIER, zone1Gains.device(1).spaceGainFrac, 1.0e-6);
+    EXPECT_EQ(DataHeatBalance::IntGainType::RefrigerationCase, zone1Gains.device(2).CompType);
+    EXPECT_NEAR(1.0, zone1Gains.device(2).spaceGainFrac, 1.0e-6);
+
+    // Zone 2: walk-in divided by the zone list multiplier
+    auto const &zone2Gains = state->dataHeatBal->spaceIntGainDevices(2);
+    ASSERT_EQ(1, zone2Gains.numberOfDevices);
+    EXPECT_EQ(DataHeatBalance::IntGainType::RefrigerationWalkIn, zone2Gains.device(1).CompType);
+    EXPECT_NEAR(1.0 / ZONE_2_LIST_MULTIPLIER, zone2Gains.device(1).spaceGainFrac, 1.0e-6);
 }
 
 TEST_F(EnergyPlusFixture, RefrigeratedRackWithWalkInInZone)
