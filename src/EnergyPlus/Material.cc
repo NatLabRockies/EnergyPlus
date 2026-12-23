@@ -163,7 +163,6 @@ void GetMaterialData(EnergyPlusData &state, bool &ErrorsFound) // set to true if
     auto &s_ip = state.dataInputProcessing->inputProcessor;
     auto &s_ipsc = state.dataIPShortCut;
 
-    s_mat->NumNoMasses = s_ip->getNumObjectsFound(state, "Material:NoMass");
     s_mat->NumIRTs = s_ip->getNumObjectsFound(state, "Material:InfraredTransparent");
     s_mat->NumAirGaps = s_ip->getNumObjectsFound(state, "Material:AirGap");
 
@@ -1495,14 +1494,10 @@ void GetMaterialData(EnergyPlusData &state, bool &ErrorsFound) // set to true if
         mat->AbsorpThermalBack = mat->TAR.IR.Bk.Emi;
         mat->TransThermal = mat->TAR.IR.Ft.Tra;
 
-        if (!s_ipsc->lNumericFieldBlanks(12) && !s_ipsc->lNumericFieldBlanks(13)) {
-            if (s_ipsc->rNumericArgs(12) != 0.0 && s_ipsc->rNumericArgs(13) != 0.0) {
-                mat->pleatedWidth = s_ipsc->rNumericArgs(12);
-                mat->pleatedLength = s_ipsc->rNumericArgs(13);
-                mat->isPleated = true;
-            }
-        } else {
-            mat->isPleated = false;
+        if (!s_ipsc->lNumericFieldBlanks(12) && !s_ipsc->lNumericFieldBlanks(13) && s_ipsc->rNumericArgs(12) != 0.0 &&
+            s_ipsc->rNumericArgs(13) != 0.0) {
+            mat->pleatedWidth = s_ipsc->rNumericArgs(12);
+            mat->pleatedLength = s_ipsc->rNumericArgs(13);
         }
         if (s_ipsc->rNumericArgs(1) + s_ipsc->rNumericArgs(2) + s_ipsc->rNumericArgs(4) >= 1.0) {
             ErrorsFound = true;
@@ -1913,11 +1908,6 @@ void GetMaterialData(EnergyPlusData &state, bool &ErrorsFound) // set to true if
         matBlind->MinSlatAngle = s_ipsc->rNumericArgs(26);
         matBlind->MaxSlatAngle = s_ipsc->rNumericArgs(27);
 
-        // TH 2/11/2010. For CR 8010
-        // By default all blinds have fixed slat angle, new blinds with variable slat angle are created if
-        //  they are used with window shading controls that adjust slat angles like ScheduledSlatAngle or BlockBeamSolar
-        matBlind->SlatAngleType = DataWindowEquivalentLayer::AngleType::Fixed;
-
         if (matBlind->SlatWidth < matBlind->SlatSeparation) {
             ShowWarningError(state, s_ipsc->cCurrentModuleObject + "=\"" + s_ipsc->cAlphaArgs(1) + "\", Slat Angles/Widths");
             ShowContinueError(state,
@@ -2062,51 +2052,6 @@ void GetMaterialData(EnergyPlusData &state, bool &ErrorsFound) // set to true if
                                               MinSlatAngGeom));
             }
         }
-
-        // By default all Blinds are "fixed" slats.  Only with Shading Control is one considered variable and this check
-        // is now done when that happens.  9.3.2009 LKL
-
-        //    IF(Blind(Loop)%SlatAngleType == VariableSlats) THEN
-        //      ! Error if maximum slat angle less than minimum
-        //      IF(Blind(Loop)%MaxSlatAngle < Blind(Loop)%MinSlatAngle) THEN
-        //        ErrorsFound = .TRUE.
-        //        CALL ShowSevereError(state, TRIM(s_ipsc->cCurrentModuleObject)//'="'//TRIM(s_ipsc->cAlphaArgs(1))//'", Illegal value
-        //        combination.') CALL ShowContinueError(state,
-        //        TRIM(cNumericFieldNames(26))//'=['//TRIM(RoundSigDigits(Blind(Loop)%MinSlatAngle,1))//  &
-        //           '], is greater than '//TRIM(cNumericFieldNames(27))//'=['//  &
-        //           TRIM(RoundSigDigits(Blind(Loop)%MaxSlatAngle,1))//'] deg.')
-        //      END IF
-        //      ! Error if input slat angle not in input min/max range
-        //      IF(Blind(Loop)%MaxSlatAngle > Blind(Loop)%MinSlatAngle .AND. (Blind(Loop)%SlatAngle < Blind(Loop)%MinSlatAngle &
-        //          .OR. Blind(Loop)%SlatAngle > Blind(Loop)%MaxSlatAngle)) THEN
-        //        ErrorsFound = .TRUE.
-        //        CALL ShowSevereError(state, TRIM(s_ipsc->cCurrentModuleObject)//'="'//TRIM(s_ipsc->cAlphaArgs(1))//'", Illegal value
-        //        combination.') CALL ShowContinueError(state, TRIM(cNumericFieldNames(4))//'=['//TRIM(RoundSigDigits(Blind(Loop)%SlatAngle,1))//
-        //        &
-        //           '] is outside of the input min/max range, min=['//TRIM(RoundSigDigits(Blind(Loop)%MinSlatAngle,1))//  &
-        //           '], max=['//TRIM(RoundSigDigits(Blind(Loop)%MaxSlatAngle,1))//'] deg.')
-        //      END IF
-        //      ! Error if input minimum slat angle is less than that allowed by slat geometry
-        //      IF(Blind(Loop)%MinSlatAngle < MinSlatAngGeom) THEN
-        //        CALL ShowSevereError(state, TRIM(s_ipsc->cCurrentModuleObject)//'="'//TRIM(s_ipsc->cAlphaArgs(1))//'", Illegal value
-        //        combination.') CALL ShowContinueError(state,
-        //        TRIM(cNumericFieldNames(26))//'=['//TRIM(RoundSigDigits(Blind(Loop)%MinSlatAngle,1))//  &
-        //           '] is less than the smallest allowed by slat dimensions and spacing, min=['//  &
-        //           TRIM(RoundSigDigits(MinSlatAngGeom,1))//'] deg.')
-        //        CALL ShowContinueError(state, 'Minimum Slat Angle will be set to '//TRIM(RoundSigDigits(MinSlatAngGeom,1))//' deg.')
-        //        Blind(Loop)%MinSlatAngle = MinSlatAngGeom
-        //      END IF
-        //      ! Error if input maximum slat angle is greater than that allowed by slat geometry
-        //      IF(Blind(Loop)%MaxSlatAngle > MaxSlatAngGeom) THEN
-        //        CALL ShowWarningError(state, TRIM(s_ipsc->cCurrentModuleObject)//'="'//TRIM(s_ipsc->cAlphaArgs(1))//'", Illegal value
-        //        combination.') CALL ShowContinueError(state,
-        //        TRIM(cNumericFieldNames(27))//'=['//TRIM(RoundSigDigits(Blind(Loop)%MaxSlatAngle,1))//  &
-        //           '] is greater than the largest allowed by slat dimensions and spacing, ['//  &
-        //           TRIM(RoundSigDigits(MaxSlatAngGeom,1))//'] deg.')
-        //        CALL ShowContinueError(state, 'Maximum Slat Angle will be set to '//TRIM(RoundSigDigits(MaxSlatAngGeom,1))//' deg.')
-        //        Blind(Loop)%MaxSlatAngle = MaxSlatAngGeom
-        //      END IF
-        //    END IF  ! End of check if slat angle is variable
     }
 
     // Window Blind Materials for EquivalentLayer Model
@@ -2419,10 +2364,7 @@ void GetMaterialData(EnergyPlusData &state, bool &ErrorsFound) // set to true if
                                              s_ipsc->cAlphaFieldNames(1 + iMatRef),
                                              s_ipsc->cAlphaArgs(1 + iMatRef)));
                 ErrorsFound = true;
-                continue;
             }
-
-            dynamic_cast<MaterialGlass *>(matGlass)->TCParentMatNum = mat->Num;
         }
     }
 
@@ -3561,7 +3503,6 @@ void CalcScreenTransmittance([[maybe_unused]] EnergyPlusData &state,
         tar.RefVisFront = max(0.0, ReflCylVis * (1.0 - Tdirect) - TscatteredVis);
         tar.AbsSolFront = max(0.0, (1.0 - Tdirect) * (1.0 - ReflCyl));
         tar.RefSolBack = 0.0;
-        tar.RefVisBack = 0.0;
         tar.AbsSolBack = 0.0;
     } else {
         tar.DfTrans = 0.0;
@@ -3571,7 +3512,6 @@ void CalcScreenTransmittance([[maybe_unused]] EnergyPlusData &state,
         tar.RefVisFront = 0.0;
         tar.AbsSolFront = 0.0;
         tar.RefSolBack = max(0.0, ReflCyl * (1.0 - Tdirect) - Tscattered);
-        tar.RefVisBack = max(0.0, ReflCylVis * (1.0 - Tdirect) - TscatteredVis);
         tar.AbsSolBack = max(0.0, (1.0 - Tdirect) * (1.0 - ReflCyl));
     }
 } // CalcScreenTransmittance()

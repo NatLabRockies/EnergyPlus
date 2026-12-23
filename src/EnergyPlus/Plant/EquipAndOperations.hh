@@ -93,8 +93,6 @@ struct EquipListCompData
     int BranchNumPtr;                           // pointer to the comp location in the data structure
     int CompNumPtr;                             // pointer to the comp location in the data structure
     Real64 SetPointFlowRate;                    // COMP SETPOINT CTRL ONLY--load calculation comp flow rate
-    bool SetPointFlowRateWasAutosized;          // true if comp setpoint control flow rate was autosize on input (not used)
-    std::string DemandNodeName;                 // COMP SETPOINT CTRL ONLY--The name of each item in the list
     int DemandNodeNum;                          // COMP SETPOINT CTRL ONLY--The 'keyWord' identifying each item in list
     std::string SetPointNodeName;               // COMP SETPOINT CTRL ONLY--The name of each item in the list
     int SetPointNodeNum;                        // COMP SETPOINT CTRL ONLY--The 'keyWord' identifying each item in list
@@ -104,8 +102,7 @@ struct EquipListCompData
     // Default Constructor
     EquipListCompData()
         : CtrlType(DataPlant::CtrlType::Invalid), LoopNumPtr(0), LoopSideNumPtr(DataPlant::LoopSideLocation::Invalid), BranchNumPtr(0), CompNumPtr(0),
-          SetPointFlowRate(0.0), SetPointFlowRateWasAutosized(false), DemandNodeNum(0), SetPointNodeNum(0), EMSIntVarRemainingLoadValue(0.0),
-          EMSActuatorDispatchedLoadValue(0.0)
+          SetPointFlowRate(0.0), DemandNodeNum(0), SetPointNodeNum(0), EMSIntVarRemainingLoadValue(0.0), EMSActuatorDispatchedLoadValue(0.0)
     {
     }
 };
@@ -160,8 +157,6 @@ struct PlantOpsData
     bool DedicatedHR_ChWRetControl_Input = false;
     bool DedicatedHR_HWRetControl_Input = false;
     bool DedicatedHR_Present = false;
-    Real64 DedicatedHR_SecChW_DesignCapacity = 0.0;             // design (sizing) capacity for cooling side of dedicated heat recovery WWHP, Watts
-    Real64 DedicatedHR_SecHW_DesignCapacity = 0.0;              // design (sizing) capacity for heating side of dedicated heat recovery WWHP, Watts
     bool AirSourcePlantHeatingOnly = false;                     // operation mode, if true primary plant appears to only need heating
     bool AirSourcePlantCoolingOnly = false;                     // operation mode, if true primary plant appears to only need cooling
     bool AirSourcePlantSimultaneousHeatingAndCooling = false;   // operation mode, if true primary plant appears to need both heating and cooling
@@ -171,8 +166,6 @@ struct PlantOpsData
     int PrimaryHWLoopSupInletNode = 0;
     int PrimaryChWLoopIndex = 0;
     int PrimaryChWLoopSupInletNode = 0;
-    int SecondaryHWLoopIndex = 0;
-    int SecondaryChWLoopIndex = 0;
 };
 
 struct ReportData
@@ -198,7 +191,6 @@ struct ChillerHeaterSupervisoryOperationData
 {
     // get rid of these strings if possible
     std::string Name;
-    std::string TypeOf;
     std::string ZoneListName;
     std::string DedicatedHR_ChWRetControl_Name;
     std::string DedicatedHR_HWRetControl_Name;
@@ -258,10 +250,8 @@ struct OperationData
     Sched::Schedule *sched = nullptr; // schedule associated with the list
     bool Available;                   // TRUE = designated component or operation scheme available
     int NumEquipLists;                // number of equipment lists
-    int CurListPtr;                   // points to the current equipment list
     Array1D<EquipOpList> EquipList;   // Component type list
     int EquipListNumForLastStage;     // points to the equipment list with the highest upper limit
-    std::string ReferenceNodeName;    // DELTA CTRL ONLY--for calculation of delta Temp
     int ReferenceNodeNumber;          // DELTA CTRL ONLY--for calculation of delta Temp
     int ErlSimProgramMngr;            // EMS:ProgramManager to always run when this model is called
     int ErlInitProgramMngr;           // EMS:ProgramManager to run when this model is initialized and setup
@@ -273,7 +263,7 @@ struct OperationData
 
     // Default Constructor
     OperationData()
-        : Type(DataPlant::OpScheme::Invalid), Available(false), NumEquipLists(0), CurListPtr(0), EquipListNumForLastStage(0), ReferenceNodeNumber(0),
+        : Type(DataPlant::OpScheme::Invalid), Available(false), NumEquipLists(0), EquipListNumForLastStage(0), ReferenceNodeNumber(0),
           ErlSimProgramMngr(0), ErlInitProgramMngr(0), initPluginLocation(-1), simPluginLocation(-1), EMSIntVarLoopDemandRate(0.0), MyEnvrnFlag(true)
     {
     }

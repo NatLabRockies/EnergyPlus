@@ -311,8 +311,7 @@ void GetMicroCHPGeneratorInput(EnergyPlusData &state)
             auto &microCHP = state.dataCHPElectGen->MicroCHP(GeneratorNum);
             // GENERATOR:MICRO CHP,
             microCHP.DynamicsControlID = GeneratorNum;
-            microCHP.Name = AlphArray(1);         //  A1 Generator name
-            microCHP.ParamObjName = AlphArray(2); //  A2 Micro CHP Parameter Object Name
+            microCHP.Name = AlphArray(1); //  A1 Generator name
             // find input structure
             int thisParamID = Util::FindItemInList(AlphArray(2), state.dataCHPElectGen->MicroCHPParamInput);
             if (thisParamID != 0) {
@@ -334,8 +333,6 @@ void GetMicroCHPGeneratorInput(EnergyPlusData &state)
             } else {
                 microCHP.ZoneID = 0;
             }
-            microCHP.PlantInletNodeName = AlphArray(4);  //  A4 Cooling Water Inlet Node Name
-            microCHP.PlantOutletNodeName = AlphArray(5); //  A5 Cooling Water Outlet Node Name
             // find node ids for water path
             microCHP.PlantInletNodeID = Node::GetOnlySingleNode(state,
                                                                 AlphArray(4),
@@ -357,7 +354,6 @@ void GetMicroCHPGeneratorInput(EnergyPlusData &state)
                                                                  Node::ObjectIsNotParent);
             Node::TestCompSet(state, s_ipsc->cCurrentModuleObject, AlphArray(1), AlphArray(4), AlphArray(5), "Heat Recovery Nodes");
 
-            microCHP.AirInletNodeName = AlphArray(6); //  A6 Air Inlet Node Name
             // check the node connections
             microCHP.AirInletNodeID = Node::GetOnlySingleNode(state,
                                                               AlphArray(6),
@@ -369,7 +365,6 @@ void GetMicroCHPGeneratorInput(EnergyPlusData &state)
                                                               Node::CompFluidStream::Secondary,
                                                               Node::ObjectIsNotParent);
 
-            microCHP.AirOutletNodeName = AlphArray(7); //  A7 Air Outlet Node Name
             microCHP.AirOutletNodeID = Node::GetOnlySingleNode(state,
                                                                AlphArray(7),
                                                                ErrorsFound,

@@ -276,7 +276,6 @@ void GetTESCoilInput(EnergyPlusData &state)
             // nothing else to do for now
             break;
         case MediaType::Water:
-            thisTESCoil.StorageFluidName = "WATER";
             thisTESCoil.glycol = Fluid::GetWater(state);
             break;
         default:
@@ -286,13 +285,13 @@ void GetTESCoilInput(EnergyPlusData &state)
             ErrorsFound = true;
         }
 
-        thisTESCoil.StorageFluidName = state.dataIPShortCut->cAlphaArgs(6);
         if (Util::SameString(state.dataIPShortCut->cAlphaArgs(5), "USERDEFINEDFLUIDTYPE")) {
+            auto const &storageFluidName = state.dataIPShortCut->cAlphaArgs(6);
             if (!state.dataIPShortCut->lAlphaFieldBlanks(6)) {
                 ShowSevereEmptyField(state, eoh, state.dataIPShortCut->cAlphaFieldNames(6));
                 ErrorsFound = true;
-            } else if ((thisTESCoil.glycol = Fluid::GetGlycol(state, state.dataIPShortCut->cAlphaArgs(6))) == nullptr) {
-                ShowSevereItemNotFound(state, eoh, state.dataIPShortCut->cAlphaFieldNames(6), state.dataIPShortCut->cAlphaArgs(6));
+            } else if ((thisTESCoil.glycol = Fluid::GetGlycol(state, storageFluidName)) == nullptr) {
+                ShowSevereItemNotFound(state, eoh, state.dataIPShortCut->cAlphaFieldNames(6), storageFluidName);
                 ErrorsFound = true;
             }
         }
@@ -1459,11 +1458,8 @@ void GetTESCoilInput(EnergyPlusData &state)
                                      thisTESCoil.EvapWaterTankDemandARRID);
         }
 
-        if (state.dataIPShortCut->lAlphaFieldBlanks(61)) {
-            thisTESCoil.CondensateCollectMode = CondensateAction::Discard;
-        } else {
+        if (!state.dataIPShortCut->lAlphaFieldBlanks(61)) {
             thisTESCoil.CondensateCollectName = state.dataIPShortCut->cAlphaArgs(61);
-            thisTESCoil.CondensateCollectMode = CondensateAction::ToTank;
             SetupTankSupplyComponent(state,
                                      thisTESCoil.Name,
                                      cCurrentModuleObject,
@@ -1514,9 +1510,6 @@ void GetTESCoilInput(EnergyPlusData &state)
                         "Water Nodes");
         }
 
-        if (!state.dataIPShortCut->lNumericFieldBlanks(40)) {
-            thisTESCoil.TESPlantDesignVolumeFlowRate = state.dataIPShortCut->rNumericArgs(40);
-        }
         if (!state.dataIPShortCut->lNumericFieldBlanks(41)) {
             thisTESCoil.TESPlantEffectiveness = state.dataIPShortCut->rNumericArgs(41);
         }
@@ -1886,7 +1879,6 @@ void InitTESCoil(EnergyPlusData &state, int &TESCoilNum)
             thisTESCoil.TESPlantLoopNum = plantLoc.loopNum;
             thisTESCoil.TESPlantLoopSideNum = plantLoc.loopSideNum;
             thisTESCoil.TESPlantBranchNum = plantLoc.branchNum;
-            thisTESCoil.TESPlantCompNum = plantLoc.compNum;
 
             if ((DataPlant::CompData::getPlantComponent(state, plantLoc).NodeNumIn != thisTESCoil.TESPlantInletNodeNum) ||
                 (DataPlant::CompData::getPlantComponent(state, plantLoc).NodeNumOut != thisTESCoil.TESPlantOutletNodeNum)) {

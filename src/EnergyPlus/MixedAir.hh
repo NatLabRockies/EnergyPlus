@@ -392,7 +392,6 @@ namespace MixedAir {
         Real64 MixEnthalpy = 0.0;
         Real64 MixPressure = 0.0;
         Real64 MixMassFlowRate = 0.0;
-        Real64 OATemp = 0.0;
         Real64 OAHumRat = 0.0;
         Real64 OAEnthalpy = 0.0;
         Real64 OAPressure = 0.0;

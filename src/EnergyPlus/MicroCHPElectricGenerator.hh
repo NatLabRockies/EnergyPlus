@@ -159,27 +159,19 @@ namespace MicroCHPElectricGenerator {
     struct MicroCHPDataStruct : PlantComponent
     {
         std::string Name;                     // name of this Micro CHP Generator
-        std::string ParamObjName;             // name of parameter object
         MicroCHPParamsNonNormalized A42Model; // Nested parameter data structure
-        Real64 NomEff;                        // nominal efficiency
         std::string ZoneName;
         int ZoneID;
-        std::string PlantInletNodeName;
         int PlantInletNodeID;
-        std::string PlantOutletNodeName;
         int PlantOutletNodeID;
-        Real64 PlantMassFlowRate;              // only if internal control
-        Real64 PlantMassFlowRateMax;           // hardware limit for node%massflowrateMax
-        bool PlantMassFlowRateMaxWasAutoSized; // true if mass flow rate was autosized on input
-        std::string AirInletNodeName;
+        Real64 PlantMassFlowRate;    // only if internal control
+        Real64 PlantMassFlowRateMax; // hardware limit for node%massflowrateMax
         int AirInletNodeID;
-        std::string AirOutletNodeName;
         int AirOutletNodeID;
         int FuelSupplyID;                      // index for fuel supply data structure
         int DynamicsControlID;                 // index in GeneratorDynamics data where control issues are handled
         Sched::Schedule *availSched = nullptr; // index for availability schedule
         PlantLocation CWPlantLoc;              // cooling water plant loop component index
-        bool CheckEquipName;
         bool MySizeFlag;
         bool MyEnvrnFlag;
         bool MyPlantScanFlag;
@@ -187,9 +179,9 @@ namespace MicroCHPElectricGenerator {
 
         // Default Constructor
         MicroCHPDataStruct()
-            : NomEff(0.0), ZoneID(0), PlantInletNodeID(0), PlantOutletNodeID(0), PlantMassFlowRate(0.0), PlantMassFlowRateMax(0.0),
-              PlantMassFlowRateMaxWasAutoSized(false), AirInletNodeID(0), AirOutletNodeID(0), FuelSupplyID(0), DynamicsControlID(0), CWPlantLoc{},
-              CheckEquipName(true), MySizeFlag(true), MyEnvrnFlag(true), MyPlantScanFlag(true), myFlag(true)
+            : ZoneID(0), PlantInletNodeID(0), PlantOutletNodeID(0), PlantMassFlowRate(0.0), PlantMassFlowRateMax(0.0), AirInletNodeID(0),
+              AirOutletNodeID(0), FuelSupplyID(0), DynamicsControlID(0), CWPlantLoc{}, MySizeFlag(true), MyEnvrnFlag(true), MyPlantScanFlag(true),
+              myFlag(true)
         {
         }
 

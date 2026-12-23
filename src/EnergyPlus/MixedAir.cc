@@ -3357,7 +3357,6 @@ void OAMixerProps::InitOAMixer(EnergyPlusData &state)
     this->RetPressure = state.dataLoopNodes->Node(retNode).Press;
     this->RetMassFlowRate = state.dataLoopNodes->Node(retNode).MassFlowRate;
     // Outside air stream data
-    this->OATemp = state.dataLoopNodes->Node(inletNode).Temp;
     this->OAHumRat = state.dataLoopNodes->Node(inletNode).HumRat;
     this->OAEnthalpy = state.dataLoopNodes->Node(inletNode).Enthalpy;
     this->OAPressure = state.dataLoopNodes->Node(inletNode).Press;

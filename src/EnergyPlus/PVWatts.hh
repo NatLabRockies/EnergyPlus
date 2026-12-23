@@ -141,8 +141,6 @@ namespace PVWatts {
         // Output variables
         Real64 outputDCPower_;
         Real64 outputDCEnergy_;
-        Real64 outputACPower_;
-        Real64 outputACEnergy_;
         Real64 cellTemperature_;
         Real64 planeOfArrayIrradiance_;
         Real64 shadedPercent_;

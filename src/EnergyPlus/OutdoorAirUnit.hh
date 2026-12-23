@@ -151,19 +151,17 @@ namespace OutdoorAirUnit {
         int CoilWaterOutletNode;
         DataPlant::PlantEquipmentType CoilType;
         PlantLocation plantLoc;
-        int FluidIndex = 0;
         Real64 MaxVolWaterFlow;
         Real64 MaxWaterMassFlow;
         Real64 MinVolWaterFlow;
         Real64 MinWaterMassFlow;
-        bool FirstPass;
         // End Of Equipment list data
 
         // Default Constructor
         OAEquipList()
             : Type(CompType::Invalid), ComponentIndex(0), CoilAirInletNode(0), CoilAirOutletNode(0), CoilWaterInletNode(0), CoilWaterOutletNode(0),
               CoilType(DataPlant::PlantEquipmentType::Invalid), plantLoc{}, MaxVolWaterFlow(0.0), MaxWaterMassFlow(0.0), MinVolWaterFlow(0.0),
-              MinWaterMassFlow(0.0), FirstPass(true)
+              MinWaterMassFlow(0.0)
         {
         }
     };
@@ -174,7 +172,6 @@ namespace OutdoorAirUnit {
         // Input data
         std::string Name;                            // name of unit
         Sched::Schedule *availSched = nullptr;       // availability
-        std::string ZoneName;                        // Name of zone the system is serving
         int ZonePtr;                                 // Point to this zone in the Zone derived type
         int ZoneNodeNum;                             // index of zone air node in node structure
         OAUnitCtrlType controlType;                  // Unit Control type indicator
@@ -190,7 +187,6 @@ namespace OutdoorAirUnit {
         int SFanOutletNode;                          // supply fan outlet node number
         std::string ExtFanName;                      // name of exhaust fan
         int ExtFan_Index;                            // index in fan structure
-        HVAC::FanType extFanType;                    // type of fan in cFanTypes
         Sched::Schedule *extFanAvailSched = nullptr; // exhaust fan availability sched from fan object
         bool ExtFan;                                 // true if there is an exhaust fan
         Sched::Schedule *outAirSched = nullptr;      // schedule of fraction for outside air (all controls)
@@ -212,7 +208,6 @@ namespace OutdoorAirUnit {
         Real64 AirMassFlow; // kg/s
         bool FlowError;     // flow error flag
         int NumComponents;
-        std::string ComponentListName;
         Real64 CompOutSetTemp; // component outlet setpoint temperature
         Avail::Status availStatus = Avail::Status::NoAction;
         std::string AvailManagerListName; // Name of an availability manager list object
@@ -238,12 +233,12 @@ namespace OutdoorAirUnit {
         OAUnitData()
             : ZonePtr(0), ZoneNodeNum(0), controlType(OAUnitCtrlType::Invalid), AirInletNode(0), AirOutletNode(0), SFan_Index(0),
               supFanType(HVAC::FanType::Invalid), supFanPlace(HVAC::FanPlace::Invalid), FanCorTemp(0.0), FanEffect(false), SFanOutletNode(0),
-              ExtFan_Index(0), extFanType(HVAC::FanType::Invalid), ExtFan(false), OutsideAirNode(0), OutAirVolFlow(0.0), OutAirMassFlow(0.0),
-              ExtAirVolFlow(0.0), ExtAirMassFlow(0.0), SMaxAirMassFlow(0.0), EMaxAirMassFlow(0.0), SFanMaxAirVolFlow(0.0), EFanMaxAirVolFlow(0.0),
-              OperatingMode(Operation::Invalid), ControlCompTypeNum(0), CompErrIndex(0), AirMassFlow(0.0), FlowError(false), NumComponents(0),
-              CompOutSetTemp(0.0), TotCoolingRate(0.0), TotCoolingEnergy(0.0), SensCoolingRate(0.0), SensCoolingEnergy(0.0), LatCoolingRate(0.0),
-              LatCoolingEnergy(0.0), ElecFanRate(0.0), ElecFanEnergy(0.0), SensHeatingEnergy(0.0), SensHeatingRate(0.0), LatHeatingEnergy(0.0),
-              LatHeatingRate(0.0), TotHeatingEnergy(0.0), TotHeatingRate(0.0), FirstPass(true)
+              ExtFan_Index(0), ExtFan(false), OutsideAirNode(0), OutAirVolFlow(0.0), OutAirMassFlow(0.0), ExtAirVolFlow(0.0), ExtAirMassFlow(0.0),
+              SMaxAirMassFlow(0.0), EMaxAirMassFlow(0.0), SFanMaxAirVolFlow(0.0), EFanMaxAirVolFlow(0.0), OperatingMode(Operation::Invalid),
+              ControlCompTypeNum(0), CompErrIndex(0), AirMassFlow(0.0), FlowError(false), NumComponents(0), CompOutSetTemp(0.0), TotCoolingRate(0.0),
+              TotCoolingEnergy(0.0), SensCoolingRate(0.0), SensCoolingEnergy(0.0), LatCoolingRate(0.0), LatCoolingEnergy(0.0), ElecFanRate(0.0),
+              ElecFanEnergy(0.0), SensHeatingEnergy(0.0), SensHeatingRate(0.0), LatHeatingEnergy(0.0), LatHeatingRate(0.0), TotHeatingEnergy(0.0),
+              TotHeatingRate(0.0), FirstPass(true)
         {
         }
     };

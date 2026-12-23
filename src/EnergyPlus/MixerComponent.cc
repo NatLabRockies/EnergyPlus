@@ -232,10 +232,6 @@ void GetMixerInput(EnergyPlusData &state)
                                              Node::ObjectIsNotParent);
         mixer.NumInletNodes = NumAlphas - 2;
 
-        for (auto &e : state.dataMixerComponent->MixerCond) {
-            e.InitFlag = true;
-        }
-
         mixer.InletNode.allocate(mixer.NumInletNodes);
         mixer.InletMassFlowRate.allocate(mixer.NumInletNodes);
         mixer.InletMassFlowRateMaxAvail.allocate(mixer.NumInletNodes);

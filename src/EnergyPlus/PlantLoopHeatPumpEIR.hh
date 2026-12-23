@@ -405,8 +405,6 @@ namespace EIRPlantLoopHeatPumps {
         // New additions for GAHP only
         Constant::eFuel fuelType = Constant::eFuel::Invalid; // Fuel type assignment
         std::string endUseSubcat;
-        Real64 desSupplyTemp = 60.0;
-        Real64 desTempLift = 11.1;
         OATempCurveVar oaTempCurveInputVar = OATempCurveVar::DryBulb;
         WaterTempCurveVar waterTempCurveInputVar = WaterTempCurveVar::EnteringCondenser;
 
@@ -479,22 +477,17 @@ namespace EIRPlantLoopHeatPumps {
         // HeatPumpAirToWater::pairUpCompanionCoils() and HeatPumpAirToWater::calcOpMode().
         HeatPumpAirToWater *companionAWHPCoil = nullptr;
 
-        std::string availSchedName;            // availability schedule
-        Sched::Schedule *availSched = nullptr; // availability schedule
         OperatingModeControlMethod operatingModeControlMethod = OperatingModeControlMethod::Load;
         OperatingModeControlOptionMultipleUnit operatingModeControlOptionMultipleUnit = OperatingModeControlOptionMultipleUnit::SingleMode;
         std::string operationModeControlScheName;
         Sched::Schedule *operationModeControlSche = nullptr; // availability schedule
         int heatPumpMultiplier = 1;
-        int numUnitUsed = 1;
         Real64 CrankcaseHeaterCapacity = 0.0;      // total crankcase heater capacity [W]
         Real64 MaxOATCrankcaseHeater = 10.0;       // maximum OAT for crankcase heater operation [C]
         int CrankcaseHeaterCapacityCurveIndex = 0; // Crankcase heater power-temperature curve or table index
         Real64 defrostResistiveHeaterCap = 0.0;
         Real64 referenceCapacityOneUnit = 0.0;
         bool boosterOn = false;
-        Real64 boosterMultCap = 1.0;
-        Real64 boosterMultCOP = 1.0;
 
         int static constexpr maxNumSpeeds = 5;
         int numSpeeds = 1;

@@ -89,21 +89,14 @@ namespace PlantCentralGSHP {
         // Members
         Real64 Temp = 0.0;                 // {C}
         Real64 TempMin = 0.0;              // {C}
-        Real64 TempSetPoint = 0.0;         // SensedNodeFlagValue ! {C}
         Real64 MassFlowRate = 0.0;         // {kg/s}
-        Real64 MassFlowRateMin = 0.0;      // {kg/s}
-        Real64 MassFlowRateMax = 0.0;      // SensedNodeFlagValue ! {kg/s}
-        Real64 MassFlowRateMinAvail = 0.0; // {kg/s}
         Real64 MassFlowRateMaxAvail = 0.0; // {kg/s}
-        Real64 MassFlowRateSetPoint = 0.0; // {kg/s}
-        Real64 MassFlowRateRequest = 0.0;  // {kg/s}
     };
 
     struct WrapperComponentSpecs
     {
         std::string WrapperPerformanceObjectType; // Component type
         std::string WrapperComponentName;         // Component name
-        int WrapperPerformanceObjectIndex = 0;    // Component index in the input array
         int WrapperIdenticalObjectNum = 0;        // Number of identical objects
         Sched::Schedule *chSched = nullptr;       // schedule
     };
@@ -135,7 +128,6 @@ namespace PlantCentralGSHP {
         Real64 ChillerEIRFPLR = 0.0;                    // Chiller EIRFPLR curve output value
         Real64 ChillerPartLoadRatioSimul = 0.0;         // Chiller PLR (Load/Capacity) for simul clg/htg mode
         Real64 ChillerCyclingRatioSimul = 0.0;          // Chiller cycling ratio (time on/time step) for simul clg/htg mode
-        Real64 ChillerFalseLoadSimul = 0.0;             // Chiller false load for simul clg/htg mode [J]
         Real64 ChillerFalseLoadRateSimul = 0.0;         // Chiller false load rate for simul clg/htg mode [W]
         Real64 CoolingPowerSimul = 0.0;                 // Chiller power for simul clg/htg mode [W]
         Real64 QEvapSimul = 0.0;                        // Evaporator heat transfer rate for simul clg/htg mode [W]
@@ -146,7 +138,6 @@ namespace PlantCentralGSHP {
         Real64 EvapInletTempSimul = 0.0;                // Evaporator inlet temperature for simul clg/htg mode [C]
         Real64 EvapOutletTempSimul = 0.0;               // Evaporator outlet temperature for simul clg/htg mode [C]
         Real64 EvapmdotSimul = 0.0;                     // Evaporator mass flow rate for simul clg/htg mode [kg/s]
-        Real64 CondInletTempSimul = 0.0;                // Condenser inlet temperature for simul clg/htg mode [C]
         Real64 CondOutletTempSimul = 0.0;               // Condenser outlet temperature for simul clg/htg mode [C]
         Real64 CondmdotSimul = 0.0;                     // Condenser mass flow rate for simul clg/htg mode [kg/s]
         Real64 ChillerCapFTSimul = 0.0;                 // Chiller capacity curve output value for simul clg/htg mode
@@ -219,35 +210,29 @@ namespace PlantCentralGSHP {
 
     struct WrapperReportVars
     {
-        Real64 TotElecCooling = 0.0;         // Wrapper cooling electric consumption [J]
-        Real64 TotElecHeating = 0.0;         // Wrapper heating electric consumption [J]
-        Real64 CoolingEnergy = 0.0;          // Chilled water heat transfer energy [J]
-        Real64 HeatingEnergy = 0.0;          // Hot Water heat transfer energy [J]
-        Real64 GLHEEnergy = 0.0;             // Geo-field heat transfer energy [J]
-        Real64 TotElecCoolingPwr = 0.0;      // Wrapper cooling electric consumption rate [W]
-        Real64 TotElecHeatingPwr = 0.0;      // Wrapper heating electric consumption rate [W]
-        Real64 CoolingRate = 0.0;            // Chilled water heat transfer rate [W]
-        Real64 HeatingRate = 0.0;            // Hot Water heat transfer rate [W]
-        Real64 GLHERate = 0.0;               // Geo-field heat transfer rate [W]
-        Real64 CHWInletTemp = 0.0;           // Chilled water inlet temperature [C]
-        Real64 HWInletTemp = 0.0;            // Hot water inlet temperature [C]
-        Real64 GLHEInletTemp = 0.0;          // Geo-field inlet temperature [C]
-        Real64 CHWOutletTemp = 0.0;          // Chilled water Outlet temperature [C]
-        Real64 HWOutletTemp = 0.0;           // Hot water Outlet temperature [C]
-        Real64 GLHEOutletTemp = 0.0;         // Geo-field Outlet temperature [C]
-        Real64 CHWmdot = 0.0;                // Chilled water mass flow rate [kg/s]
-        Real64 HWmdot = 0.0;                 // Hot water mass flow rate [kg/s]
-        Real64 GLHEmdot = 0.0;               // Geo-field mass flow rate [kg/s]
-        Real64 TotElecCoolingSimul = 0.0;    // Wrapper cooling electric consumption [J]
-        Real64 CoolingEnergySimul = 0.0;     // Chilled water heat transfer energy [J]
-        Real64 TotElecCoolingPwrSimul = 0.0; // Wrapper cooling electric consumption rate [W]
-        Real64 CoolingRateSimul = 0.0;       // Chilled water heat transfer rate [W]
-        Real64 CHWInletTempSimul = 0.0;      // Chilled water inlet temperature [C]
-        Real64 GLHEInletTempSimul = 0.0;     // Geo-field inlet temperature [C]
-        Real64 CHWOutletTempSimul = 0.0;     // Chilled water Outlet temperature [C]
-        Real64 GLHEOutletTempSimul = 0.0;    // Geo-field Outlet temperature [C]
-        Real64 CHWmdotSimul = 0.0;           // Chilled water mass flow rate [kg/s]
-        Real64 GLHEmdotSimul = 0.0;          // Geo-field mass flow rate [kg/s]
+        Real64 TotElecCooling = 0.0;     // Wrapper cooling electric consumption [J]
+        Real64 TotElecHeating = 0.0;     // Wrapper heating electric consumption [J]
+        Real64 CoolingEnergy = 0.0;      // Chilled water heat transfer energy [J]
+        Real64 HeatingEnergy = 0.0;      // Hot Water heat transfer energy [J]
+        Real64 GLHEEnergy = 0.0;         // Geo-field heat transfer energy [J]
+        Real64 TotElecCoolingPwr = 0.0;  // Wrapper cooling electric consumption rate [W]
+        Real64 TotElecHeatingPwr = 0.0;  // Wrapper heating electric consumption rate [W]
+        Real64 CoolingRate = 0.0;        // Chilled water heat transfer rate [W]
+        Real64 HeatingRate = 0.0;        // Hot Water heat transfer rate [W]
+        Real64 GLHERate = 0.0;           // Geo-field heat transfer rate [W]
+        Real64 CHWInletTemp = 0.0;       // Chilled water inlet temperature [C]
+        Real64 HWInletTemp = 0.0;        // Hot water inlet temperature [C]
+        Real64 GLHEInletTemp = 0.0;      // Geo-field inlet temperature [C]
+        Real64 CHWOutletTemp = 0.0;      // Chilled water Outlet temperature [C]
+        Real64 HWOutletTemp = 0.0;       // Hot water Outlet temperature [C]
+        Real64 GLHEOutletTemp = 0.0;     // Geo-field Outlet temperature [C]
+        Real64 CHWmdot = 0.0;            // Chilled water mass flow rate [kg/s]
+        Real64 HWmdot = 0.0;             // Hot water mass flow rate [kg/s]
+        Real64 GLHEmdot = 0.0;           // Geo-field mass flow rate [kg/s]
+        Real64 CHWInletTempSimul = 0.0;  // Chilled water inlet temperature [C]
+        Real64 GLHEInletTempSimul = 0.0; // Geo-field inlet temperature [C]
+        Real64 CHWmdotSimul = 0.0;       // Chilled water mass flow rate [kg/s]
+        Real64 GLHEmdotSimul = 0.0;      // Geo-field mass flow rate [kg/s]
     };
 
     struct WrapperSpecs : PlantComponent
@@ -262,7 +247,6 @@ namespace PlantCentralGSHP {
         int GLHEInletNodeNum = 0;                       // Node number on the inlet side of the plant (GLHE Water side)
         int GLHEOutletNodeNum = 0;                      // Node number on the outlet side of the plant (GLHE Water side)
         int CoolSetPointTempNode = 0;                   // Node number of the cooling setpoint temperature node
-        int HeatSetPointTempNode = 0;                   // Node number of the heating setpoint temperature node
         int NumOfComp = 0;                              // Number of Components under the wrapper
         Real64 CHWMassFlowRateMax = 0.0;                // Maximum chilled water mass flow rate
         Real64 HWMassFlowRateMax = 0.0;                 // Maximum hot water mass flow rate

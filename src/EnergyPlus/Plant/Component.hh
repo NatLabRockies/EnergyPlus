@@ -288,8 +288,6 @@ namespace DataPlant {
         LoopFlowStatus FlowPriority;                  // status for overall loop flow determination
         bool ON;                                      // TRUE = designated component or operation scheme available
         bool Available;                               // TRUE = designated component or operation scheme available
-        std::string NodeNameIn;                       // Component inlet node name
-        std::string NodeNameOut;                      // Component outlet node name
         int NodeNumIn;                                // Component inlet node number
         int NodeNumOut;                               // Component outlet node number
         Real64 MyLoad;                                // Distributed Load

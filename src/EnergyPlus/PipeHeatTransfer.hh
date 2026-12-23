@@ -111,39 +111,31 @@ namespace PipeHeatTransfer {
         std::string Construction;                // construction object name
         Sched::Schedule *envrSched = nullptr;    // temperature schedule for environmental temp
         Sched::Schedule *envrVelSched = nullptr; // temperature schedule for environmental temp
-        std::string EnvrAirNode;                 // outside air node providing environmental temp
         Real64 Length;                           // total pipe length [m]
         Real64 PipeID;                           // pipe inside diameter [m]
-        std::string InletNode;                   // inlet node name
-        std::string OutletNode;                  // outlet node name
         int InletNodeNum;                        // inlet node number
         int OutletNodeNum;                       // outlet node number
         DataPlant::PlantEquipmentType Type;      // Type of pipe
         // derived data
         int ConstructionNum; // construction ref number
         EnvrnPtr EnvironmentPtr;
-        int EnvrZonePtr;               // pointer to zone number used to set environmental temp
-        int EnvrAirNodeNum;            // pointer to outside air node used to set environmental temp
-        int NumSections;               // total number of nodes along pipe length
-        Real64 FluidSpecHeat;          // fluid Cp [J/kg.K]
-        Real64 FluidDensity;           // density [kg/m3]
-        Real64 MaxFlowRate;            // max flow rate (from loop/node data)
-        Real64 InsideArea;             // pipe section inside surface area [m^2]
-        Real64 OutsideArea;            // pipe section outside surface area [m^2]
-        Real64 SectionArea;            // cross sectional area [m^2]
-        Real64 PipeHeatCapacity;       // heat capacity of pipe section [J/m.K]
-        Real64 PipeOD;                 // pipe outside diameter [m]
-        Real64 PipeCp;                 // pipe material Cp [J/kg.K]
-        Real64 PipeDensity;            // pipe material density [kg/m3]
-        Real64 PipeConductivity;       // pipe material thermal conductivity [W/m.K]
-        Real64 InsulationOD;           // insulation outside diameter [m]
-        Real64 InsulationCp;           // insulation  specific heat [J/kg.K]
-        Real64 InsulationDensity;      // insulation density [kg/m3]
-        Real64 InsulationConductivity; // insulation conductivity [W/m.K]
-        Real64 InsulationThickness;    // insulation thickness [m]
-        Real64 InsulationResistance;   // Insulation thermal resistance [m2.K/W]
-        Real64 CurrentSimTime;         // Current simulation time [hr]
-        Real64 PreviousSimTime;        // simulation time the report data was last updated
+        int EnvrZonePtr;             // pointer to zone number used to set environmental temp
+        int EnvrAirNodeNum;          // pointer to outside air node used to set environmental temp
+        int NumSections;             // total number of nodes along pipe length
+        Real64 FluidSpecHeat;        // fluid Cp [J/kg.K]
+        Real64 FluidDensity;         // density [kg/m3]
+        Real64 InsideArea;           // pipe section inside surface area [m^2]
+        Real64 OutsideArea;          // pipe section outside surface area [m^2]
+        Real64 SectionArea;          // cross sectional area [m^2]
+        Real64 PipeHeatCapacity;     // heat capacity of pipe section [J/m.K]
+        Real64 PipeOD;               // pipe outside diameter [m]
+        Real64 PipeCp;               // pipe material Cp [J/kg.K]
+        Real64 PipeDensity;          // pipe material density [kg/m3]
+        Real64 InsulationOD;         // insulation outside diameter [m]
+        Real64 InsulationThickness;  // insulation thickness [m]
+        Real64 InsulationResistance; // Insulation thermal resistance [m2.K/W]
+        Real64 CurrentSimTime;       // Current simulation time [hr]
+        Real64 PreviousSimTime;      // simulation time the report data was last updated
         Array1D<Real64> TentativeFluidTemp;
         Array1D<Real64> FluidTemp; // arrays for fluid and pipe temperatures at each node
         Array1D<Real64> PreviousFluidTemp;
@@ -157,10 +149,7 @@ namespace PipeHeatTransfer {
         Real64 DomainDepth;                       // soil grid depth [m]
         Real64 dSregular;                         // grid spacing in cartesian domain [m]
         Real64 OutdoorConvCoef;                   // soil to air convection coefficient [W/m2.K]
-        std::string SoilMaterial;                 // name of soil material:regular object
         int SoilMaterialNum;                      // soil material index in material data structure
-        int MonthOfMinSurfTemp;                   // month of minimum ground surface temperature
-        Real64 MinSurfTemp;                       // minimum annual surface temperature [C]
         Real64 SoilDensity;                       // density of soil [kg/m3]
         Real64 SoilDepth;                         // thickness of soil [m]
         Real64 SoilCp;                            // specific heat of soil [J/kg.K]
@@ -172,7 +161,6 @@ namespace PipeHeatTransfer {
         Real64 CoefA2;                            // soil finite difference coefficient
         Real64 FourierDS;                         // soil Fourier number based on grid spacing
         Real64 SoilDiffusivity;                   // soil thermal diffusivity [m2/s]
-        Real64 SoilDiffusivityPerDay;             // soil thermal diffusivity [m2/day]
         bool BeginSimInit;                        // begin sim and begin environment flag
         bool BeginSimEnvrn;                       // begin sim and begin environment flag
         bool FirstHVACupdateFlag;
@@ -181,7 +169,6 @@ namespace PipeHeatTransfer {
         Real64 SumTK;            // Sum of thickness/conductivity over all material layers
         Real64 ZoneHeatGainRate; // Lagged energy summation for zone heat gain {W}
         PlantLocation plantLoc;
-        bool CheckEquipName;
         GroundTemp::BaseGroundTempsModel *groundTempModel; // non-owning pointer
 
         // Report data
@@ -190,8 +177,6 @@ namespace PipeHeatTransfer {
         Real64 MassFlowRate;            // mass flow rate [kg/s]
         Real64 FluidHeatLossRate;       // overall heat transfer rate from fluid to pipe [W]
         Real64 FluidHeatLossEnergy;     // energy transferred from fluid to pipe [J]
-        Real64 PipeInletTemp;           // pipe temperature at inlet [C]
-        Real64 PipeOutletTemp;          // pipe temperature at Oulet [C]
         Real64 EnvironmentHeatLossRate; // overall heat transfer rate from pipe to environment [W]
         Real64 EnvHeatLossEnergy;       // energy transferred from pipe to environment [J]
         Real64 VolumeFlowRate;
@@ -200,16 +185,14 @@ namespace PipeHeatTransfer {
         PipeHTData()
             : Length(0.0), PipeID(0.0), InletNodeNum(0), OutletNodeNum(0), Type(DataPlant::PlantEquipmentType::Invalid), ConstructionNum(0),
               EnvironmentPtr(EnvrnPtr::None), EnvrZonePtr(0), EnvrAirNodeNum(0), NumSections(0), FluidSpecHeat(0.0), FluidDensity(0.0),
-              MaxFlowRate(0.0), InsideArea(0.0), OutsideArea(0.0), SectionArea(0.0), PipeHeatCapacity(0.0), PipeOD(0.0), PipeCp(0.0),
-              PipeDensity(0.0), PipeConductivity(0.0), InsulationOD(0.0), InsulationCp(0.0), InsulationDensity(0.0), InsulationConductivity(0.0),
-              InsulationThickness(0.0), InsulationResistance(0.0), CurrentSimTime(0.0), PreviousSimTime(0.0), NumDepthNodes(0), PipeNodeDepth(0),
-              PipeNodeWidth(0), PipeDepth(0.0), DomainDepth(0.0), dSregular(0.0), OutdoorConvCoef(0.0), SoilMaterialNum(0), MonthOfMinSurfTemp(0),
-              MinSurfTemp(0.0), SoilDensity(0.0), SoilDepth(0.0), SoilCp(0.0), SoilConductivity(0.0),
-              SoilRoughness(Material::SurfaceRoughness::Invalid), SoilThermAbs(0.0), SoilSolarAbs(0.0), CoefA1(0.0), CoefA2(0.0), FourierDS(0.0),
-              SoilDiffusivity(0.0), SoilDiffusivityPerDay(0.0), BeginSimInit(true), BeginSimEnvrn(true), FirstHVACupdateFlag(true),
-              BeginEnvrnupdateFlag(true), SolarExposed(true), SumTK(0.0), ZoneHeatGainRate(0.0), plantLoc{}, CheckEquipName(true),
-              FluidInletTemp(0.0), FluidOutletTemp(0.0), MassFlowRate(0.0), FluidHeatLossRate(0.0), FluidHeatLossEnergy(0.0), PipeInletTemp(0.0),
-              PipeOutletTemp(0.0), EnvironmentHeatLossRate(0.0), EnvHeatLossEnergy(0.0), VolumeFlowRate(0.0)
+              InsideArea(0.0), OutsideArea(0.0), SectionArea(0.0), PipeHeatCapacity(0.0), PipeOD(0.0), PipeCp(0.0), PipeDensity(0.0),
+              InsulationOD(0.0), InsulationThickness(0.0), InsulationResistance(0.0), CurrentSimTime(0.0), PreviousSimTime(0.0), NumDepthNodes(0),
+              PipeNodeDepth(0), PipeNodeWidth(0), PipeDepth(0.0), DomainDepth(0.0), dSregular(0.0), OutdoorConvCoef(0.0), SoilMaterialNum(0),
+              SoilDensity(0.0), SoilDepth(0.0), SoilCp(0.0), SoilConductivity(0.0), SoilRoughness(Material::SurfaceRoughness::Invalid),
+              SoilThermAbs(0.0), SoilSolarAbs(0.0), CoefA1(0.0), CoefA2(0.0), FourierDS(0.0), SoilDiffusivity(0.0), BeginSimInit(true),
+              BeginSimEnvrn(true), FirstHVACupdateFlag(true), BeginEnvrnupdateFlag(true), SolarExposed(true), SumTK(0.0), ZoneHeatGainRate(0.0),
+              plantLoc{}, FluidInletTemp(0.0), FluidOutletTemp(0.0), MassFlowRate(0.0), FluidHeatLossRate(0.0), FluidHeatLossEnergy(0.0),
+              EnvironmentHeatLossRate(0.0), EnvHeatLossEnergy(0.0), VolumeFlowRate(0.0)
 
         {
         }
