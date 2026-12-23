@@ -2585,7 +2585,6 @@ namespace UnitVentilator {
                         }
 
                         CalcUnitVentilatorComponents(state, UnitVentNum, FirstHVACIteration, QUnitOut, fanOp, PartLoadFrac);
-                        unitVent.PartLoadFrac = PartLoadFrac;
                         unitVent.FanPartLoadRatio = PartLoadFrac;
 
                     } else { // Not a cycling operating mode
@@ -2820,7 +2819,6 @@ namespace UnitVentilator {
                             }
                         }
                         CalcUnitVentilatorComponents(state, UnitVentNum, FirstHVACIteration, QUnitOut, fanOp, PartLoadFrac);
-                        unitVent.PartLoadFrac = PartLoadFrac;
                         unitVent.FanPartLoadRatio = PartLoadFrac;
 
                     } else { // NOT a cycling operating mode

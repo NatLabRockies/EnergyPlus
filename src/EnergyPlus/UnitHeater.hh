@@ -105,7 +105,6 @@ namespace UnitHeater {
         Real64 HotControlOffset;   // control tolerance
         int HotCoilOutNodeNum;     // outlet of coil
         PlantLocation HWplantLoc;  // Location of plant component for hot plant coil
-        Real64 PartLoadFrac;       // part load fraction for the unit
         // Report data
         Real64 HeatPower;  // unit heating output in watts
         Real64 HeatEnergy; // unit heating output in J
@@ -127,8 +126,8 @@ namespace UnitHeater {
               MaxAirMassFlow(0.0), FanOutletNode(0), HCoil_Index(0), HeatingCoilType(DataPlant::PlantEquipmentType::Invalid), MaxVolHotWaterFlow(0.0),
               MaxVolHotSteamFlow(0.0), MaxHotWaterFlow(0.0), MaxHotSteamFlow(0.0), MinVolHotWaterFlow(0.0), MinVolHotSteamFlow(0.0),
               MinHotWaterFlow(0.0), MinHotSteamFlow(0.0), HotControlNode(0), HotControlOffset(0.0), HotCoilOutNodeNum(0), HWplantLoc{},
-              PartLoadFrac(0.0), HeatPower(0.0), HeatEnergy(0.0), ElecPower(0.0), ElecEnergy(0.0), FanOffNoHeating(false), FanPartLoadRatio(0.0),
-              ZonePtr(0), HVACSizingIndex(0), FirstPass(true)
+              HeatPower(0.0), HeatEnergy(0.0), ElecPower(0.0), ElecEnergy(0.0), FanOffNoHeating(false), FanPartLoadRatio(0.0), ZonePtr(0),
+              HVACSizingIndex(0), FirstPass(true)
         {
         }
     };

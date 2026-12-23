@@ -8391,7 +8391,6 @@ namespace UnitarySystems {
         }
 
         if (this->m_SuppCoilExists) {
-            state.dataUnitarySystems->SuppHeatingCoilFlag = true;
             this->updateUnitarySystemControl(state,
                                              AirLoopNum,
                                              this->SuppCoilOutletNodeNum,
@@ -8403,7 +8402,6 @@ namespace UnitarySystems {
                                              this->DesignMaxOutletTemp);
             this->controlSuppHeatSystemToSP(state, AirLoopNum, FirstHVACIteration);
             this->calcUnitarySuppSystemToSP(state, FirstHVACIteration);
-            state.dataUnitarySystems->SuppHeatingCoilFlag = false;
         }
 
         // If there is a supply side air terminal mixer, calculate its output
@@ -15736,9 +15734,7 @@ namespace UnitarySystems {
 
         // CALL reheat coils next
         if (this->m_SuppCoilExists) {
-            state.dataUnitarySystems->SuppHeatingCoilFlag = true;
             this->calcUnitarySuppSystemToSP(state, FirstHVACIteration);
-            state.dataUnitarySystems->SuppHeatingCoilFlag = false;
         }
     }
 
