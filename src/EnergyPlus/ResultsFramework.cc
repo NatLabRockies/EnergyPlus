@@ -874,51 +874,32 @@ namespace ResultsFramework {
             return;
         }
 
-        int numberOfOutputSchemaObjects = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, "Output:JSON");
-        if (numberOfOutputSchemaObjects == 0) {
+        auto &ip = state.dataInputProcessing->inputProcessor;
+        auto const objects = ip->epJSON.find("Output:JSON");
+        if (objects == ip->epJSON.end() || objects->empty()) {
             return;
         }
-
-        Array1D_string alphas(6);
-        int numAlphas;
-        Array1D<Real64> numbers(2);
-        int numNumbers;
-        int status;
-        state.dataInputProcessing->inputProcessor->getObjectItem(state, "Output:JSON", 1, alphas, numAlphas, numbers, numNumbers, status);
-
-        if (numAlphas > 0) {
-            std::string option = alphas(1);
-            if (Util::SameString(option, "TimeSeries")) {
-                tsEnabled = true;
-            } else if (Util::SameString(option, "TimeSeriesAndTabular")) {
-                tsEnabled = true;
-                tsAndTabularEnabled = true;
-            }
-
-            // defaults
-            outputJSON = true;
-            outputCBOR = false;
-            outputMsgPack = false;
-
-            if (numAlphas >= 2) {
-                outputJSON = Util::SameString(alphas(2), "Yes");
-            }
-
-            if (numAlphas >= 3) {
-                outputCBOR = Util::SameString(alphas(3), "Yes");
-            }
-
-            if (numAlphas >= 4) {
-                outputMsgPack = Util::SameString(alphas(4), "Yes");
-            }
-
-            auto const &ort = state.dataOutRptTab;
-            // Jan 2021 Note: Since here we do not know weather ort->unitsStyle_Tabular has been processed or not,
-            // the value "NotFound" is used for the option "UseOutputControlTableStyles" at this point;
-            // This will be updated again and got concretely assigned first thing in OutputReportTabular::WriteTabularReports().
-            ort->unitsStyle_JSON = OutputReportTabular::SetUnitsStyleFromString(alphas(5));
-            ort->formatReals_JSON = (getYesNoValue(alphas(6)) == BooleanSwitch::Yes);
+        auto const &object = *objects->begin();
+        ip->markObjectAsUsed("Output:JSON", objects->begin().key());
+        auto const &props = ip->getObjectSchemaProps(state, "Output:JSON");
+        auto const option = ip->getAlphaFieldValue(object, props, "option_type");
+        if (Util::SameString(option, "TimeSeries")) {
+            tsEnabled = true;
+        } else if (Util::SameString(option, "TimeSeriesAndTabular")) {
+            tsEnabled = true;
+            tsAndTabularEnabled = true;
         }
+
+        outputJSON = Util::SameString(ip->getAlphaFieldValue(object, props, "output_json"), "Yes");
+        outputCBOR = Util::SameString(ip->getAlphaFieldValue(object, props, "output_cbor"), "Yes");
+        outputMsgPack = Util::SameString(ip->getAlphaFieldValue(object, props, "output_messagepack"), "Yes");
+
+        auto const &ort = state.dataOutRptTab;
+        // The table style may not yet have been read; it is resolved when writing reports.
+        ort->unitsStyle_JSON =
+            OutputReportTabular::SetUnitsStyleFromString(ip->getAlphaFieldValue(object, props, "unit_conversion_for_tabular_data"));
+        ort->formatReals_JSON =
+            (getYesNoValue(ip->getAlphaFieldValue(object, props, "format_numeric_values_for_tabular_data")) == BooleanSwitch::Yes);
     }
 
     bool ResultsFramework::timeSeriesEnabled() const
