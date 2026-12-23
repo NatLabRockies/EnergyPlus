@@ -69,7 +69,6 @@ namespace ThermalChimney {
         // Members
         std::string Name;
         int RealZonePtr;
-        std::string RealZoneName;
         Sched::Schedule *availSched = nullptr;
         Real64 AbsorberWallWidth;
         Real64 AirOutletCrossArea;

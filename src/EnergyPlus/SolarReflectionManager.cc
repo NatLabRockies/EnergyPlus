@@ -237,7 +237,6 @@ namespace SolarReflectionManager {
             if (state.dataSurface->Surface(SurfNum).ExtSolar) {
                 ++RecSurfNum;
                 state.dataSolarReflectionManager->SolReflRecSurf(RecSurfNum).SurfNum = SurfNum;
-                state.dataSolarReflectionManager->SolReflRecSurf(RecSurfNum).SurfName = state.dataSurface->Surface(SurfNum).Name;
                 state.dataSurface->SurfShadowRecSurfNum(SurfNum) = RecSurfNum;
 
                 // Warning if any receiving surface vertex is below ground level, taken to be at Z = 0 in absolute coords
@@ -397,8 +396,6 @@ namespace SolarReflectionManager {
             } else {
                 ThetaSurf = 0.0;
             }
-            state.dataSolarReflectionManager->SolReflRecSurf(RecSurfNum).PhiNormVec = PhiSurf;
-            state.dataSolarReflectionManager->SolReflRecSurf(RecSurfNum).ThetaNormVec = ThetaSurf;
             PhiMin = max(-Constant::PiOvr2, PhiSurf - Constant::PiOvr2);
             PhiMax = min(Constant::PiOvr2, PhiSurf + Constant::PiOvr2);
             DPhi = (PhiMax - PhiMin) / AltAngStepsForSolReflCalc;

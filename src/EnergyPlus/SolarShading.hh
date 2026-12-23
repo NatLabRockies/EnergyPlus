@@ -441,7 +441,6 @@ struct SolarShadingData : BaseGlobalStruct
     bool GetInputFlag = true;
     bool anyScheduledShadingSurface = false;
     bool firstTime = true;
-    bool debugging = false;
     std::vector<unsigned> penumbraIDs;
 
     bool InitComplexOnce = true;
@@ -558,7 +557,6 @@ struct SolarShadingData : BaseGlobalStruct
         this->CalcSkyDifShading = false;
         this->ShadowingCalcFrequency = 0; // Frequency for Shadowing Calculations
         this->ShadowingDaysLeft = 0;      // Days left in current shadowing period
-        this->debugging = false;
         this->GetInputFlag = true;
         this->anyScheduledShadingSurface = false;
         this->firstTime = true;

@@ -332,8 +332,6 @@ void GetSwimmingPool(EnergyPlusData &state)
             state.dataSwimmingPools->Pool(Item).CoverLWRadFactor = MaxCoverFactor;
         }
 
-        state.dataSwimmingPools->Pool(Item).WaterInletNodeName = Alphas(6);
-        state.dataSwimmingPools->Pool(Item).WaterOutletNodeName = Alphas(7);
         state.dataSwimmingPools->Pool(Item).WaterInletNode = Node::GetOnlySingleNode(state,
                                                                                      Alphas(6),
                                                                                      ErrorsFound,
@@ -488,7 +486,6 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
     SwimmingPoolData::initSwimmingPoolPlantLoopIndex(state);
 
     if (state.dataGlobal->BeginEnvrnFlag && this->MyEnvrnFlagGeneral) {
-        this->ZeroPoolSourceSumHATsurf = 0.0;
         this->QPoolSrcAvg = 0.0;
         this->HeatTransCoefsAvg = 0.0;
         this->LastQPoolSrc = 0.0;
@@ -509,7 +506,6 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
         this->MiscEquipPower = 0.0;
         this->MiscEquipEnergy = 0.0;
         this->WaterInletTemp = 0.0;
-        this->WaterOutletTemp = 0.0;
         this->WaterMassFlowRate = 0.0;
         this->PeopleHeatGain = 0.0;
         Real64 Density = this->glycol->getDensity(state, this->PoolWaterTemp, RoutineName);
@@ -520,14 +516,11 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
 
     if (state.dataGlobal->BeginTimeStepFlag && FirstHVACIteration) { // This is the first pass through in a particular time step
 
-        int ZoneNum = this->ZonePtr;
-        this->ZeroPoolSourceSumHATsurf =
-            state.dataHeatBal->Zone(ZoneNum).sumHATsurf(state); // Set this to figure what the impact of the swimming pool on all zone surfaces
-        this->QPoolSrcAvg = 0.0;                                // Initialize this variable to zero (pool parameters "off")
-        this->HeatTransCoefsAvg = 0.0;                          // Initialize this variable to zero (pool parameters "off")
-        this->LastQPoolSrc = 0.0;                               // At the start of a time step, reset to zero so average calculation can begin again
-        this->LastSysTimeElapsed = 0.0;                         // At the start of a time step, reset to zero so average calculation can begin again
-        this->LastTimeStepSys = 0.0;                            // At the start of a time step, reset to zero so average calculation can begin again
+        this->QPoolSrcAvg = 0.0;        // Initialize this variable to zero (pool parameters "off")
+        this->HeatTransCoefsAvg = 0.0;  // Initialize this variable to zero (pool parameters "off")
+        this->LastQPoolSrc = 0.0;       // At the start of a time step, reset to zero so average calculation can begin again
+        this->LastSysTimeElapsed = 0.0; // At the start of a time step, reset to zero so average calculation can begin again
+        this->LastTimeStepSys = 0.0;    // At the start of a time step, reset to zero so average calculation can begin again
     }
 
     // initialize the flow rate for the component on the plant side (this follows standard procedure for other components like low temperature
@@ -1066,9 +1059,6 @@ void SwimmingPoolData::report(EnergyPlusData &state)
     } else {
         this->MiscEquipPower = 0.0;
     }
-
-    // Also the radiant exchange converted to convection by the pool cover
-    this->RadConvertToConvectRep = this->RadConvertToConvect * state.dataSurface->Surface(SurfNum).Area;
 
     // Finally calculate the summed up report variables
     Real64 thisTimeStepSysSec = state.dataHVACGlobal->TimeStepSysSec;

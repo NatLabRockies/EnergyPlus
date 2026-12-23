@@ -120,7 +120,6 @@ TEST_F(AutoSizingFixture, WaterHeatingCoilUASizingGauntlet)
     state->dataWaterCoils->WaterCoil.allocate(1);
     state->dataWaterCoils->WaterCoil(1).InletAirTemp = 21.0;
     state->dataWaterCoils->WaterCoil(1).InletAirHumRat = 0.006;
-    state->dataWaterCoils->WaterCoil(1).Control = state->dataWaterCoils->DesignCalc;
     state->dataWaterCoils->WaterCoil(1).InletWaterTemp = 60.0;
     state->dataWaterCoils->WaterCoil(1).InletAirMassFlowRate = 0.2;
     state->dataWaterCoils->WaterCoil(1).InletWaterMassFlowRate = 0.8;

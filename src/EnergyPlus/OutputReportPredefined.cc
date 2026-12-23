@@ -500,17 +500,9 @@ namespace OutputReportPredefined {
 
         s->pdstFanPower = newPreDefSubTable(state, s->pdrEquip, "Fan Power Fractions");
         s->pdchFanPowerType = newPreDefColumn(state, s->pdstFanPower, "Type");
-        s->pdchFanPower00 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.0");
-        s->pdchFanPower01 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.1");
-        s->pdchFanPower02 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.2");
-        s->pdchFanPower03 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.3");
-        s->pdchFanPower04 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.4");
-        s->pdchFanPower05 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.5");
-        s->pdchFanPower06 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.6");
-        s->pdchFanPower07 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.7");
-        s->pdchFanPower08 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.8");
-        s->pdchFanPower09 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 0.9");
-        s->pdchFanPower10 = newPreDefColumn(state, s->pdstFanPower, "Flow Frac 1.0");
+        for (Real64 frac : fanPowerFlowFractions) {
+            newPreDefColumn(state, s->pdstFanPower, std::format("Flow Frac {:.1f}", frac));
+        }
         addFootNoteSubTable(
             state,
             s->pdstFanPower,
@@ -573,7 +565,7 @@ namespace OutputReportPredefined {
         s->pdchWtCnDrnHxType = newPreDefColumn(state, s->pdstWtCn, "Drain Water Heat Exchanger Type");
         s->pdchWtCnDrnHxDest = newPreDefColumn(state, s->pdstWtCn, "Drain Water Heat Exchanger Destination");
         s->pdchWtCnDrnHxUA = newPreDefColumn(state, s->pdstWtCn, "Drain Water Heat Exchanger U-Factor Times Area");
-        s->pdchWtCnDrnHxEff = newPreDefColumn(state, s->pdstWtCn, "Average Heat Recovery Effectiveness");
+        newPreDefColumn(state, s->pdstWtCn, "Average Heat Recovery Effectiveness");
         s->pdchWtCnHotTempSch = newPreDefColumn(state, s->pdstWtCn, "Hot Water Supply Temperature Schedule ");
         s->pdchWtCnHotTempMax = newPreDefColumn(state, s->pdstWtCn, "Hot Water Supply Temperature Schedule Maximum [C]");
         s->pdchWtCnColdTempSch = newPreDefColumn(state, s->pdstWtCn, "Cold Water Supply Temperature Schedule");
@@ -736,7 +728,7 @@ namespace OutputReportPredefined {
         s->pdchSPMRetRetType =
             newPreDefColumn(state, s->pdstStPtRetT, "Return Temperature Setpoint Input Type"); // Constant, Scheduled or ReturnTemperatureSetpoint
         s->pdchSPMRetRetT = newPreDefColumn(state, s->pdstStPtRetT, "Return Temperature Setpoint [C]");
-        s->pdchSPMRetRetSch = newPreDefColumn(state, s->pdstStPtRetT, "Return Temperature Setpoint Schedule Name");
+        newPreDefColumn(state, s->pdstStPtRetT, "Return Temperature Setpoint Schedule Name");
 
         s->pdstAvlMgrSch = newPreDefSubTable(state, s->pdrCtrl, "AvailabilityManager:Scheduled");
         s->pdchAvlMgrSchAvailNm = newPreDefColumn(state, s->pdstAvlMgrSch, "AvailabilityManager Name");
@@ -760,20 +752,22 @@ namespace OutputReportPredefined {
 
         s->pdstSpaceClSize = newPreDefSubTable(state, s->pdrSizing, "Space Sensible Cooling");
 
+        // reportZoneSizing uses the same column offset for both cooling and heating.
+        // Keep the space and zone columns in matching order.
         s->pdchSpClCalcDesLd = newPreDefColumn(state, s->pdstSpaceClSize, "Calculated Design Load [W]");
-        s->pdchSpClUserDesLd = newPreDefColumn(state, s->pdstSpaceClSize, "User Design Load [W]");
-        s->pdchSpClUserDesLdPerArea = newPreDefColumn(state, s->pdstSpaceClSize, "User Design Load per Area [W/m2]");
-        s->pdchSpClCalcDesAirFlow = newPreDefColumn(state, s->pdstSpaceClSize, "Calculated Design Air Flow [m3/s]");
-        s->pdchSpClUserDesAirFlow = newPreDefColumn(state, s->pdstSpaceClSize, "User Design Air Flow [m3/s]");
-        s->pdchSpClDesDay = newPreDefColumn(state, s->pdstSpaceClSize, "Design Day Name");
-        s->pdchSpClPkTime = newPreDefColumn(state, s->pdstSpaceClSize, "Date/Time Of Peak {TIMESTAMP}");
-        s->pdchSpClPkTstatTemp = newPreDefColumn(state, s->pdstSpaceClSize, "Thermostat Setpoint Temperature at Peak Load [C]");
-        s->pdchSpClPkIndTemp = newPreDefColumn(state, s->pdstSpaceClSize, "Indoor Temperature at Peak Load [C]");
-        s->pdchSpClPkIndHum = newPreDefColumn(state, s->pdstSpaceClSize, "Indoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
-        s->pdchSpClPkOATemp = newPreDefColumn(state, s->pdstSpaceClSize, "Outdoor Temperature at Peak Load [C]");
-        s->pdchSpClPkOAHum = newPreDefColumn(state, s->pdstSpaceClSize, "Outdoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
-        s->pdchSpClPkOAMinFlow = newPreDefColumn(state, s->pdstSpaceClSize, "Minimum Outdoor Air Flow Rate [m3/s]");
-        s->pdchSpClPkDOASHeatGain = newPreDefColumn(state, s->pdstSpaceClSize, "Heat Gain Rate from DOAS [W]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "User Design Load [W]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "User Design Load per Area [W/m2]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Calculated Design Air Flow [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "User Design Air Flow [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Design Day Name");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Date/Time Of Peak {TIMESTAMP}");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Thermostat Setpoint Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Indoor Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Indoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Outdoor Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Outdoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Minimum Outdoor Air Flow Rate [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceClSize, "Heat Gain Rate from DOAS [W]");
         addFootNoteSubTable(state,
                             s->pdstSpaceClSize,
                             "The Design Load is the space sensible load only. It does not include any system effects or ventilation loads. Values "
@@ -802,20 +796,20 @@ namespace OutputReportPredefined {
 
         s->pdstSpaceHtSize = newPreDefSubTable(state, s->pdrSizing, "Space Sensible Heating");
 
-        s->pdchSpHtCalcDesLd = newPreDefColumn(state, s->pdstSpaceHtSize, "Calculated Design Load [W]");
-        s->pdchSpHtUserDesLd = newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Load [W]");
-        s->pdchSpHtUserDesLdPerArea = newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Load per Area [W/m2]");
-        s->pdchSpHtCalcDesAirFlow = newPreDefColumn(state, s->pdstSpaceHtSize, "Calculated Design Air Flow [m3/s]");
-        s->pdchSpHtUserDesAirFlow = newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Air Flow [m3/s]");
-        s->pdchSpHtDesDay = newPreDefColumn(state, s->pdstSpaceHtSize, "Design Day Name");
-        s->pdchSpHtPkTime = newPreDefColumn(state, s->pdstSpaceHtSize, "Date/Time Of Peak {TIMESTAMP}");
-        s->pdchSpHtPkTstatTemp = newPreDefColumn(state, s->pdstSpaceHtSize, "Thermostat Setpoint Temperature at Peak Load [C]");
-        s->pdchSpHtPkIndTemp = newPreDefColumn(state, s->pdstSpaceHtSize, "Indoor Temperature at Peak Load [C]");
-        s->pdchSpHtPkIndHum = newPreDefColumn(state, s->pdstSpaceHtSize, "Indoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
-        s->pdchSpHtPkOATemp = newPreDefColumn(state, s->pdstSpaceHtSize, "Outdoor Temperature at Peak Load [C]");
-        s->pdchSpHtPkOAHum = newPreDefColumn(state, s->pdstSpaceHtSize, "Outdoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
-        s->pdchSpHtPkOAMinFlow = newPreDefColumn(state, s->pdstSpaceHtSize, "Minimum Outdoor Air Flow Rate [m3/s]");
-        s->pdchSpHtPkDOASHeatGain = newPreDefColumn(state, s->pdstSpaceHtSize, "Heat Gain Rate from DOAS [W]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Calculated Design Load [W]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Load [W]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Load per Area [W/m2]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Calculated Design Air Flow [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "User Design Air Flow [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Design Day Name");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Date/Time Of Peak {TIMESTAMP}");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Thermostat Setpoint Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Indoor Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Indoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Outdoor Temperature at Peak Load [C]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Outdoor Humidity Ratio at Peak Load [kgWater/kgDryAir]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Minimum Outdoor Air Flow Rate [m3/s]");
+        newPreDefColumn(state, s->pdstSpaceHtSize, "Heat Gain Rate from DOAS [W]");
         addFootNoteSubTable(state,
                             s->pdstSpaceHtSize,
                             "The Design Load is the space sensible load only. It does not include any system effects or ventilation loads. Values "
@@ -969,7 +963,7 @@ namespace OutputReportPredefined {
         s->pdchFanAssociatedMdotSize = newPreDefColumn(state, s->pdstCoilSummaryCoilSelection, "Supply Fan Maximum Air Mass Flow Rate [kg/s]");
 
         // Plant info for coil
-        s->pdchCoilPlantLoopName = newPreDefColumn(state, s->pdstCoilSummaryCoilSelection, "Plant Name for Coil");
+        newPreDefColumn(state, s->pdstCoilSummaryCoilSelection, "Plant Name for Coil");
         s->pdchPlantFluidSpecificHeat =
             newPreDefColumn(state, s->pdstCoilSummaryCoilSelection, "Plant Fluid Specific Heat Capacity [J/kg-K]"); // standard/inits ?
         s->pdchPlantFluidDensity =
@@ -1084,9 +1078,9 @@ namespace OutputReportPredefined {
         s->pdchEcoMinOA = newPreDefColumn(state, s->pdstEconomizer, "Minimum Outdoor Air [m3/s]");
         s->pdchEcoMaxOA = newPreDefColumn(state, s->pdstEconomizer, "Maximum Outdoor Air [m3/s]");
         s->pdchEcoRetTemp = newPreDefColumn(state, s->pdstEconomizer, "Return Air Temp Limit");
-        s->pdchEcoRetEnth = newPreDefColumn(state, s->pdstEconomizer, "Return Air Enthalpy Limit");
-        s->pdchEcoOATempLim = newPreDefColumn(state, s->pdstEconomizer, "Outdoor Air Temperature Limit [C]");
-        s->pdchEcoOAEnthLim = newPreDefColumn(state, s->pdstEconomizer, "Outdoor Air Enthalpy Limit [C]");
+        newPreDefColumn(state, s->pdstEconomizer, "Return Air Enthalpy Limit");
+        newPreDefColumn(state, s->pdstEconomizer, "Outdoor Air Temperature Limit [C]");
+        newPreDefColumn(state, s->pdstEconomizer, "Outdoor Air Enthalpy Limit [C]");
         s->pdchEcoOAsysNm = newPreDefColumn(state, s->pdstEconomizer, "AirLoopHVAC:OutdoorAirSystem Name");
 
         s->pdstDemCntlVent = newPreDefSubTable(state, s->pdrSystem, "Demand Controlled Ventilation using Controller:MechanicalVentilation");
@@ -1836,7 +1830,6 @@ namespace OutputReportPredefined {
 
         entry.objectName = objName;
         entry.indexColumn = columnIndex;
-        entry.indexTable = column.indexSubTable;
         entry.origRealEntry = tableEntryReal;
         entry.significantDigits = sigDigitCount;
         entry.origEntryIsReal = true;
@@ -1864,7 +1857,6 @@ namespace OutputReportPredefined {
         entry.charEntry = tableEntryChar;
         entry.objectName = objName;
         entry.indexColumn = columnIndex;
-        entry.indexTable = column.indexSubTable;
     }
 
     void PreDefTableEntry(EnergyPlusData &state, int const columnIndex, std::string_view objName, int const tableEntryInt)
@@ -1891,7 +1883,6 @@ namespace OutputReportPredefined {
         entry.charEntry = std::format("{:12}", tableEntryInt);
         entry.objectName = objName;
         entry.indexColumn = columnIndex;
-        entry.indexTable = column.indexSubTable;
     }
 
     std::string RetrievePreDefTableEntry(EnergyPlusData &state, int const columnIndex, std::string_view objName)

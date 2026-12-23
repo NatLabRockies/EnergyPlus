@@ -495,13 +495,13 @@ namespace PCMStorage {
                                                                  state.dataIPShortCut->cNumericFieldNames);
 
         PCM.Name = state.dataIPShortCut->cAlphaArgs(1);
-        PCM.AvailabilityScheduleName = state.dataIPShortCut->cAlphaArgs(2);
+        auto const &availabilityScheduleName = state.dataIPShortCut->cAlphaArgs(2);
 
-        ErrorObjectHeader eoh{RoutineName, state.dataIPShortCut->cCurrentModuleObject, state.dataIPShortCut->cAlphaArgs(2)};
+        ErrorObjectHeader eoh{RoutineName, state.dataIPShortCut->cCurrentModuleObject, availabilityScheduleName};
         if (state.dataIPShortCut->lAlphaFieldBlanks(2)) {
             PCM.AvailabilitySchedule = Sched::GetScheduleAlwaysOn(state);
-        } else if ((PCM.AvailabilitySchedule = Sched::GetSchedule(state, state.dataIPShortCut->cAlphaArgs(2))) == nullptr) {
-            ShowSevereItemNotFound(state, eoh, state.dataIPShortCut->cAlphaFieldNames(2), state.dataIPShortCut->cAlphaArgs(2));
+        } else if ((PCM.AvailabilitySchedule = Sched::GetSchedule(state, availabilityScheduleName)) == nullptr) {
+            ShowSevereItemNotFound(state, eoh, state.dataIPShortCut->cAlphaFieldNames(2), availabilityScheduleName);
             ErrorsFound = true;
         }
 
@@ -525,7 +525,6 @@ namespace PCMStorage {
                     state, std::format("{}: Material {} is not a phase change material.", state.dataIPShortCut->cCurrentModuleObject, mat->Name));
                 ErrorsFound = true;
             } else {
-                PCM.PCMMaterialNum = matNum;
                 PCM.PCMmat = dynamic_cast<Material::MaterialPhaseChange *>(mat);
 
                 // Read the numeric fields for tank capacity, heat loss rate and design flow rates.  Allow the
@@ -559,7 +558,6 @@ namespace PCMStorage {
                 PCM.MeltingTemp = PCM.PCMmat->peakTempMelting;
                 PCM.FreezingTemp = PCM.PCMmat->peakTempFreezing;
                 PCM.LatentHeat = PCM.PCMmat->totalLatentHeat;
-                PCM.SpecificHeat = (PCM.PCMmat->specificHeatSolid + PCM.PCMmat->specificHeatLiquid) / 2.0;
             }
         }
 

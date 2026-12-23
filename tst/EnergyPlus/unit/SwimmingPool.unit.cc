@@ -512,9 +512,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     myPool.WaterMassFlowRate = 0.001;
     myPool.WaterInletTemp = 40.0;
     myPool.MiscPowerFactor = 1000.0;
-    myPool.RadConvertToConvect = 0.5;
-    state->dataSurface->Surface.allocate(1);
-    state->dataSurface->Surface(1).Area = 5.0;
     state->dataHVACGlobal->TimeStepSysSec = 60.0;
     myPool.MiscEquipPower = 0.12;
     myPool.MakeUpWaterMassFlowRate = 0.1;
@@ -524,7 +521,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     myPool.report(*state);
     Real64 expectedHeatPower = 125.73;
     Real64 expectedMiscEquipPower = 0.0010003;
-    Real64 expectedRadConvertToConvectRep = 2.5;
     Real64 expectedMiscEquipEnergy = 0.060018;
     Real64 expectedHeatEnergy = 7543.8;
     Real64 expectedMakeUpWaterMass = 6.0;
@@ -535,7 +531,6 @@ TEST_F(EnergyPlusFixture, SwimmingPool_reportTest)
     EXPECT_NEAR(state->dataHeatBalSurf->SurfInsideTempHist(1)(1), myPool.PoolWaterTemp, closeEnough);
     EXPECT_NEAR(expectedHeatPower, myPool.HeatPower, closeEnough);
     EXPECT_NEAR(expectedMiscEquipPower, myPool.MiscEquipPower, closeEnough);
-    EXPECT_NEAR(expectedRadConvertToConvectRep, myPool.RadConvertToConvectRep, closeEnough);
     EXPECT_NEAR(expectedMiscEquipEnergy, myPool.MiscEquipEnergy, closeEnough);
     EXPECT_NEAR(expectedHeatEnergy, myPool.HeatEnergy, closeEnough);
     EXPECT_NEAR(expectedMakeUpWaterMass, myPool.MakeUpWaterMass, closeEnough);

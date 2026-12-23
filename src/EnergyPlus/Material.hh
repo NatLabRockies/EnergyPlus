@@ -540,7 +540,6 @@ namespace Material {
     {
         // Input properties
         DataWindowEquivalentLayer::Orientation SlatOrientation = DataWindowEquivalentLayer::Orientation::Invalid; // HORIZONTAL or VERTICAL
-        DataWindowEquivalentLayer::AngleType SlatAngleType = DataWindowEquivalentLayer::AngleType::Fixed;         // FIXED or VARIABLE
         Real64 SlatWidth = 0.0;                                                                                   // Slat width (m)
         Real64 SlatSeparation = 0.0;                                                                              // Slat separation (m)
         Real64 SlatThickness = 0.0;                                                                               // Slat thickness (m)
@@ -665,7 +664,6 @@ namespace Material {
         Real64 RefSolFront = 0.0; // Beam solar reflected as diffuse radiation when sun is in front of screen
         Real64 RefVisFront = 0.0; // Visible solar reflected as diffuse radiation when sun is in front of screen
         Real64 RefSolBack = 0.0;  // Beam solar reflected as diffuse radiation when sun is in back of screen
-        Real64 RefVisBack = 0.0;  // Visible solar reflected as diffuse radiation when sun is in back of screen
         Real64 AbsSolFront = 0.0; // Front surface solar beam absorptance
         Real64 AbsSolBack = 0.0;  // Back surface solar beam absorptance
     };
@@ -746,7 +744,6 @@ namespace Material {
 
     struct MaterialDrapeEQL : public MaterialShadeEQL
     {
-        bool isPleated = false;     // if pleated drape= true, if nonpleated drape = false
         Real64 pleatedWidth = 0.0;  // width of the pleated drape fabric section
         Real64 pleatedLength = 0.0; // length of the pleated drape fabric section
 
@@ -840,8 +837,6 @@ namespace Material {
         Real64 YoungModulus = 0.0;  // Young's modulus (Pa) - used in window deflection calculations
         Real64 PoissonsRatio = 0.0; // Poisson's ratio - used in window deflection calculations
 
-        // Added 12/22/2008 for thermochromic window glazing material
-        int TCParentMatNum = 0;                         // Reference to the parent object WindowMaterial:Glazing:Thermochromic
         int GlassSpectralDataPtr = 0;                   // Number of a spectral data set associated with a window glass material
         Curve::Curve *GlassSpecAngTransCurve = nullptr; // Transmittance as a function of spectral and angle associated with a glass material
         Curve::Curve *GlassSpecAngFReflCurve = nullptr; // Front reflectance as a function of spectral and angle associated with a glass material
@@ -932,7 +927,6 @@ struct MaterialData : BaseGlobalStruct
     Array1D<Material::MaterialBase *> materials;
     std::map<std::string, int> materialMap;
 
-    int NumNoMasses = 0;
     int NumIRTs = 0;
     int NumAirGaps = 0;
     int NumW5Glazings = 0;    // Window5 Glass Materials, specified by transmittance and front and back reflectance

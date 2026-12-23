@@ -335,7 +335,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
             ErrorsFound = true;
         }
 
-        retPlenum.ZoneNodeName = AlphArray(3);
         retPlenum.ZoneNodeNum = GetOnlySingleNode(state,
                                                   AlphArray(3),
                                                   ErrorsFound,
@@ -382,8 +381,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
             retPlenum.NumInducedNodes = NumNodes;
             retPlenum.InducedNode.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedMassFlowRate.allocate(retPlenum.NumInducedNodes);
-            retPlenum.InducedMassFlowRateMaxAvail.allocate(retPlenum.NumInducedNodes);
-            retPlenum.InducedMassFlowRateMinAvail.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedTemp.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedHumRat.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedEnthalpy.allocate(retPlenum.NumInducedNodes);
@@ -391,8 +388,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
             retPlenum.InducedCO2.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedGenContam.allocate(retPlenum.NumInducedNodes);
             retPlenum.InducedMassFlowRate = 0.0;
-            retPlenum.InducedMassFlowRateMaxAvail = 0.0;
-            retPlenum.InducedMassFlowRateMinAvail = 0.0;
             retPlenum.InducedTemp = 0.0;
             retPlenum.InducedHumRat = 0.0;
             retPlenum.InducedEnthalpy = 0.0;
@@ -408,7 +403,7 @@ void GetZonePlenumInput(EnergyPlusData &state)
                         ShowContinueError(state, std::format("Occurs for ReturnPlenum = {}", AlphArray(1)));
                         ErrorsFound = true;
                     }
-                    PIUInducesPlenumAir(state, retPlenum.InducedNode(NodeNum), ZonePlenumNum);
+                    PIUInducesPlenumAir(state, retPlenum.InducedNode(NodeNum));
                 }
             }
         } else {
@@ -420,26 +415,16 @@ void GetZonePlenumInput(EnergyPlusData &state)
 
         retPlenum.NumInletNodes = NumAlphas - 5;
 
-        for (auto &e : state.dataZonePlenum->ZoneRetPlenCond) {
-            e.InitFlag = true;
-        }
-
         retPlenum.InletNode.allocate(retPlenum.NumInletNodes);
         retPlenum.InletMassFlowRate.allocate(retPlenum.NumInletNodes);
         retPlenum.InletMassFlowRateMaxAvail.allocate(retPlenum.NumInletNodes);
         retPlenum.InletMassFlowRateMinAvail.allocate(retPlenum.NumInletNodes);
-        retPlenum.InletTemp.allocate(retPlenum.NumInletNodes);
-        retPlenum.InletHumRat.allocate(retPlenum.NumInletNodes);
-        retPlenum.InletEnthalpy.allocate(retPlenum.NumInletNodes);
         retPlenum.InletPressure.allocate(retPlenum.NumInletNodes);
 
         retPlenum.InletNode = 0;
         retPlenum.InletMassFlowRate = 0.0;
         retPlenum.InletMassFlowRateMaxAvail = 0.0;
         retPlenum.InletMassFlowRateMinAvail = 0.0;
-        retPlenum.InletTemp = 0.0;
-        retPlenum.InletHumRat = 0.0;
-        retPlenum.InletEnthalpy = 0.0;
         retPlenum.InletPressure = 0.0;
         retPlenum.OutletMassFlowRate = 0.0;
         retPlenum.OutletMassFlowRateMaxAvail = 0.0;
@@ -553,7 +538,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
         //        ENDIF
         //      ENDIF
 
-        supPlenum.ZoneNodeName = AlphArray(3);
         supPlenum.ZoneNodeNum = GetOnlySingleNode(state,
                                                   AlphArray(3),
                                                   ErrorsFound,
@@ -582,10 +566,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
 
         supPlenum.NumOutletNodes = NumAlphas - 4;
 
-        for (auto &e : state.dataZonePlenum->ZoneSupPlenCond) {
-            e.InitFlag = true;
-        }
-
         supPlenum.OutletNode.allocate(supPlenum.NumOutletNodes);
         supPlenum.OutletMassFlowRate.allocate(supPlenum.NumOutletNodes);
         supPlenum.OutletMassFlowRateMaxAvail.allocate(supPlenum.NumOutletNodes);
@@ -593,7 +573,6 @@ void GetZonePlenumInput(EnergyPlusData &state)
         supPlenum.OutletTemp.allocate(supPlenum.NumOutletNodes);
         supPlenum.OutletHumRat.allocate(supPlenum.NumOutletNodes);
         supPlenum.OutletEnthalpy.allocate(supPlenum.NumOutletNodes);
-        supPlenum.OutletPressure.allocate(supPlenum.NumOutletNodes);
 
         supPlenum.OutletNode = 0;
         supPlenum.OutletMassFlowRate = 0.0;
@@ -602,14 +581,9 @@ void GetZonePlenumInput(EnergyPlusData &state)
         supPlenum.OutletTemp = 0.0;
         supPlenum.OutletHumRat = 0.0;
         supPlenum.OutletEnthalpy = 0.0;
-        supPlenum.OutletPressure = 0.0;
         supPlenum.InletMassFlowRate = 0.0;
         supPlenum.InletMassFlowRateMaxAvail = 0.0;
         supPlenum.InletMassFlowRateMinAvail = 0.0;
-        supPlenum.InletTemp = 0.0;
-        supPlenum.InletHumRat = 0.0;
-        supPlenum.InletEnthalpy = 0.0;
-        supPlenum.InletPressure = 0.0;
         supPlenum.ZoneTemp = 0.0;
         supPlenum.ZoneHumRat = 0.0;
         supPlenum.ZoneEnthalpy = 0.0;
@@ -681,9 +655,6 @@ void InitAirZoneReturnPlenum(EnergyPlusData &state, int const ZonePlenumNum)
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).ZoneTemp = 20.0;
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).ZoneHumRat = 0.0;
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).ZoneEnthalpy = 0.0;
-            state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletTemp = 0.0;
-            state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletHumRat = 0.0;
-            state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletEnthalpy = 0.0;
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletPressure = 0.0;
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletMassFlowRate = 0.0;
             state.dataZonePlenum->ZoneRetPlenCond(PlenumZoneNum).InletMassFlowRateMaxAvail = 0.0;
@@ -707,10 +678,6 @@ void InitAirZoneReturnPlenum(EnergyPlusData &state, int const ZonePlenumNum)
             state.dataLoopNodes->Node(InletNode).MassFlowRateMaxAvail;
         state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InletMassFlowRateMinAvail(NodeNum) =
             state.dataLoopNodes->Node(InletNode).MassFlowRateMinAvail;
-        //    ! Set all of the inlet state variables from the inlet nodes
-        //    ZoneRetPlenCond(ZonePlenumNum)%InletTemp(NodeNum)         = Node(InletNode)%Temp
-        //    ZoneRetPlenCond(ZonePlenumNum)%InletHumRat(NodeNum)       = Node(InletNode)%HumRat
-        //    ZoneRetPlenCond(ZonePlenumNum)%InletEnthalpy(NodeNum)     = Node(InletNode)%Enthalpy
         state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InletPressure(NodeNum) = state.dataLoopNodes->Node(InletNode).Press;
     }
 
@@ -719,10 +686,6 @@ void InitAirZoneReturnPlenum(EnergyPlusData &state, int const ZonePlenumNum)
     for (NodeNum = 1; NodeNum <= state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes; ++NodeNum) {
         int InducedNode = state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedNode(NodeNum);
         state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRate(NodeNum) = state.dataLoopNodes->Node(InducedNode).MassFlowRate;
-        state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMaxAvail(NodeNum) =
-            state.dataLoopNodes->Node(InducedNode).MassFlowRateMaxAvail;
-        state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMinAvail(NodeNum) =
-            state.dataLoopNodes->Node(InducedNode).MassFlowRateMinAvail;
 
         state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedTemp(NodeNum) = state.dataLoopNodes->Node(ZoneNodeNum).Temp;
         state.dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedHumRat(NodeNum) = state.dataLoopNodes->Node(ZoneNodeNum).HumRat;
@@ -781,10 +744,6 @@ void InitAirZoneSupplyPlenum(EnergyPlusData &state, int const ZonePlenumNum, boo
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).ZoneTemp = 20.0;
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).ZoneHumRat = 0.0;
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).ZoneEnthalpy = 0.0;
-            state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletTemp = 0.0;
-            state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletHumRat = 0.0;
-            state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletEnthalpy = 0.0;
-            state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletPressure = 0.0;
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletMassFlowRate = 0.0;
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletMassFlowRateMaxAvail = 0.0;
             state.dataZonePlenum->ZoneSupPlenCond(PlenumZoneNum).InletMassFlowRateMinAvail = 0.0;

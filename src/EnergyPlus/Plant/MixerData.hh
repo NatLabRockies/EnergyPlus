@@ -58,9 +58,6 @@ namespace DataPlant {
         std::string Name;          // Name of the mixer
         int NodeNumOut;            // Node number for the outlet to the mixer
         int BranchNumOut;          // Reference number for branch connected to splitter inlet
-        int LevelIn;               // Branch Level of mixer inlet in the loop topology
-        int LevelOut;              // Branch Level of mixer outlet in the loop topology
-        int CorrSplitIndex;        // Index of Splitter corresponding to this mixer
         std::string NodeNameOut;   // Node name for the outlet to the mixer
         int TotalInletNodes;       // Number of inlet nodes for the mixer
         Array1D_int NodeNumIn;     // Node number for the inlet to the mixer
@@ -68,7 +65,7 @@ namespace DataPlant {
         Array1D_string NodeNameIn; // Node name for the inlet to the mixer
 
         // Default Constructor
-        MixerData() : Exists(false), NodeNumOut(0), BranchNumOut(0), LevelIn(0), LevelOut(0), CorrSplitIndex(0), TotalInletNodes(0)
+        MixerData() : Exists(false), NodeNumOut(0), BranchNumOut(0), TotalInletNodes(0)
         {
         }
     };

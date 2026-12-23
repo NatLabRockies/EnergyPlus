@@ -180,14 +180,12 @@ namespace VariableSpeedCoils {
             CalcVarSpeedCoilCooling(
                 state, DXCoilNum, fanOp, SensLoad, LatentLoad, compressorOp, PartLoadFrac, OnOffAirFlowRatio, SpeedRatio, SpeedCal);
             UpdateVarSpeedCoil(state, DXCoilNum);
-            varSpeedCoil.RunFracCool = varSpeedCoil.RunFrac;
         } else if ((varSpeedCoil.coilType == HVAC::CoilType::HeatingWAHPVariableSpeedEquationFit) ||
                    (varSpeedCoil.coilType == HVAC::CoilType::HeatingDXVariableSpeed)) {
             // Heating mode
             InitVarSpeedCoil(state, DXCoilNum, SensLoad, LatentLoad, fanOp, OnOffAirFlowRatio, SpeedRatio, SpeedCal);
             CalcVarSpeedCoilHeating(state, DXCoilNum, fanOp, SensLoad, compressorOp, PartLoadFrac, OnOffAirFlowRatio, SpeedRatio, SpeedCal);
             UpdateVarSpeedCoil(state, DXCoilNum);
-            varSpeedCoil.RunFracHeat = varSpeedCoil.RunFrac;
         } else if (varSpeedCoil.coilType == HVAC::CoilType::WaterHeatingAWHPVariableSpeed) {
             // Heating mode
             InitVarSpeedCoil(state, DXCoilNum, SensLoad, LatentLoad, fanOp, OnOffAirFlowRatio, SpeedRatio, SpeedCal);
@@ -3515,7 +3513,6 @@ namespace VariableSpeedCoils {
                 varSpeedCoil.DesignAirMassFlowRate = varSpeedCoil.MSRatedAirMassFlowRate(varSpeedCoil.NumOfSpeeds);
                 varSpeedCoil.DesignAirVolFlowRate = varSpeedCoil.MSRatedAirVolFlowRate(varSpeedCoil.NumOfSpeeds);
                 varSpeedCoil.DesignWaterMassFlowRate = varSpeedCoil.MSRatedWaterMassFlowRate(varSpeedCoil.NumOfSpeeds);
-                varSpeedCoil.DesignWaterVolFlowRate = varSpeedCoil.MSRatedWaterVolFlowRate(varSpeedCoil.NumOfSpeeds);
 
                 CalcVarSpeedCoilCooling(
                     state, DXCoilNum, HVAC::FanOp::Continuous, SensLoad, LatentLoad, HVAC::CompressorOp::On, 1.0, 1.0, 1.0, varSpeedCoil.NumOfSpeeds);
@@ -3601,7 +3598,6 @@ namespace VariableSpeedCoils {
                 varSpeedCoil.DesignAirMassFlowRate = varSpeedCoil.MSRatedAirMassFlowRate(varSpeedCoil.NumOfSpeeds);
                 varSpeedCoil.DesignAirVolFlowRate = varSpeedCoil.MSRatedAirVolFlowRate(varSpeedCoil.NumOfSpeeds);
                 varSpeedCoil.DesignWaterMassFlowRate = varSpeedCoil.MSRatedWaterMassFlowRate(varSpeedCoil.NumOfSpeeds);
-                varSpeedCoil.DesignWaterVolFlowRate = varSpeedCoil.MSRatedWaterVolFlowRate(varSpeedCoil.NumOfSpeeds);
                 CalcVarSpeedCoilHeating(
                     state, DXCoilNum, HVAC::FanOp::Continuous, SensLoad, HVAC::CompressorOp::On, 1.0, 1.0, 1.0, varSpeedCoil.NumOfSpeeds);
                 // coil outlets
@@ -3650,7 +3646,6 @@ namespace VariableSpeedCoils {
             varSpeedCoil.DesignAirMassFlowRate = varSpeedCoil.MSRatedAirMassFlowRate(SpeedCal);
             varSpeedCoil.DesignAirVolFlowRate = varSpeedCoil.MSRatedAirVolFlowRate(SpeedCal);
             varSpeedCoil.DesignWaterMassFlowRate = varSpeedCoil.MSRatedWaterMassFlowRate(SpeedCal);
-            varSpeedCoil.DesignWaterVolFlowRate = varSpeedCoil.MSRatedWaterVolFlowRate(SpeedCal);
         } else {
             varSpeedCoil.DesignAirMassFlowRate =
                 varSpeedCoil.MSRatedAirMassFlowRate(SpeedCal) * SpeedRatio + (1.0 - SpeedRatio) * varSpeedCoil.MSRatedAirMassFlowRate(SpeedCal - 1);
@@ -3658,8 +3653,6 @@ namespace VariableSpeedCoils {
                 varSpeedCoil.MSRatedAirVolFlowRate(SpeedCal) * SpeedRatio + (1.0 - SpeedRatio) * varSpeedCoil.MSRatedAirVolFlowRate(SpeedCal - 1);
             varSpeedCoil.DesignWaterMassFlowRate = varSpeedCoil.MSRatedWaterMassFlowRate(SpeedCal) * SpeedRatio +
                                                    (1.0 - SpeedRatio) * varSpeedCoil.MSRatedWaterMassFlowRate(SpeedCal - 1);
-            varSpeedCoil.DesignWaterVolFlowRate =
-                varSpeedCoil.MSRatedWaterVolFlowRate(SpeedCal) * SpeedRatio + (1.0 - SpeedRatio) * varSpeedCoil.MSRatedWaterVolFlowRate(SpeedCal - 1);
         }
 
         // Do the Begin Environment initializations
@@ -3673,7 +3666,6 @@ namespace VariableSpeedCoils {
             varSpeedCoil.InletAirHumRat = 0.0;
             varSpeedCoil.OutletAirDBTemp = 0.0;
             varSpeedCoil.OutletAirHumRat = 0.0;
-            varSpeedCoil.WaterVolFlowRate = 0.0;
             varSpeedCoil.WaterMassFlowRate = 0.0;
             varSpeedCoil.InletWaterTemp = 0.0;
             varSpeedCoil.InletWaterEnthalpy = 0.0;
@@ -3689,7 +3681,6 @@ namespace VariableSpeedCoils {
             varSpeedCoil.EnergySensible = 0.0;
             varSpeedCoil.EnergyLatent = 0.0;
             varSpeedCoil.EnergySource = 0.0;
-            varSpeedCoil.COP = 0.0;
             varSpeedCoil.RunFrac = 0.0;
             varSpeedCoil.PartLoadRatio = 0.0;
 
@@ -3807,7 +3798,6 @@ namespace VariableSpeedCoils {
         varSpeedCoil.EnergySensible = 0.0;
         varSpeedCoil.EnergyLatent = 0.0;
         varSpeedCoil.EnergySource = 0.0;
-        varSpeedCoil.COP = 0.0;
 
         varSpeedCoil.OutletAirDBTemp = 0.0;
         varSpeedCoil.OutletWaterTemp = 0.0;
@@ -3828,11 +3818,8 @@ namespace VariableSpeedCoils {
         varSpeedCoil.QWasteHeat = 0.0;
 
         // clear zeros to HPWH variables
-        varSpeedCoil.ElecWaterHeatingPower = 0.0;       // Total electric power consumed by compressor and condenser pump [W]
-        varSpeedCoil.ElecWaterHeatingConsumption = 0.0; // Total electric consumption by compressor and condenser pump [J]
-        varSpeedCoil.TotalHeatingEnergy = 0.0;          // total water heating energy
-        varSpeedCoil.TotalHeatingEnergyRate = 0.0;      // total WH energy rate
-        varSpeedCoil.HPWHCondPumpElecNomPower = 0.0;    // power power
+        varSpeedCoil.TotalHeatingEnergyRate = 0.0;   // total WH energy rate
+        varSpeedCoil.HPWHCondPumpElecNomPower = 0.0; // power power
 
         state.dataVariableSpeedCoils->VSHPWHHeatingCapacity = 0.0; // Used by Heat Pump:Water Heater object as total water heating capacity [W]
         state.dataVariableSpeedCoils->VSHPWHHeatingCOP = 0.0;      // Used by Heat Pump:Water Heater object as water heating COP [W/W]
@@ -4589,22 +4576,15 @@ namespace VariableSpeedCoils {
             }
         }
 
-        // size rated power
+        // Set the rated heating COP and equivalent cooling capacity.
         switch (varSpeedCoil.coilType) {
-        case HVAC::CoilType::CoolingWAHPVariableSpeedEquationFit:
-        case HVAC::CoilType::CoolingDXVariableSpeed: {
-            varSpeedCoil.RatedCOPCool = varSpeedCoil.MSRatedCOP(varSpeedCoil.NormSpedLevel);
-            varSpeedCoil.RatedPowerCool = varSpeedCoil.RatedCapCoolTotal / varSpeedCoil.RatedCOPCool;
-        } break;
         case HVAC::CoilType::HeatingWAHPVariableSpeedEquationFit:
         case HVAC::CoilType::HeatingDXVariableSpeed: {
             varSpeedCoil.RatedCOPHeat = varSpeedCoil.MSRatedCOP(varSpeedCoil.NormSpedLevel);
-            varSpeedCoil.RatedPowerHeat = varSpeedCoil.RatedCapHeat / varSpeedCoil.RatedCOPHeat;
             varSpeedCoil.RatedCapCoolTotal = varSpeedCoil.RatedCapHeat;
         } break;
         case HVAC::CoilType::WaterHeatingAWHPVariableSpeed: {
             varSpeedCoil.RatedCOPHeat = varSpeedCoil.MSRatedCOP(varSpeedCoil.NormSpedLevel);
-            varSpeedCoil.RatedPowerHeat = varSpeedCoil.RatedCapWH / varSpeedCoil.RatedCOPHeat;
             varSpeedCoil.RatedCapCoolTotal = varSpeedCoil.RatedCapWH * (1.0 - 1.0 / varSpeedCoil.RatedCOPHeat);
         } break;
         default: {
@@ -5349,11 +5329,8 @@ namespace VariableSpeedCoils {
                                                                  CondInletTemp,
                                                                  state.dataVariableSpeedCoils->OutdoorWetBulb_CalcVarSpeedCoilCooling,
                                                                  state.dataVariableSpeedCoils->OutdoorPressure_CalcVarSpeedCoilCooling);
-                state.dataVariableSpeedCoils->CompAmbTemp_CalcVarSpeedCoilCooling = CondInletTemp;
             } else {                                                                                  // AIR COOLED CONDENSER
                 CondInletTemp = state.dataVariableSpeedCoils->OutdoorDryBulb_CalcVarSpeedCoilCooling; // Outdoor dry-bulb temp
-                state.dataVariableSpeedCoils->CompAmbTemp_CalcVarSpeedCoilCooling =
-                    state.dataVariableSpeedCoils->OutdoorDryBulb_CalcVarSpeedCoilCooling;
                 CondInletHumRat = state.dataEnvrn->OutHumRat;
             }
 
@@ -5825,11 +5802,6 @@ namespace VariableSpeedCoils {
         varSpeedCoil.EvapWaterConsump = varSpeedCoil.EvapWaterConsumpRate * TimeStepSysSec;
         varSpeedCoil.BasinHeaterConsumption = varSpeedCoil.BasinHeaterPower * TimeStepSysSec;
         varSpeedCoil.EvapCondPumpElecConsumption = varSpeedCoil.EvapCondPumpElecPower * TimeStepSysSec;
-        if (varSpeedCoil.RunFrac == 0.0) {
-            varSpeedCoil.COP = 0.0;
-        } else {
-            varSpeedCoil.COP = state.dataVariableSpeedCoils->QLoadTotal / state.dataVariableSpeedCoils->Winput;
-        }
         varSpeedCoil.PartLoadRatio = PartLoadRatio;
         varSpeedCoil.AirMassFlowRate = state.dataVariableSpeedCoils->PLRCorrLoadSideMdot;
         rhoair = Psychrometrics::PsyRhoAirFnPbTdbW(state,
@@ -5954,7 +5926,6 @@ namespace VariableSpeedCoils {
         int EvapInletNode;            // Evaporator air inlet node number
         int SpeedCal;                 // calculated speed level
         Real64 rhoair = 0.0;          // entering air density
-        Real64 RhoWater = 0.0;        // water density
 
         // note: load side is the evaporator side, and source side is the condenser side
 
@@ -6302,8 +6273,6 @@ namespace VariableSpeedCoils {
         state.dataVariableSpeedCoils->VSHPWHHeatingCOP = TankHeatingCOP;
 
         varSpeedCoil.TotalHeatingEnergyRate = TotalTankHeatingCapacity * PartLoadRatio;
-        // calculate total compressor plus condenser pump power, fan power reported in fan module
-        varSpeedCoil.ElecWaterHeatingPower = (CompressorPower + varSpeedCoil.HPWHCondPumpElecNomPower) * varSpeedCoil.RunFrac;
 
         // pass the outputs for the cooling coil section
         varSpeedCoil.BasinHeaterPower = 0.0;
@@ -6371,11 +6340,6 @@ namespace VariableSpeedCoils {
         varSpeedCoil.BasinHeaterConsumption = 0.0;
         // reuse EvapCondPumpElecConsumption to store WH pump energy consumption
         varSpeedCoil.EvapCondPumpElecConsumption = varSpeedCoil.HPWHCondPumpElecNomPower * TimeStepSysSec;
-        if (varSpeedCoil.RunFrac == 0.0) {
-            varSpeedCoil.COP = 0.0;
-        } else {
-            varSpeedCoil.COP = state.dataVariableSpeedCoils->QLoadTotal / state.dataVariableSpeedCoils->Winput;
-        }
         varSpeedCoil.PartLoadRatio = PartLoadRatio;
         varSpeedCoil.AirMassFlowRate = state.dataVariableSpeedCoils->PLRCorrLoadSideMdot;
         rhoair = Psychrometrics::PsyRhoAirFnPbTdbW(state,
@@ -6385,8 +6349,6 @@ namespace VariableSpeedCoils {
                                                    RoutineName);
         varSpeedCoil.AirVolFlowRate = varSpeedCoil.AirMassFlowRate / rhoair;
         varSpeedCoil.WaterMassFlowRate = state.dataVariableSpeedCoils->SourceSideMassFlowRate;
-        RhoWater = Psychrometrics::RhoH2O(InletWaterTemp); // initialize
-        varSpeedCoil.WaterVolFlowRate = varSpeedCoil.WaterMassFlowRate / RhoWater;
 
         varSpeedCoil.OutletWaterTemp = state.dataVariableSpeedCoils->SourceSideInletTemp +
                                        state.dataVariableSpeedCoils->QSource / (state.dataVariableSpeedCoils->SourceSideMassFlowRate * CpWater);
@@ -6502,12 +6464,10 @@ namespace VariableSpeedCoils {
                 state.dataVariableSpeedCoils->OutdoorDryBulb = state.dataLoopNodes->Node(varSpeedCoil.CondenserInletNodeNum).Temp;
                 state.dataVariableSpeedCoils->OutdoorHumRat = state.dataLoopNodes->Node(varSpeedCoil.CondenserInletNodeNum).HumRat;
                 state.dataVariableSpeedCoils->OutdoorPressure = state.dataLoopNodes->Node(varSpeedCoil.CondenserInletNodeNum).Press;
-                state.dataVariableSpeedCoils->OutdoorWetBulb = state.dataLoopNodes->Node(varSpeedCoil.CondenserInletNodeNum).OutAirWetBulb;
             } else {
                 state.dataVariableSpeedCoils->OutdoorDryBulb = state.dataEnvrn->OutDryBulbTemp;
                 state.dataVariableSpeedCoils->OutdoorHumRat = state.dataEnvrn->OutHumRat;
                 state.dataVariableSpeedCoils->OutdoorPressure = state.dataEnvrn->OutBaroPress;
-                state.dataVariableSpeedCoils->OutdoorWetBulb = state.dataEnvrn->OutWetBulbTemp;
             }
             state.dataVariableSpeedCoils->SourceSideMassFlowRate = 1.0; // not used and avoid divided by zero
             state.dataVariableSpeedCoils->SourceSideInletTemp = state.dataVariableSpeedCoils->OutdoorDryBulb;
@@ -6878,11 +6838,6 @@ namespace VariableSpeedCoils {
         varSpeedCoil.EnergySource = state.dataVariableSpeedCoils->QSource * TimeStepSysSec;
         varSpeedCoil.CrankcaseHeaterConsumption = varSpeedCoil.CrankcaseHeaterPower * TimeStepSysSec;
         varSpeedCoil.DefrostConsumption = varSpeedCoil.DefrostPower * TimeStepSysSec;
-        if (varSpeedCoil.RunFrac == 0.0) {
-            varSpeedCoil.COP = 0.0;
-        } else {
-            varSpeedCoil.COP = state.dataVariableSpeedCoils->QLoadTotal / state.dataVariableSpeedCoils->Winput;
-        }
         varSpeedCoil.PartLoadRatio = PartLoadRatio;
         varSpeedCoil.AirMassFlowRate = state.dataVariableSpeedCoils->PLRCorrLoadSideMdot;
         rhoair = Psychrometrics::PsyRhoAirFnPbTdbW(state,
@@ -7488,11 +7443,9 @@ namespace VariableSpeedCoils {
         if (present(CompanionCoolingCoilNum)) {
             state.dataVariableSpeedCoils->VarSpeedCoil(WSHPNum).CompanionCoolingCoilNum = CompanionCoolingCoilNum;
             state.dataVariableSpeedCoils->VarSpeedCoil(WSHPNum).FindCompanionUpStreamCoil = true;
-            state.dataVariableSpeedCoils->VarSpeedCoil(CompanionCoolingCoilNum).CompanionHeatingCoilNum = WSHPNum;
         }
 
         if (present(CompanionHeatingCoilNum)) {
-            state.dataVariableSpeedCoils->VarSpeedCoil(WSHPNum).CompanionHeatingCoilNum = CompanionHeatingCoilNum;
             state.dataVariableSpeedCoils->VarSpeedCoil(CompanionHeatingCoilNum).CompanionCoolingCoilNum = WSHPNum;
         }
 
@@ -7531,7 +7484,6 @@ namespace VariableSpeedCoils {
             varSpeedCoil.EnergySensible = 0.0;
             varSpeedCoil.EnergyLatent = 0.0;
             varSpeedCoil.EnergySource = 0.0;
-            varSpeedCoil.COP = 0.0;
             varSpeedCoil.RunFrac = 0.0;
             varSpeedCoil.PartLoadRatio = 0.0;
 

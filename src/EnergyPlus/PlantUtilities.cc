@@ -861,7 +861,6 @@ void ResetAllPlantInterConnectFlags(EnergyPlusData &state)
         for (auto &e : state.dataPlnt->PlantLoop(LoopNum).LoopSide) {
             e.SimAirLoopsNeeded = false;
             e.SimZoneEquipNeeded = false;
-            e.SimNonZoneEquipNeeded = false;
             e.SimElectLoadCentrNeeded = false;
         }
     }
@@ -1175,7 +1174,7 @@ void UpdateAbsorberChillerComponentGeneratorSide(EnergyPlusData &state,
 void InterConnectTwoPlantLoopSides([[maybe_unused]] EnergyPlusData &state,
                                    PlantLocation const &Loop1PlantLoc,
                                    PlantLocation const &Loop2PlantLoc,
-                                   DataPlant::PlantEquipmentType ComponentType,
+                                   [[maybe_unused]] DataPlant::PlantEquipmentType ComponentType,
                                    bool const Loop1DemandsOnLoop2)
 {
 
@@ -1187,9 +1186,6 @@ void InterConnectTwoPlantLoopSides([[maybe_unused]] EnergyPlusData &state,
 
     // PURPOSE OF THIS SUBROUTINE:
     // Setup PlantLoop data structure pointers to direct interacting loops
-
-    // Using/Aliasing
-    using DataPlant::ConnectedLoopData;
 
     if (Loop1PlantLoc.loopNum == 0 || Loop1PlantLoc.loopSideNum == DataPlant::LoopSideLocation::Invalid || Loop2PlantLoc.loopNum == 0 ||
         Loop2PlantLoc.loopSideNum == DataPlant::LoopSideLocation::Invalid) {
@@ -1210,7 +1206,6 @@ void InterConnectTwoPlantLoopSides([[maybe_unused]] EnergyPlusData &state,
     }
     connected_1(TotalConnected).LoopNum = Loop2PlantLoc.loopNum;
     connected_1(TotalConnected).LoopSideNum = Loop2PlantLoc.loopSideNum;
-    connected_1(TotalConnected).ConnectorTypeOf_Num = static_cast<int>(ComponentType);
     connected_1(TotalConnected).LoopDemandsOnRemote = Loop1DemandsOnLoop2;
 
     auto &connected_2 = Loop2PlantLoc.side->Connected;
@@ -1223,7 +1218,6 @@ void InterConnectTwoPlantLoopSides([[maybe_unused]] EnergyPlusData &state,
     }
     connected_2(TotalConnected).LoopNum = Loop1PlantLoc.loopNum;
     connected_2(TotalConnected).LoopSideNum = Loop1PlantLoc.loopSideNum;
-    connected_2(TotalConnected).ConnectorTypeOf_Num = static_cast<int>(ComponentType);
     connected_2(TotalConnected).LoopDemandsOnRemote = Loop2DemandsOnLoop1;
 }
 

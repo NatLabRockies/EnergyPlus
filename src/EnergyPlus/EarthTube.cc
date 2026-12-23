@@ -966,7 +966,7 @@ void CalcEarthTube(EnergyPlusData &state)
             int nodeET = state.dataEarthTube->EarthTubePars(thisEarthTube.vertParametersPtr).numNodesAbove;
             if (eff <= 0.0) { // no flow--air temperature leaving earth tube is the same as what went in
                 thisEarthTube.InsideAirTemp = outTdb;
-            } else if (eff >= 1.0) { // effectiveness is one so leaving temperature is the same as the ground node temperatre
+            } else if (eff >= 1.0) { // effectiveness is one so leaving temperature is the same as the ground node temperature
                 thisEarthTube.InsideAirTemp = thisEarthTube.tCurrent[nodeET];
             } else { // the temperature is between the inlet and ground temperatures
                 thisEarthTube.InsideAirTemp = outTdb - eff * (outTdb - thisEarthTube.tCurrent[nodeET]);

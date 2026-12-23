@@ -124,20 +124,6 @@ struct cached_tsat_h_pb
     }
 };
 #endif
-#ifdef EP_cache_PsyTsatFnPb
-struct cached_tsat_pb
-{
-    // Members
-    Int64 iPb;
-    Real64 Tsat;
-
-    // Default Constructor
-    cached_tsat_pb() : iPb(-1000), Tsat(0.0)
-    {
-    }
-};
-
-#endif
 
 struct PsychrometricCacheData : BaseGlobalStruct
 {

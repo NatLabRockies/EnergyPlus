@@ -65,6 +65,7 @@
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
 #include <EnergyPlus/IOFiles.hh>
+#include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/PhotovoltaicThermalCollectors.hh>
@@ -1792,7 +1793,7 @@ TEST_F(EnergyPlusFixture, thermalStorageTankInputReading)
     EXPECT_EQ(TankChilled.Shape, WaterThermalTanks::TankShape::VertCylinder);
     EXPECT_EQ(TankChilled.setptTempSched, Sched::GetSchedule(*state, "CW TANK TEMP SCHEDULE"));
     EXPECT_EQ(TankChilled.DeadBandDeltaTemp, 2.5);
-    EXPECT_EQ(TankChilled.TempSensorHeight1, 6.5);
+    EXPECT_EQ(TankChilled.HeaterHeight1, 6.5);
     EXPECT_EQ(TankChilled.TankTempLimit, 1.0);
     EXPECT_EQ(TankChilled.MaxCapacity, 50000);
     EXPECT_EQ(TankChilled.AmbientTempIndicator, WaterThermalTanks::WTTAmbientTemp::TempZone);
@@ -1824,8 +1825,10 @@ TEST_F(EnergyPlusFixture, thermalStorageTankInputReading)
     EXPECT_EQ(TankHot.setptTempSchedTop, Sched::GetSchedule(*state, "CW TANK TEMP TOP SCHEDULE"));
     EXPECT_EQ(TankHot.setptTempSchedBottom, Sched::GetSchedule(*state, "CW TANK TEMP BOTTOM SCHEDULE"));
     EXPECT_EQ(TankHot.DeadBandDeltaTemp, 2.5);
-    EXPECT_EQ(TankHot.TempSensorHeight1, 8.0);
-    EXPECT_EQ(TankHot.TempSensorHeight2, 1.0);
+    EXPECT_EQ(TankHot.HeaterHeight1, 8.0);
+    // The model currently ignores the bottom sensor height. Check the parsed input separately.
+    auto const &hotTankInput = state->dataInputProcessing->inputProcessor->epJSON.at(cStratifiedHWTankModuleObj).at("Hot Water Storage Tank 1");
+    EXPECT_EQ(hotTankInput.at("bottom_temperature_sensor_height").get<Real64>(), 1.0);
     EXPECT_EQ(TankHot.TankTempLimit, 1.0);
     EXPECT_EQ(TankHot.MaxCapacity, 50000);
     EXPECT_EQ(TankHot.AmbientTempIndicator, WaterThermalTanks::WTTAmbientTemp::TempZone);

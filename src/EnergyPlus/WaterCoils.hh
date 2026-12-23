@@ -98,8 +98,6 @@ namespace WaterCoils {
         Real64 OutletAirHumRat;                // Outlet Air Humidity Ratio Calculated Condition
         Real64 InletAirEnthalpy;               // Inlet Air enthalpy [J/kg]
         Real64 OutletAirEnthalpy;              // Outlet Air enthalpy [J/kg]
-        Real64 TotWaterCoilLoad;               // Total Load on the Coil [W]
-        Real64 SenWaterCoilLoad;               // Sensible Load on the Coil [W]
         Real64 TotWaterHeatingCoilEnergy;      // Total Heating Coil energy of the Coil [J]
         Real64 TotWaterCoolingCoilEnergy;      // Total Cooling Coil energy of the Coil [J]
         Real64 SenWaterCoolingCoilEnergy;      // Sensible Cooling Coil energy of the Coil [J]
@@ -109,17 +107,14 @@ namespace WaterCoils {
         Real64 TotWaterCoolingCoilRate;        // Total Cooling Coil Rate on the Coil [W]
         Real64 SenWaterCoolingCoilRate;        // Sensible Cooling Coil Rate on the Coil [W]
         Real64 UACoil;                         // WaterCoil UA Value
-        Real64 LeavingRelHum;                  // Simple Coil Latent Model requires User input for leaving RH
-        Real64 DesiredOutletTemp;
-        Real64 DesiredOutletHumRat;
-        Real64 InletWaterTemp;          // Inlet Water Temperature [C]
-        Real64 OutletWaterTemp;         // Outlet Water Temperature [C]
-        Real64 InletWaterMassFlowRate;  // Inlet Water Mass Flow Rate [Kg/s]
-        Real64 OutletWaterMassFlowRate; // Outlet Water Mass Flow Rate [Kg/s]
-        Real64 MaxWaterVolFlowRate;     // Maximum water Volume flow rate [m3/s]
-        Real64 MaxWaterMassFlowRate;    // Maximum water mass flow rate [Kg/s]
-        Real64 InletWaterEnthalpy;      // Inlet Water Enthalpy
-        Real64 OutletWaterEnthalpy;     // Outlet Water Enthalpy
+        Real64 InletWaterTemp;                 // Inlet Water Temperature [C]
+        Real64 OutletWaterTemp;                // Outlet Water Temperature [C]
+        Real64 InletWaterMassFlowRate;         // Inlet Water Mass Flow Rate [Kg/s]
+        Real64 OutletWaterMassFlowRate;        // Outlet Water Mass Flow Rate [Kg/s]
+        Real64 MaxWaterVolFlowRate;            // Maximum water Volume flow rate [m3/s]
+        Real64 MaxWaterMassFlowRate;           // Maximum water mass flow rate [Kg/s]
+        Real64 InletWaterEnthalpy;             // Inlet Water Enthalpy
+        Real64 OutletWaterEnthalpy;            // Outlet Water Enthalpy
         // These are the additional Geometry and Design Variables for Detailed Flat Fin Coil
         Real64 TubeOutsideSurfArea; // Tube Primary Surface Area
         Real64 TotTubeInsideArea;   // Total Tube inside Surface Area
@@ -159,7 +154,6 @@ namespace WaterCoils {
         Real64 DesInletAirTemp;     // Entering air dry bulb temperature at Design(C)
         Real64 DesInletAirHumRat;   // Entering air humidity ratio at design conditions
         Real64 DesTotWaterCoilLoad; // Total heat transfer rate at Design(Watt)
-        Real64 DesSenWaterCoilLoad; // Sensible heat transfer rate at Design(Watt)
         // BEGIN calculated parameters for Design Detailed Simple inputs model
         Real64 DesAirMassFlowRate;   // Design Air MassFlow through the WaterCoil [kg/Sec]
         Real64 UACoilTotal;          // Overall external dry UA (W/C)
@@ -183,7 +177,6 @@ namespace WaterCoils {
         Real64 RatioAirSideToWaterSideConvect; // "r" value for coil,
         Real64 AirSideNominalConvect;          // nominal rating point air side convection term (fin_effic*(hc*A))
         Real64 LiquidSideNominalConvect;       // nominal rating point water side convection term (hc*A)
-        int Control;                           // Const Vol =1;  Variable Vol = 2
         int AirInletNodeNum;
         int AirOutletNodeNum;
         int WaterInletNodeNum;
@@ -215,7 +208,6 @@ namespace WaterCoils {
         std::string ControllerName;     // controller name used by water coil
         int ControllerIndex;            // controller index used by water coil
         bool reportCoilFinalSizes;      // one time report of sizes to coil summary report
-        bool AirLoopDOASFlag;           // True when this coil is used AirLoopDOAS
         bool heatRecoveryCoil;          // is true when coils are connected to each other to create a heat recovery loop
 
         General::SolveRootStats solveRootStats{};
@@ -223,27 +215,26 @@ namespace WaterCoils {
         WaterCoilEquipConditions()
             : WaterCoilType(DataPlant::PlantEquipmentType::Invalid), WaterCoilModel(CoilModel::Invalid), RequestingAutoSize(false),
               InletAirMassFlowRate(0.0), OutletAirMassFlowRate(0.0), InletAirTemp(0.0), OutletAirTemp(0.0), InletAirHumRat(0.0), OutletAirHumRat(0.0),
-              InletAirEnthalpy(0.0), OutletAirEnthalpy(0.0), TotWaterCoilLoad(0.0), SenWaterCoilLoad(0.0), TotWaterHeatingCoilEnergy(0.0),
-              TotWaterCoolingCoilEnergy(0.0), SenWaterCoolingCoilEnergy(0.0), DesWaterHeatingCoilRate(0.0), TotWaterHeatingCoilRate(0.0),
-              DesWaterCoolingCoilRate(0.0), TotWaterCoolingCoilRate(0.0), SenWaterCoolingCoilRate(0.0), UACoil(0.0), LeavingRelHum(0.0),
-              DesiredOutletTemp(0.0), DesiredOutletHumRat(0.0), InletWaterTemp(0.0), OutletWaterTemp(0.0), InletWaterMassFlowRate(0.0),
-              OutletWaterMassFlowRate(0.0), MaxWaterVolFlowRate(0.0), MaxWaterMassFlowRate(0.0), InletWaterEnthalpy(0.0), OutletWaterEnthalpy(0.0),
-              TubeOutsideSurfArea(0.0), TotTubeInsideArea(0.0), FinSurfArea(0.0), MinAirFlowArea(0.0), CoilDepth(0.0), FinDiam(0.0),
-              FinThickness(0.0), TubeInsideDiam(0.0), TubeOutsideDiam(0.0), TubeThermConductivity(0.0), FinThermConductivity(0.0), FinSpacing(0.0),
-              TubeDepthSpacing(0.0), NumOfTubeRows(0), NumOfTubesPerRow(0), EffectiveFinDiam(0.0), TotCoilOutsideSurfArea(0.0),
+              InletAirEnthalpy(0.0), OutletAirEnthalpy(0.0), TotWaterHeatingCoilEnergy(0.0), TotWaterCoolingCoilEnergy(0.0),
+              SenWaterCoolingCoilEnergy(0.0), DesWaterHeatingCoilRate(0.0), TotWaterHeatingCoilRate(0.0), DesWaterCoolingCoilRate(0.0),
+              TotWaterCoolingCoilRate(0.0), SenWaterCoolingCoilRate(0.0), UACoil(0.0), InletWaterTemp(0.0), OutletWaterTemp(0.0),
+              InletWaterMassFlowRate(0.0), OutletWaterMassFlowRate(0.0), MaxWaterVolFlowRate(0.0), MaxWaterMassFlowRate(0.0), InletWaterEnthalpy(0.0),
+              OutletWaterEnthalpy(0.0), TubeOutsideSurfArea(0.0), TotTubeInsideArea(0.0), FinSurfArea(0.0), MinAirFlowArea(0.0), CoilDepth(0.0),
+              FinDiam(0.0), FinThickness(0.0), TubeInsideDiam(0.0), TubeOutsideDiam(0.0), TubeThermConductivity(0.0), FinThermConductivity(0.0),
+              FinSpacing(0.0), TubeDepthSpacing(0.0), NumOfTubeRows(0), NumOfTubesPerRow(0), EffectiveFinDiam(0.0), TotCoilOutsideSurfArea(0.0),
               CoilEffectiveInsideDiam(0.0), GeometryCoef1(0.0), GeometryCoef2(0.0), DryFinEfficncyCoef(5, 0.0), SatEnthlCurveConstCoef(0.0),
               SatEnthlCurveSlope(0.0), EnthVsTempCurveAppxSlope(0.0), EnthVsTempCurveConst(0.0), MeanWaterTempSaved(0.0), InWaterTempSaved(0.0),
               OutWaterTempSaved(0.0), SurfAreaWetSaved(0.0), SurfAreaWetFraction(0.0), DesInletWaterTemp(0.0), DesAirVolFlowRate(0.0),
-              DesInletAirTemp(0.0), DesInletAirHumRat(0.0), DesTotWaterCoilLoad(0.0), DesSenWaterCoilLoad(0.0), DesAirMassFlowRate(0.0),
-              UACoilTotal(0.0), UACoilInternal(0.0), UACoilExternal(0.0), UACoilInternalDes(0.0), UACoilExternalDes(0.0), DesOutletAirTemp(0.0),
-              DesOutletAirHumRat(0.0), DesOutletWaterTemp(0.0), HeatExchType(0), CoolingCoilAnalysisMode(0), UACoilInternalPerUnitArea(0.0),
-              UAWetExtPerUnitArea(0.0), UADryExtPerUnitArea(0.0), SurfAreaWetFractionSaved(0.0), UACoilVariable(0.0),
-              RatioAirSideToWaterSideConvect(1.0), AirSideNominalConvect(0.0), LiquidSideNominalConvect(0.0), Control(0), AirInletNodeNum(0),
-              AirOutletNodeNum(0), WaterInletNodeNum(0), WaterOutletNodeNum(0), WaterPlantLoc{}, CondensateCollectMode(1001), CondensateTankID(0),
-              CondensateTankSupplyARRID(0), CondensateVdot(0.0), CondensateVol(0.0), CoilPerfInpMeth(0), FaultyCoilFoulingFlag(false),
-              FaultyCoilFoulingIndex(0), FaultyCoilFoulingFactor(0.0), OriginalUACoilVariable(0.0), OriginalUACoilExternal(0.0),
-              OriginalUACoilInternal(0.0), DesiccantRegenerationCoil(false), DesiccantDehumNum(0), DesignWaterDeltaTemp(0.0),
-              UseDesignWaterDeltaTemp(false), ControllerIndex(0), reportCoilFinalSizes(true), AirLoopDOASFlag(false), heatRecoveryCoil(false)
+              DesInletAirTemp(0.0), DesInletAirHumRat(0.0), DesTotWaterCoilLoad(0.0), DesAirMassFlowRate(0.0), UACoilTotal(0.0), UACoilInternal(0.0),
+              UACoilExternal(0.0), UACoilInternalDes(0.0), UACoilExternalDes(0.0), DesOutletAirTemp(0.0), DesOutletAirHumRat(0.0),
+              DesOutletWaterTemp(0.0), HeatExchType(0), CoolingCoilAnalysisMode(0), UACoilInternalPerUnitArea(0.0), UAWetExtPerUnitArea(0.0),
+              UADryExtPerUnitArea(0.0), SurfAreaWetFractionSaved(0.0), UACoilVariable(0.0), RatioAirSideToWaterSideConvect(1.0),
+              AirSideNominalConvect(0.0), LiquidSideNominalConvect(0.0), AirInletNodeNum(0), AirOutletNodeNum(0), WaterInletNodeNum(0),
+              WaterOutletNodeNum(0), WaterPlantLoc{}, CondensateCollectMode(1001), CondensateTankID(0), CondensateTankSupplyARRID(0),
+              CondensateVdot(0.0), CondensateVol(0.0), CoilPerfInpMeth(0), FaultyCoilFoulingFlag(false), FaultyCoilFoulingIndex(0),
+              FaultyCoilFoulingFactor(0.0), OriginalUACoilVariable(0.0), OriginalUACoilExternal(0.0), OriginalUACoilInternal(0.0),
+              DesiccantRegenerationCoil(false), DesiccantDehumNum(0), DesignWaterDeltaTemp(0.0), UseDesignWaterDeltaTemp(false), ControllerIndex(0),
+              reportCoilFinalSizes(true), heatRecoveryCoil(false)
         {
         }
     };
@@ -585,7 +576,6 @@ struct WaterCoilsData : BaseGlobalStruct
     Real64 RatedSHR = 0.0;                           // sensible heat ratio at the rating point
     Real64 CapacitanceWater = 0.0;                   // capacitance of the water stream [W/K]
     Real64 CMin = 0.0;                               // minimum capacitance of 2 streams [W/K]
-    Real64 CoilEffectiveness = 0.0;                  // effectiveness of the coil (rated)
     Real64 SurfaceArea = 0.0;                        // heat exchanger surface area, [m2]
     Real64 UATotal = 0.0;                            // heat exchanger UA total, [W/C]
     Array1D_bool RptCoilHeaderFlag = Array1D_bool(2, true);
@@ -632,7 +622,6 @@ struct WaterCoilsData : BaseGlobalStruct
         this->RatedSHR = 0.0;
         this->CapacitanceWater = 0.0;
         this->CMin = 0.0;
-        this->CoilEffectiveness = 0.0;
         this->SurfaceArea = 0.0;
         this->UATotal = 0.0;
         this->RptCoilHeaderFlag = Array1D_bool(2, true);

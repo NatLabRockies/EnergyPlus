@@ -1018,7 +1018,6 @@ namespace PlantPipingSystemsManager {
 #endif // GET_OUT
 
             //******* We'll first set up the domain ********
-            thisDomain.IsActuallyPartOfAHorizontalTrench = false;
             thisDomain.HasAPipeCircuit = false;
             thisDomain.HasZoneCoupledSlab = true;
 
@@ -1449,7 +1448,6 @@ namespace PlantPipingSystemsManager {
             }
 
             //******* We'll first set up the domain ********
-            thisDomain.IsActuallyPartOfAHorizontalTrench = false;
             thisDomain.HasAPipeCircuit = false;
             thisDomain.HasZoneCoupledSlab = false;
             thisDomain.HasBasement = false;
@@ -1885,7 +1883,6 @@ namespace PlantPipingSystemsManager {
 
             //******* We'll first set up the domain ********
             // the extents will be: zMax = axial length; yMax = burial depth*2; xMax = ( NumPipes+1 )*HorizontalPipeSpacing
-            thisDomain.IsActuallyPartOfAHorizontalTrench = true;
             thisDomain.Name = std::format("HorizontalTrenchDomain{:4}", HorizontalGHXCtr);
             thisDomain.Extents.xMax = (double(NumPipeSegments) + 1.0) * thisInterPipeSpacing;
             thisDomain.Extents.yMax = 2.0 * thisBurialDepth;

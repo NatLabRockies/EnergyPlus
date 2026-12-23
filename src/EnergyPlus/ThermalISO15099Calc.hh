@@ -533,15 +533,11 @@ struct ThermalISO15099CalcData : BaseGlobalStruct
     Real64 hcouts = 0.0;
     Real64 hrouts = 0.0;
     Real64 houts = 0.0;
-    Real64 ufactors = 0.0;
     Real64 fluxs = 0.0;
-    Real64 qeff = 0.0;
-    Real64 flux_nonsolar = 0.0;
     Real64 cpa = 0.0;
     Real64 aveGlassConductivity = 0.0;
 
     int iFP = 0;
-    int kFP = 0;
     std::string dynFormat;
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
@@ -647,15 +643,11 @@ struct ThermalISO15099CalcData : BaseGlobalStruct
         this->hcouts = 0.0;
         this->hrouts = 0.0;
         this->houts = 0.0;
-        this->ufactors = 0.0;
         this->fluxs = 0.0;
-        this->qeff = 0.0;
-        this->flux_nonsolar = 0.0;
         this->cpa = 0.0;
         this->aveGlassConductivity = 0.0;
 
         this->iFP = 0;
-        this->kFP = 0;
 
         this->dynFormat = "";
     }

@@ -181,7 +181,6 @@ namespace PhotovoltaicThermalCollectors {
         bool MySetPointCheckFlag = true;
         bool MyOneTimeFlag = true;
         bool SetLoopIndexFlag = true;
-        Real64 QdotSource = 0.0; // Source/sink term
 
         static PlantComponent *factory(EnergyPlusData &state, std::string_view objectName);
 
@@ -243,8 +242,6 @@ namespace PhotovoltaicThermalCollectors {
     int GetAirOutletNodeNum(EnergyPlusData &state, std::string_view PVTName, bool &ErrorsFound);
 
     int GetPVTmodelIndex(EnergyPlusData &state, int SurfacePtr);
-
-    void SetPVTQdotSource(EnergyPlusData &state, int PVTNum, Real64 QSource);
 
     void GetPVTTsColl(EnergyPlusData &state, int PVTNum, Real64 &TsColl);
 

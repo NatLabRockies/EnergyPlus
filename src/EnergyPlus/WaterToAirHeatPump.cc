@@ -238,7 +238,6 @@ namespace WaterToAirHeatPump {
 
                 auto &heatPump = state.dataWaterToAirHeatPump->WatertoAirHP(HPNum);
                 heatPump.Name = Util::makeUPPER(thisObjectName);
-                heatPump.WatertoAirHPType = "COOLING";
                 heatPump.WAHPType = DataPlant::PlantEquipmentType::CoilWAHPCoolingParamEst;
                 ErrorObjectHeader eoh{routineName, CurrentModuleObject, heatPump.Name};
                 GlobalNames::VerifyUniqueCoilName(
@@ -479,7 +478,6 @@ namespace WaterToAirHeatPump {
 
                 auto &heatPump = state.dataWaterToAirHeatPump->WatertoAirHP(HPNum);
                 heatPump.Name = Util::makeUPPER(thisObjectName);
-                heatPump.WatertoAirHPType = "HEATING";
                 heatPump.WAHPType = DataPlant::PlantEquipmentType::CoilWAHPHeatingParamEst;
                 ErrorObjectHeader eoh{routineName, CurrentModuleObject, heatPump.Name};
                 GlobalNames::VerifyUniqueCoilName(

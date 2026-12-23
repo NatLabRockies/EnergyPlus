@@ -465,8 +465,11 @@ int AddMonthlyReport(EnergyPlusData &state, std::string const &inReportName, int
     return ort->MonthlyInputCount;
 }
 
-void AddMonthlyFieldSetInput(
-    EnergyPlusData &state, int const inMonthReport, std::string const &inVariMeter, std::string const &inColHead, AggType const inAggregate)
+void AddMonthlyFieldSetInput(EnergyPlusData &state,
+                             int const inMonthReport,
+                             std::string const &inVariMeter,
+                             [[maybe_unused]] std::string const &inColHead,
+                             AggType const inAggregate)
 {
     // SUBROUTINE INFORMATION:
     //       AUTHOR         Jason Glazer
@@ -516,7 +519,6 @@ void AddMonthlyFieldSetInput(
     }
     // initialize new record)
     ort->MonthlyFieldSetInput(ort->MonthlyFieldSetInputCount).variMeter = inVariMeter;
-    ort->MonthlyFieldSetInput(ort->MonthlyFieldSetInputCount).colHead = inColHead;
     ort->MonthlyFieldSetInput(ort->MonthlyFieldSetInputCount).aggregate = inAggregate;
     // update the references from the MonthlyInput array
     if ((inMonthReport > 0) && (inMonthReport <= ort->MonthlyInputCount)) {
@@ -1471,7 +1473,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
                 ort->WriteTabularFiles = true;
                 nameFound = true;
             } else if (Util::SameString(AlphArray(iReport), "ComponentCostEconomicsSummary")) {
-                ort->displayTabularCompCosts = true;
                 ort->WriteTabularFiles = true;
                 nameFound = true;
             } else if (Util::SameString(AlphArray(iReport), "InputVerificationandResultsSummary")) {
@@ -1556,7 +1557,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
                 ort->WriteTabularFiles = true;
                 ort->displayTabularBEPS = true;
                 ort->displayTabularVeriSum = true;
-                ort->displayTabularCompCosts = true;
                 ort->displaySurfaceShadowing = true;
                 ort->displayComponentSizing = true;
                 ort->displayDemandEndUse = true;
@@ -1581,7 +1581,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
                 ort->WriteTabularFiles = true;
                 ort->displayTabularBEPS = true;
                 ort->displayTabularVeriSum = true;
-                ort->displayTabularCompCosts = true;
                 ort->displaySurfaceShadowing = true;
                 ort->displayComponentSizing = true;
                 ort->displayDemandEndUse = true;
@@ -1616,7 +1615,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
                 ort->WriteTabularFiles = true;
                 ort->displayTabularBEPS = true;
                 ort->displayTabularVeriSum = true;
-                ort->displayTabularCompCosts = true;
                 ort->displaySurfaceShadowing = true;
                 ort->displayComponentSizing = true;
                 ort->displayDemandEndUse = true;
@@ -1644,7 +1642,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
                 ort->WriteTabularFiles = true;
                 ort->displayTabularBEPS = true;
                 ort->displayTabularVeriSum = true;
-                ort->displayTabularCompCosts = true;
                 ort->displaySurfaceShadowing = true;
                 ort->displayComponentSizing = true;
                 ort->displayDemandEndUse = true;
@@ -1822,7 +1819,6 @@ void GetInputOutputTableSummaryReports(EnergyPlusData &state)
         ort->gatherTotalsBEPS = 0.0;
         ort->gatherTotalsBySourceBEPS = 0.0;
         ort->gatherTotalsSource = 0.0;
-        ort->gatherTotalsBySource = 0.0;
         ort->gatherEndUseBEPS = 0.0;
         ort->gatherEndUseBySourceBEPS = 0.0;
         // End use subs must be dynamically allocated to accommodate the end use with the most subcategories
@@ -2864,7 +2860,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(2) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(2) = true;
         ort->ffScheds(2) = ffSched;
     }
@@ -2877,7 +2872,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(11) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(11) = true;
         ort->ffScheds(11) = ffSched;
     }
@@ -2890,7 +2884,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(10) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(10) = true;
         ort->ffScheds(10) = ffSched;
     }
@@ -2903,7 +2896,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(9) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(9) = true;
         ort->ffScheds(9) = ffSched;
     }
@@ -2916,7 +2908,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(1) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(1) = true;
         ort->ffScheds(1) = ffSched;
     }
@@ -2929,7 +2920,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(6) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(6) = true;
         ort->ffScheds(6) = ffSched;
     }
@@ -2942,7 +2932,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(12) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(12) = true;
         ort->ffScheds(12) = ffSched;
     }
@@ -2955,7 +2944,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(8) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(8) = true;
         ort->ffScheds(8) = ffSched;
     }
@@ -2998,7 +2986,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(13) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(13) = true;
         ort->ffScheds(13) = ffSched;
     }
@@ -3011,7 +2998,6 @@ void GetInputFuelAndPollutionFactors(EnergyPlusData &state)
     }
     ort->SourceFactors(14) = curSourceFactor;
     if (fFScheduleUsed) {
-        ort->fuelFactorSchedulesUsed = true;
         ort->ffSchedUsed(14) = true;
         ort->ffScheds(14) = ffSched;
     }
@@ -6980,7 +6966,8 @@ void FillRemainingPredefinedEntries(EnergyPlusData &state)
     ZoneTempPredictorCorrector::FillPredefinedTableOnThermostatSchedules(state);
 
     // Fan Operating Points
-    constexpr std::array<Real64, 10> flowFrac = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9};
+    int const firstFlowColumn = state.dataOutRptPredefined->pdchFanPowerType + 1;
+    constexpr int fullLoadIndex = static_cast<int>(fanPowerFlowFractions.size()) - 1;
     bool const saveNightVentOn = state.dataHVACGlobal->NightVentOn;
     bool const saveTurnFansOn = state.dataHVACGlobal->TurnFansOn;
     state.dataHVACGlobal->NightVentOn = false;
@@ -6999,18 +6986,16 @@ void FillRemainingPredefinedEntries(EnergyPlusData &state)
         inletNode.MassFlowRate = fan->maxAirMassFlowRate;
         fan->simulate(state, false);
         Real64 const fullLoadPower = fan->totalPower;
-        OutputReportPredefined::PreDefTableEntry(state, state.dataOutRptPredefined->pdchFanPower10, fan->Name, 1.0);
+        PreDefTableEntry(state, firstFlowColumn + fullLoadIndex, fan->Name, 1.0);
 
-        int columnIndex = state.dataOutRptPredefined->pdchFanPower00;
-        for (Real64 frac : flowFrac) {
+        for (int i = 0; i < fullLoadIndex; ++i) {
             Real64 fanPowerFrac = 0.0;
             if (fullLoadPower > 0.0) {
-                inletNode.MassFlowRate = frac * fan->maxAirMassFlowRate;
+                inletNode.MassFlowRate = fanPowerFlowFractions[i] * fan->maxAirMassFlowRate;
                 fan->simulate(state, false);
                 fanPowerFrac = fan->totalPower / fullLoadPower;
             }
-            PreDefTableEntry(state, columnIndex, fan->Name, fanPowerFrac);
-            ++columnIndex;
+            PreDefTableEntry(state, firstFlowColumn + i, fan->Name, fanPowerFrac);
         }
         // Restore Nodes
         outletNode = saveOutletNode;
@@ -15981,7 +15966,6 @@ void GetDelaySequences(EnergyPlusData &state,
                        int const iSpace)
 {
 
-    // static bool initAdjFenDone(false); moved to anonymous namespace for unit testing
     int const szNumMinus1 = (iSpace == 0) ? zoneIndex - 1 : iSpace - 1; // space or zone num minus 1 for vector
     // reset to zero
     surfDelaySeq = 0.0;
@@ -18193,7 +18177,6 @@ void ResetTabularReports(EnergyPlusData &state)
     ThermalComfort::ResetThermalComfortSimpleASH55(state);
     ThermalComfort::ResetSetPointMet(state);
     ResetAdaptiveComfort(state);
-    state.dataOutputProcessor->isFinalYear = true;
 }
 
 void ResetMonthlyGathering(EnergyPlusData &state)

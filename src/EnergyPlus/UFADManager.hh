@@ -69,8 +69,6 @@ namespace RoomAir {
         Real64 HAT_OCWin = 0.0; // HAT_OC Convection Coefficient times Area times Temperature for the lower subzone (windows only)
         Real64 HA_OC = 0.0;     // HA_OC Convection Coefficient times Area for the lower subzone
         Real64 HA_OCWin = 0.0;  // HA_OC Convection Coefficient times Area for the lower subzone (windows only)
-        Real64 HAT_FLOOR = 0.0; // HAT_FLOOR Convection Coefficient times Area times Temperature for the floor(?) subzone
-        Real64 HA_FLOOR = 0.0;  // HA_FLOOR Convection Coefficient times Area for the floor(?) subzone
     };
 
     void ManageUFAD(EnergyPlusData &state,
@@ -101,7 +99,6 @@ namespace RoomAir {
 struct UFADManagerData : BaseGlobalStruct
 {
 
-    Real64 HeightFloorSubzoneTop = 0.2;   // Assumed thickness of floor subzone
     Real64 ThickOccupiedSubzoneMin = 0.2; // Minimum thickness of occupied subzone
     Real64 HeightIntMass = 0.0;           // Height of internal mass surfaces, assumed vertical, cannot exceed ceiling height
     Real64 HeightIntMassDefault = 2.0;    // Default height of internal mass surfaces

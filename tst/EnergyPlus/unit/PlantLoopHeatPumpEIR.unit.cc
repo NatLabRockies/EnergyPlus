@@ -1492,8 +1492,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     HeatPumpAirToWater::factory(*state, equipType, "test_AWHP_defaults");
     // cooling component in the AWHP
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[0].EIRHPType, DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[0].availSchedName, "");
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[0].availSched, Sched::GetScheduleAlwaysOn(*state));
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[0].operationModeControlSche, nullptr);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[0].sourceSideDesignInletTemp, 25);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[0].sourceSideDesignVolFlowRate, 0.1);
@@ -1535,8 +1533,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[1].EIRHPType, DataPlant::PlantEquipmentType::HeatPumpAirToWaterHeating);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].name, "TEST_AWHP");
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[1].operatingModeControlMethod, HeatPumpAirToWater::OperatingModeControlMethod::Load);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].availSchedName, "");
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].availSched, Sched::GetScheduleAlwaysOn(*state));
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].operationModeControlSche, nullptr);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].sourceSideDesignInletTemp, 20);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[1].sourceSideDesignVolFlowRate, 0.1);
@@ -1591,8 +1587,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     // cooling component in the AWHP
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[2].EIRHPType, DataPlant::PlantEquipmentType::HeatPumpAirToWaterCooling);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].name, "TEST_AWHP_DEFAULTS");
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].availSchedName, "");
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].availSched, Sched::GetScheduleAlwaysOn(*state));
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].operationModeControlSche, nullptr);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].sourceSideDesignInletTemp, 8);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].sourceSideDesignVolFlowRate, -99999);
@@ -1606,8 +1600,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].heatPumpMultiplier, 1);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].controlType, HeatPumpAirToWater::CompressorControlType::VariableSpeed);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].boosterOn, false);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].boosterMultCap, 1.0);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].boosterMultCOP, 1.0);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].numSpeeds, 1);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].referenceCapacity, -99999);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[2].ratedCapacity[0], -99999);
@@ -1622,8 +1614,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[3].EIRHPType, DataPlant::PlantEquipmentType::HeatPumpAirToWaterHeating);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].name, "TEST_AWHP_DEFAULTS");
     EXPECT_ENUM_EQ(state->dataHeatPumpAirToWater->heatPumps[3].operatingModeControlMethod, HeatPumpAirToWater::OperatingModeControlMethod::Load);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].availSchedName, "");
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].availSched, Sched::GetScheduleAlwaysOn(*state));
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].operationModeControlSche, nullptr);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].sourceSideDesignInletTemp, 8);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].sourceSideDesignVolFlowRate, -99999);
@@ -1645,8 +1635,6 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].CrankcaseHeaterCapacityCurveIndex, 0);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].MaxOATCrankcaseHeater, 10.0);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].boosterOn, false);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].boosterMultCap, 1.0);
-    EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].boosterMultCOP, 1.0);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].numSpeeds, 1);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].referenceCapacity, -99999);
     EXPECT_EQ(state->dataHeatPumpAirToWater->heatPumps[3].ratedCapacity[0], -99999);
@@ -1659,9 +1647,9 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP)
                    HeatPumpAirToWater::OperatingModeControlOptionMultipleUnit::SingleMode);
 }
 
-TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_BoosterRejectsAutosizedRegularSpeed)
+static nlohmann::json airToWaterHeatPumpWithBooster()
 {
-    nlohmann::json const epJSON = nlohmann::json::parse(R"(
+    return nlohmann::json::parse(R"(
     {
         "HeatPump:AirToWater": {
             "test_awhp": {
@@ -1675,7 +1663,7 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_BoosterRejectsAutosizedReg
                 "normalized_heating_capacity_function_of_temperature_curve_name_at_speed_1": "CapCurve",
                 "heating_energy_input_ratio_function_of_temperature_curve_name_at_speed_1": "CapCurve",
                 "heating_energy_input_ratio_function_of_plr_curve_name_at_speed_1": "PLRCurve",
-                "rated_heating_capacity_at_speed_2": "Autosize",
+                "rated_heating_capacity_at_speed_2": 1000.0,
                 "rated_cop_for_heating_at_speed_2": 3.0,
                 "normalized_heating_capacity_function_of_temperature_curve_name_at_speed_2": "CapCurve",
                 "heating_energy_input_ratio_function_of_temperature_curve_name_at_speed_2": "CapCurve",
@@ -1713,7 +1701,12 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_BoosterRejectsAutosizedReg
         }
     }
     )");
+}
 
+TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_BoosterRejectsAutosizedRegularSpeed)
+{
+    auto epJSON = airToWaterHeatPumpWithBooster();
+    epJSON["HeatPump:AirToWater"]["test_awhp"]["rated_heating_capacity_at_speed_2"] = "Autosize";
     ASSERT_TRUE(process_json(epJSON));
     state->init_state(*state);
 
@@ -1722,6 +1715,22 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_BoosterRejectsAutosizedReg
     EXPECT_TRUE(state->dataHeatPumpAirToWater->heatPumps.empty());
     EXPECT_TRUE(compare_err_stream(delimited_string({
         "   ** Severe  ** cannot autosize capacity below maximum speed (name=TEST_AWHP, field=rated_heating_capacity_at_speed_2)",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_RejectsMissingAvailabilitySchedule)
+{
+    auto epJSON = airToWaterHeatPumpWithBooster();
+    epJSON["HeatPump:AirToWater"]["test_awhp"]["availability_schedule_name_heating"] = "Missing Schedule";
+    ASSERT_TRUE(process_json(epJSON));
+    state->init_state(*state);
+
+    HeatPumpAirToWater::processInputForEIRPLHP(*state);
+
+    EXPECT_TRUE(state->dataHeatPumpAirToWater->heatPumps.empty());
+    EXPECT_TRUE(compare_err_stream(delimited_string({
+        "   ** Severe  ** HeatPumpAirToWater::processInputForEIRPLHP: HeatPump:AirToWater = TEST_AWHP",
+        "   **   ~~~   ** availability_schedule_name_heating = MISSING SCHEDULE, item not found.",
     })));
 }
 
@@ -1888,28 +1897,31 @@ TEST_F(EnergyPlusFixture, calcPowerUsage_AWHP)
     EXPECT_EQ(thisAWHP.speedLevel, 1);
     EXPECT_EQ(thisAWHP.powerUsage, 500);
     EXPECT_EQ(thisAWHP.cyclingRatio, 500.0 / 600.0);
-    EXPECT_EQ(thisAWHP.numUnitUsed, 1);
     thisAWHP.loadSideHeatTransfer = 1000;
     thisAWHP.cyclingRatio = 1.0; // reset cycling ratio back to 1
     thisAWHP.calcPowerUsage(*state, availableCapacityBeforeMultiplier);
     EXPECT_EQ(thisAWHP.speedLevel, 2);
     EXPECT_EQ(thisAWHP.powerUsage, 1000);
     EXPECT_EQ(thisAWHP.cyclingRatio, 1.0);
-    EXPECT_EQ(thisAWHP.numUnitUsed, 1);
     thisAWHP.loadSideHeatTransfer = 1500;
     thisAWHP.cyclingRatio = 1.0; // reset cycling ratio back to 1
     thisAWHP.calcPowerUsage(*state, availableCapacityBeforeMultiplier);
     EXPECT_EQ(thisAWHP.speedLevel, 1);
     EXPECT_EQ(thisAWHP.powerUsage, 1500);
-    EXPECT_EQ(thisAWHP.numUnitUsed, 2);
     EXPECT_EQ(thisAWHP.cyclingRatio, 300.0 / 600.0);
     thisAWHP.loadSideHeatTransfer = 2000;
     thisAWHP.cyclingRatio = 1.0; // reset cycling ratio back to 1
     thisAWHP.calcPowerUsage(*state, availableCapacityBeforeMultiplier);
     EXPECT_EQ(thisAWHP.speedLevel, 2);
     EXPECT_EQ(thisAWHP.powerUsage, 2000);
-    EXPECT_EQ(thisAWHP.numUnitUsed, 2);
     EXPECT_EQ(thisAWHP.cyclingRatio, 1.0);
+
+    // One unit runs at full capacity and the other meets the remaining 300 W at low speed.
+    thisAWHP.ratedCOP[0] = 2.0;
+    thisAWHP.loadSideHeatTransfer = 1500.0;
+    thisAWHP.calcPowerUsage(*state, availableCapacityBeforeMultiplier);
+    EXPECT_DOUBLE_EQ(thisAWHP.powerUsage, 1200.0 + 300.0 / 2.0);
+    EXPECT_DOUBLE_EQ(thisAWHP.cyclingRatio, 0.5);
 }
 
 TEST_F(EnergyPlusFixture, crankcaseHeater_AWHP)

@@ -89,9 +89,6 @@ namespace SteamBaseboardRadiator {
         Real64 SteamInletTemp;       // Inlet steam temperature [C]
         Real64 SteamInletEnthalpy;   // Enthalpy of the steam delivered from the boiler [J/kg]
         Real64 SteamOutletEnthalpy;  // Enthalpy of the steam leaving the heater [J/kg]
-        Real64 SteamInletPress;      // Pressure of steam at the inlet of the heater [Pa]
-        Real64 SteamOutletPress;     // Pressure of steam at the outlet of the heater [Pa]
-        Real64 SteamInletQuality;    // Quality of steam at the inlet of the heater [Pa]
         Real64 SteamOutletQuality;   // Quality of steam at the outlet of the heater [Pa]
         Real64 FracConvect;          // Fraction for convective heat addition
         Array1D<Real64> FracDistribToSurf;
@@ -105,8 +102,6 @@ namespace SteamBaseboardRadiator {
         Real64 RadEnergy;  // Radiant heating energy [J]
         PlantLocation plantLoc;
         int BBLoadReSimIndex;
-        int BBMassFlowReSimIndex;
-        int BBInletTempFlowReSimIndex;
         Real64 QBBSteamRadSource;           // Need to keep the last value in case we are still iterating
         Real64 QBBSteamRadSrcAvg;           // Need to keep the last value in case we are still iterating
         Real64 ZeroBBSteamSourceSumHATsurf; // Equal to the SumHATsurf for all the walls in a zone
@@ -125,9 +120,8 @@ namespace SteamBaseboardRadiator {
             : EquipType(DataPlant::PlantEquipmentType::Invalid), DesignObjectPtr(0), ZonePtr(0), SteamInletNode(0), SteamOutletNode(0),
               TotSurfToDistrib(0), ControlCompTypeNum(0), CompErrIndex(0), DegOfSubcooling(0.0), SteamMassFlowRate(0.0), SteamMassFlowRateMax(0.0),
               SteamVolFlowRateMax(0.0), SteamOutletTemp(0.0), SteamInletTemp(0.0), SteamInletEnthalpy(0.0), SteamOutletEnthalpy(0.0),
-              SteamInletPress(0.0), SteamOutletPress(0.0), SteamInletQuality(0.0), SteamOutletQuality(0.0), FracConvect(0.0), TotPower(0.0),
-              Power(0.0), ConvPower(0.0), RadPower(0.0), TotEnergy(0.0), Energy(0.0), ConvEnergy(0.0), RadEnergy(0.0), plantLoc{},
-              BBLoadReSimIndex(0), BBMassFlowReSimIndex(0), BBInletTempFlowReSimIndex(0), QBBSteamRadSource(0.0), QBBSteamRadSrcAvg(0.0),
+              SteamOutletQuality(0.0), FracConvect(0.0), TotPower(0.0), Power(0.0), ConvPower(0.0), RadPower(0.0), TotEnergy(0.0), Energy(0.0),
+              ConvEnergy(0.0), RadEnergy(0.0), plantLoc{}, BBLoadReSimIndex(0), QBBSteamRadSource(0.0), QBBSteamRadSrcAvg(0.0),
               ZeroBBSteamSourceSumHATsurf(0.0), LastQBBSteamRadSrc(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0), ScaledHeatingCapacity(0.0)
         {
         }

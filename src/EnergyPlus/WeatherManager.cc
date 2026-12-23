@@ -1759,11 +1759,7 @@ namespace Weather {
             state.dataWeather->wvarsMissing.WindDir = 180;                                // Initial "missing" value
             state.dataWeather->wvarsMissing.TotalSkyCover = 5;                            // Initial "missing" value
             state.dataWeather->wvarsMissing.OpaqueSkyCover = 5;                           // Initial "missing" value
-            state.dataWeather->wvarsMissing.Visibility = 777.7;                           // Initial "missing" value
-            state.dataWeather->wvarsMissing.Ceiling = 77777;                              // Initial "missing" value
-            state.dataWeather->wvarsMissing.AerOptDepth = 0.0;                            // Initial "missing" value
             state.dataWeather->wvarsMissing.SnowDepth = 0;                                // Initial "missing" value
-            state.dataWeather->wvarsMissing.DaysLastSnow = 88;                            // Initial "missing" value
             state.dataWeather->wvarsMissing.Albedo = 0.0;                                 // Initial "missing" value
             state.dataWeather->wvarsMissing.LiquidPrecip = 0.0;                           // Initial "missing" value
             // Counts set to 0 for each environment
@@ -1776,10 +1772,6 @@ namespace Weather {
 
             if (!state.dataWeather->RPReadAllWeatherData) {
                 printEnvrnStamp = true; // Set this to true so that on first non-warmup day (only) the environment header will print out
-            }
-
-            for (int i = 1; i <= state.dataWeather->NumSpecialDays; ++i) {
-                state.dataWeather->SpecialDays(i).Used = false;
             }
 
             if ((state.dataGlobal->KindOfSim != Constant::KindOfSim::DesignDay) &&
@@ -2056,12 +2048,6 @@ namespace Weather {
         // weather data day (Tomorrow%).
 
         static constexpr std::string_view RoutineName("SetCurrentWeather");
-
-        state.dataWeather->NextHour = state.dataGlobal->HourOfDay + 1;
-
-        if (state.dataGlobal->HourOfDay == 24) { // Should investigate whether EndDayFlag is always set here and use that instead
-            state.dataWeather->NextHour = 1;
-        }
 
         if (state.dataGlobal->HourOfDay == 1) { // Should investigate whether DataGlobals::BeginDayFlag is always set here and use that instead
             state.dataEnvrn->DayOfYear_Schedule = General::OrdinalDay(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, 1);
@@ -2346,7 +2332,6 @@ namespace Weather {
             //     Must position file to proper day
             //     File already position to first data record
             //          Set Current Day of Week to "start of Data Period"
-            state.dataWeather->ReadEPlusWeatherCurTime = 1.0 / double(state.dataWeather->NumIntervalsPerHour);
             state.dataWeather->CurDayOfWeek = state.dataWeather->DataPeriods(1).WeekDay - 1;
             WYear = 0;
             WMonth = 0;
@@ -2782,26 +2767,14 @@ namespace Weather {
                     if (OpaqueSkyCover < 0.0) {
                         OpaqueSkyCover = 99.0;
                     }
-                    if (Visibility < 0.0) {
-                        Visibility = 9999.0;
-                    }
-                    if (CeilHeight < 0.0) {
-                        CeilHeight = 9999.0;
-                    }
                     if (PresWeathObs < 0) {
                         PresWeathObs = 9;
                     }
                     if (PrecipWater < 0.0) {
                         PrecipWater = 999.0;
                     }
-                    if (AerosolOptDepth < 0.0) {
-                        AerosolOptDepth = 999.0;
-                    }
                     if (SnowDepth < 0.0) {
                         SnowDepth = 999.0;
-                    }
-                    if (DaysSinceLastSnow < 0.0) {
-                        DaysSinceLastSnow = 99.0;
                     }
                     if (Albedo < 0.0) {
                         Albedo = 999.0;
@@ -3019,12 +2992,8 @@ namespace Weather {
                     state.dataWeather->wvarsMissing.WindSpeed = WindSpeed;
                     state.dataWeather->wvarsMissing.TotalSkyCover = TotalSkyCover;
                     state.dataWeather->wvarsMissing.OpaqueSkyCover = OpaqueSkyCover;
-                    state.dataWeather->wvarsMissing.Visibility = Visibility;
-                    state.dataWeather->wvarsMissing.Ceiling = CeilHeight;
                     state.dataWeather->wvarsMissing.WaterPrecip = PrecipWater;
-                    state.dataWeather->wvarsMissing.AerOptDepth = AerosolOptDepth;
                     state.dataWeather->wvarsMissing.SnowDepth = SnowDepth;
-                    state.dataWeather->wvarsMissing.DaysLastSnow = DaysSinceLastSnow;
                     state.dataWeather->wvarsMissing.Albedo = Albedo;
 
                 } // for (CurTimeStep)
@@ -5075,7 +5044,6 @@ namespace Weather {
             runPeriodInput.endMonth = int(ipsc->rNumericArgs(4));
             runPeriodInput.endDay = int(ipsc->rNumericArgs(5));
             runPeriodInput.endYear = int(ipsc->rNumericArgs(6));
-            runPeriodInput.TreatYearsAsConsecutive = true;
 
             if (state.dataSysVars->FullAnnualRun && i == 1) {
                 runPeriodInput.startMonth = 1;
@@ -5758,14 +5726,12 @@ namespace Weather {
                 specialDay.Month = PMonth;
                 specialDay.Day = PDay;
                 specialDay.WeekDay = 0;
-                specialDay.CompDate = PMonth * 32 + PDay;
                 specialDay.WthrFile = false;
             } else if (dateType != DateType::Invalid) {
                 specialDay.dateType = dateType;
                 specialDay.Month = PMonth;
                 specialDay.Day = PDay;
                 specialDay.WeekDay = PWeekDay;
-                specialDay.CompDate = 0;
                 specialDay.WthrFile = false;
             } else {
                 ShowSevereInvalidKey(state, eoh, ipsc->cAlphaFieldNames(2), AlphArray(2));
@@ -6065,27 +6031,6 @@ namespace Weather {
             //   N14; \field Sky Clearness
             desDayInput.SkyClear = ipsc->rNumericArgs(14); // Sky Clearness (0 to 1)
 
-            //   N15, \field Maximum Warmup Days Between Sizing Periods
-            if (ipsc->lNumericFieldBlanks(15)) {
-                // Default to -1 if not input
-                desDayInput.maxWarmupDays = -1;
-            } else {
-                desDayInput.maxWarmupDays = int(ipsc->rNumericArgs(15));
-            }
-            //   A13, \field Begin Environment Reset Mode
-            if (ipsc->lAlphaFieldBlanks(13)) {
-                desDayInput.suppressBegEnvReset = false;
-            } else {
-                if (Util::SameString(ipsc->cAlphaArgs(13), "FullResetAtBeginEnvironment")) {
-                    desDayInput.suppressBegEnvReset = false;
-                } else if (Util::SameString(ipsc->cAlphaArgs(13), "SuppressThermalResetAtBeginEnvironment")) {
-                    desDayInput.suppressBegEnvReset = true;
-                }
-            }
-            // for PerformancePrecisionTradeoffs
-            if (state.dataEnvrn->forceBeginEnvResetSuppress) {
-                desDayInput.suppressBegEnvReset = true;
-            }
             //   A7,  \field Rain Indicator
             BooleanSwitch b;
 
@@ -7963,7 +7908,6 @@ namespace Weather {
                                 specialDay.Month = PMonth;
                                 specialDay.Day = PDay;
                                 specialDay.WeekDay = 0;
-                                specialDay.CompDate = PMonth * 32 + PDay;
                                 specialDay.Duration = 1;
                                 specialDay.DayType = 1;
                                 specialDay.WthrFile = true;
@@ -7972,7 +7916,6 @@ namespace Weather {
                                 specialDay.Month = PMonth;
                                 specialDay.Day = PDay;
                                 specialDay.WeekDay = PWeekDay;
-                                specialDay.CompDate = 0;
                                 specialDay.Duration = 1;
                                 specialDay.DayType = 1;
                                 specialDay.WthrFile = true;
@@ -8669,10 +8612,9 @@ namespace Weather {
         // drybulb temperature from STAT (*.stat) for use to autosize main water
         // temperature.
 
-        Real64 MonthlyDailyDryBulbMin(200.0);               // monthly-daily minimum outside air dry-bulb temperature
-        Real64 MonthlyDailyDryBulbMax(-200.0);              // monthly-daily maximum outside air dry-bulb temperature
-        Real64 AnnualDailyAverageDryBulbTempSum(0.0);       // annual sum of daily average outside air dry-bulb temperature
-        Array1D<Real64> MonthlyAverageDryBulbTemp(12, 0.0); // monthly-daily average outside air temperature
+        Real64 MonthlyDailyDryBulbMin(200.0);         // monthly-daily minimum outside air dry-bulb temperature
+        Real64 MonthlyDailyDryBulbMax(-200.0);        // monthly-daily maximum outside air dry-bulb temperature
+        Real64 AnnualDailyAverageDryBulbTempSum(0.0); // annual sum of daily average outside air dry-bulb temperature
 
         if (!this->OADryBulbWeatherDataProcessed) {
             const bool statFileExists = FileSystem::fileExists(state.files.inStatFilePath.filePath);
@@ -8715,15 +8657,14 @@ namespace Weather {
                 }
                 int AnnualNumberOfDays = 0;
                 for (int i = 1; i <= 12; ++i) {
-                    MonthlyAverageDryBulbTemp(i) = OutputReportTabular::StrToReal(OutputReportTabular::GetColumnUsingTabs(lineAvg, i + 2));
-                    AnnualDailyAverageDryBulbTempSum += MonthlyAverageDryBulbTemp(i) * state.dataWeather->EndDayOfMonth(i);
-                    MonthlyDailyDryBulbMin = min(MonthlyDailyDryBulbMin, MonthlyAverageDryBulbTemp(i));
-                    MonthlyDailyDryBulbMax = max(MonthlyDailyDryBulbMax, MonthlyAverageDryBulbTemp(i));
+                    Real64 const monthlyAverageDryBulbTemp = OutputReportTabular::StrToReal(OutputReportTabular::GetColumnUsingTabs(lineAvg, i + 2));
+                    AnnualDailyAverageDryBulbTempSum += monthlyAverageDryBulbTemp * state.dataWeather->EndDayOfMonth(i);
+                    MonthlyDailyDryBulbMin = min(MonthlyDailyDryBulbMin, monthlyAverageDryBulbTemp);
+                    MonthlyDailyDryBulbMax = max(MonthlyDailyDryBulbMax, monthlyAverageDryBulbTemp);
                     AnnualNumberOfDays += state.dataWeather->EndDayOfMonth(i);
                 }
                 this->AnnualAvgOADryBulbTemp = AnnualDailyAverageDryBulbTempSum / AnnualNumberOfDays;
                 this->MonthlyAvgOADryBulbTempMaxDiff = MonthlyDailyDryBulbMax - MonthlyDailyDryBulbMin;
-                this->MonthlyDailyAverageDryBulbTemp = MonthlyAverageDryBulbTemp;
                 this->OADryBulbWeatherDataProcessed = true;
 
             } else if (epwFileExists) {
@@ -8774,7 +8715,6 @@ namespace Weather {
                         AnnualDailyAverageDryBulbTempSum += DailyAverageDryBulbTemp;
                         MonthlyDailyDryBulbAvg += (DailyAverageDryBulbTemp / DaysCountOfMonth);
                     }
-                    MonthlyAverageDryBulbTemp(i) = MonthlyDailyDryBulbAvg;
                     MonthlyDailyDryBulbMin = min(MonthlyDailyDryBulbMin, MonthlyDailyDryBulbAvg);
                     MonthlyDailyDryBulbMax = max(MonthlyDailyDryBulbMax, MonthlyDailyDryBulbAvg);
                 }
@@ -8786,7 +8726,6 @@ namespace Weather {
                 }
                 this->AnnualAvgOADryBulbTemp = AnnualDailyAverageDryBulbTempSum / AnnualNumberOfDays;
                 this->MonthlyAvgOADryBulbTempMaxDiff = MonthlyDailyDryBulbMax - MonthlyDailyDryBulbMin;
-                this->MonthlyDailyAverageDryBulbTemp = MonthlyAverageDryBulbTemp;
                 this->OADryBulbWeatherDataProcessed = true;
             } else {
                 ShowSevereError(state, "CalcAnnualAndMonthlyDryBulbTemp: weather file or stat file does not exist.");

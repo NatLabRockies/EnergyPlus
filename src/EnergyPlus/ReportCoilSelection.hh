@@ -87,19 +87,13 @@ namespace ReportCoilSelection {
         std::string desDayNameAtAirFlowPeak; // the name of the design day that produced the air flow Ideal Loads peak
         std::string airPeakHrMin;            // time stamp of the airflow peak during Ideal Loads Simulation
 
-        int coilNum;                       //  coil array index associated with WaterCoil(), DXCoil(), or HeatingCoil() array structures
         int airloopNum;                    // Coil index to AirLoop
-        int oaControllerNum;               // Coil index to OAController
         int zoneEqNum;                     //  Coil index to CurZoneEqNum, for zone coils
         int oASysNum;                      // Coil index to OASysEqSizing
         std::vector<int> zoneNum;          // list of zone indexes associated with this coil
         std::vector<std::string> zoneName; // list of zone names associated with this coil, if any
         std::string typeHVACname;          // this coil is in what sort of HVAC system, parent object types
         std::string userNameforHVACsystem; // this coil is an HVAC system named by the user.
-        int zoneHVACTypeNum;               // store type num if zoneHVAC
-        int zoneHVACIndex;                 // store component index for zone HVAC
-        int typeof_Coil; // type of coil, e.g., PlantEquipmentType::CoilWaterSimpleHeating, PlantEquipmentType::CoilWaterDetailedFlatCooling,
-                         // PlantEquipmentType::CoilWaterCooling
 
         DataSizing::CoilSizingConcurrence coilSizingMethodConcurrence =
             DataSizing::CoilSizingConcurrence::NA;   // non-coincident, coincident, combination, n/a
@@ -123,7 +117,6 @@ namespace ReportCoilSelection {
 
         bool volFlowIsAutosized;          // true if the coil's flow was autosized
         std::string coilVolFlowAutoMsg;   // Yes if user flow was autosized, no if hard value;
-        Real64 coilWaterFlowUser;         // coil water flow original input value [m3/s]; -999 means field not applicable to this coil
         std::string coilWaterFlowAutoMsg; // Yes if user water flow was autosized
 
         bool oaPretreated;             // Was the outside air pretreated prior to inlet of coil [True or False]
@@ -153,33 +146,29 @@ namespace ReportCoilSelection {
         Real64 coilDesWaterLvgTemp;  // coil design leaving water temperature [C]
         Real64 coilDesWaterTempDiff; // coil plant design delta T [ delta C]
 
-        int pltSizNum;                         // index to PlantSizData() array if this coil attached to a plant
-        int waterLoopNum;                      // Plant loop index if this (water) coil attached to a plant
-        std::string plantLoopName;             // user name of the plant loop
-        Real64 oaPeakTemp;                     // outside air dry bulb at ideal loads peak [C]
-        Real64 oaPeakHumRat;                   // outside air humidity ratio at ideal loads peak [kgWater/kgDryAir]
-        Real64 oaPeakWetBulb;                  // outside air wet bulb at peak [C]
-        Real64 oaPeakVolFlow;                  // outside air volume flow rate at peak [m3/s]
-        Real64 oaPeakVolFrac;                  // fraction of outside air volume flow rate at peak
-        Real64 oaDoaTemp;                      // DOA unit design supply air dry bulb [C]
-        Real64 oaDoaHumRat;                    // DOA unit design supply air humidity ratio [kgWater/kgDryAir]
-        Real64 raPeakTemp;                     // return air dry bulb at peak [C]
-        Real64 raPeakHumRat;                   // return air humidity ratio at peak [kgWater/kgDryAir]
-        Real64 rmPeakTemp;                     // room air dry bulb (setpoint) at peak [C]
-        Real64 rmPeakHumRat;                   // room air humidity ratio (setpoint) at peak [kgWater/kgDryAir]
-        Real64 rmPeakRelHum;                   // room air relative humidity (setpoint) at peak [%]
-        Real64 rmSensibleAtPeak;               // space sensible zone load at peak [W]
-        Real64 rmLatentAtPeak;                 // space latent zone load at ideal loads peak [W]
-        Real64 coilIdealSizCapOverSimPeakCap;  // capacity at rated conditions subtracted by capacity at simulation peak, zero if under sized [W]
-        Real64 coilIdealSizCapUnderSimPeakCap; // capacity at simulation peak subtracted by capacity at rated conditions, zero if oversized [W]
-        Real64 reheatLoadMult;                 // reheat coil multiplier due to over/undersizing of coil airflow
-        Real64 minRatio;                       // Flow/capacity ratio too low so reducing capacity by ratio
-        Real64 maxRatio;                       // Flow/capacity ratio too high so increasing capacity by ratio
-        Real64 cpMoistAir;                     // specific heat capacity of moist air through coil [J/kg-C]
-        Real64 cpDryAir;                       // specific heat capacity of dry air (at elevation) [J/kg-C]
-        Real64 rhoStandAir;                    // density of dry air at a standard temp and at eleveation [kg/m3]
-        Real64 rhoFluid;                       // density of coil plant fluid [kg/m3]
-        Real64 cpFluid;                        // specific heat capacity of coil plant fluid [J/kg-K]
+        int pltSizNum;             // index to PlantSizData() array if this coil attached to a plant
+        int waterLoopNum;          // Plant loop index if this (water) coil attached to a plant
+        std::string plantLoopName; // user name of the plant loop
+        Real64 oaPeakTemp;         // outside air dry bulb at ideal loads peak [C]
+        Real64 oaPeakHumRat;       // outside air humidity ratio at ideal loads peak [kgWater/kgDryAir]
+        Real64 oaPeakWetBulb;      // outside air wet bulb at peak [C]
+        Real64 oaPeakVolFlow;      // outside air volume flow rate at peak [m3/s]
+        Real64 oaPeakVolFrac;      // fraction of outside air volume flow rate at peak
+        Real64 raPeakTemp;         // return air dry bulb at peak [C]
+        Real64 raPeakHumRat;       // return air humidity ratio at peak [kgWater/kgDryAir]
+        Real64 rmPeakTemp;         // room air dry bulb (setpoint) at peak [C]
+        Real64 rmPeakHumRat;       // room air humidity ratio (setpoint) at peak [kgWater/kgDryAir]
+        Real64 rmPeakRelHum;       // room air relative humidity (setpoint) at peak [%]
+        Real64 rmSensibleAtPeak;   // space sensible zone load at peak [W]
+        Real64 rmLatentAtPeak;     // space latent zone load at ideal loads peak [W]
+        Real64 reheatLoadMult;     // reheat coil multiplier due to over/undersizing of coil airflow
+        Real64 minRatio;           // Flow/capacity ratio too low so reducing capacity by ratio
+        Real64 maxRatio;           // Flow/capacity ratio too high so increasing capacity by ratio
+        Real64 cpMoistAir;         // specific heat capacity of moist air through coil [J/kg-C]
+        Real64 cpDryAir;           // specific heat capacity of dry air (at elevation) [J/kg-C]
+        Real64 rhoStandAir;        // density of dry air at a standard temp and at eleveation [kg/m3]
+        Real64 rhoFluid;           // density of coil plant fluid [kg/m3]
+        Real64 cpFluid;            // specific heat capacity of coil plant fluid [J/kg-K]
         Real64 coilCapFTIdealPeak; // coil capacity multiplier at Ideal Peak conditions, func of temperature only,   to the input rating point
                                    // (usually for a DX coil) [W]
         Real64 coilRatedTotCap;    // rated coil total capacity [W]
@@ -193,15 +182,9 @@ namespace ReportCoilSelection {
         Real64 ratedCoilOutWb;     // rated coil outlet air wet bulb [C]
         Real64 ratedCoilOutHumRat; // rated coil outlet air humidity ratio, [kgWater/kgDryAir]
         Real64 ratedCoilOutEnth;   // rated coil outlet air enthalpy [J/kg-C]
-        Real64 ratedCoilEff;       // rated coil effectiveness
-        Real64 ratedCoilBpFactor;  // rated coil bypass factor
-        Real64 ratedCoilAppDewPt;  // rated coil apparatus dew point [C]
-        Real64 ratedCoilOadbRef;   // rated DX coil outside air dry bulb reference [C]
-        Real64 ratedCoilOawbRef;   // rated DX coil outside air wet bulb reference [C]
 
         std::string fanAssociatedWithCoilName;      // name of fan found to be associated with this coil
         std::string fanTypeName;                    // type of fan found to be associated with this coil
-        HVAC::FanType supFanType;                   // indicates which type of fan model for supply fan, legacy or new OO
         int supFanNum = 0;                          // index pointing to this fan in legacy fan data structure, 1-based struct array
         Real64 fanSizeMaxAirVolumeFlow;             // the size of the fan in terms of volume flow rate [m3/s]
         Real64 fanSizeMaxAirMassFlow;               // the size of the fan in terms of mass flow rate [kg/s]

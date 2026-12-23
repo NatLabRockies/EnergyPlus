@@ -82,15 +82,6 @@ namespace Pumps {
         Num
     };
 
-    enum class PumpBankControlSeq
-    {
-        Invalid = -1,
-        OptimalScheme,    // Control sequencing for pump bank
-        SequentialScheme, // Control sequencing for pump bank
-        UserDefined,      // Control sequencing for pump bank
-        Num
-    };
-
     enum class PumpType : int
     {
         Invalid = -1,
@@ -120,7 +111,6 @@ namespace Pumps {
         Sched::Schedule *minRPMSched = nullptr;
         Sched::Schedule *maxRPMSched = nullptr;
         ControlTypeVFD VFDControlType = ControlTypeVFD::Invalid; // VFDControlType
-        Real64 PumpActualRPM = 0.0;                              // RPM recalculated from final flow through the loop
     };
 
     struct PumpSpecs
@@ -131,11 +121,10 @@ namespace Pumps {
         // index in the cPumpTypes string array to do error reporting
         DataPlant::PlantEquipmentType TypeOf_Num = DataPlant::PlantEquipmentType::Invalid; // pump type of number in reference to the dataplant values
         PlantLocation plantLoc = {0, DataPlant::LoopSideLocation::Invalid, 0, 0};
-        PumpControlType PumpControl = PumpControlType::Invalid;            // Integer equivalent of PumpControlType
-        Sched::Schedule *flowRateSched = nullptr;                          // Flow rate modifier schedule, blank/missing --> AlwaysOn
-        int InletNodeNum = 0;                                              // Node number on the inlet side of the plant
-        int OutletNodeNum = 0;                                             // Node number on the outlet side of the plant
-        PumpBankControlSeq SequencingScheme = PumpBankControlSeq::Invalid; // Optimal, Sequential, User-Defined
+        PumpControlType PumpControl = PumpControlType::Invalid; // Integer equivalent of PumpControlType
+        Sched::Schedule *flowRateSched = nullptr;               // Flow rate modifier schedule, blank/missing --> AlwaysOn
+        int InletNodeNum = 0;                                   // Node number on the inlet side of the plant
+        int OutletNodeNum = 0;                                  // Node number on the outlet side of the plant
         // Fluid::RefrigProps *fluid = nullptr;                                                // Index for Fluid Properties
         int NumPumpsInBank = 0;                       // Node number on the inlet side of the plant
         int PowerErrIndex1 = 0;                       // for recurring errors

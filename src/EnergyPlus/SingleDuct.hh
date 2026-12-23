@@ -182,13 +182,11 @@ namespace SingleDuct {
         Real64 MaxAirVolFlowRateDuringReheat; // Maximum vol flow during reheat
         Real64 MaxAirVolFractionDuringReheat; // Maximum vol flow fraction during reheat
         Real64 AirMassFlowDuringReheatMax;    // Maximum mass flow during reheat
-        int ZoneOutdoorAirMethod;             // Outdoor air method
         Real64 OutdoorAirFlowRate;            // report variable for TU outdoor air flow rate
         bool NoOAFlowInputFromUser;           // avoids OA calculation if no input specified by user
         int OARequirementsPtr;                // - Index to DesignSpecification:OutdoorAir object
         int AirLoopNum;
         PlantLocation HWplantLoc; // plant topology, Component location
-        int SecInNode;            // zone or zone unit air node number
         // warning variables
         // VS VAV terminal: separate recurring-error indices per distinct message, since the supply air
         // flow solve (cooling and heating) always runs regardless of reheat coil type, and can co-occur
@@ -227,12 +225,12 @@ namespace SingleDuct {
               MaxReheatSteamFlow(0.0), MinReheatWaterVolFlow(0.0), MinReheatSteamVolFlow(0.0), MinReheatWaterFlow(0.0), MinReheatSteamFlow(0.0),
               ControllerOffset(0.0), MaxReheatTemp(0.0), MaxReheatTempSetByUser(false), DamperHeatingAction(Action::HeatingNotUsed),
               DamperPosition(0.0), ADUNum(0), ErrCount1(0), ErrCount1c(0), ErrCount2(0), ZoneFloorArea(0.0), CtrlZoneNum(0), CtrlZoneInNodeIndex(0),
-              MaxAirVolFlowRateDuringReheat(0.0), MaxAirVolFractionDuringReheat(0.0), AirMassFlowDuringReheatMax(0.0), ZoneOutdoorAirMethod(0),
-              OutdoorAirFlowRate(0.0), NoOAFlowInputFromUser(true), OARequirementsPtr(0), AirLoopNum(0), HWplantLoc{}, SecInNode(0),
-              IterationLimit(0), IterationFailed(0), IterationLimitSteamCoil(0), IterationFailedSteamCoil(0), IterationLimitHeatingCoil(0),
-              IterationFailedHeatingCoil(0), OAPerPersonMode(DataZoneEquipment::PerPersonVentRateMode::Invalid), EMSOverrideAirFlow(false),
-              EMSMassFlowRateValue(0.0), ZoneTurndownMinAirFrac(1.0), MyEnvrnFlag(true), MySizeFlag(true), GetGasElecHeatCoilCap(true),
-              PlantLoopScanFlag(true), MassFlow1(0.0), MassFlow2(0.0), MassFlow3(0.0), MassFlowDiff(0.0)
+              MaxAirVolFlowRateDuringReheat(0.0), MaxAirVolFractionDuringReheat(0.0), AirMassFlowDuringReheatMax(0.0), OutdoorAirFlowRate(0.0),
+              NoOAFlowInputFromUser(true), OARequirementsPtr(0), AirLoopNum(0), HWplantLoc{}, IterationLimit(0), IterationFailed(0),
+              IterationLimitSteamCoil(0), IterationFailedSteamCoil(0), IterationLimitHeatingCoil(0), IterationFailedHeatingCoil(0),
+              OAPerPersonMode(DataZoneEquipment::PerPersonVentRateMode::Invalid), EMSOverrideAirFlow(false), EMSMassFlowRateValue(0.0),
+              ZoneTurndownMinAirFrac(1.0), MyEnvrnFlag(true), MySizeFlag(true), GetGasElecHeatCoilCap(true), PlantLoopScanFlag(true), MassFlow1(0.0),
+              MassFlow2(0.0), MassFlow3(0.0), MassFlowDiff(0.0)
         {
         }
 
@@ -277,7 +275,6 @@ namespace SingleDuct {
         // Input data
         std::string Name;                                // name of unit
         HVAC::MixerType type = HVAC::MixerType::Invalid; // type of inlet mixer, 1 = inlet side, 2 = supply side
-        int ZoneHVACUnitType = 0;                        // type of Zone HVAC unit. ZoneHVAC:WaterToAirHeatPump =1, ZoneHVAC:FourPipeFanCoil = 2
         std::string ZoneHVACUnitName;                    // name of Zone HVAC unit
         int SecInNode = 0;                               // secondary air inlet node number
         int PriInNode = 0;                               // primary air inlet node number

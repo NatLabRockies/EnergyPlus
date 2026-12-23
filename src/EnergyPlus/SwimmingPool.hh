@@ -67,19 +67,16 @@ namespace SwimmingPool {
     {
         // Members
         // Input data
-        std::string Name;                // name of swimming pool
-        std::string SurfaceName;         // surface name of pool
-        int SurfacePtr;                  // index to surface array
-        int ZonePtr;                     // Pointer to this zone in the Zone derived type
-        std::string WaterInletNodeName;  // water inlet node name
-        int WaterInletNode;              // water inlet node number
-        std::string WaterOutletNodeName; // water outlet node name
-        int WaterOutletNode;             // water outlet node number
+        std::string Name;        // name of swimming pool
+        std::string SurfaceName; // surface name of pool
+        int SurfacePtr;          // index to surface array
+        int ZonePtr;             // Pointer to this zone in the Zone derived type
+        int WaterInletNode;      // water inlet node number
+        int WaterOutletNode;     // water outlet node number
         PlantLocation HWplantLoc;
         Real64 WaterVolFlowMax;                            // maximum water flow rate for pool, m3/s
         Real64 WaterMassFlowRateMax;                       // maximum water mass flow rate for pool, kg/s
         Real64 AvgDepth;                                   // average depth of the pool, m
-        Real64 ActivityFactor;                             // Activity factor for the pool
         Sched::Schedule *activityFactorSched = nullptr;    // Activity factor schedule
         Real64 CurActivityFactor;                          // Current activity factor value
         Sched::Schedule *makeupWaterSupplySched = nullptr; // schedule for make-up water
@@ -109,7 +106,6 @@ namespace SwimmingPool {
         // Report data
         Real64 PoolWaterTemp;           // Average pool water temperature
         Real64 WaterInletTemp;          // water inlet temperature
-        Real64 WaterOutletTemp;         // water outlet temperature
         Real64 WaterMassFlowRate;       // water mass flow rate
         Real64 MakeUpWaterMassFlowRate; // makeup water flow rate (addition to the pool)
         Real64 MakeUpWaterMass;         // makeup water mass added to pool
@@ -119,15 +115,13 @@ namespace SwimmingPool {
         Real64 HeatEnergy;              // heating sent to pool in Joules
         Real64 MiscEquipPower;          // power for miscellaneous pool equipment in Watts
         Real64 MiscEquipEnergy;         // energy for miscellaneous pool equipment in Joules
-        Real64 RadConvertToConvectRep;  // LW and SW radiation converted to convective gain by pool cover (reporting) in W
         Real64 EvapHeatLossRate;        // Heat lost due to evaporation of pool water as a rate in Watts
         Real64 EvapEnergyLoss;          // Energy lost due to evaporation in Joules
         bool MyOneTimeFlag;
         bool MyEnvrnFlagGeneral;
         bool MyPlantScanFlagPool;
-        Real64 QPoolSrcAvg;              // Average source over the time step for a particular radiant surface
-        Real64 HeatTransCoefsAvg;        // Average denominator term over the time step for a particular pool
-        Real64 ZeroPoolSourceSumHATsurf; // Equal to SumHATsurf for all the walls in a zone with no source
+        Real64 QPoolSrcAvg;       // Average source over the time step for a particular radiant surface
+        Real64 HeatTransCoefsAvg; // Average denominator term over the time step for a particular pool
         // Record keeping variables used to calculate QRadSysSrcAvg locally
         Real64 LastQPoolSrc;       // Need to keep the last value in case we are still iterating
         Real64 LastHeatTransCoefs; // Need to keep the last value in case we are still iterating
@@ -137,14 +131,14 @@ namespace SwimmingPool {
         // Default Constructor
         SwimmingPoolData()
             : SurfacePtr(0), ZonePtr(0), WaterInletNode(0), WaterOutletNode(0), HWplantLoc{}, WaterVolFlowMax(0.0), WaterMassFlowRateMax(0.0),
-              AvgDepth(0.0), ActivityFactor(0.0), CurActivityFactor(0.0), CurMakeupWaterTemp(0.0), CurCoverSchedVal(0.0), CoverEvapFactor(0.0),
-              CoverConvFactor(0.0), CoverSWRadFactor(0.0), CoverLWRadFactor(0.0), CurCoverEvapFac(0.0), CurCoverConvFac(0.0), CurCoverSWRadFac(0.0),
-              CurCoverLWRadFac(0.0), RadConvertToConvect(0.0), MiscPowerFactor(0.0), CurSetPtTemp(23.0), MaxNumOfPeople(0.0), PeopleHeatGain(0.0),
-              WaterMass(0.0), SatPressPoolWaterTemp(0.0), PartPressZoneAirTemp(0.0), PoolWaterTemp(23.0), WaterInletTemp(0.0), WaterOutletTemp(0.0),
-              WaterMassFlowRate(0.0), MakeUpWaterMassFlowRate(0.0), MakeUpWaterMass(0.0), MakeUpWaterVolFlowRate(0.0), MakeUpWaterVol(0.0),
-              HeatPower(0.0), HeatEnergy(0.0), MiscEquipPower(0.0), MiscEquipEnergy(0.0), RadConvertToConvectRep(0.0), EvapHeatLossRate(0.0),
-              EvapEnergyLoss(0.0), MyOneTimeFlag(true), MyEnvrnFlagGeneral(true), MyPlantScanFlagPool(true), QPoolSrcAvg(0.0), HeatTransCoefsAvg(0.0),
-              ZeroPoolSourceSumHATsurf(0.0), LastQPoolSrc(0.0), LastHeatTransCoefs(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0)
+              AvgDepth(0.0), CurActivityFactor(0.0), CurMakeupWaterTemp(0.0), CurCoverSchedVal(0.0), CoverEvapFactor(0.0), CoverConvFactor(0.0),
+              CoverSWRadFactor(0.0), CoverLWRadFactor(0.0), CurCoverEvapFac(0.0), CurCoverConvFac(0.0), CurCoverSWRadFac(0.0), CurCoverLWRadFac(0.0),
+              RadConvertToConvect(0.0), MiscPowerFactor(0.0), CurSetPtTemp(23.0), MaxNumOfPeople(0.0), PeopleHeatGain(0.0), WaterMass(0.0),
+              SatPressPoolWaterTemp(0.0), PartPressZoneAirTemp(0.0), PoolWaterTemp(23.0), WaterInletTemp(0.0), WaterMassFlowRate(0.0),
+              MakeUpWaterMassFlowRate(0.0), MakeUpWaterMass(0.0), MakeUpWaterVolFlowRate(0.0), MakeUpWaterVol(0.0), HeatPower(0.0), HeatEnergy(0.0),
+              MiscEquipPower(0.0), MiscEquipEnergy(0.0), EvapHeatLossRate(0.0), EvapEnergyLoss(0.0), MyOneTimeFlag(true), MyEnvrnFlagGeneral(true),
+              MyPlantScanFlagPool(true), QPoolSrcAvg(0.0), HeatTransCoefsAvg(0.0), LastQPoolSrc(0.0), LastHeatTransCoefs(0.0),
+              LastSysTimeElapsed(0.0), LastTimeStepSys(0.0)
         {
         }
 

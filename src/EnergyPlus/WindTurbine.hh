@@ -107,7 +107,6 @@ namespace WindTurbine {
         Real64 DragCoeff = 0.0;              // Empirical blade drag coefficient for VAWTs
         Real64 LiftCoeff = 0.0;              // Empirical blade lift coefficient for VAWTs
         std::array<Real64, 6> PowerCoeffs{}; // Empirical power coefficients for analytical calculation
-        Real64 TotPower = 0.0;               // Maximum power produced from the wind in Watts
         Real64 Power = 0.0;                  // Actual power wind turbine supplies to the building in Watts
         Real64 Energy = 0.0;                 // Actual energy wind turbine supplies to the building in Joules
         Real64 LocalWindSpeed = 0.0;         // Local wind speed estimated at the particular height in m/s
@@ -119,9 +118,6 @@ namespace WindTurbine {
         Real64 TipSpeedRatio = 0.0;          // Relative flow velocity for VAWTs in m/s
         Real64 WSFactor = 0.0;               // Relative flow velocity for VAWTs in m/s
         Real64 AngOfAttack = 0.0;            // Angle of attack in degree
-        Real64 TanForce = 0.0;               // Tangential force
-        Real64 NorForce = 0.0;               // Normal force in N.m
-        Real64 TotTorque = 0.0;              // Total torque in N.m
     };
 
     void SimWindTurbine(EnergyPlusData &state,

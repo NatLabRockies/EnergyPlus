@@ -6998,7 +6998,6 @@ TEST_F(EnergyPlusFixture, VariableSpeedCoils_Coil_Defrost_Power_Fix_Test)
                                               LatentLoad,
                                               OnOffAirFlowRatio);
     EXPECT_NEAR(state->dataVariableSpeedCoils->VarSpeedCoil(DXCoilNum).DefrostPower, 908.10992432432420, 1e-3);
-    // Real64 COPwDefrost = state->dataVariableSpeedCoils->VarSpeedCoil(DXCoilNum).COP;
     EXPECT_LT(state->dataVariableSpeedCoils->HeatingCapacityMultiplier, 1.0);
     EXPECT_LT(state->dataVariableSpeedCoils->InputPowerMultiplier, 1.0);
 

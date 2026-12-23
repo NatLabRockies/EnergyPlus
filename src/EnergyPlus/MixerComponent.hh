@@ -76,7 +76,6 @@ namespace MixerComponent {
         Real64 OutletMassFlowRate;         // MassFlow through the Mixer being Simulated [kg/Sec]
         Real64 OutletMassFlowRateMaxAvail; // [kg/Sec]
         Real64 OutletMassFlowRateMinAvail; // [kg/Sec]
-        bool InitFlag;
         bool InletFlowFracResetAtBeginEnv;
         int NumInletNodes;
         Array1D_int InletNode;
@@ -92,7 +91,7 @@ namespace MixerComponent {
         // Default Constructor
         MixerConditions()
             : OutletTemp(0.0), OutletHumRat(0.0), OutletEnthalpy(0.0), OutletPressure(0.0), OutletNode(0), OutletMassFlowRate(0.0),
-              OutletMassFlowRateMaxAvail(0.0), OutletMassFlowRateMinAvail(0.0), InitFlag(false), InletFlowFracResetAtBeginEnv(true), NumInletNodes(0)
+              OutletMassFlowRateMaxAvail(0.0), OutletMassFlowRateMinAvail(0.0), InletFlowFracResetAtBeginEnv(true), NumInletNodes(0)
         {
         }
     };
@@ -157,8 +156,6 @@ struct MixerComponentData : BaseGlobalStruct
 {
 
     int NumMixers = 0;
-    int LoopInletNode = 0;
-    int LoopOutletNode = 0;
     bool SimAirMixerInputFlag = true;
     bool GetZoneMixerIndexInputFlag = true;
     Array1D_bool CheckEquipName;
@@ -175,8 +172,6 @@ struct MixerComponentData : BaseGlobalStruct
     void clear_state() override
     {
         this->NumMixers = 0;
-        this->LoopInletNode = 0;
-        this->LoopOutletNode = 0;
         this->GetZoneMixerIndexInputFlag = true;
         this->SimAirMixerInputFlag = true;
         this->CheckEquipName.deallocate();

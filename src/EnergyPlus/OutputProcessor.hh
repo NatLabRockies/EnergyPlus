@@ -426,7 +426,6 @@ namespace OutputProcessor {
 
     struct OutVar
     {
-        int ddVarNum = -1;
         VariableType varType = VariableType::Invalid;
         TimeStepType timeStepType = TimeStepType::Zone; // Zone or System
         StoreType storeType = StoreType::Average;       // Variable Type (Summed/Non-Static or Average/Static)
@@ -461,7 +460,6 @@ namespace OutputProcessor {
         std::string unitNameCustomEMS;                    // name of units when customEMS is used for EMS variables that are unusual
 
         std::string indexGroup;
-        int indexGroupKey = -1; // Is this thing even used?
 
         std::vector<int> meterNums; // Meter Numbers
 
@@ -917,8 +915,6 @@ int initErrorFile(EnergyPlusData &state);
 
 struct OutputProcessorData : BaseGlobalStruct
 {
-    int NumVariablesForOutput = 0;
-    int MaxVariablesForOutput = 0;
     int NumTotalRVariable = 0;
     int NumOfRVariable = 0;
     int NumOfRVariable_Setup = 0;
@@ -937,23 +933,19 @@ struct OutputProcessorData : BaseGlobalStruct
     std::array<int, (int)OutputProcessor::ReportFreq::Num> freqStampReportNums = {-1, -1, -1, -1, -1, -1, -1};
     std::array<bool, (int)OutputProcessor::ReportFreq::Num> freqTrackingVariables = {false, false, false, false, false, false, false};
 
-    Real64 TimeStepZoneSec = 0; // Seconds from NumTimeStepInHour
     bool ErrorsLogged = false;
-    bool isFinalYear = false;
     bool GetOutputInputFlag = true;
     OutputProcessor::ReportFreq minimumReportFreq = OutputProcessor::ReportFreq::EachCall;
     std::vector<OutputProcessor::APIOutputVariableRequest> apiVarRequests;
-    int ReportNumberCounter = 0;        // The report number is used in output reports as a key.
-    int LHourP = -1;                    // Helps set hours for timestamp output
-    Real64 LStartMin = -1.0;            // Helps set minutes for timestamp output
-    Real64 LEndMin = -1.0;              // Helps set minutes for timestamp output
-    bool GetMeterIndexFirstCall = true; // trigger setup in GetMeterIndex
-    bool InitFlag = true;
+    int ReportNumberCounter = 0; // The report number is used in output reports as a key.
+    int LHourP = -1;             // Helps set hours for timestamp output
+    Real64 LStartMin = -1.0;     // Helps set minutes for timestamp output
+    Real64 LEndMin = -1.0;       // Helps set minutes for timestamp output
 
     std::array<OutputProcessor::TimeSteps, (int)OutputProcessor::TimeStepType::Num> TimeValue; // Pointers to the actual TimeStep variables
 
     std::vector<OutputProcessor::OutVar *> outVars;     // Variables array (use NumOfRVariables to traverse)
-    std::vector<OutputProcessor::DDOutVar *> ddOutVars; // Variable Types structure (use NumVariablesForOutput to traverse)
+    std::vector<OutputProcessor::DDOutVar *> ddOutVars; // Variable types
     std::map<std::string, int> ddOutVarMap;
     std::vector<OutputProcessor::ReqVar *> reqVars;
 
@@ -978,8 +970,6 @@ struct OutputProcessorData : BaseGlobalStruct
 
     void clear_state() override
     {
-        this->NumVariablesForOutput = 0;
-        this->MaxVariablesForOutput = 0;
         this->NumOfRVariable_Setup = 0;
         this->NumTotalRVariable = 0;
         this->NumOfRVariable_Sum = 0;
@@ -994,9 +984,7 @@ struct OutputProcessorData : BaseGlobalStruct
         this->meterValues.clear();
         this->freqStampReportNums = {-1, -1, -1, -1, -1, -1, -1};
         this->freqTrackingVariables = {false};
-        this->TimeStepZoneSec = 0;
         this->ErrorsLogged = false;
-        this->isFinalYear = false;
         this->GetOutputInputFlag = true;
         this->minimumReportFreq = OutputProcessor::ReportFreq::EachCall;
         this->apiVarRequests.clear();
@@ -1004,8 +992,6 @@ struct OutputProcessorData : BaseGlobalStruct
         this->LHourP = -1;
         this->LStartMin = -1.0;
         this->LEndMin = -1.0;
-        this->GetMeterIndexFirstCall = true;
-        this->InitFlag = true;
 
         for (int i = 0; i < (int)OutputProcessor::TimeStepType::Num; ++i) {
             new (&this->TimeValue[i]) OutputProcessor::TimeSteps();

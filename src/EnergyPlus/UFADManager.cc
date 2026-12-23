@@ -172,7 +172,6 @@ namespace RoomAir {
 
         // Do the one time initializations
         if (state.dataUFADManager->MyOneTimeFlag) {
-            state.dataUFADManager->HeightFloorSubzoneTop = 0.2;
             state.dataUFADManager->ThickOccupiedSubzoneMin = 0.2;
             state.dataUFADManager->HeightIntMassDefault = 2.0;
             state.dataUFADManager->MyOneTimeFlag = false;
@@ -395,8 +394,6 @@ namespace RoomAir {
         ufadCC.HAT_OCWin = 0.0; // HAT_OC Convection Coefficient times Area times Temperature for the lower subzone (windows only)
         ufadCC.HA_OC = 0.0;     // HA_OC Convection Coefficient times Area for the lower subzone
         ufadCC.HA_OCWin = 0.0;  // HA_OC Convection Coefficient times Area for the lower subzone (windows only)
-        ufadCC.HAT_FLOOR = 0.0; // HAT_FLOOR Convection Coefficient times Area times Temperature for the floor(?) subzone
-        ufadCC.HA_FLOOR = 0.0;  // HA_FLOOR Convection Coefficient times Area for the floor(?) subzone
 
         Real64 zoneCeilingHeight1 = state.dataRoomAir->ZoneCeilingHeight1(ZoneNum);
         Real64 zoneCeilingHeight2 = state.dataRoomAir->ZoneCeilingHeight2(ZoneNum);

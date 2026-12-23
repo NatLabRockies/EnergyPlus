@@ -184,7 +184,6 @@ namespace VentilatedSlab {
         Real64 MinHotWaterFlow;                       // kg/s
         int HotControlNode;                           // hot water control node
         int HotCoilOutNodeNum;                        // outlet of coil
-        Real64 HotControlOffset;                      // control tolerance
         PlantLocation HWPlantLoc;                     // index for plant component for hot water coil
         Sched::Schedule *hotAirHiTempSched = nullptr; // Schedule for the highest Air temperature
         Sched::Schedule *hotAirLoTempSched = nullptr; // Schedule for the lowest Air temperature
@@ -211,7 +210,6 @@ namespace VentilatedSlab {
         Real64 MinColdWaterFlow;                       // kg/s
         int ColdControlNode;                           // chilled water control node
         int ColdCoilOutNodeNum;                        // chilled water coil out nod
-        Real64 ColdControlOffset;                      // control tolerance
         PlantLocation CWPlantLoc;                      // index for plant component for chilled water coil
         Sched::Schedule *coldAirHiTempSched = nullptr; // Schedule for the highest Air temperature
         Sched::Schedule *coldAirLoTempSched = nullptr; // Schedule for the lowest Air temperature
@@ -223,15 +221,7 @@ namespace VentilatedSlab {
         // (where the highest Air temperature is requested)
         int CondErrIndex;       // Error index for recurring warning messages
         int EnrgyImbalErrIndex; // Error index for recurring warning messages
-        int RadSurfNum;         // Radiant Surface Number
-        int MSlabIn;            // Internal Slab Inlet Node Number
-        int MSlabOut;           // INternal Slab Outlet Node Number
         // Report data
-        Real64 DirectHeatLossPower;  // system direct heat loss in W
-        Real64 DirectHeatLossEnergy; // system direct heat loss in J
-        Real64 DirectHeatGainPower;  // system direct heat gain in W
-        Real64 DirectHeatGainEnergy; // system direct heat gain in J
-        Real64 TotalVentSlabRadPower;
         Real64 RadHeatingPower;  // radiant heating output in watts
         Real64 RadHeatingEnergy; // radiant heating output in J
         Real64 RadCoolingPower;  // radiant cooling output in watts
@@ -247,7 +237,6 @@ namespace VentilatedSlab {
         Real64 ElecFanPower;
         Real64 ElecFanEnergy;
         Real64 AirMassFlowRate; // Circulated air mass flow rate in kg/s
-        Real64 AirVolFlow;      // Circulated air volumetric flow rate in m3/s
         Real64 SlabInTemp;      // Slab inlet temp in degree C
         Real64 SlabOutTemp;     // Slab outlet temp in degree C
         Real64 ReturnAirTemp;
@@ -255,10 +244,9 @@ namespace VentilatedSlab {
         Real64 ZoneInletTemp;             // supply air temp
         std::string AvailManagerListName; // Name of an availability manager list object
         Avail::Status availStatus = Avail::Status::NoAction;
-        int HVACSizingIndex;                 // index of a HVACSizing object for a ventilator slab
-        bool FirstPass;                      // detects first time through for resetting sizing data
-        Real64 ZeroVentSlabSourceSumHATsurf; // Equal to SumHATsurf for all the walls in a zone with no source
-        Array1D<Real64> QRadSysSrcAvg;       // Average source over the time step for a particular radiant surfaceD
+        int HVACSizingIndex;           // index of a HVACSizing object for a ventilator slab
+        bool FirstPass;                // detects first time through for resetting sizing data
+        Array1D<Real64> QRadSysSrcAvg; // Average source over the time step for a particular radiant surfaceD
         // Record keeping variables used to calculate QRadSysSrcAvg locally
         Array1D<Real64> LastQRadSysSrc; // Need to keep the last value in case we are still iterating
         Real64 LastSysTimeElapsed;      // Need to keep the last value in case we are still iterating
@@ -274,16 +262,14 @@ namespace VentilatedSlab {
 
               heatingCoil_Index(0), heatingCoilType(DataPlant::PlantEquipmentType::Invalid), heatingCoilSchedValue(0.0), MaxVolHotWaterFlow(0.0),
               MaxVolHotSteamFlow(0.0), MaxHotWaterFlow(0.0), MaxHotSteamFlow(0.0), MinHotSteamFlow(0.0), MinVolHotWaterFlow(0.0),
-              MinVolHotSteamFlow(0.0), MinHotWaterFlow(0.0), HotControlNode(0), HotCoilOutNodeNum(0), HotControlOffset(0.0), HWPlantLoc{},
-              coolingCoilPresent(false), coolingCoil_Index(0), coolingCoilType(DataPlant::PlantEquipmentType::Invalid), coolingCoilSchedValue(0.0),
-              MaxVolColdWaterFlow(0.0), MaxColdWaterFlow(0.0), MinVolColdWaterFlow(0.0), MinColdWaterFlow(0.0), ColdControlNode(0),
-              ColdCoilOutNodeNum(0), ColdControlOffset(0.0), CWPlantLoc{}, CondErrIndex(0), EnrgyImbalErrIndex(0), RadSurfNum(0), MSlabIn(0),
-              MSlabOut(0), DirectHeatLossPower(0.0), DirectHeatLossEnergy(0.0), DirectHeatGainPower(0.0), DirectHeatGainEnergy(0.0),
-              TotalVentSlabRadPower(0.0), RadHeatingPower(0.0), RadHeatingEnergy(0.0), RadCoolingPower(0.0), RadCoolingEnergy(0.0),
+              MinVolHotSteamFlow(0.0), MinHotWaterFlow(0.0), HotControlNode(0), HotCoilOutNodeNum(0), HWPlantLoc{}, coolingCoilPresent(false),
+              coolingCoil_Index(0), coolingCoilType(DataPlant::PlantEquipmentType::Invalid), coolingCoilSchedValue(0.0), MaxVolColdWaterFlow(0.0),
+              MaxColdWaterFlow(0.0), MinVolColdWaterFlow(0.0), MinColdWaterFlow(0.0), ColdControlNode(0), ColdCoilOutNodeNum(0), CWPlantLoc{},
+              CondErrIndex(0), EnrgyImbalErrIndex(0), RadHeatingPower(0.0), RadHeatingEnergy(0.0), RadCoolingPower(0.0), RadCoolingEnergy(0.0),
               HeatCoilPower(0.0), HeatCoilEnergy(0.0), TotCoolCoilPower(0.0), TotCoolCoilEnergy(0.0), SensCoolCoilPower(0.0), SensCoolCoilEnergy(0.0),
-              LateCoolCoilPower(0.0), LateCoolCoilEnergy(0.0), ElecFanPower(0.0), ElecFanEnergy(0.0), AirMassFlowRate(0.0), AirVolFlow(0.0),
-              SlabInTemp(0.0), SlabOutTemp(0.0), ReturnAirTemp(0.0), FanOutletTemp(0.0), ZoneInletTemp(0.0), HVACSizingIndex(0), FirstPass(true),
-              ZeroVentSlabSourceSumHATsurf(0.0), QRadSysSrcAvg(0.0), LastQRadSysSrc(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0)
+              LateCoolCoilPower(0.0), LateCoolCoilEnergy(0.0), ElecFanPower(0.0), ElecFanEnergy(0.0), AirMassFlowRate(0.0), SlabInTemp(0.0),
+              SlabOutTemp(0.0), ReturnAirTemp(0.0), FanOutletTemp(0.0), ZoneInletTemp(0.0), HVACSizingIndex(0), FirstPass(true), QRadSysSrcAvg(0.0),
+              LastQRadSysSrc(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0)
         {
         }
     };
@@ -377,7 +363,6 @@ struct VentilatedSlabData : BaseGlobalStruct
     int NumOfVentSlabs = 0;      // Number of ventilated slab in the input file
     Real64 OAMassFlowRate = 0.0; // Outside air mass flow rate for the ventilated slab
     int MaxCloNumOfSurfaces = 0; // Used to set allocate size in CalcClo routine
-    Real64 QZnReq = 0.0;         // heating or cooling needed by system [watts]
 
     Array1D_bool CheckEquipName;
 
@@ -417,7 +402,6 @@ struct VentilatedSlabData : BaseGlobalStruct
         this->NumOfVentSlabs = 0;
         this->OAMassFlowRate = 0.0;
         this->MaxCloNumOfSurfaces = 0;
-        this->QZnReq = 0.0;
         this->CheckEquipName.deallocate();
         this->MySizeFlag.deallocate();
         this->VentSlab.deallocate();

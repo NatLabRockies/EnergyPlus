@@ -1037,12 +1037,10 @@ namespace WaterToAirHeatPumpSimple {
             if (state.dataWaterToAirHeatPumpSimple->MyEnvrnFlag(HPNum) && !state.dataWaterToAirHeatPumpSimple->MyPlantScanFlag(HPNum)) {
 
                 // Initialize all report variables to a known state at beginning of simulation
-                simpleWAHP.AirVolFlowRate = 0.0;
                 simpleWAHP.InletAirDBTemp = 0.0;
                 simpleWAHP.InletAirHumRat = 0.0;
                 simpleWAHP.OutletAirDBTemp = 0.0;
                 simpleWAHP.OutletAirHumRat = 0.0;
-                simpleWAHP.WaterVolFlowRate = 0.0;
                 simpleWAHP.WaterMassFlowRate = 0.0;
                 simpleWAHP.InletWaterTemp = 0.0;
                 simpleWAHP.InletWaterEnthalpy = 0.0;
@@ -1059,7 +1057,6 @@ namespace WaterToAirHeatPumpSimple {
                 simpleWAHP.EnergySensible = 0.0;
                 simpleWAHP.EnergyLatent = 0.0;
                 simpleWAHP.EnergySource = 0.0;
-                simpleWAHP.COP = 0.0;
                 simpleWAHP.RunFrac = 0.0;
                 simpleWAHP.PartLoadRatio = 0.0;
 
@@ -1196,7 +1193,6 @@ namespace WaterToAirHeatPumpSimple {
         simpleWAHP.EnergySensible = 0.0;
         simpleWAHP.EnergyLatent = 0.0;
         simpleWAHP.EnergySource = 0.0;
-        simpleWAHP.COP = 0.0;
         state.dataHeatBal->HeatReclaimSimple_WAHPCoil(HPNum).AvailCapacity = 0.0;
     }
 
@@ -3096,11 +3092,6 @@ namespace WaterToAirHeatPumpSimple {
         simpleWAHP.EnergySensible = simpleWAHP.QSensible * TimeStepSysSec;
         simpleWAHP.EnergyLatent = (simpleWAHP.QLoadTotalReport - simpleWAHP.QSensible) * TimeStepSysSec;
         simpleWAHP.EnergySource = simpleWAHP.QSource * TimeStepSysSec;
-        if (simpleWAHP.RunFrac == 0.0) {
-            simpleWAHP.COP = 0.0;
-        } else {
-            simpleWAHP.COP = simpleWAHP.QLoadTotalReport / state.dataWaterToAirHeatPumpSimple->Winput;
-        }
         simpleWAHP.PartLoadRatio = PartLoadRatio;
 
         if ((simpleWAHP.WaterCyclingMode) == HVAC::WaterFlow::Cycling) {
@@ -3289,11 +3280,6 @@ namespace WaterToAirHeatPumpSimple {
         simpleWAHP.EnergySensible = simpleWAHP.QSensible * TimeStepSysSec;
         simpleWAHP.EnergyLatent = 0.0;
         simpleWAHP.EnergySource = simpleWAHP.QSource * TimeStepSysSec;
-        if (simpleWAHP.RunFrac == 0.0) {
-            simpleWAHP.COP = 0.0;
-        } else {
-            simpleWAHP.COP = simpleWAHP.QLoadTotalReport / state.dataWaterToAirHeatPumpSimple->Winput;
-        }
         simpleWAHP.PartLoadRatio = PartLoadRatio;
 
         if ((simpleWAHP.WaterCyclingMode) == HVAC::WaterFlow::Cycling) {
@@ -3358,7 +3344,6 @@ namespace WaterToAirHeatPumpSimple {
             simpleWAHP.EnergySensible = 0.0;
             simpleWAHP.EnergyLatent = 0.0;
             simpleWAHP.EnergySource = 0.0;
-            simpleWAHP.COP = 0.0;
             simpleWAHP.RunFrac = 0.0;
             simpleWAHP.PartLoadRatio = 0.0;
 

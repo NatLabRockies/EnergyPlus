@@ -393,8 +393,8 @@ namespace Window {
     /////////////////////////////////////////////////////////////////////////////////////////
 
     CWCEHeatTransferFactory::CWCEHeatTransferFactory(EnergyPlusData &state, SurfaceData const &surface, int const t_SurfNum, int const t_ConstrNum)
-        : m_Surface(surface), m_Window(state.dataSurface->SurfaceWindow(t_SurfNum)), m_ShadePosition(ShadePosition::NoShade), m_SurfNum(t_SurfNum),
-          m_SolidLayerIndex(0), m_ConstructionNumber(t_ConstrNum), m_TotLay(getNumOfLayers(state)), m_InteriorBSDFShade(false), m_ExteriorShade(false)
+        : m_Surface(surface), m_ShadePosition(ShadePosition::NoShade), m_SurfNum(t_SurfNum), m_SolidLayerIndex(0), m_ConstructionNumber(t_ConstrNum),
+          m_TotLay(getNumOfLayers(state)), m_InteriorBSDFShade(false)
     {
         if (!state.dataConstruction->Construct(m_ConstructionNumber).WindowTypeBSDF &&
             state.dataSurface->SurfWinShadingFlag.size() >= static_cast<size_t>(m_SurfNum)) {
@@ -581,11 +581,6 @@ namespace Window {
             emissBack = Interp(matBlind->TARs[iSlatLo].IR.Bk.Emi, matBlind->TARs[iSlatHi].IR.Bk.Emi, interpFac);
             transThermalFront = Interp(matBlind->TARs[iSlatLo].IR.Ft.Tra, matBlind->TARs[iSlatHi].IR.Ft.Tra, interpFac);
             transThermalBack = Interp(matBlind->TARs[iSlatLo].IR.Bk.Tra, matBlind->TARs[iSlatHi].IR.Bk.Tra, interpFac);
-
-            if (t_Index == 1) {
-                m_ExteriorShade = true;
-            }
-
         } else if (mat->group == Material::Group::Shade) {
             auto const *matShade = dynamic_cast<Material::MaterialShade const *>(mat);
             assert(matShade != nullptr);
@@ -602,10 +597,6 @@ namespace Window {
             Aleft = matShade->leftOpeningMult;
             Aright = matShade->rightOpeningMult;
             Afront = matShade->airFlowPermeability;
-            if (t_Index == 1) {
-                m_ExteriorShade = true;
-            }
-
         } else if (mat->group == Material::Group::Screen) {
             auto const *matScreen = dynamic_cast<Material::MaterialScreen const *>(mat);
             assert(matScreen != nullptr);
@@ -624,10 +615,6 @@ namespace Window {
             Aleft = matScreen->leftOpeningMult;
             Aright = matScreen->rightOpeningMult;
             Afront = matScreen->airFlowPermeability;
-            if (t_Index == 1) {
-                m_ExteriorShade = true;
-            }
-
         } else if (mat->group == Material::Group::ComplexShade) {
             auto const *matShade = dynamic_cast<Material::MaterialComplexShade const *>(mat);
             assert(matShade != nullptr);
