@@ -477,8 +477,8 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
     Real64 constexpr MaxActivityFactor = 10.0; // Maximum value for activity factor (realistically)
 
     // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-    Real64 HeatGainPerPerson = this->peopleHeatGainSched->getCurrentVal();
-    Real64 PeopleModifier = this->peopleSched->getCurrentVal();
+    Real64 HeatGainPerPerson = 0.0;
+    Real64 PeopleModifier = 0.0;
 
     if (this->MyOneTimeFlag) {
         this->setupOutputVars(state); // Set up the output variables once here
@@ -573,6 +573,7 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
 
     // determine the current heat gain from people
     if (this->peopleHeatGainSched != nullptr) {
+        HeatGainPerPerson = this->peopleHeatGainSched->getCurrentVal();
         if (HeatGainPerPerson < 0.0) {
             ShowWarningError(state,
                              std::format("{}: Swimming Pool =\"{} Heat Gain Schedule =\"{} has a negative value.  This is not allowed.",
@@ -583,6 +584,7 @@ void SwimmingPoolData::initialize(EnergyPlusData &state, bool const FirstHVACIte
             HeatGainPerPerson = 0.0;
         }
         if (this->peopleSched != nullptr) {
+            PeopleModifier = this->peopleSched->getCurrentVal();
             if (PeopleModifier < 0.0) {
                 ShowWarningError(state,
                                  std::format("{}: Swimming Pool =\"{} People Schedule =\"{} has a negative value.  This is not allowed.",

@@ -5022,11 +5022,11 @@ This field defines the maximum occupancy of people actually in the pool and thus
 
 \paragraph{Field: People Schedule}\label{field-people-schedule}
 
-This field defines a schedule that establishes how many people are in the pool at any given time. The current value of this schedule is multiplied by the maximum number of people in the previous field determines how many people are currently in the pool.
+This field defines a schedule that establishes how many people are in the pool at any given time. The current value of this schedule is multiplied by the maximum number of people in the previous field determines how many people are currently in the pool. If left blank, the maximum number of people is assumed to be in the pool at all times.
 
 \paragraph{Field: People Heat Gain Schedule}\label{field-people-heat-gain-schedule}
 
-This field defines the amount of heat given off by an average person in the pool in Watts. This field is a schedule so that this heat gain can be allowed to vary as the type of activity in a pool can vary greatly and thus the amount of heat gain per person also varies. This parameter times the number of people in the pool determines how much heat is added to the pool. All heat given off by people is added to the heat balance of the pool water.
+This field defines the amount of heat given off by an average person in the pool in Watts. This field is a schedule so that this heat gain can be allowed to vary as the type of activity in a pool can vary greatly and thus the amount of heat gain per person also varies. This parameter times the number of people in the pool determines how much heat is added to the pool. All heat given off by people is added to the heat balance of the pool water. If left blank, it is assumed that people add no heat to the pool water.
 
 An example of an indoor swimming pool definition is:
 
