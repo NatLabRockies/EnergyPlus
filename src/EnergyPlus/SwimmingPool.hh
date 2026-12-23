@@ -94,7 +94,7 @@ namespace SwimmingPool {
         Real64 CurCoverConvFac;                            // Current pool cover convective factor
         Real64 CurCoverSWRadFac;                           // Current pool cover short-wavelength radiation factor
         Real64 CurCoverLWRadFac;                           // Current pool cover long-wavelength radiation factor
-        Real64 RadConvertToConvect;                        // LW and SW radiation converted to convective gain by pool cover in W/m2
+        Real64 RadConvertToConvect;                        // LW and SW radiation converted to convective gain by pool cover [W]
         Real64 MiscPowerFactor;                            // Pool miscellaneous power equipment consumption coefficient in W/(kg/s)
         Sched::Schedule *setPtTempSched = nullptr;         // Schedule for water setpoint temperature
         Real64 CurSetPtTemp;                               // Current water setpoint temperature
@@ -119,7 +119,6 @@ namespace SwimmingPool {
         Real64 HeatEnergy;              // heating sent to pool in Joules
         Real64 MiscEquipPower;          // power for miscellaneous pool equipment in Watts
         Real64 MiscEquipEnergy;         // energy for miscellaneous pool equipment in Joules
-        Real64 RadConvertToConvectRep;  // LW and SW radiation converted to convective gain by pool cover (reporting) in W
         Real64 EvapHeatLossRate;        // Heat lost due to evaporation of pool water as a rate in Watts
         Real64 EvapEnergyLoss;          // Energy lost due to evaporation in Joules
         bool MyOneTimeFlag;
@@ -142,8 +141,8 @@ namespace SwimmingPool {
               CurCoverLWRadFac(0.0), RadConvertToConvect(0.0), MiscPowerFactor(0.0), CurSetPtTemp(23.0), MaxNumOfPeople(0.0), PeopleHeatGain(0.0),
               WaterMass(0.0), SatPressPoolWaterTemp(0.0), PartPressZoneAirTemp(0.0), PoolWaterTemp(23.0), WaterInletTemp(0.0), WaterOutletTemp(0.0),
               WaterMassFlowRate(0.0), MakeUpWaterMassFlowRate(0.0), MakeUpWaterMass(0.0), MakeUpWaterVolFlowRate(0.0), MakeUpWaterVol(0.0),
-              HeatPower(0.0), HeatEnergy(0.0), MiscEquipPower(0.0), MiscEquipEnergy(0.0), RadConvertToConvectRep(0.0), EvapHeatLossRate(0.0),
-              EvapEnergyLoss(0.0), MyOneTimeFlag(true), MyEnvrnFlagGeneral(true), MyPlantScanFlagPool(true), QPoolSrcAvg(0.0), HeatTransCoefsAvg(0.0),
+              HeatPower(0.0), HeatEnergy(0.0), MiscEquipPower(0.0), MiscEquipEnergy(0.0), EvapHeatLossRate(0.0), EvapEnergyLoss(0.0),
+              MyOneTimeFlag(true), MyEnvrnFlagGeneral(true), MyPlantScanFlagPool(true), QPoolSrcAvg(0.0), HeatTransCoefsAvg(0.0),
               ZeroPoolSourceSumHATsurf(0.0), LastQPoolSrc(0.0), LastHeatTransCoefs(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0)
         {
         }
