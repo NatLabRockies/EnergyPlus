@@ -50,6 +50,7 @@
 // C++ Headers
 #include <array>
 #include <cmath>
+#include <string>
 
 // Google Test Headers
 #include <gtest/gtest.h>
@@ -58,7 +59,10 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataGlobalConstants.hh>
+#include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataHeatBalFanSys.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/EarthTube.hh>
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
@@ -293,6 +297,97 @@ TEST_F(EnergyPlusFixture, EarthTube_VerticalNTUTest)
         EXPECT_NEAR(thisEarthTube.tCurrent[1], groundTemp, 1.0e-10);
         Real64 const effectiveness = (outTdb - thisEarthTube.InsideAirTemp) / (outTdb - groundTemp);
         EXPECT_NEAR(-std::log(1.0 - effectiveness), expectedNTU, 1.0e-8) << "r1 = " << testCase.r1;
+    }
+}
+
+class EarthTubeFixture : public EnergyPlusFixture
+{
+protected:
+    void SetUp() override
+    {
+        EnergyPlusFixture::SetUp();
+        ASSERT_TRUE(process_idf(delimited_string({
+            "ZoneEarthtube:Parameters, Shared, 3, 3, 1, 1, 8;",
+            "ZoneEarthtube, ZONE 1, Constant-1.0, 0.5, -100, 100, 0, Intake, 100, 0.5,",
+            "  0.25, 0.01, 100, 50, 3, HeavyAndSaturated, 10, 0, 0, 1, 0, 0, 0, Vertical, Shared;",
+            "ZoneEarthtube, ZONE 2, Constant-1.0, 0.5, -100, 100, 0, Intake, 100, 0.5,",
+            "  0.125, 0.01, 100, 50, 3, HeavyAndSaturated, 10, 0, 0, 1, 0, 0, 0, Vertical, Shared;",
+            "ZoneEarthtube, ZONE 3, Constant-1.0, 0.5, -100, 100, 0, Intake, 100, 0.5,",
+            "  0.25, 0.01, 100, 50, 3, HeavyAndSaturated, 10, 0, 0, 1, 0, 0, 0, Basic;",
+        })));
+        state->init_state(*state);
+        state->dataGlobal->NumOfZones = 3;
+        state->dataGlobal->TimeStepZone = 0.25;
+        state->dataGlobal->HourOfDay = 1;
+        state->dataGlobal->BeginEnvrnFlag = true;
+        state->dataEnvrn->OutDryBulbTemp = 30.0;
+        state->dataEnvrn->OutHumRat = 0.005;
+        state->dataEnvrn->OutBaroPress = 101325.0;
+        state->dataEnvrn->WindSpeed = 2.0;
+        state->dataHeatBal->Zone.allocate(3);
+        state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(3);
+        for (int i = 1; i <= 3; ++i) {
+            state->dataHeatBal->Zone(i).Name = "ZONE " + std::to_string(i);
+            state->dataZoneTempPredictorCorrector->zoneHeatBalance(i).MAT = 20.0;
+        }
+        bool errorsFound = false;
+        GetEarthTube(*state, errorsFound);
+        ASSERT_FALSE(errorsFound);
+        initEarthTubeVertical(*state);
+    }
+};
+
+TEST_F(EarthTubeFixture, VerticalSolutionSpaceWidth)
+{
+    // Both tubes use a width of eight radii. The node height is four radii and the length is 100 m.
+    // The air flow coefficient is the timestep (s) divided by the heat capacity of the soil node (J/K).
+    Real64 constexpr volumetricHeatCapacity = 2.42 * Constant::rSecsInDay / 0.0781056; // J/(m3 K) for HeavyAndSaturated
+    auto const &tubes = state->dataEarthTube->EarthTubeSys;
+    EXPECT_NEAR(900.0 / (volumetricHeatCapacity * 1.0 * 2.0 * 100.0), tubes(1).airFlowCoeff, 1.0e-14);
+    EXPECT_NEAR(900.0 / (volumetricHeatCapacity * 0.5 * 1.0 * 100.0), tubes(2).airFlowCoeff, 1.0e-14);
+}
+
+TEST_F(EarthTubeFixture, EquivalentAirFlows)
+{
+    // Compare two ways of supplying 0.5 m3/s at the same timestep, including the soil response.
+    CalcEarthTube(*state);
+    auto &tubes = state->dataEarthTube->EarthTubeSys;
+    std::array<Real64, 3> const outletTemps = {tubes(1).AirTemp, tubes(2).AirTemp, tubes(3).AirTemp};
+    Real64 const nodeTemp = tubes(1).tCurrent[3];
+    auto *halfSchedule = Sched::AddScheduleConstant(*state, "Half Flow", 0.5);
+    for (auto &tube : tubes) {
+        tube.DesignLevel = 2.0;
+        tube.availSched = halfSchedule;
+        // 0.1 + 0.01 * 10 K + 0.05 * 2 m/s + 0.05 * (2 m/s)^2 = 0.5
+        tube.ConstantTermCoef = 0.1;
+        tube.TemperatureTermCoef = 0.01;
+        tube.VelocityTermCoef = 0.05;
+        tube.VelocitySQTermCoef = 0.05;
+    }
+    CalcEarthTube(*state);
+
+    Real64 const density = Psychrometrics::PsyRhoAirFnPbTdbW(*state, 101325.0, 30.0, 0.005);
+    for (int i = 1; i <= 3; ++i) {
+        EXPECT_NEAR(0.5 * density, state->dataZoneTempPredictorCorrector->zoneHeatBalance(i).EAMFL, 1.0e-12);
+        EXPECT_NEAR(100.0, tubes(i).FanPower, 1.0e-10);
+        EXPECT_NEAR(outletTemps[i - 1], tubes(i).AirTemp, 1.0e-10);
+    }
+    EXPECT_NEAR(nodeTemp, tubes(1).tCurrent[3], 1.0e-10);
+}
+
+TEST_F(EarthTubeFixture, NonpositiveFlowModifier)
+{
+    auto &tubes = state->dataEarthTube->EarthTubeSys;
+    tubes(1).ConstantTermCoef = 0.0;
+    tubes(2).ConstantTermCoef = -0.5;
+    CalcEarthTube(*state);
+
+    // With uniform 10 C soil, no air flow means no heat exchange with the soil.
+    for (int i = 1; i <= 2; ++i) {
+        EXPECT_EQ(0.0, state->dataZoneTempPredictorCorrector->zoneHeatBalance(i).EAMFL);
+        EXPECT_EQ(0.0, tubes(i).FanPower);
+        EXPECT_EQ(state->dataEnvrn->OutDryBulbTemp, tubes(i).InsideAirTemp);
+        EXPECT_NEAR(10.0, tubes(i).tCurrent[3], 1.0e-10);
     }
 }
 

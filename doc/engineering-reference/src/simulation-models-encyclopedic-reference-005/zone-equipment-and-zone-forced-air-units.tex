@@ -2234,7 +2234,7 @@ Nu = \frac{{({f_a}/2)(\operatorname{Re}  - 1000)\Pr }}{{1 + 12.7{{({f_a}/2)}^{1/
 \Pr  = \frac{\nu }{{{\alpha_{air}}}}
 \end{equation}
 
-where \(r_{1}\) is inner pipe radius (m) and \(V_{a}\) is average pipe air velocity (m/s).
+where \(r_{1}\) is the inner pipe radius (m) and \(V_{a}\) is the average pipe air velocity (m/s). Both the Basic and Vertical models use the volume flow rate after applying the schedule and the temperature and wind flow coefficients. Dividing this flow rate by \(\pi r_1^2\) gives \(V_a\), and multiplying it by the outdoor air density gives the mass flow rate \(\dot m_a\).
 
 After determining the convective heat transfer coefficient, \(R_{c}\), \(R_{p}\) and \(R_{s}\) are respectively calculated as follows:
 
@@ -2289,7 +2289,7 @@ Heat transfer via conduction is modeled between adjacent nodes in the vertical d
 \item
 The impact of the air passing through the earth tube is felt at a single node, the earth tube node.
 \item
-The width of the solution horizontally is set by user input.
+The horizontal width \(w\) of each soil node is the dimensionless Earth Tube Solution Space Width multiplied by the inner pipe radius \(r_1\). For example, a width setting of 4 and a pipe radius of 0.25 m give a node width of 1 m.
 \item
 The number of nodes above and below the earth tube node as well as how tall the solution space is above and below the earth tube is controlled by user input.  These parameters will set the thickness of nodes above and below the earth tube node.  The total height of the earth tube node will be set to twice the diameter of the earth tube itself.
 \item
@@ -2573,7 +2573,7 @@ T\(_{z1,z2,t}\) & soil profile temperature at time t, averaged over depths betwe
 u & ~wind velocity above the ground surface & m/s \tabularnewline
 U\(_{t}\) & overall heat transfer coefficient of the whole earth tube system & W/m-\(^{\circ}\)C \tabularnewline
 V\(_{a}\) & average pipe air velocity & m/s \tabularnewline
-w & node width (user input) in the vertical solution & m \tabularnewline
+w & node width in the vertical solution (width multiplier times \(r_1\)) & m \tabularnewline
 x\(_{t}\) & node thickness in the upper (top) region in the vertical solution & m \tabularnewline
 x\(_{et}\) & node thickness for the earth tube node in the vertical solution & m \tabularnewline
 x\(_{b}\) & node thickness in the lower (bottom) region in the vertical solution & m \tabularnewline
