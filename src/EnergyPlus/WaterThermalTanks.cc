@@ -10590,6 +10590,11 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
                 state.dataFans->fans(HeatPump.FanNum)->simulate(state, FirstHVACIteration, _, _);
             }
         }
+        // An integrated heat pump can select its indoor fan in place of the water heater's fan.
+        auto *activeFan = HeatPump.FanNum > 0 ? state.dataFans->fans(HeatPump.FanNum) : nullptr;
+        if (auto *fan = dynamic_cast<Fans::FanSystem *>(activeFan)) {
+            fan->setRuntimeFractionFromParent(state, state.dataWaterThermalTanks->hpPartLoadRatio);
+        }
     } else {
         // The water heater owns its condenser water nodes, so clear any flow left from an earlier call.
         state.dataLoopNodes->Node(HPWaterOutletNode).MassFlowRate = 0.0;
