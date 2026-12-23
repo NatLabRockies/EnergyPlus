@@ -3779,6 +3779,7 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
             }
             Tank.HeaterHeight1 = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "temperature_sensor_height");
             Tank.TempSensorHeight1 = Tank.HeaterHeight1;
+            Tank.HeaterHeight2 = 0.0;
             kwHeatingCooling = "cooling";
         } else { // "ThermalStorage:HotWater:Stratified"
             Tank.WaterThermalTankType = DataPlant::PlantEquipmentType::HotWaterTankStratified;
@@ -3852,7 +3853,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
         Tank.Efficiency = 1.0;
         Tank.setptTemp2Sched = nullptr;
         Tank.MaxCapacity2 = 0.0;
-        Tank.HeaterHeight2 = 0.0;
         Tank.FuelType = Constant::eFuel::Electricity;
 
         Tank.OffCycParaLoad = 0.0;
@@ -4123,6 +4123,14 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
         }
 
         Tank.SetupStratifiedNodes(state);
+        if (Tank.WaterThermalTankType == DataPlant::PlantEquipmentType::HotWaterTankStratified && Tank.HeaterNode2 == 0) {
+            ShowSevereError(state,
+                            std::format("{} = {}: Bottom Temperature Sensor Height of {} m exceeds the tank's vertical height.",
+                                        cCurrentModuleObject,
+                                        thisObjectName,
+                                        Tank.HeaterHeight2));
+            ErrorsFound = true;
+        }
         WaterThermalTankNum += 1;
     }
 

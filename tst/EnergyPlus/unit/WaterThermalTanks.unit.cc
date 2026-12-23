@@ -1867,7 +1867,7 @@ TEST_F(EnergyPlusFixture, stratifiedTankTwoSetpoint)
         "CW Tank Temp Bottom Schedule,   !- Bottom Setpoint Temperature Schedule Name",
         "2.5,                     !- Deadband Temperature Difference {deltaC}",
         "8.0,                     !- Top Temperature Sensor Height {m}",
-        "1.0,                     !- Bottom Temperature Sensor Height {m}",
+        "1.5,                     !- Bottom Temperature Sensor Height {m}",
         "82.0,                    !- Maximum Temperature Limit {C}",
         "50000,                   !- Nominal Heating Capacity {W}",
         "Outdoors,                !- Ambient Temperature Indicator",
@@ -1956,32 +1956,37 @@ TEST_F(EnergyPlusFixture, stratifiedTankTwoSetpoint)
     state->dataEnvrn->DayOfWeek = 1;
     state->dataEnvrn->DayOfYear_Schedule = 1;
     Sched::UpdateScheduleVals(*state);
+    // In this 8 m tank with eight nodes, the 1.5 m sensor is in node 7. Keep node 8 cold throughout.
+    EXPECT_EQ(7, Tank.HeaterNode2);
+    Tank.Node(8).SavedTemp = 15.0;
+
     Tank.Node(1).SavedTemp = 40.0; // top need heat
-    Tank.Node(8).SavedTemp = 20.0; // bottom need heat
+    Tank.Node(7).SavedTemp = 20.0; // bottom need heat
     Tank.initialize(*state, true);
     EXPECT_EQ(Tank.SetPointTemp, 50.0);  // top
     EXPECT_EQ(Tank.SetPointTemp2, 30.0); // bottom
     EXPECT_EQ(Tank.NeedsHeatOrCoolReport, 1);
 
     Tank.Node(1).SavedTemp = 49.0; // top not need heat
-    Tank.Node(8).SavedTemp = 25.0; // bottom need heat
+    Tank.Node(7).SavedTemp = 25.0; // bottom need heat
     Tank.initialize(*state, true);
     EXPECT_EQ(Tank.SetPointTemp, 50.0);  // top
     EXPECT_EQ(Tank.SetPointTemp2, 30.0); // bottom
     EXPECT_EQ(Tank.NeedsHeatOrCoolReport, 1);
 
     Tank.Node(1).SavedTemp = 45.0; // top need heat
-    Tank.Node(8).SavedTemp = 31.0; // bottom not need heat
+    Tank.Node(7).SavedTemp = 31.0; // bottom not need heat
     Tank.initialize(*state, true);
     EXPECT_EQ(Tank.SetPointTemp, 50.0);  // top
     EXPECT_EQ(Tank.SetPointTemp2, 30.0); // bottom
     EXPECT_EQ(Tank.NeedsHeatOrCoolReport, 1);
 
     Tank.Node(1).SavedTemp = 50.0; // top not need heat
-    Tank.Node(8).SavedTemp = 30.0; // bottom not need heat
+    Tank.Node(7).SavedTemp = 30.0; // bottom not need heat
     Tank.initialize(*state, true);
     EXPECT_EQ(Tank.SetPointTemp, 50.0);  // top
     EXPECT_EQ(Tank.SetPointTemp2, 30.0); // bottom
+    EXPECT_EQ(30.0, Tank.SensedTemp2);
     EXPECT_EQ(Tank.NeedsHeatOrCoolReport, 0);
 }
 
