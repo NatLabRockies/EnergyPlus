@@ -137,7 +137,7 @@ namespace OutputReportTabularAnnual {
 
         static Real64 getSecondsInTimeStep(const EnergyPlusData &state, OutputProcessor::TimeStepType kindOfTimeStep);
 
-        void computeBinColumns(EnergyPlusData &state, OutputReportTabular::UnitsStyle unitsStyle_para);
+        void computeBinColumns(AnnualFieldSet &field, Real64 factor, Real64 offset) const;
 
         static std::vector<std::string> setupAggString();
 
@@ -151,15 +151,15 @@ namespace OutputReportTabularAnnual {
 
         bool allRowsSameSizeDeferredVectors(const AnnualFieldSet &fldSt) const;
 
-        void convertUnitForDeferredResults(EnergyPlusData &state, AnnualFieldSet &fldSt, OutputReportTabular::UnitsStyle unitsStyle) const;
-
         static std::vector<Real64> calculateBins(int numberOfBins,
                                                  std::vector<Real64> const &valuesToBin,
-                                                 std::vector<Real64> const corrElapsedTime,
+                                                 std::vector<Real64> const &corrElapsedTime,
                                                  Real64 const topOfBins,
                                                  Real64 const bottomOfBins,
                                                  Real64 &timeAboveTopBin,
-                                                 Real64 &timeBelowBottomBin);
+                                                 Real64 &timeBelowBottomBin,
+                                                 Real64 factor = 1.0,
+                                                 Real64 offset = 0.0);
 
     }; // class AnnualTable
 
