@@ -67,6 +67,7 @@
 #include <EnergyPlus/DataRoomAirModel.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataSurfaces.hh>
+#include <EnergyPlus/DataZoneEnergyDemands.hh>
 #include <EnergyPlus/DataZoneEquipment.hh>
 #include <EnergyPlus/DisplacementVentMgr.hh>
 #include <EnergyPlus/FanCoilUnits.hh>
@@ -935,4 +936,122 @@ TEST_F(EnergyPlusFixture, RoomAirflowNetwork_CheckEquipName_Test)
     EXPECT_TRUE(check);
     EXPECT_EQ("SupplyNode14", SupplyNodeName);
     EXPECT_EQ("ReturnNode14", ReturnNodeName);
+}
+
+// Verify the ZoneHVAC:Dehumidifier:DX sensible heat added to RoomAir AirflowNetwork nodes accounts for zone multipliers.
+TEST_F(EnergyPlusFixture, RoomAirflowNetwork_DehumidifierSysDepLoadsZoneMultiplier)
+{
+    // The dehumidifier serves all zones represented by the zone multipliers, so its sensible output is the total for
+    // all zones, while the RoomAir node SysDepZoneLoadsLagged is applied to a single zone's air heat balance.
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Zone 1,                   !- Name",
+        "  0,                        !- Direction of Relative North {deg}",
+        "  0,                        !- X Origin {m}",
+        "  0,                        !- Y Origin {m}",
+        "  0,                        !- Z Origin {m}",
+        "  1,                        !- Type",
+        "  10;                       !- Multiplier",
+
+        "ZoneHVAC:Dehumidifier:DX,",
+        "  Zone 1 Dehumidifier,      !- Name",
+        "  ,                         !- Availability Schedule Name",
+        "  Dehumidifier Inlet Node,  !- Air Inlet Node Name",
+        "  Dehumidifier Outlet Node, !- Air Outlet Node Name",
+        "  500.0,                    !- Rated Water Removal {L/day}",
+        "  3.412,                    !- Rated Energy Factor {L/kWh}",
+        "  1.2,                      !- Rated Air Flow Rate {m3/s}",
+        "  ZoneDehumidWaterRemoval,  !- Water Removal Curve Name",
+        "  ZoneDehumidEnergyFactor,  !- Energy Factor Curve Name",
+        "  ZoneDehumidPLFFPLR,       !- Part Load Fraction Correlation Curve Name",
+        "  10.0,                     !- Minimum Dry-Bulb Temperature for Dehumidifier Operation {C}",
+        "  32.0,                     !- Maximum Dry-Bulb Temperature for Dehumidifier Operation {C}",
+        "  0.0;                      !- Off-Cycle Parasitic Electric Load {W}",
+
+        "Curve:Biquadratic,",
+        "  ZoneDehumidWaterRemoval,  !- Name",
+        "  1.0,                      !- Coefficient1 Constant",
+        "  0.0,                      !- Coefficient2 x",
+        "  0.0,                      !- Coefficient3 x**2",
+        "  0.0,                      !- Coefficient4 y",
+        "  0.0,                      !- Coefficient5 y**2",
+        "  0.0,                      !- Coefficient6 x*y",
+        "  0.0,                      !- Minimum Value of x",
+        "  100.0,                    !- Maximum Value of x",
+        "  0.0,                      !- Minimum Value of y",
+        "  100.0;                    !- Maximum Value of y",
+
+        "Curve:Biquadratic,",
+        "  ZoneDehumidEnergyFactor,  !- Name",
+        "  1.0,                      !- Coefficient1 Constant",
+        "  0.0,                      !- Coefficient2 x",
+        "  0.0,                      !- Coefficient3 x**2",
+        "  0.0,                      !- Coefficient4 y",
+        "  0.0,                      !- Coefficient5 y**2",
+        "  0.0,                      !- Coefficient6 x*y",
+        "  0.0,                      !- Minimum Value of x",
+        "  100.0,                    !- Maximum Value of x",
+        "  0.0,                      !- Minimum Value of y",
+        "  100.0;                    !- Maximum Value of y",
+
+        "Curve:Quadratic,",
+        "  ZoneDehumidPLFFPLR,       !- Name",
+        "  1.0,                      !- Coefficient1 Constant",
+        "  0.0,                      !- Coefficient2 x",
+        "  0.0,                      !- Coefficient3 x**2",
+        "  0.0,                      !- Minimum Value of x",
+        "  1.0;                      !- Maximum Value of x",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    state->dataEnvrn->OutBaroPress = DataEnvironment::StdPressureSeaLevel;
+
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+
+    // Also apply a zone list multiplier (e.g., from a ZoneGroup) so that both multipliers are tested.
+    auto &zone = state->dataHeatBal->Zone(1);
+    zone.ListMultiplier = 2;
+    Real64 const zoneMult = zone.Multiplier * zone.ListMultiplier;
+    EXPECT_EQ(zoneMult, 20.0);
+
+    ZoneDehumidifier::GetZoneDehumidifierInput(*state);
+    state->dataZoneDehumidifier->GetInputFlag = false;
+    ASSERT_EQ(1u, state->dataZoneDehumidifier->ZoneDehumid.size());
+    auto const &dehumid = state->dataZoneDehumidifier->ZoneDehumid(1);
+
+    // Humid air entering the dehumidifier and a dehumidification requirement (for all zones) that the dehumidifier can meet at part load.
+    auto &inletNode = state->dataLoopNodes->Node(dehumid.AirInletNodeNum);
+    inletNode.Temp = 24.0;
+    inletNode.HumRat = 0.012;
+    inletNode.Enthalpy = Psychrometrics::PsyHFnTdbW(inletNode.Temp, inletNode.HumRat);
+    state->dataZoneEnergyDemand->ZoneSysMoistureDemand.allocate(1);
+    state->dataZoneEnergyDemand->ZoneSysMoistureDemand(1).RemainingOutputReqToDehumidSP = -0.003; // kg/s, negative means dehumidify
+    state->dataGlobal->BeginEnvrnFlag = true;
+
+    // The dehumidifier supplies two RoomAir AirflowNetwork nodes.
+    std::array<Real64, 2> constexpr supplyFractions = {0.6, 0.4};
+    state->dataRoomAir->AFNZoneInfo.allocate(1);
+    auto &afnZoneInfo = state->dataRoomAir->AFNZoneInfo(1);
+    afnZoneInfo.Node.allocate(2);
+    for (int nodeNum = 1; nodeNum <= 2; ++nodeNum) {
+        auto &afnNode = afnZoneInfo.Node(nodeNum);
+        afnNode.HVAC.allocate(1);
+        afnNode.HVAC(1).Name = dehumid.Name;
+        afnNode.HVAC(1).zoneEquipType = DataZoneEquipment::ZoneEquipType::DehumidifierDX;
+        afnNode.HVAC(1).SupplyFraction = supplyFractions[nodeNum - 1];
+    }
+
+    SumSystemDepResponseForNode(*state, 1);
+
+    EXPECT_GT(dehumid.DehumidPLR, 0.0);
+    EXPECT_LT(dehumid.DehumidPLR, 1.0);
+    ASSERT_GT(dehumid.SensHeatingRate, 0.0);
+
+    // Only a single zone's share of the dehumidifier sensible output is distributed to the RoomAir nodes.
+    for (int nodeNum = 1; nodeNum <= 2; ++nodeNum) {
+        EXPECT_NEAR(afnZoneInfo.Node(nodeNum).SysDepZoneLoadsLaggedOld, supplyFractions[nodeNum - 1] * dehumid.SensHeatingRate / zoneMult, 1.0e-6);
+    }
 }
