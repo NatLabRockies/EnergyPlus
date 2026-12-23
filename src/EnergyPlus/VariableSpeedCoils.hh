@@ -96,7 +96,6 @@ namespace VariableSpeedCoils {
         HVAC::CoilType coilType = HVAC::CoilType::Invalid; // type of component in plant
         bool SimFlag;                                      // Heat Pump Simulation Flag
         Real64 DesignWaterMassFlowRate;                    // design water mass flow rate [kg/s]
-        Real64 DesignWaterVolFlowRate;                     // design water volumetric flow rate [m3/s]
         Real64 DesignAirMassFlowRate;                      // Design Air Mass Flow Rate [kg/s]
         Real64 DesignAirVolFlowRate;                       // Design Air Volumetric Flow Rate [m3/s]
         Real64 AirVolFlowRate;                             // Air Volumetric Flow Rate[m3/s], real time
@@ -108,7 +107,6 @@ namespace VariableSpeedCoils {
         Real64 OutletAirDBTemp;                            // Outlet Air Dry Bulb Temperature [C], real time
         Real64 OutletAirHumRat;                            // Outlet Air Humidity Ratio [kg/kg], real time
         Real64 OutletAirEnthalpy;                          // Outlet Air Enthalpy [J/kg], real time
-        Real64 WaterVolFlowRate;                           // Water Volumetric Flow Rate [m3/s], real time
         Real64 WaterMassFlowRate;                          // Water Mass Flow Rate [kg/s], real time
         Real64 InletWaterTemp;                             // Inlet Water Temperature [C]
         Real64 InletWaterEnthalpy;                         // Inlet Water Enthalpy [J/kg]
@@ -125,16 +123,10 @@ namespace VariableSpeedCoils {
         Real64 EnergySensible;                             // Sensible Load Side Heat Transferred [J]
         Real64 EnergyLatent;                               // Latent Load Side Heat Transferred [J]
         Real64 EnergySource;                               // Source Side Heat Transferred [J]
-        Real64 COP;                                        // Heat Pump Coefficient of Performance [-]
         Real64 RunFrac;                                    // Duty Factor
-        Real64 RunFracHeat;                                // Runtime fraction for heating operations [-]
-        Real64 RunFracCool;                                // Runtime fraction for cooling operations [-]
         Real64 PartLoadRatio;                              // Part Load Ratio
-        Real64 RatedPowerHeat;                             // Rated/Ref Heating Power Consumption[W]
         Real64 RatedCOPHeat;                               // Rated/Ref Heating COP [W/W]
         Real64 RatedCapCoolSens;                           // Rated/Ref Sensible Cooling Capacity [W]
-        Real64 RatedPowerCool;                             // Rated/Ref Cooling Power Consumption[W]
-        Real64 RatedCOPCool;                               // Rated/Ref Cooling COP [W/W]
         int AirInletNodeNum;                               // Node Number of the Air Inlet
         int AirOutletNodeNum;                              // Node Number of the Air Outlet
         int WaterInletNodeNum;                             // Node Number of the Water Onlet
@@ -152,11 +144,9 @@ namespace VariableSpeedCoils {
         bool FindCompanionUpStreamCoil; // Flag to get the companion coil in Init
         bool IsDXCoilInZone;            // true means dx coil is in zone instead of outside
         int CompanionCoolingCoilNum;    // Heating coil companion cooling coil index
-        int CompanionHeatingCoilNum;    // Cooling coil companion heating coil index
         Real64 FanDelayTime;            // Fan delay time, time delay for the HP's fan to
         // beginning for multispeed coil type
         int MSHPDesignSpecIndex;              // index to UnitarySystemPerformance:Multispeed object
-        Array1D_int MSErrIndex;               // index flag for num speeds/recurring messages
         Array1D<Real64> MSRatedPercentTotCap; // Percentage to the total cooling capacity for MS heat pump at the highest speed [dimensionless]
         Array1D<Real64> MSRatedTotCap;        // Rated cooling capacity for MS heat pump [W]
         Array1D<Real64> MSRatedSHR;           // Rated SHR for MS heat pump [dimensionless]
@@ -208,20 +198,16 @@ namespace VariableSpeedCoils {
         // defrosting
         StandardRatings::DefrostStrat DefrostStrategy;    // defrost strategy; 1=reverse-cycle, 2=resistive
         StandardRatings::HPdefrostControl DefrostControl; // defrost control; 1=timed, 2=on-demand
-        int EIRFPLR;                                      // index of energy input ratio vs part-load ratio curve
         int DefrostEIRFT;                                 // index of defrost mode total cooling capacity for reverse cycle heat pump
         Real64 MinOATCompressor;                          // Minimum OAT for heat pump compressor operation
         Real64 OATempCompressorOn;                        // The outdoor temperature when the compressor is automatically turned back on,
         // if applicable, following automatic shut off. This field is used only for
         // HSPF calculation.
-        Real64 MaxOATDefrost;           // Maximum OAT for defrost operation
-        Real64 DefrostTime;             // Defrost time period in hours
-        Real64 DefrostCapacity;         // Resistive defrost to nominal capacity (at 21.11C/8.33C) ratio
-        Real64 HPCompressorRuntime;     // keep track of compressor runtime
-        Real64 HPCompressorRuntimeLast; // keep track of last time step compressor runtime (if simulation downshifts)
-        Real64 TimeLeftToDefrost;       // keep track of time left to defrost heat pump
-        Real64 DefrostPower;            // power used during defrost
-        Real64 DefrostConsumption;      // energy used during defrost
+        Real64 MaxOATDefrost;      // Maximum OAT for defrost operation
+        Real64 DefrostTime;        // Defrost time period in hours
+        Real64 DefrostCapacity;    // Resistive defrost to nominal capacity (at 21.11C/8.33C) ratio
+        Real64 DefrostPower;       // power used during defrost
+        Real64 DefrostConsumption; // energy used during defrost
         // crankcase heater
         bool ReportCoolingCoilCrankcasePower;  // logical determines if the cooling coil crankcase heater power is reported
         Real64 CrankcaseHeaterCapacity;        // total crankcase heater capacity [W]
@@ -258,15 +244,12 @@ namespace VariableSpeedCoils {
         std::string CondensateCollectName; // name of water source e.g. water storage tank
         int CondensateTankID;
         int CondensateTankSupplyARRID;
-        Real64 CondensateVdot;         // rate of water condensation from air stream [m3/s]
-        Real64 CondensateVol;          // amount of water condensed from air stream [m3]
-        Real64 CondInletTemp;          // Evap condenser inlet temperature [C], report variable
-        int SupplyFanIndex;            // index of this fan in fan array or vector
-        HVAC::FanType supplyFanType;   // type of fan, in DataHVACGlobals
-        std::string SupplyFanName;     // name of fan associated with this dx coil
-        Real64 SourceAirMassFlowRate;  // source air mass flow rate [kg/s]
-        Real64 InletSourceAirTemp;     // source air temperature entering the outdoor coil [C]
-        Real64 InletSourceAirEnthalpy; // source air enthalpy entering the outdoor coil [J/kg]
+        Real64 CondensateVdot;       // rate of water condensation from air stream [m3/s]
+        Real64 CondensateVol;        // amount of water condensed from air stream [m3]
+        Real64 CondInletTemp;        // Evap condenser inlet temperature [C], report variable
+        int SupplyFanIndex;          // index of this fan in fan array or vector
+        HVAC::FanType supplyFanType; // type of fan, in DataHVACGlobals
+        std::string SupplyFanName;   // name of fan associated with this dx coil
         // end variables for water system interactions
 
         // begin variables for HPWH
@@ -278,14 +261,11 @@ namespace VariableSpeedCoils {
         Real64 HPWHCondPumpElecNomPower;                                // Nominal power input to the condenser water circulation pump [W]
         Real64 HPWHCondPumpFracToWater;                                 // Nominal power fraction to water for the condenser water circulation pump
         Real64 RatedHPWHCondWaterFlow;                                  // Rated water flow rate through the condenser of the HPWH DX coil [m3/s]
-        Real64 ElecWaterHeatingPower;                                   // Total electric power consumed by compressor and condenser pump [W]
-        Real64 ElecWaterHeatingConsumption;                             // Total electric consumption by compressor and condenser pump [J]
         bool FanPowerIncludedInCOP;                                     // Indicates that fan heat is included in heating capacity and COP
         bool CondPumpHeatInCapacity;                                    // Indicates that condenser pump heat is included in heating capacity
         bool CondPumpPowerInCOP;                                        // Indicates that condenser pump power is included in heating COP
         bool AirVolFlowAutoSized;                                       // Used to report autosizing info for the HPWH DX coil
         bool WaterVolFlowAutoSized;                                     // Used to report autosizing info for the HPWH DX coil
-        Real64 TotalHeatingEnergy;                                      // total water heating energy
         Real64 TotalHeatingEnergyRate;                                  // total WH energy rate
         bool bIsDesuperheater; // whether the coil is used for a desuperheater, i.e. zero all the cooling capacity and power
         // end variables for HPWH
@@ -298,20 +278,19 @@ namespace VariableSpeedCoils {
             : NumOfSpeeds(2), NormSpedLevel(HVAC::MaxSpeedLevels), RatedWaterVolFlowRate(DataSizing::AutoSize),
               RatedWaterMassFlowRate(DataSizing::AutoSize), RatedAirVolFlowRate(DataSizing::AutoSize), RatedCapHeat(DataSizing::AutoSize),
               RatedCapCoolTotal(DataSizing::AutoSize), MaxONOFFCyclesperHour(0.0), Twet_Rated(0.0), Gamma_Rated(0.0), HOTGASREHEATFLG(0),
-              LatentCapacityTimeConstant(0.0), PLFFPLR(0), SimFlag(false), DesignWaterMassFlowRate(0.0), DesignWaterVolFlowRate(0.0),
-              DesignAirMassFlowRate(0.0), DesignAirVolFlowRate(0.0), AirVolFlowRate(0.0), AirMassFlowRate(0.0), InletAirPressure(0.0),
-              InletAirDBTemp(0.0), InletAirHumRat(0.0), InletAirEnthalpy(0.0), OutletAirDBTemp(0.0), OutletAirHumRat(0.0), OutletAirEnthalpy(0.0),
-              WaterVolFlowRate(0.0), WaterMassFlowRate(0.0), InletWaterTemp(0.0), InletWaterEnthalpy(0.0), OutletWaterTemp(0.0),
-              OutletWaterEnthalpy(0.0), Power(0.0), QLoadTotal(0.0), QSensible(0.0), QLatent(0.0), QSource(0.0), QWasteHeat(0.0), Energy(0.0),
-              EnergyLoadTotal(0.0), EnergySensible(0.0), EnergyLatent(0.0), EnergySource(0.0), COP(0.0), RunFrac(0.0), RunFracHeat(0.0),
-              RunFracCool(0.0), PartLoadRatio(0.0), RatedPowerHeat(0.0), RatedCOPHeat(0.0), RatedCapCoolSens(0.0), RatedPowerCool(0.0),
-              RatedCOPCool(0.0), AirInletNodeNum(0), AirOutletNodeNum(0), WaterInletNodeNum(0), WaterOutletNodeNum(0), plantLoc{},
-              FrostHeatingCapacityMultiplierEMSOverrideOn(false), FrostHeatingCapacityMultiplierEMSOverrideValue(0.0),
-              FrostHeatingInputPowerMultiplierEMSOverrideOn(false), FrostHeatingInputPowerMultiplierEMSOverrideValue(0.0),
-              FindCompanionUpStreamCoil(true), IsDXCoilInZone(false), CompanionCoolingCoilNum(0), CompanionHeatingCoilNum(0), FanDelayTime(0.0),
+              LatentCapacityTimeConstant(0.0), PLFFPLR(0), SimFlag(false), DesignWaterMassFlowRate(0.0), DesignAirMassFlowRate(0.0),
+              DesignAirVolFlowRate(0.0), AirVolFlowRate(0.0), AirMassFlowRate(0.0), InletAirPressure(0.0), InletAirDBTemp(0.0), InletAirHumRat(0.0),
+              InletAirEnthalpy(0.0), OutletAirDBTemp(0.0), OutletAirHumRat(0.0), OutletAirEnthalpy(0.0), WaterMassFlowRate(0.0), InletWaterTemp(0.0),
+              InletWaterEnthalpy(0.0), OutletWaterTemp(0.0), OutletWaterEnthalpy(0.0), Power(0.0), QLoadTotal(0.0), QSensible(0.0), QLatent(0.0),
+              QSource(0.0), QWasteHeat(0.0), Energy(0.0), EnergyLoadTotal(0.0), EnergySensible(0.0), EnergyLatent(0.0), EnergySource(0.0),
+              RunFrac(0.0), PartLoadRatio(0.0), RatedCOPHeat(0.0), RatedCapCoolSens(0.0), AirInletNodeNum(0), AirOutletNodeNum(0),
+              WaterInletNodeNum(0), WaterOutletNodeNum(0), plantLoc{}, FrostHeatingCapacityMultiplierEMSOverrideOn(false),
+              FrostHeatingCapacityMultiplierEMSOverrideValue(0.0), FrostHeatingInputPowerMultiplierEMSOverrideOn(false),
+              FrostHeatingInputPowerMultiplierEMSOverrideValue(0.0), FindCompanionUpStreamCoil(true), IsDXCoilInZone(false),
+              CompanionCoolingCoilNum(0), FanDelayTime(0.0),
               // This one calls into a std::vector, so it's 0-indexed, so we initialize it to -1
-              MSHPDesignSpecIndex(-1), MSErrIndex(HVAC::MaxSpeedLevels, 0), MSRatedPercentTotCap(HVAC::MaxSpeedLevels, 0.0),
-              MSRatedTotCap(HVAC::MaxSpeedLevels, 0.0), MSRatedSHR(HVAC::MaxSpeedLevels, 0.0), MSRatedCOP(HVAC::MaxSpeedLevels, 0.0),
+              MSHPDesignSpecIndex(-1), MSRatedPercentTotCap(HVAC::MaxSpeedLevels, 0.0), MSRatedTotCap(HVAC::MaxSpeedLevels, 0.0),
+              MSRatedSHR(HVAC::MaxSpeedLevels, 0.0), MSRatedCOP(HVAC::MaxSpeedLevels, 0.0),
               MSRatedAirVolFlowPerRatedTotCap(HVAC::MaxSpeedLevels, 0.0), MSRatedAirVolFlowRate(HVAC::MaxSpeedLevels, 0.0),
               MSRatedEvaporatorFanPowerPerVolumeFlowRate2017(HVAC::MaxSpeedLevels, 0.0),
               MSRatedEvaporatorFanPowerPerVolumeFlowRate2023(HVAC::MaxSpeedLevels, 0.0), MSRatedAirMassFlowRate(HVAC::MaxSpeedLevels, 0.0),
@@ -321,41 +300,36 @@ namespace VariableSpeedCoils {
               MSEIRFTemp(HVAC::MaxSpeedLevels, 0), MSEIRAirFFlow(HVAC::MaxSpeedLevels, 0), MSEIRWaterFFlow(HVAC::MaxSpeedLevels, 0),
               MSWasteHeat(HVAC::MaxSpeedLevels, 0), MSWasteHeatFrac(HVAC::MaxSpeedLevels, 0.0), MSWHPumpPower(HVAC::MaxSpeedLevels, 0.0),
               MSWHPumpPowerPerRatedTotCap(HVAC::MaxSpeedLevels, 0.0), SpeedNumReport(0.0), SpeedRatioReport(0.0),
-              DefrostStrategy(StandardRatings::DefrostStrat::Invalid), DefrostControl(StandardRatings::HPdefrostControl::Invalid), EIRFPLR(0),
-              DefrostEIRFT(0), MinOATCompressor(0.0), OATempCompressorOn(0.0), MaxOATDefrost(0.0), DefrostTime(0.0), DefrostCapacity(0.0),
-              HPCompressorRuntime(0.0), HPCompressorRuntimeLast(0.0), TimeLeftToDefrost(0.0), DefrostPower(0.0), DefrostConsumption(0.0),
-              ReportCoolingCoilCrankcasePower(true), CrankcaseHeaterCapacity(0.0), CrankcaseHeaterPower(0.0), CrankcaseHeaterCapacityCurveIndex(0),
-              MaxOATCrankcaseHeater(0.0), CrankcaseHeaterConsumption(0.0), CondenserInletNodeNum(0),
+              DefrostStrategy(StandardRatings::DefrostStrat::Invalid), DefrostControl(StandardRatings::HPdefrostControl::Invalid), DefrostEIRFT(0),
+              MinOATCompressor(0.0), OATempCompressorOn(0.0), MaxOATDefrost(0.0), DefrostTime(0.0), DefrostCapacity(0.0), DefrostPower(0.0),
+              DefrostConsumption(0.0), ReportCoolingCoilCrankcasePower(true), CrankcaseHeaterCapacity(0.0), CrankcaseHeaterPower(0.0),
+              CrankcaseHeaterCapacityCurveIndex(0), MaxOATCrankcaseHeater(0.0), CrankcaseHeaterConsumption(0.0), CondenserInletNodeNum(0),
               CondenserType(DataHeatBalance::RefrigCondenserType::Air), ReportEvapCondVars(false), EvapCondPumpElecNomPower(0.0),
               EvapCondPumpElecPower(0.0), EvapWaterConsumpRate(0.0), EvapCondPumpElecConsumption(0.0), EvapWaterConsump(0.0),
               BasinHeaterConsumption(0.0), BasinHeaterPowerFTempDiff(0.0), BasinHeaterSetPointTemp(0.0), BasinHeaterPower(0.0),
               EvapCondAirFlow(HVAC::MaxSpeedLevels, 0.0), EvapCondEffect(HVAC::MaxSpeedLevels, 0.0),
               MSRatedEvapCondVolFlowPerRatedTotCap(HVAC::MaxSpeedLevels, 0.0), EvapWaterSupplyMode(101), EvapWaterSupTankID(0),
               EvapWaterTankDemandARRID(0), CondensateCollectMode(1001), CondensateTankID(0), CondensateTankSupplyARRID(0), CondensateVdot(0.0),
-              CondensateVol(0.0), CondInletTemp(0.0), SupplyFanIndex(0), supplyFanType(HVAC::FanType::Invalid), SourceAirMassFlowRate(0.0),
-              InletSourceAirTemp(0.0), InletSourceAirEnthalpy(0.0),
+              CondensateVol(0.0), CondInletTemp(0.0), SupplyFanIndex(0), supplyFanType(HVAC::FanType::Invalid),
               // begin variables for HPWH
-              RatedCapWH(0.0),                  // Rated water heating Capacity [W]
-              WHRatedInletDBTemp(0.0),          // Rated inlet air dry-bulb temperature [C]
-              WHRatedInletWBTemp(0.0),          // Rated inlet air wet-bulb temperature [C]
-              WHRatedInletWaterTemp(0.0),       // Rated condenser water inlet temperature [C]
-              HPWHCondPumpElecNomPower(0.0),    // Nominal power input to the condenser water circulation pump [W]
-              HPWHCondPumpFracToWater(1.0),     // Nominal power fraction to water for the condenser water circulation pump
-              RatedHPWHCondWaterFlow(0.0),      // Rated water flow rate through the condenser of the HPWH DX coil [m3/s]
-              ElecWaterHeatingPower(0.0),       // Total electric power consumed by compressor and condenser pump [W]
-              ElecWaterHeatingConsumption(0.0), // Total electric consumption by compressor and condenser pump [J]
-              FanPowerIncludedInCOP(false),     // Indicates that fan heat is included in heating capacity and COP
-              CondPumpHeatInCapacity(false),    // Indicates that condenser pump heat is included in heating capacity
-              CondPumpPowerInCOP(false),        // Indicates that condenser pump power is included in heating COP
-              AirVolFlowAutoSized(false),       // Used to report autosizing info for the HPWH DX coil
-              WaterVolFlowAutoSized(false),     // Used to report autosizing info for the HPWH DX coil
-              TotalHeatingEnergy(0.0),          // total water heating energy
-              TotalHeatingEnergyRate(0.0),      // total WH energy rate
-              bIsDesuperheater(false),          // whether the coil is used for a desuperheater, i.e. zero all the cooling capacity and power
-                                                // end variables for HPWH
-              reportCoilFinalSizes(true),       // coil report
-              capModFacTotal(0.0),              // coil report
-              AirLoopNum(0)                     // air loop number
+              RatedCapWH(0.0),               // Rated water heating Capacity [W]
+              WHRatedInletDBTemp(0.0),       // Rated inlet air dry-bulb temperature [C]
+              WHRatedInletWBTemp(0.0),       // Rated inlet air wet-bulb temperature [C]
+              WHRatedInletWaterTemp(0.0),    // Rated condenser water inlet temperature [C]
+              HPWHCondPumpElecNomPower(0.0), // Nominal power input to the condenser water circulation pump [W]
+              HPWHCondPumpFracToWater(1.0),  // Nominal power fraction to water for the condenser water circulation pump
+              RatedHPWHCondWaterFlow(0.0),   // Rated water flow rate through the condenser of the HPWH DX coil [m3/s]
+              FanPowerIncludedInCOP(false),  // Indicates that fan heat is included in heating capacity and COP
+              CondPumpHeatInCapacity(false), // Indicates that condenser pump heat is included in heating capacity
+              CondPumpPowerInCOP(false),     // Indicates that condenser pump power is included in heating COP
+              AirVolFlowAutoSized(false),    // Used to report autosizing info for the HPWH DX coil
+              WaterVolFlowAutoSized(false),  // Used to report autosizing info for the HPWH DX coil
+              TotalHeatingEnergyRate(0.0),   // total WH energy rate
+              bIsDesuperheater(false),       // whether the coil is used for a desuperheater, i.e. zero all the cooling capacity and power
+                                             // end variables for HPWH
+              reportCoilFinalSizes(true),    // coil report
+              capModFacTotal(0.0),           // coil report
+              AirLoopNum(0)                  // air loop number
 
         {
         }
@@ -596,7 +570,6 @@ struct VariableSpeedCoilsData : BaseGlobalStruct
     Real64 OutdoorCoilT = 0.0;                                  // Outdoor coil temperature (C)
     Real64 OutdoorCoildw = 0.0;                                 // Outdoor coil delta w assuming coil temp of OutdoorCoilT (kg/kg)
     Real64 OutdoorDryBulb = 0.0;                                // Outdoor dry-bulb temperature at condenser (C)
-    Real64 OutdoorWetBulb = 0.0;                                // Outdoor wet-bulb temperature at condenser (C)
     Real64 OutdoorHumRat = 0.0;                                 // Outdoor humidity ratio at condenser (kg/kg)
     Real64 OutdoorPressure = 0.0;                               // Outdoor barometric pressure at condenser (Pa)
     Real64 FractionalDefrostTime = 0.0;                         // Fraction of time step system is in defrost
@@ -611,7 +584,6 @@ struct VariableSpeedCoilsData : BaseGlobalStruct
     Real64 OutdoorHumRat_CalcVarSpeedCoilCooling = 0.0;         // Outdoor humidity ratio at condenser (kg/kg)
     Real64 OutdoorPressure_CalcVarSpeedCoilCooling = 0.0;       // Outdoor barometric pressure at condenser (Pa)
     Real64 CrankcaseHeatingPower_CalcVarSpeedCoilCooling = 0.0; // power due to crankcase heater
-    Real64 CompAmbTemp_CalcVarSpeedCoilCooling = 0.0;           // Ambient temperature at compressor
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
     {
@@ -659,7 +631,6 @@ struct VariableSpeedCoilsData : BaseGlobalStruct
         this->OutdoorCoilT = 0.0;
         this->OutdoorCoildw = 0.0;
         this->OutdoorDryBulb = 0.0;
-        this->OutdoorWetBulb = 0.0;
         this->OutdoorHumRat = 0.0;
         this->OutdoorPressure = 0.0;
         this->FractionalDefrostTime = 0.0;
@@ -674,7 +645,6 @@ struct VariableSpeedCoilsData : BaseGlobalStruct
         this->OutdoorHumRat_CalcVarSpeedCoilCooling = 0.0;
         this->OutdoorPressure_CalcVarSpeedCoilCooling = 0.0;
         this->CrankcaseHeatingPower_CalcVarSpeedCoilCooling = 0.0;
-        this->CompAmbTemp_CalcVarSpeedCoilCooling = 0.0;
     }
 
     // Default Constructor
