@@ -4640,6 +4640,7 @@ TEST_F(EnergyPlusFixture, OutputReportTabularTest_LoadSummaryUnitConversion_test
     compLoad.cells(LoadCompCol::Latent, LoadCompRow::Lights) = 10.;
 
     compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights) = 5.;
+    compLoad.cells(LoadCompCol::PerArea, LoadCompRow::Lights) = 2.;
 
     compLoad.outsideDryBulb = 20.;
     compLoad.mainFanAirFlow = 0.7;
@@ -4659,7 +4660,7 @@ TEST_F(EnergyPlusFixture, OutputReportTabularTest_LoadSummaryUnitConversion_test
     EXPECT_EQ(3. * powerConversion, compLoad.cells(LoadCompCol::SensInst, LoadCompRow::Lights));
     EXPECT_EQ(10. * powerConversion, compLoad.cells(LoadCompCol::Latent, LoadCompRow::Lights));
     EXPECT_EQ(5. * areaConversion, compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights));
-    EXPECT_EQ(5. * areaConversion, compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights));
+    EXPECT_DOUBLE_EQ(2. * 0.316954237, compLoad.cells(LoadCompCol::PerArea, LoadCompRow::Lights));
 
     EXPECT_EQ(ConvertIP(*state, tempConvIndx, 20.), compLoad.outsideDryBulb);
     EXPECT_EQ(0.7 * airFlowConversion, compLoad.mainFanAirFlow);
@@ -4860,12 +4861,12 @@ TEST_F(SQLiteFixture, OutputReportTabular_WriteLoadComponentSummaryTables_AirLoo
     state->dataSQLiteProcedures->sqlite->createSQLiteSimulationsRecord(1, "EnergyPlus Version", "Current Time");
 
     OutputReportTabular::SetupUnitConversions(*state);
-    state->dataOutRptTab->unitsStyle_Tabular = OutputReportTabular::UnitsStyle::InchPound;
+    // Write SI first to check that the facility totals start fresh for the IP pass.
+    state->dataOutRptTab->unitsStyle_Tabular = OutputReportTabular::UnitsStyle::None;
     state->dataOutRptTab->unitsStyle_SQLite = OutputReportTabular::UnitsStyle::InchPound;
     setTabularReportStyles(*state);
+    ASSERT_EQ(2u, state->dataOutRptTab->tabularReportPasses.size());
 
-    // We ask for the air loop component load summary since that's the one we test
-    // We also ask for the zone component load summary because that's necessary to "copy" the load and trigger a potential double conversion
     state->dataOutRptTab->displayAirLoopComponentLoadSummary = true;
     state->dataOutRptTab->displayZoneComponentLoadSummary = true;
     state->dataOutRptTab->displayFacilityComponentLoadSummary = true;
@@ -5036,6 +5037,19 @@ TEST_F(SQLiteFixture, OutputReportTabular_WriteLoadComponentSummaryTables_AirLoo
 
         // Add informative message if failed
         EXPECT_EQ(std::get<2>(v), oa_db) << "Failed for TableName=" << tableName << "; ReportName=" << reportName;
+    }
+
+    // This facility has one air loop serving one zone. Convert its design load and flow once.
+    for (auto const &report : {"AirLoop Component Load Summary", "Facility Component Load Summary"}) {
+        auto coolingValue = [&](std::string const &row) {
+            return execAndReturnFirstDouble(std::format(R"(SELECT Value FROM TabularDataWithStrings
+                                                          WHERE TableName = 'Cooling Peak Conditions'
+                                                            AND ReportName = '{}' AND RowName = '{}')",
+                                                        report,
+                                                        row));
+        };
+        EXPECT_NEAR(600.0 * 3.412, coolingValue("Peak Sensible Load with Sizing Factor"), 0.005) << report;
+        EXPECT_NEAR(3.3 * 2118.6438, coolingValue("Main Fan Air Flow"), 0.00005) << report;
     }
 
     // https://github.com/NatLabRockies/EnergyPlus/pull/7741
@@ -7033,6 +7047,7 @@ TEST_F(EnergyPlusFixture, ORT_LoadSummaryUnitConversion_OverLoad_DualUnits)
     compLoad.cells(LoadCompCol::Latent, LoadCompRow::Lights) = 10.;
 
     compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights) = 5.;
+    compLoad.cells(LoadCompCol::PerArea, LoadCompRow::Lights) = 2.;
 
     compLoad.outsideDryBulb = 20.;
     compLoad.mainFanAirFlow = 0.7;
@@ -7052,7 +7067,7 @@ TEST_F(EnergyPlusFixture, ORT_LoadSummaryUnitConversion_OverLoad_DualUnits)
     EXPECT_EQ(3. * powerConversion, compLoad.cells(LoadCompCol::SensInst, LoadCompRow::Lights));
     EXPECT_EQ(10. * powerConversion, compLoad.cells(LoadCompCol::Latent, LoadCompRow::Lights));
     EXPECT_EQ(5. * areaConversion, compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights));
-    EXPECT_EQ(5. * areaConversion, compLoad.cells(LoadCompCol::Area, LoadCompRow::Lights));
+    EXPECT_DOUBLE_EQ(2. * 0.316954237, compLoad.cells(LoadCompCol::PerArea, LoadCompRow::Lights));
 
     EXPECT_EQ(ConvertIP(*state, tempConvIndx, 20.), compLoad.outsideDryBulb);
     EXPECT_EQ(0.7 * airFlowConversion, compLoad.mainFanAirFlow);
