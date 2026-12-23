@@ -869,16 +869,12 @@ namespace WindTurbine {
 
         // Do every time step initialization
         windTurbine.Power = 0.0;
-        windTurbine.TotPower = 0.0;
         windTurbine.PowerCoeff = 0.0;
         windTurbine.TipSpeedRatio = 0.0;
         windTurbine.ChordalVel = 0.0;
         windTurbine.NormalVel = 0.0;
         windTurbine.RelFlowVel = 0.0;
         windTurbine.AngOfAttack = 0.0;
-        windTurbine.TanForce = 0.0;
-        windTurbine.NorForce = 0.0;
-        windTurbine.TotTorque = 0.0;
     }
 
     void CalcWindTurbine(EnergyPlusData &state,
@@ -924,7 +920,6 @@ namespace WindTurbine {
         Real64 AngOfAttack;      // Angle of attack of a single blade in degree
         Real64 RelFlowVel;       // Relative flow velocity component in m/s
         Real64 TanForce;         // Tangential force in N.m
-        Real64 NorForce;         // Normal force in N.m
         Real64 RotorVel;         // Rotor velocity in m/s
         Real64 AvgTanForce;      // Average tangential force in N.m
         Real64 Constant;         // Constants within integrand of tangential force
@@ -932,7 +927,6 @@ namespace WindTurbine {
         Real64 TotTorque;        // Total torque for the number of blades
         Real64 Omega;            // Angular velocity of rotor in rad/s
         Real64 TanForceCoeff;    // Tangential force coefficient
-        Real64 NorForceCoeff;    // Normal force coefficient
         Real64 Period;           // Period of sine and cosine functions
         Real64 C1;               // Empirical power coefficient C1
         Real64 C2;               // Empirical power coefficient C2
@@ -1044,13 +1038,11 @@ namespace WindTurbine {
                 Real64 const sin_AngOfAttack = std::sin(AngOfAttack * Constant::DegToRad);
                 Real64 const cos_AngOfAttack = std::cos(AngOfAttack * Constant::DegToRad);
                 TanForceCoeff = std::abs(windTurbine.LiftCoeff * sin_AngOfAttack - windTurbine.DragCoeff * cos_AngOfAttack);
-                NorForceCoeff = windTurbine.LiftCoeff * cos_AngOfAttack + windTurbine.DragCoeff * sin_AngOfAttack;
 
                 // Net tangential and normal forces
                 Real64 const RelFlowVel_2(pow_2(RelFlowVel));
                 Real64 const density_fac(0.5 * LocalAirDensity * windTurbine.ChordArea * RelFlowVel_2);
                 TanForce = TanForceCoeff * density_fac;
-                NorForce = NorForceCoeff * density_fac;
                 Constant = (1.0 / Period) * (TanForce / RelFlowVel_2);
 
                 // Relative flow velocity is the only function of theta in net tangential force
@@ -1071,9 +1063,6 @@ namespace WindTurbine {
                 windTurbine.ChordalVel = ChordalVel;
                 windTurbine.NormalVel = NormalVel;
                 windTurbine.RelFlowVel = RelFlowVel;
-                windTurbine.TanForce = TanForce;
-                windTurbine.NorForce = NorForce;
-                windTurbine.TotTorque = TotTorque;
             } break;
             default: {
                 assert(false);
@@ -1088,14 +1077,12 @@ namespace WindTurbine {
             Power = WTPower * windTurbine.SysEfficiency;
 
             windTurbine.Power = Power;
-            windTurbine.TotPower = WTPower;
             windTurbine.LocalWindSpeed = LocalWindSpeed;
             windTurbine.LocalAirDensity = LocalAirDensity;
             windTurbine.TipSpeedRatio = TipSpeedRatio;
 
         } else { // System is off
             windTurbine.Power = 0.0;
-            windTurbine.TotPower = 0.0;
             windTurbine.PowerCoeff = 0.0;
             windTurbine.LocalWindSpeed = LocalWindSpeed;
             windTurbine.LocalAirDensity = LocalAirDensity;
@@ -1104,9 +1091,6 @@ namespace WindTurbine {
             windTurbine.NormalVel = 0.0;
             windTurbine.RelFlowVel = 0.0;
             windTurbine.AngOfAttack = 0.0;
-            windTurbine.TanForce = 0.0;
-            windTurbine.NorForce = 0.0;
-            windTurbine.TotTorque = 0.0;
         }
     }
 

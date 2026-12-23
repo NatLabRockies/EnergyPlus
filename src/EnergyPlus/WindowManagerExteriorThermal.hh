@@ -150,7 +150,6 @@ namespace Window {
 
     private:
         DataSurfaces::SurfaceData m_Surface;
-        DataSurfaces::SurfaceWindowCalc m_Window;
         ShadePosition m_ShadePosition;
         int m_SurfNum;
         size_t m_SolidLayerIndex;
@@ -161,7 +160,6 @@ namespace Window {
         // are kept in separate arrays for specular glazings and shading devices and it is
         // important to keep index numbering in order to extract correct results
         bool m_InteriorBSDFShade;
-        bool m_ExteriorShade;
 
         int getNumOfLayers(EnergyPlusData &state) const;
 
