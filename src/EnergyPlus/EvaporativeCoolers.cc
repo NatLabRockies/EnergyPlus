@@ -4123,10 +4123,12 @@ void CalcZoneEvapUnitOutput(EnergyPlusData &state,
         state.dataLoopNodes->Node(ReliefNodeNum).MassFlowRate = state.dataLoopNodes->Node(OAInletNodeNum).MassFlowRate;
         state.dataLoopNodes->Node(ReliefNodeNum).MassFlowRateMaxAvail = state.dataLoopNodes->Node(OAInletNodeNum).MassFlowRate;
     }
+    // Under variable-speed control, PartLoadRatio is the operating speed.
+    Real64 const fanRuntime = zoneEvapUnit.ControlSchemeType == ControlType::ZoneCoolingLoadVariableSpeedFan ? 1.0 : PartLoadRatio;
     if (zoneEvapUnit.fanPlace == HVAC::FanPlace::BlowThru) {
         state.dataLoopNodes->Node(FanOutletNodeNum).MassFlowRate = state.dataLoopNodes->Node(OAInletNodeNum).MassFlowRate;
         state.dataLoopNodes->Node(FanOutletNodeNum).MassFlowRateMaxAvail = state.dataLoopNodes->Node(OAInletNodeNum).MassFlowRate;
-        state.dataFans->fans(zoneEvapUnit.FanIndex)->simulate(state, false, _, _);
+        state.dataFans->fans(zoneEvapUnit.FanIndex)->simulate(state, false, _, _, _, _, fanRuntime);
     }
 
     if (zoneEvapUnit.EvapCooler_1_AvailStatus) {
@@ -4137,7 +4139,7 @@ void CalcZoneEvapUnitOutput(EnergyPlusData &state,
         SimEvapCooler(state, zoneEvapUnit.EvapCooler_2_Name, zoneEvapUnit.EvapCooler_2_Index, PartLoadRatio);
     }
     if (zoneEvapUnit.fanPlace == HVAC::FanPlace::DrawThru) {
-        state.dataFans->fans(zoneEvapUnit.FanIndex)->simulate(state, false, _, _);
+        state.dataFans->fans(zoneEvapUnit.FanIndex)->simulate(state, false, _, _, _, _, fanRuntime);
     }
 
     // calculate sensible and latent outputs delivered

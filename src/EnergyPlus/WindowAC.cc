@@ -1182,10 +1182,11 @@ namespace WindowAC {
         }
         Real64 AirMassFlow = state.dataLoopNodes->Node(InletNode).MassFlowRate;
         MixedAir::SimOAMixer(state, windAC.OAMixName, windAC.OAMixIndex);
+        Real64 const fanRuntimeFraction = (fanOp == HVAC::FanOp::Cycling) ? PartLoadFrac : 1.0;
 
         // if blow through, simulate fan then coil. For draw through, simulate coil then fan.
         if (windAC.fanPlace == HVAC::FanPlace::BlowThru) {
-            state.dataFans->fans(windAC.FanIndex)->simulate(state, FirstHVACIteration, PartLoadFrac);
+            state.dataFans->fans(windAC.FanIndex)->simulate(state, FirstHVACIteration, PartLoadFrac, _, _, _, fanRuntimeFraction);
         }
 
         if (windAC.coilType == HVAC::CoilType::CoolingDXHXAssisted) {
@@ -1213,7 +1214,7 @@ namespace WindowAC {
         }
 
         if (windAC.fanPlace == HVAC::FanPlace::DrawThru) {
-            state.dataFans->fans(windAC.FanIndex)->simulate(state, FirstHVACIteration, PartLoadFrac);
+            state.dataFans->fans(windAC.FanIndex)->simulate(state, FirstHVACIteration, PartLoadFrac, _, _, _, fanRuntimeFraction);
         }
 
         Real64 MinHumRat = min(state.dataLoopNodes->Node(InletNode).HumRat, state.dataLoopNodes->Node(OutletNode).HumRat);
