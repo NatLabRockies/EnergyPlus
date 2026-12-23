@@ -5220,6 +5220,52 @@ namespace OutputProcessor {
         EXPECT_EQ(3, solverCount);
     }
 
+    TEST_F(EnergyPlusFixture, OutputProcessor_ExternalInterfaceValuesByKey)
+    {
+        ASSERT_TRUE(process_idf(delimited_string({
+            "Output:Variable,*,Test Temperature,Hourly;",
+            "Output:Variable,*,Test Count,Hourly;",
+            "Schedule:Constant,Test Schedule,,0.75;",
+        })));
+        state->init_state(*state);
+
+        Real64 temperature = 21.0;
+        int count = 7;
+        SetupOutputVariable(*state, "Test Temperature", Constant::Units::C, temperature, TimeStepType::Zone, StoreType::Average, "Zone");
+        SetupOutputVariable(*state, "Test Count", Constant::Units::None, count, TimeStepType::System, StoreType::Sum, "System");
+
+        Array1D_string keys(1);
+        Array1D_int indices(1, -1);
+        auto &op = state->dataOutputProcessor;
+        // The external interface reads the previous zone timestep, even when the live value has changed.
+        GetVariableKeys(*state, "Test Temperature", VariableType::Real, keys, indices);
+        ASSERT_EQ("ZONE", keys(1));
+        op->outVars.at(indices(1))->EITSValue = 19.5;
+        EXPECT_DOUBLE_EQ(19.5, GetInternalVariableValueExternalInterface(*state, VariableType::Real, indices(1)));
+
+        GetVariableKeys(*state, "Test Count", VariableType::Integer, keys, indices);
+        ASSERT_EQ("SYSTEM", keys(1));
+        op->outVars.at(indices(1))->EITSValue = 4.0;
+        EXPECT_DOUBLE_EQ(4.0, GetInternalVariableValueExternalInterface(*state, VariableType::Integer, indices(1)));
+
+        int const meter =
+            AddMeter(*state, "Test Meter", Constant::Units::J, Constant::eResource::Electricity, EndUseCat::ExteriorLights, "", Group::Building, -1);
+        op->meters[meter]->CurTSValue = 25.0;
+        GetVariableKeys(*state, "TEST METER", VariableType::Meter, keys, indices);
+        EXPECT_EQ("Meter", keys(1));
+        ASSERT_EQ(meter, indices(1));
+        EXPECT_DOUBLE_EQ(25.0, GetInternalVariableValueExternalInterface(*state, VariableType::Meter, indices(1)));
+
+        auto *schedule = Sched::GetSchedule(*state, "TEST SCHEDULE");
+        ASSERT_NE(nullptr, schedule);
+        schedule->currentVal = 0.75;
+        GetVariableKeys(*state, "TEST SCHEDULE", VariableType::Schedule, keys, indices);
+        EXPECT_EQ("Environment", keys(1));
+        ASSERT_EQ(schedule->Num, indices(1));
+        EXPECT_DOUBLE_EQ(0.75, GetInternalVariableValueExternalInterface(*state, VariableType::Schedule, indices(1)));
+        EXPECT_DOUBLE_EQ(0.0, GetInternalVariableValueExternalInterface(*state, VariableType::Invalid, -1));
+    }
+
     TEST_F(EnergyPlusFixture, OutputProcessor_MeterCustomDecrement_SameCustomMeterAsSourceAndSubtraction)
     {
         std::string const idf_objects = delimited_string({

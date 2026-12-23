@@ -865,96 +865,117 @@ bool PluginInstance::run(EnergyPlusData &state, EMSManager::EMSCallFrom iCalledF
     // returns true if a plugin actually ran
     PyObject *pFunctionName = nullptr;
     const char *functionName = nullptr;
-    if (iCalledFrom == EMSManager::EMSCallFrom::BeginNewEnvironment) {
+    switch (iCalledFrom) {
+    case EMSManager::EMSCallFrom::BeginNewEnvironment:
         if (this->bHasBeginNewEnvironment) {
             pFunctionName = this->pBeginNewEnvironment;
             functionName = this->sHookBeginNewEnvironment;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather) {
+        break;
+    case EMSManager::EMSCallFrom::BeginZoneTimestepBeforeSetCurrentWeather:
         if (this->bHasBeginZoneTimestepBeforeSetCurrentWeather) {
             pFunctionName = this->pBeginZoneTimestepBeforeSetCurrentWeather;
             functionName = this->sHookBeginZoneTimestepBeforeSetCurrentWeather;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::ZoneSizing) {
+        break;
+    case EMSManager::EMSCallFrom::ZoneSizing:
         if (this->bHasEndOfZoneSizing) {
             pFunctionName = this->pEndOfZoneSizing;
             functionName = this->sHookEndOfZoneSizing;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::SystemSizing) {
+        break;
+    case EMSManager::EMSCallFrom::SystemSizing:
         if (this->bHasEndOfSystemSizing) {
             pFunctionName = this->pEndOfSystemSizing;
             functionName = this->sHookEndOfSystemSizing;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeginNewEnvironmentAfterWarmUp) {
+        break;
+    case EMSManager::EMSCallFrom::BeginNewEnvironmentAfterWarmUp:
         if (this->bHasAfterNewEnvironmentWarmUpIsComplete) {
             pFunctionName = this->pAfterNewEnvironmentWarmUpIsComplete;
             functionName = this->sHookAfterNewEnvironmentWarmUpIsComplete;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeginTimestepBeforePredictor) {
+        break;
+    case EMSManager::EMSCallFrom::BeginTimestepBeforePredictor:
         if (this->bHasBeginTimestepBeforePredictor) {
             pFunctionName = this->pBeginTimestepBeforePredictor;
             functionName = this->sHookBeginTimestepBeforePredictor;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeforeHVACManagers) {
+        break;
+    case EMSManager::EMSCallFrom::BeforeHVACManagers:
         if (this->bHasAfterPredictorBeforeHVACManagers) {
             pFunctionName = this->pAfterPredictorBeforeHVACManagers;
             functionName = this->sHookAfterPredictorBeforeHVACManagers;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::AfterHVACManagers) {
+        break;
+    case EMSManager::EMSCallFrom::AfterHVACManagers:
         if (this->bHasAfterPredictorAfterHVACManagers) {
             pFunctionName = this->pAfterPredictorAfterHVACManagers;
             functionName = this->sHookAfterPredictorAfterHVACManagers;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::HVACIterationLoop) {
+        break;
+    case EMSManager::EMSCallFrom::HVACIterationLoop:
         if (this->bHasInsideHVACSystemIterationLoop) {
             pFunctionName = this->pInsideHVACSystemIterationLoop;
             functionName = this->sHookInsideHVACSystemIterationLoop;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting) {
+        break;
+    case EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting:
         if (this->bHasEndOfSystemTimestepBeforeHVACReporting) {
             pFunctionName = this->pEndOfSystemTimestepBeforeHVACReporting;
             functionName = this->sHookEndOfSystemTimestepBeforeHVACReporting;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting) {
+        break;
+    case EMSManager::EMSCallFrom::EndSystemTimestepAfterHVACReporting:
         if (this->bHasEndOfSystemTimestepAfterHVACReporting) {
             pFunctionName = this->pEndOfSystemTimestepAfterHVACReporting;
             functionName = this->sHookEndOfSystemTimestepAfterHVACReporting;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::EndZoneTimestepBeforeZoneReporting) {
+        break;
+    case EMSManager::EMSCallFrom::EndZoneTimestepBeforeZoneReporting:
         if (this->bHasEndOfZoneTimestepBeforeZoneReporting) {
             pFunctionName = this->pEndOfZoneTimestepBeforeZoneReporting;
             functionName = this->sHookEndOfZoneTimestepBeforeZoneReporting;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::EndZoneTimestepAfterZoneReporting) {
+        break;
+    case EMSManager::EMSCallFrom::EndZoneTimestepAfterZoneReporting:
         if (this->bHasEndOfZoneTimestepAfterZoneReporting) {
             pFunctionName = this->pEndOfZoneTimestepAfterZoneReporting;
             functionName = this->sHookEndOfZoneTimestepAfterZoneReporting;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::ComponentGetInput) {
+        break;
+    case EMSManager::EMSCallFrom::ComponentGetInput:
         if (this->bHasAfterComponentInputReadIn) {
             pFunctionName = this->pAfterComponentInputReadIn;
             functionName = this->sHookAfterComponentInputReadIn;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::UserDefinedComponentModel) {
+        break;
+    case EMSManager::EMSCallFrom::UserDefinedComponentModel:
         if (this->bHasUserDefinedComponentModel) {
             pFunctionName = this->pUserDefinedComponentModel;
             functionName = this->sHookUserDefinedComponentModel;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::UnitarySystemSizing) {
+        break;
+    case EMSManager::EMSCallFrom::UnitarySystemSizing:
         if (this->bHasUnitarySystemSizing) {
             pFunctionName = this->pUnitarySystemSizing;
             functionName = this->sHookUnitarySystemSizing;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepBeforeInitHeatBalance) {
+        break;
+    case EMSManager::EMSCallFrom::BeginZoneTimestepBeforeInitHeatBalance:
         if (this->bHasBeginZoneTimestepBeforeInitHeatBalance) {
             pFunctionName = this->pBeginZoneTimestepBeforeInitHeatBalance;
             functionName = this->sHookBeginZoneTimestepBeforeInitHeatBalance;
         }
-    } else if (iCalledFrom == EMSManager::EMSCallFrom::BeginZoneTimestepAfterInitHeatBalance) {
+        break;
+    case EMSManager::EMSCallFrom::BeginZoneTimestepAfterInitHeatBalance:
         if (this->bHasBeginZoneTimestepAfterInitHeatBalance) {
             pFunctionName = this->pBeginZoneTimestepAfterInitHeatBalance;
             functionName = this->sHookBeginZoneTimestepAfterInitHeatBalance;
         }
+        break;
+    default:
+        return false;
     }
 
     // leave if we didn't find a match

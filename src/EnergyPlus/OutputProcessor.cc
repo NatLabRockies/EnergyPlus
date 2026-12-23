@@ -4262,7 +4262,9 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
     auto const &op = state.dataOutputProcessor;
     auto *meter = op->meters[meterNum];
 
-    if (meter->type == MeterType::Normal || meter->type == MeterType::Custom) {
+    switch (meter->type) {
+    case MeterType::Normal:
+    case MeterType::Custom:
         for (int srcVarNum : meter->srcVarNums) {
             auto *var = op->outVars[srcVarNum];
             // Separate the Zone variables from the HVAC variables using TimeStepType
@@ -4273,8 +4275,8 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
             // Add to the total all of the appropriate variables
             InstantMeterValue += readLiveValue(var) * var->ZoneMult * var->ZoneListMult;
         }
-
-    } else if (meter->type == MeterType::CustomDec) {
+        break;
+    case MeterType::CustomDec: {
         auto *decMeter = op->meters[meter->decMeterNum];
         for (int srcVarNum : decMeter->srcVarNums) {
             auto *var = op->outVars[srcVarNum];
@@ -4290,7 +4292,8 @@ Real64 GetInstantMeterValue(EnergyPlusData const &state,
             }
             InstantMeterValue -= readLiveValue(var) * var->ZoneMult * var->ZoneListMult;
         }
-    } else {
+    } break;
+    default:
         assert(false);
     }
 
@@ -4320,31 +4323,25 @@ Real64 GetInternalVariableValue(EnergyPlusData &state,
     // Using/Aliasing
     using namespace OutputProcessor;
 
-    // Return value
-    Real64 resultVal; // value returned
-
-    auto const &op = state.dataOutputProcessor;
-
-    // Select based on variable type:  integer, real, or meter
-    if (varType == VariableType::Invalid) { // Variable not a found variable
-        resultVal = 0.0;
-    } else if (varType == VariableType::Integer || varType == VariableType::Real) {
+    switch (varType) {
+    case VariableType::Integer:
+    case VariableType::Real: {
+        auto const &op = state.dataOutputProcessor;
         if (keyVarIndex < 0 || keyVarIndex >= (int)op->outVars.size()) {
             ShowContinueError(state, std::format("Index = {} Number of variables = {}", keyVarIndex, op->outVars.size()));
             ShowFatalError(state, "GetInternalVariableValue: passed variable index beyond range of array.");
         }
 
-        // must use %Which, %Value is always zero if variable is not a requested report variable
-        resultVal = readLiveValue(op->outVars[keyVarIndex]);
-    } else if (varType == VariableType::Meter) {
-        resultVal = GetCurrentMeterValue(state, keyVarIndex);
-    } else if (varType == VariableType::Schedule) {
-        resultVal = state.dataSched->schedules[keyVarIndex]->getCurrentVal();
-    } else {
-        resultVal = 0.0;
+        // Unrequested output variables still have a live value through Which.
+        return readLiveValue(op->outVars[keyVarIndex]);
     }
-
-    return resultVal;
+    case VariableType::Meter:
+        return GetCurrentMeterValue(state, keyVarIndex);
+    case VariableType::Schedule:
+        return state.dataSched->schedules[keyVarIndex]->getCurrentVal();
+    default:
+        return 0.0;
+    }
 } // GetInternalVariableValue()
 
 Real64 GetInternalVariableValueExternalInterface(EnergyPlusData &state,
@@ -4369,29 +4366,22 @@ Real64 GetInternalVariableValueExternalInterface(EnergyPlusData &state,
     // Using/Aliasing
     using namespace OutputProcessor;
 
-    // Return value
-    Real64 resultVal; // value returned
-
-    auto const &op = state.dataOutputProcessor;
-
-    // Select based on variable type:  integer, REAL(r64), or meter
-    if (varType == VariableType::Invalid) { // Variable not a found variable
-        resultVal = 0.0;
-    } else if (varType == VariableType::Integer || varType == VariableType::Real) {
-        if (keyVarIndex < 0 || keyVarIndex >= (int)op->outVars.size()) {
+    switch (varType) {
+    case VariableType::Real:
+    case VariableType::Integer: {
+        auto const &outVars = state.dataOutputProcessor->outVars;
+        if (keyVarIndex < 0 || keyVarIndex >= (int)outVars.size()) {
             ShowFatalError(state, "GetInternalVariableValueExternalInterface: passed index beyond range of array.");
         }
-
-        resultVal = (double)op->outVars[keyVarIndex]->EITSValue;
-    } else if (varType == VariableType::Meter) {
-        resultVal = GetCurrentMeterValue(state, keyVarIndex);
-    } else if (varType == VariableType::Schedule) {
-        resultVal = state.dataSched->schedules[keyVarIndex]->getCurrentVal();
-    } else {
-        resultVal = 0.0;
+        return outVars[keyVarIndex]->EITSValue;
     }
-
-    return resultVal;
+    case VariableType::Meter:
+        return GetCurrentMeterValue(state, keyVarIndex);
+    case VariableType::Schedule:
+        return state.dataSched->schedules[keyVarIndex]->getCurrentVal();
+    default:
+        return 0.0;
+    }
 } // GetInternalVariableValueExternalInterface()
 
 int GetNumMeteredVariables(EnergyPlusData const &state,
@@ -4615,13 +4605,11 @@ void GetVariableKeys(EnergyPlusData &state,
     // Using/Aliasing
     using namespace OutputProcessor;
 
-    // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-    std::string nameUC = Util::makeUPPER(varName);
-
-    // Select based on variable type:  integer, real, or meter
-    if (varType == VariableType::Integer || varType == VariableType::Real) {
+    switch (varType) {
+    case VariableType::Real:
+    case VariableType::Integer: {
         auto const &op = state.dataOutputProcessor;
-        auto found = op->ddOutVarMap.find(nameUC);
+        auto const found = op->ddOutVarMap.find(Util::makeUPPER(varName));
         if (found == op->ddOutVarMap.end()) {
             return;
         }
@@ -4638,24 +4626,24 @@ void GetVariableKeys(EnergyPlusData &state,
             keyOutVarNums(iKey) = keyOutVarNum;
             keyNames(iKey) = op->outVars[keyOutVarNum]->keyUC;
         }
-
-    } else if (varType == VariableType::Meter) { // Meter
-
+        return;
+    }
+    case VariableType::Meter:
         if (size(keyOutVarNums) == 0) {
             ShowFatalError(state, "Invalid array size in GetVariableKeys");
         }
         keyOutVarNums(1) = GetMeterIndex(state, varName);
         keyNames(1) = "Meter";
-
-    } else if (varType == VariableType::Schedule) { // Schedule
-
+        return;
+    case VariableType::Schedule:
         if (size(keyOutVarNums) == 0) {
             ShowFatalError(state, "Invalid array size in GetVariableKeys");
         }
         keyOutVarNums(1) = Sched::GetScheduleNum(state, varName);
         keyNames(1) = "Environment";
-    } else {
-        // do nothing
+        return;
+    default:
+        return;
     }
 } // GetVariableKeys()
 

@@ -411,6 +411,35 @@ TEST_F(EnergyPlusFixture, ERLExpression_TrendVariablePreservesStoredError)
     EXPECT_EQ(7.0, history.Number);
 }
 
+TEST_F(EnergyPlusFixture, ErlReturnExitsOnlyTheCurrentStack)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "EnergyManagementSystem:GlobalVariable, CountValue;",
+        "EnergyManagementSystem:Program, MainProgram,",
+        "  SET CountValue = 0,",
+        "  RUN CountToTwo,",
+        "  RETURN CountValue + 1,",
+        "  SET CountValue = 99;",
+        "EnergyManagementSystem:Subroutine, CountToTwo,",
+        "  WHILE CountValue < 3,",
+        "    SET CountValue = CountValue + 1,",
+        "    IF CountValue == 2,",
+        "      RETURN,",
+        "    ENDIF,",
+        "  ENDWHILE;",
+    })));
+    EMSManager::CheckIfAnyEMS(*state);
+    RuntimeLanguageProcessor::InitializeRuntimeLanguage(*state, EMSManager::EMSCallFrom::SetupSimulation);
+    state->dataEMSMgr->FinishProcessingUserInput = false;
+
+    auto const result = RuntimeLanguageProcessor::EvaluateStack(*state, 1);
+    EXPECT_ENUM_EQ(DataRuntimeLanguage::Value::Number, result.Type);
+    EXPECT_DOUBLE_EQ(3.0, result.Number);
+    int const count = RuntimeLanguageProcessor::FindEMSVariable(*state, "COUNTVALUE", 0);
+    ASSERT_GT(count, 0);
+    EXPECT_DOUBLE_EQ(2.0, state->dataRuntimeLang->ErlVariable(count).Value.Number);
+}
+
 TEST_F(EnergyPlusFixture, ERLExpression_EndWhilePreservesConditionError)
 {
     ASSERT_TRUE(process_idf(delimited_string({
