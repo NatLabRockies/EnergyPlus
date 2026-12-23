@@ -2,7 +2,7 @@ Functional API
 ==============
 
 
-.. automodule:: func
+.. automodule:: energyplus.func
     :members:
     :undoc-members:
     :show-inheritance:

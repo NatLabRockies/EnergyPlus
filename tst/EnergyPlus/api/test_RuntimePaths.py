@@ -78,8 +78,8 @@ class TestRuntimePaths(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             desktop = Path(tmp).resolve() / "EnergyPlus térmica"
             site_packages = Path(tmp).resolve() / "site-packages"
-            wheel = site_packages / "pyenergyplus"
-            legacy = site_packages / "energyplus"
+            wheel = site_packages / "energyplus"
+            legacy = Path(tmp).resolve() / "legacy" / "energyplus"
             for package_dir, runtime_dir in [
                 (desktop / "pyenergyplus", desktop),
                 (wheel, wheel / "_runtime"),
@@ -99,7 +99,7 @@ class TestRuntimePaths(unittest.TestCase):
 
     def test_cli_forwards_arguments_to_the_bundled_executable(self):
         with TemporaryDirectory() as tmp:
-            package = Path(tmp).resolve() / "pyenergyplus"
+            package = Path(tmp).resolve() / "energyplus"
             runtime_dir = package / "_runtime"
             runtime_dir.mkdir(parents=True)
             executable = str(runtime_dir / ("energyplus.exe" if os.name == "nt" else "energyplus"))

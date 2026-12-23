@@ -58,7 +58,7 @@ from inspect import signature
 from types import FunctionType
 from typing import List, Union
 
-from pyenergyplus.common import energyplus_root_directory
+from .common import energyplus_root_directory
 
 # CFUNCTYPE wrapped Python callbacks need to be kept in memory explicitly, otherwise GC takes it
 # This causes undefined behavior but generally segfaults and illegal access violations

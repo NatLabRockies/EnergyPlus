@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 license-files = ["LICENSE.txt"]
 
 [project.scripts]
-energyplus = "pyenergyplus.cli:main"
+energyplus = "energyplus.cli:main"
 
 [project.urls]
 Source = "https://github.com/NatLabRockies/EnergyPlus"

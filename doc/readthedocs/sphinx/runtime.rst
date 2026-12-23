@@ -1,7 +1,7 @@
 Runtime API
 ===========
 
-.. automodule:: runtime
+.. automodule:: energyplus.runtime
     :members:
     :undoc-members:
     :show-inheritance:

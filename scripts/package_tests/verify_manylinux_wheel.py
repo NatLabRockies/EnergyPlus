@@ -100,16 +100,18 @@ def verify(wheel: Path, manifest: Path, expected_distribution: str = "energyplus
         raise ValueError(f"Unexpected wheel name: {wheel.name}")
 
     # The CMake manifest lists absolute paths under scikit-build-core's temporary platlib prefix.
-    expected = set()
-    for entry in manifest.read_text().splitlines():
-        parts = Path(entry).parts
-        expected.add("/".join(parts[parts.index("pyenergyplus") :]))
-    runtime = "pyenergyplus/_runtime/"
+    staged = [Path(entry) for entry in manifest.read_text().splitlines()]
+    package = Path(os.path.commonpath(staged))
+    if package.name != "energyplus":
+        raise ValueError(f"Expected a single energyplus package in the PythonWheel manifest, got {package}")
+    expected = {path.relative_to(package.parent).as_posix() for path in staged}
+    runtime = "energyplus/_runtime/"
     executable = runtime + "energyplus"
     library = runtime + "libenergyplusapi.so"
     required = {
-        "pyenergyplus/api.py",
-        "pyenergyplus/cli.py",
+        "energyplus/__init__.py",
+        "energyplus/api.py",
+        "energyplus/cli.py",
         executable,
         library,
         runtime + "Energy+.idd",
@@ -121,14 +123,14 @@ def verify(wheel: Path, manifest: Path, expected_distribution: str = "energyplus
 
     with ZipFile(wheel) as archive, tempfile.TemporaryDirectory() as tmp:
         files = {name for name in archive.namelist() if not name.endswith("/")}
-        packaged = {name for name in files if name.startswith("pyenergyplus/")}
+        (wheel_metadata,) = [name for name in files if name.endswith(".dist-info/WHEEL")]
+        dist_info = wheel_metadata.rsplit("/", 1)[0]
+        packaged = {name for name in files if not name.startswith(dist_info + "/")}
         if expected != packaged:
             raise ValueError(f"Missing: {sorted(expected - packaged)}; unexpected: {sorted(packaged - expected)}")
-        (wheel_metadata,) = [name for name in files if name.endswith(".dist-info/WHEEL")]
         metadata = BytesParser().parsebytes(archive.read(wheel_metadata))
         if metadata.get_all("Tag") != [expected_tag] or metadata["Root-Is-Purelib"] != "false":
             raise ValueError(f"Unexpected wheel metadata:\n{metadata}")
-        dist_info = wheel_metadata.rsplit("/", 1)[0]
         project = BytesParser().parsebytes(archive.read(dist_info + "/METADATA"), headersonly=True)
         if canonicalize_name(project["Name"]) != distribution or project["Version"] != str(version):
             raise ValueError("Wheel filename and project metadata disagree")
@@ -136,7 +138,7 @@ def verify(wheel: Path, manifest: Path, expected_distribution: str = "energyplus
             raise ValueError("The base wheel must be installable without dependencies or extras")
         scripts = configparser.ConfigParser()
         scripts.read_string(archive.read(dist_info + "/entry_points.txt").decode())
-        if scripts["console_scripts"]["energyplus"] != "pyenergyplus.cli:main":
+        if scripts["console_scripts"]["energyplus"] != "energyplus.cli:main":
             raise ValueError("Incorrect energyplus console entry point")
         if not (archive.getinfo(executable).external_attr >> 16) & 0o111:
             raise ValueError("The packaged energyplus is missing its executable bit")

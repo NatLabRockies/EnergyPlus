@@ -44,7 +44,7 @@ fi
 energyplus --convert -d cli-output Minimal.idf
 energyplus -d epjson-output cli-output/Minimal.epJSON
 python - <<'PYTHON'
-from pyenergyplus.api import EnergyPlusAPI
+from energyplus.api import EnergyPlusAPI
 
 api = EnergyPlusAPI()
 state = api.state_manager.new_state()

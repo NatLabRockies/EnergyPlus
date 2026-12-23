@@ -56,13 +56,13 @@
 import sys
 from ctypes import c_char_p, c_void_p, cdll
 
-from pyenergyplus.common import energyplus_root_directory
-from pyenergyplus.datatransfer import DataExchange
-from pyenergyplus.func import Functional
-from pyenergyplus.runtime import Runtime
-from pyenergyplus.state import StateManager
+from .common import energyplus_root_directory
+from .datatransfer import DataExchange
+from .func import Functional
+from .runtime import Runtime
+from .state import StateManager
 
-# from pyenergyplus.autosizing import Autosizing
+# from .autosizing import Autosizing
 
 
 def api_path() -> str:
@@ -89,10 +89,9 @@ class EnergyPlusAPI:
       from within runtime callback methods, during a simulation.  When this class is instantiated for Python Plugin use,
       this also exposes the plugin global data members to allow sharing data between plugins.
 
-    After installing the wheel, import this class with `from pyenergyplus.api import EnergyPlusAPI`.
-    The wheel stores the native runtime in `pyenergyplus/_runtime`. In a desktop installation or CMake
-    build, the runtime is alongside the `pyenergyplus` directory. Add that directory's parent to
-    `sys.path` when using those wrappers from another location.
+    After installing the wheel, use ``from energyplus.api import EnergyPlusAPI``.
+    For a desktop installation or CMake build, add the directory containing ``pyenergyplus``
+    to ``sys.path`` and use the ``pyenergyplus.api`` import.
     """
 
     def __init__(self, running_as_python_plugin: bool = False):

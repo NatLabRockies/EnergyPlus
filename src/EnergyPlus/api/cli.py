@@ -56,7 +56,7 @@
 import os
 import sys
 
-from pyenergyplus.common import energyplus_root_directory
+from .common import energyplus_root_directory
 
 
 def main() -> None:

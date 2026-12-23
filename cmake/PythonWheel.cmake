@@ -1,5 +1,5 @@
 # Base simulation runtime for the energyplus distribution on PyPI.
-set(wheel_runtime_dir "pyenergyplus/_runtime")
+set(wheel_runtime_dir "energyplus/_runtime")
 install(TARGETS energyplus energyplusapi DESTINATION "${wheel_runtime_dir}" COMPONENT PythonWheel)
 install(FILES
   "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Energy+.idd"
@@ -8,7 +8,7 @@ install(FILES
 )
 
 list(TRANSFORM PYAPI_MODULES PREPEND "$<TARGET_FILE_DIR:energyplusapi>/pyenergyplus/" OUTPUT_VARIABLE wheel_wrappers)
-install(FILES ${wheel_wrappers} DESTINATION pyenergyplus COMPONENT PythonWheel)
+install(FILES ${wheel_wrappers} DESTINATION energyplus COMPONENT PythonWheel)
 
 set(wheel_license_dir "${wheel_runtime_dir}/licenses")
 install(FILES
