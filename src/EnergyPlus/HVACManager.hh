@@ -89,8 +89,7 @@ namespace HVACManager {
                               bool &SimNonZoneEquipment, // True when non-zone equipment components need to be (re)simulated
                               bool &SimPlantLoops,       // True when the main plant loops need to be (re)simulated
                               bool &SimElecCircuits,     // True when electric circuits need to be (re)simulated
-                              bool &FirstHVACIteration,  // True when solution technique on first iteration
-                              bool LockPlantFlows);
+                              bool &FirstHVACIteration); // True when solution technique on first iteration
 
     void ResetTerminalUnitFlowLimits(EnergyPlusData &state);
 
@@ -150,6 +149,7 @@ struct HVACManagerData : BaseGlobalStruct
     bool MyEnvrnFlag2 = true;
     bool FlowMaxAvailAlreadyReset = false;
     bool FlowResolutionNeeded = false;
+    bool WAHPPlantFlowMaxIterWarningIssued = false;
     int ErrCount = 0; // Number of times that the maximum iterations was exceeded
     int MaxErrCount = 0;
     std::string ErrEnvironmentName;
