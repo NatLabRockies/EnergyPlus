@@ -155,15 +155,36 @@ namespace RuntimeLanguageProcessor {
 
     int NewExpression(EnergyPlusData &state);
 
-    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound);
+    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound, int StackNum = 0, int InstructionNum = 0);
 
     void GetRuntimeLanguageUserInput(EnergyPlusData &state);
 
     void ReportRuntimeLanguage(EnergyPlusData &state);
 
-    ErlValueType SetErlValueNumber(Real64 Number, ObjexxFCL::Optional<ErlValueType const> OrigValue = _);
+    // Defined here so callers can inline them: they run for every Erl operation and EMS variable update
+    inline ErlValueType SetErlValueNumber(Real64 const Number)
+    {
+        ErlValueType newValue;
+        newValue.Type = DataRuntimeLanguage::Value::Number;
+        newValue.Number = Number;
+        newValue.initialized = true;
+        return newValue;
+    }
 
-    std::string ValueToString(ErlValueType const &Value);
+    inline ErlValueType SetErlValueNumber(Real64 const Number, ErlValueType const &OrigValue)
+    {
+        ErlValueType newValue = OrigValue; // Preserve metadata such as the trend variable index.
+        if (newValue.Type == DataRuntimeLanguage::Value::Error) {
+            newValue.Type = DataRuntimeLanguage::Value::Number;
+            newValue.Error.clear();
+            newValue.errorSource = {};
+        }
+        newValue.Number = Number;
+        newValue.initialized = true;
+        return newValue;
+    }
+
+    std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value);
 
     int FindEMSVariable(EnergyPlusData &state,
                         std::string const &VariableName, // variable name in Erl

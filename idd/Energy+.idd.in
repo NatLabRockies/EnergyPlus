@@ -264,6 +264,7 @@
 !      J/m3-K                 =>   Btu/ft3-F           1.49237004739337E-05
 !      K                      =>   R                   1.8
 !      K/m                    =>   F/ft                0.54861322767449
+!      K/W                    =>   F-hr/Btu            0.52752798
 !      kg                     =>   lb                  2.2046
 !      kg/J                   =>   lb/Btu              2325.83774250441
 !      kg/kg-K                =>   lb/lb-F             0.555555555555556
@@ -21584,6 +21585,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment
@@ -21639,6 +21642,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment
@@ -21693,6 +21698,8 @@ RoomAir:Node:AirflowNetwork:InternalGains,
       \key People
       \key Lights
       \key ElectricEquipment
+      \key ElectricEquipment:ITE:LiquidCooled
+      \key Coil:Cooling:ITE:ColdPlate
       \key GasEquipment
       \key HotWaterEquipment
       \key SteamEquipment
@@ -24666,7 +24673,8 @@ ElectricEquipment:ITE:LiquidCooled,
   A2 , \field Zone or Space Name
        \note ZoneList and SpaceList names are not allowed.
        \note If a Zone with more than one Space is named, the Design Power Input is apportioned to each
-       \note Space by floor area.
+       \note Space by floor area. To apportion a positive Design Power Input, at least one Space in the Zone must
+       \note have a positive calculated or entered floor area.
        \required-field
        \type object-list
        \object-list ZoneNames
@@ -24702,7 +24710,8 @@ ElectricEquipment:ITE:LiquidCooled,
        \minimum 0.0
        \maximum 1.0
        \default 0.0
-       \note Retained for auxiliary server fans contributing to air load.
+       \note Fraction of total rack electric power attributed to the server fans. The remainder is attributed to the CPU.
+       \note The Liquid Heat Capture Fraction applies to the combined heat from the fans and CPU.
   A5 , \field IT Equipment Power Modifier Curve Name
        \type object-list
        \object-list BivariateFunctions
@@ -24742,7 +24751,7 @@ ElectricEquipment:ITE:LiquidCooled,
   A10, \field Cooling Coil 1 Name
        \type object-list
        \object-list CoilCoolingITENames
-       \note The specific name of the first cooling component handling physical heat transfer.
+       \note Enter both the coil object type and name for each nonblank coil entry.
        \note A given coil (its object type and name together) may be referenced by only one ElectricEquipment:ITE:LiquidCooled
        \note object; referencing the same coil from more than one rack is an input error.
   N5 , \field Cooling Coil 1 Load Fraction
@@ -29250,14 +29259,15 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5,  \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6,  \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -29269,13 +29279,16 @@ HVACTemplate:Zone:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7,  \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note this field requires a flow rate or Autosize.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8,  \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note this field requires a capacity in W or Autosize.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37594,14 +37607,18 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N5 , \field Maximum Heating Air Flow Rate
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during heating.
        \units m3/s
        \minimum 0.0
        \autosizable
   N6 , \field Maximum Sensible Heating Capacity
-       \note This field is ignored if Heating Limit = NoLimit
-       \note If this field is blank, there is no limit.
+       \note When Heating Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37613,13 +37630,19 @@ ZoneHVAC:IdealLoadsAirSystem,
        \key LimitFlowRateAndCapacity
        \default NoLimit
   N7 , \field Maximum Cooling Air Flow Rate
-       \note This field is ignored if Cooling Limit = NoLimit
-       \note This field is required if Outdoor Air Economizer Type is anything other than NoEconomizer.
+       \note When Cooling Limit is LimitFlowRate or LimitFlowRateAndCapacity,
+       \note enter a maximum flow rate or Autosize.
+       \note With these limit types and no zone HVAC sizing object, a blank field leaves the
+       \note supply airflow uncapped and reduces the minimum outdoor airflow to zero during cooling.
+       \note An outdoor air economizer requires a cooling flow limit.
        \units m3/s
        \minimum 0.0
        \autosizable
   N8 , \field Maximum Total Cooling Capacity
-       \note This field is ignored if Cooling Limit = NoLimit
+       \note When Cooling Limit is LimitCapacity or LimitFlowRateAndCapacity,
+       \note enter a capacity in W or Autosize to use the design capacity.
+       \note A blank field sets the capacity limit to 0 W.
+       \note NoLimit and LimitFlowRate ignore this field.
        \units W
        \minimum 0.0
        \autosizable
@@ -37717,7 +37740,9 @@ ZoneHVAC:IdealLoadsAirSystem,
        \maximum 1.0
        \default 0.65
   A17, \field Design Specification ZoneHVAC Sizing Object Name
-       \note Enter the name of a DesignSpecificationZoneHVACSizing object.
+       \note Enter the name of a DesignSpecification:ZoneHVAC:Sizing object.
+       \note To use its heating or cooling design capacity, select a capacity limit for that mode
+       \note and enter Autosize in the corresponding maximum capacity field on this system.
        \type object-list
        \object-list DesignSpecificationZoneHVACSizingName
   A18, \field Heating Fuel Efficiency Schedule Name
@@ -64036,6 +64061,179 @@ Coil:Cooling:DX:SingleSpeed:ThermalStorage,
        \note For fluid storage tanks only, maximum limit for storage tank
        \note If omitted,then the maximum temperature limit is that used for fluid property data.
 
+Coil:Cooling:ITE:ColdPlate,
+       \memo Cold plate liquid cooling coil for IT equipment. Models heat transfer from the
+       \memo chip case to a plant loop coolant using a thermal resistance approach (Standard
+       \memo or LMTD). Pairs with an ElectricEquipment:ITE:LiquidCooled object; heat not
+       \memo removed by the coolant is added to the specified zone.
+       \min-fields 10
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference-class-name validBranchEquipmentTypes
+       \reference validBranchEquipmentNames
+       \reference CoilCoolingITENames
+  A2 , \field Availability Schedule Name
+       \note Availability schedule name for this cold plate. Schedule value > 0 means the cold plate is available.
+       \note If this field is blank, the cold plate is always available.
+       \note If the cold plate is not available, its IT load (the load passed by the paired ElectricEquipment:ITE:LiquidCooled
+       \note object plus the IT Equipment Load Schedule Name) is added to the zone specified in this object.
+       \type object-list
+       \object-list ScheduleNames
+  A3 , \field Inlet Node
+       \required-field
+       \note Liquid coolant inlet node.
+       \type node
+  A4 , \field Outlet Node
+       \required-field
+       \note Liquid coolant outlet node.
+       \type node
+  N1 , \field Nominal Thermal Resistance
+       \note Cold plate thermal resistance at the nominal liquid coolant flow rate.
+       \type real
+       \units K/W
+       \minimum> 0.0
+       \default 0.025
+  N2 , \field Maximum Case Temperature
+       \required-field
+       \note Maximum allowed chip case temperature.
+       \type real
+       \units C
+       \minimum> 0.0
+  N3 , \field Target Case Operating Temperature
+       \note Targeted operating case temperature, used to size the nominal liquid coolant flow rate
+       \note when the Nominal Flow Rate Sizing Basis is ColdPlateCapacity.
+       \note During variable-flow operation, the flow rate is adjusted to maintain this target temperature.
+       \note If not specified, defaults to the Maximum Case Temperature.
+       \note The Target Case Operating Temperature cannot exceed the Maximum Case Temperature.
+       \type real
+       \units C
+       \minimum> 0.0
+  A5 , \field Thermal Resistance Modifier Curve Name
+       \note Optional curve modifying thermal resistance as a function of flow rate ratio (flow / nominal flow).
+       \note The flow rate ratio is used as the independent variable.
+       \note If blank, a modifier of 1.0 is used.
+       \note The resulting resistance must be positive for flow rate ratios from 0 to 1 (ConstantFlow), or from 0 to
+       \note the maximum to nominal flow rate ratio (VariableFlow and VariableFlowMinimumFlow). This is checked after sizing.
+       \type object-list
+       \object-list UnivariateFunctions
+  A6 , \field Thermal Resistance Method
+       \note Standard: R = (Tc - Tf,in) / q_dot
+       \note where Tc is the chip case temperature, Tf,in is the coolant inlet temperature, and q_dot is the heat transfer rate.
+       \note LMTD: R = LMTD / q_dot, where LMTD accounts for the temperature rise of coolant along the cold plate.
+       \note With Standard, a variable Flow Mode and no Thermal Resistance Modifier Curve, the flow rate is set by an
+       \note energy balance only and the coolant leaves at the case temperature. A warning is issued for this combination.
+       \type choice
+       \key Standard
+       \key LMTD
+       \default Standard
+  N4 , \field Nominal Liquid Flow Rate
+       \required-field
+       \note Nominal volumetric liquid coolant flow rate through the cold plate.
+       \type real
+       \units m3/s
+       \ip-units gal/min
+       \minimum> 0.0
+       \autosizable
+  N5 , \field Maximum Liquid Flow Rate
+       \note Maximum volumetric liquid coolant flow rate through the cold plate.
+       \note When autosized, the nominal flow rate is used as the upper limit.
+       \type real
+       \units m3/s
+       \ip-units gal/min
+       \minimum> 0.0
+       \autosizable
+       \default autosize
+  N6 , \field Auxiliary Electric Power
+       \note Auxiliary electric power consumed when the cold plate is available, regardless of IT load.
+       \type real
+       \units W
+       \ip-units W
+       \minimum 0.0
+       \default 0.0
+  A7 , \field Zone or Space Name
+       \required-field
+       \note Zone or Space where heat not captured by the cold plate will be added to the heat balance.
+       \note With a multi-space Zone name, heat is distributed by floor area. At least one Space in the Zone
+       \note must have a positive calculated or entered floor area.
+       \note With a single-space Zone or a Space name, that Space receives all the heat.
+       \type object-list
+       \object-list ZoneNames
+       \object-list SpaceNames
+  A8 , \field Flow Mode
+       \note ConstantFlow: the cold plate requests nominal flow when available and serving a load.
+       \note VariableFlow: flow rate is adjusted to maintain the target case operating temperature. When the target
+       \note cannot be met, the maximum flow rate is used and the case temperature rises above the target.
+       \note VariableFlowMinimumFlow: same as VariableFlow, but when the target cannot be met, the flow rate is the lowest
+       \note that removes the load at the maximum case temperature, which minimizes flow.
+       \type choice
+       \key ConstantFlow
+       \key VariableFlow
+       \key VariableFlowMinimumFlow
+       \default ConstantFlow
+  A9 , \field End-Use Subcategory
+       \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.
+       \note Applies to the auxiliary electricity (Cooling end use) and to the electricity of the
+       \note IT Equipment Load Schedule Name (InteriorEquipment end use).
+       \type alpha
+       \retaincase
+       \default General
+  A10, \field IT Equipment Load Schedule Name
+       \note Optional schedule specifying an IT equipment heat load in watts added to any load set by
+       \note a paired ElectricEquipment:ITE:LiquidCooled object. When both are present their
+       \note contributions are summed. When no paired object exists this schedule is the sole load source.
+       \note The schedule value is the load of one cold plate. The object stands for N cold plates (see Follow IT
+       \note Equipment Multipliers), so the total scheduled load is N times the schedule value; for example, with a
+       \note paired ElectricEquipment:ITE:LiquidCooled Multiplier of 10, enter the load of one rack, not of the 10 racks.
+       \note The scheduled load is also metered as interior equipment electricity in the zone of the Zone or Space Name,
+       \note for the N cold plates.
+       \type object-list
+       \object-list ScheduleNames
+  N7,  \field Sizing Factor
+       \note Multiplies the design load used to autosize the nominal liquid flow rate. Applies to autosizing only.
+       \type real
+       \minimum> 0.0
+       \default 1.0
+  A11, \field Nominal Flow Rate Sizing Basis
+       \note Basis of the design load used to autosize the nominal liquid flow rate. The autosized maximum
+       \note liquid flow rate equals the nominal flow rate. The flow rate registered with the plant loop is the
+       \note nominal flow rate for ConstantFlow and the maximum flow rate for VariableFlow and VariableFlowMinimumFlow,
+       \note so it follows the same design load unless the maximum flow rate is specified by the user.
+       \note ColdPlateCapacity: the heat the cold plate transfers at the Target Case Operating Temperature, the
+       \note Sizing:Plant design loop exit temperature and the nominal thermal resistance. The target case temperature must be
+       \note at least the design coolant outlet temperature for Standard sizing and greater than it for LMTD sizing.
+       \note MaximumITELoad: the sizing factor scales the maximum IT load of one cold plate, up to the thermal-resistance
+       \note upper bound at nominal flow: the most heat transferred at the Maximum Case Temperature with the nominal flow
+       \note rate sized for that heat, for the selected Thermal Resistance Method. The Target Case Operating Temperature
+       \note is not used. The maximum IT load is the design liquid heat load of the paired
+       \note ElectricEquipment:ITE:LiquidCooled object for one cold plate plus the maximum value of the IT Equipment Load
+       \note Schedule Name. Requires a paired ElectricEquipment:ITE:LiquidCooled object or the IT Equipment Load Schedule Name.
+       \note The design liquid heat load of the paired object uses its Design Power Input at a CPU loading of 1.0 and a
+       \note power modifier of 1.0. If its power modifier curve can exceed 1.0, increase the Sizing Factor accordingly.
+       \type choice
+       \key ColdPlateCapacity
+       \key MaximumITELoad
+       \default ColdPlateCapacity
+  A12; \field Follow IT Equipment Multipliers
+       \note A cold plate object stands for N identical cold plates. The flow rates, the auxiliary electric power,
+       \note the thermal resistance and the IT Equipment Load Schedule of this object are for one cold plate.
+       \note The heat transfer, mass flow rate and auxiliary electric outputs are totals for N cold plates.
+       \note The zone heat gain and IT equipment electricity outputs are for one copy of the zone (N divided by
+       \note the zone multipliers); the zone multipliers apply to them in the zone heat balance and the meters.
+       \note The case temperature and effective thermal resistance outputs are for one cold plate, and the inlet
+       \note and outlet temperatures are the same for every cold plate.
+       \note ITEMultiplierAndZoneMultiplier: N is the product of the Multiplier of the ElectricEquipment:ITE:LiquidCooled
+       \note object that refers to this cold plate and the zone multipliers (zone multiplier times zone list multiplier)
+       \note of the zone of that object.
+       \note None: N is 1. The object is an aggregate of all the racks and of all the copies of the zone.
+       \note It is an error to use None in a zone with a zone multiplier greater than 1.
+       \note Without a paired ElectricEquipment:ITE:LiquidCooled object, ITEMultiplierAndZoneMultiplier follows the zone
+       \note multipliers of the zone of this cold plate.
+       \type choice
+       \key ITEMultiplierAndZoneMultiplier
+       \key None
+       \default ITEMultiplierAndZoneMultiplier
+
 \group Evaporative Coolers
 
 EvaporativeCooler:Direct:CelDekPad,
@@ -77485,13 +77683,19 @@ HeatPump:PlantLoop:EIR:Cooling,
    A15, \field Minimum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the minimum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note Cooling output is limited under both Load and Setpoint control.
+        \note The unit delivers no cooling if the load-side inlet is at or below the minimum.
    A16, \field Maximum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the maximum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note The unit delivers no cooling if the leaving water setpoint is above the maximum.
+        \note This applies under both Load and Setpoint control.
    N10, \field Maximum Heat Recovery Outlet Temperature
         \type real
         \units C
@@ -77686,13 +77890,19 @@ HeatPump:PlantLoop:EIR:Heating,
    A16, \field Minimum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the minimum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note The unit delivers no heating if the leaving water setpoint is below the minimum.
+        \note This applies under both Load and Setpoint control.
    A17, \field Maximum Supply Water Temperature Curve Name
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
-        \note OAT = Outdoor Dry-Bulb Temperature
+        \note Curve output is the maximum supply water temperature (C).
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
+        \note OAT = outdoor air dry-bulb temperature (C)
+        \note Heating output is limited under both Load and Setpoint control, including during defrost.
+        \note The unit delivers no heating if the load-side inlet is at or above the maximum.
    A18, \field Dry Outdoor Correction Factor Curve Name
         \type object-list
         \object-list UnivariateFunctions
@@ -77726,7 +77936,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \object-list UnivariateFunctions
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note Timed Empirical Defrost Frequency fraction in hours = curve output
+        \note Curve output is defrost cycles per hour at full load.
+        \note The model scales this frequency by the operating part-load ratio.
         \note only applicable if TimedEmpirical defrost control is specified
    A22, \field Timed Empirical Defrost Heat Load Penalty Curve Name
         \type object-list
@@ -77735,8 +77946,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note WB = wet-bulb temperature (C) of air entering the indoor coil
-        \note Timed Empirical Defrost Heat Load Penalty in watts = hot load * curve output
+        \note WB = outdoor air wet-bulb temperature (C)
+        \note Curve output is the fraction of available heating capacity used per defrost cycle.
         \note only applicable if TimedEmpirical defrost control is specified
    A23, \field Timed Empirical Defrost Heat Input Energy Fraction Curve Name
         \type object-list
@@ -77745,8 +77956,8 @@ HeatPump:PlantLoop:EIR:Heating,
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT
         \note OAT = outdoor air dry-bulb temperature (C)
-        \note WB = wet-bulb temperature (C) of air entering the indoor coil
-        \note Timed Empirical Defrost Heat Input Energy in watts = rated hot load * curve output
+        \note WB = outdoor air wet-bulb temperature (C)
+        \note Curve output is the fraction of rated electrical input per defrost cycle.
         \note only applicable if TimedEmpirical defrost control is specified
    N13, \field Minimum Heat Recovery Outlet Temperature
         \type real
@@ -78120,7 +78331,7 @@ HeatPump:AirToWater:FuelFired:Cooling,
 
 HeatPump:AirToWater,
         \memo air-to-water heat pump system which provides either chilled or hot water with single- or variable speed compressors.
-        \min-fields 77
+        \min-fields 78
    A1 , \field Name
         \required-field
         \type alpha
@@ -78175,6 +78386,16 @@ HeatPump:AirToWater,
         \type real
         \minimum 0.0
         \default 0.0
+   A7,  \field Flow Mode
+        \note Select operating mode for fluid flow through the heat pump, applied to both the hot water
+        \note and chilled water sides. "ConstantFlow" requests the rated water flow rate whenever the
+        \note heat pump operates. "LeavingSetpointModulated" varies the water flow rate to meet the
+        \note leaving water temperature setpoint, capped at the rated water flow rate. Use
+        \note "LeavingSetpointModulated" with a variable speed pump.
+        \type choice
+        \key ConstantFlow
+        \key LeavingSetpointModulated
+        \default ConstantFlow
    N2 , \field Rated Inlet Air Temperature in Heating Mode
         \type real
         \units C
@@ -78216,15 +78437,15 @@ HeatPump:AirToWater,
         \default 100
         \note Enter the maximum outdoor temperature allowed for heating operation
         \note Heating is disabled above this temperature
-   A7,  \field Minimum Leaving Water Temperature Curve Name in Heating Mode
+   A8,  \field Minimum Leaving Water Temperature Curve Name in Heating Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
-   A8,  \field Maximum Leaving Water Temperature Curve Name in Heating Mode
+   A9,  \field Maximum Leaving Water Temperature Curve Name in Heating Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    N8, \field Sizing Factor for Heating
         \note Multiplies the autosized capacity and flow rates
@@ -78272,46 +78493,46 @@ HeatPump:AirToWater,
         \default 100.0
         \note Enter the maximum outdoor temperature allowed for cooling operation
         \note Cooling is disabled above this temperature
-   A9,  \field Minimum Leaving Water Temperature Curve Name in Cooling Mode
+   A10, \field Minimum Leaving Water Temperature Curve Name in Cooling Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
-   A10, \field Maximum Leaving Water Temperature Curve Name in Cooling Mode
+   A11, \field Maximum Leaving Water Temperature Curve Name in Cooling Mode
         \type object-list
         \object-list UnivariateFunctions
-        \note quadratic curve = a + b*OAT is typical, other univariate curves may be used
+        \note univariate curve = a + b*OAT is typical, other univariate curves may be used
         \note OAT = Outdoor Dry-Bulb Temperature
    N15, \field Sizing Factor for Cooling
         \note Multiplies the autosized capacity and flow rates
         \type real
         \minimum> 0.0
         \default 1.0
-   A11, \field Air Inlet Node Name
+   A12, \field Air Inlet Node Name
         \required-field
         \type node
         \note The node from which the heat pump draws its inlet air.
-   A12, \field Air Outlet Node Name
+   A13, \field Air Outlet Node Name
         \required-field
         \type node
         \note The node to which the heat pump sends its outlet air.
-   A13, \field Hot Water Inlet Node Name
+   A14, \field Hot Water Inlet Node Name
         \type node
         \note The node connects to the hot water loop
-   A14, \field Hot Water Outlet Node Name
+   A15, \field Hot Water Outlet Node Name
         \type node
         \note The node connects to the hot water loop
-   A15, \field Chilled Water Inlet Node Name
+   A16, \field Chilled Water Inlet Node Name
         \type node
         \note The node connects to the chilled water loop
-   A16, \field Chilled Water Outlet Node Name
+   A17, \field Chilled Water Outlet Node Name
         \type node
         \note The node connects to the chilled water loop
    N16, \field Maximum Outdoor Dry Bulb Temperature For Defrost Operation
         \type real
         \default 10.0
         \note defrost operation will not be active above this outdoor temperature
-   A17, \field Heat Pump Defrost Control
+   A18, \field Heat Pump Defrost Control
         \type choice
         \key None
         \key Timed
@@ -78330,7 +78551,7 @@ HeatPump:AirToWater,
         \default 0.0
         \units W
         \note only applicable if resistive defrost strategy is specified
-   A18, \field Defrost Energy Input Ratio Function of Temperature Curve Name
+   A19, \field Defrost Energy Input Ratio Function of Temperature Curve Name
         \type object-list
         \object-list BivariateFunctions
         \note univariate curve = a + b*OAT is typical, other univariate curves may be used
@@ -78342,7 +78563,7 @@ HeatPump:AirToWater,
         \type integer
         \default 1
         \note intend to model modular heat pumps
-   A19, \field Control Type
+   A20, \field Control Type
         \type choice
         \key FixedSpeed
         \key VariableSpeed
@@ -78355,7 +78576,7 @@ HeatPump:AirToWater,
         \note The compressor crankcase heater only operates when the dry-bulb temperature of air
         \note surrounding the compressor is below the Maximum Ambient Temperature for Crankcase
         \note Heater Operation and the heat pump is off. The ambient temperature uses the outdoor air temperature.
-   A20, \field Crankcase Heater Capacity Function of Temperature Curve Name
+   A21, \field Crankcase Heater Capacity Function of Temperature Curve Name
         \note A Curve:* or Table:Lookup object encoding the relationship between
         \note the crankcase heater capacity and the outdoor air temperature. When this field is
         \note missing or empty, constant crankcase heater capacity will be assumed.
@@ -78387,17 +78608,17 @@ HeatPump:AirToWater,
         \minimum> 0.0
         \units W/W
         \default 3.0
-   A22, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 1
+   A23, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 1
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A23, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 1
+   A24, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 1
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A24, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 1
+   A25, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 1
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78412,17 +78633,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A25, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 2
+   A26, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 2
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A26, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 2
+   A27, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 2
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A27, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 2
+   A28, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 2
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78437,17 +78658,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A28, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 3
+   A29, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 3
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A29, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 3
+   A30, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 3
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A30, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 3
+   A31, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 3
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78462,17 +78683,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A31, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 4
+   A32, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 4
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A32, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 4
+   A33, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 4
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A33, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 4
+   A34, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 4
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78487,22 +78708,22 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A34, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 5
+   A35, \field Normalized Heating Capacity Function of Temperature Curve Name at Speed 5
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A35, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 5
+   A36, \field Heating Energy Input Ratio Function of Temperature Curve Name at Speed 5
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A36, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 5
+   A37, \field Heating Energy Input Ratio Function of PLR Curve Name at Speed 5
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
         \note which is a cubic curve or a lookup table.
-   A37, \field Booster Mode On Heating
+   A38, \field Booster Mode On Heating
         \type choice
         \key Yes
         \key No
@@ -78516,17 +78737,17 @@ HeatPump:AirToWater,
         \minimum> 0.0
         \units W/W
         \default 3.0
-   A38, \field Normalized Heating Capacity Function of Temperature Curve Name in Booster Mode
+   A39, \field Normalized Heating Capacity Function of Temperature Curve Name in Booster Mode
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A39, \field Heating Energy Input Ratio Function of Temperature Curve Name in Booster Mode
+   A40, \field Heating Energy Input Ratio Function of Temperature Curve Name in Booster Mode
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A40, \field Heating Energy Input Ratio Function of PLR Curve Name in Booster Mode
+   A41, \field Heating Energy Input Ratio Function of PLR Curve Name in Booster Mode
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78549,17 +78770,17 @@ HeatPump:AirToWater,
         \minimum> 0.0
         \units W/W
         \default 3.0
-   A41, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 1
+   A42, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 1
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A42, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 1
+   A43, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 1
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A43, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 1
+   A44, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 1
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78574,17 +78795,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A44, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 2
+   A45, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 2
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A45, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 2
+   A46, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 2
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A46, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 2
+   A47, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 2
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78599,17 +78820,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A47, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 3
+   A48, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 3
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A48, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 3
+   A49, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 3
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A49, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 3
+   A50, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 3
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78624,17 +78845,17 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A50, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 4
+   A51, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 4
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A51, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 4
+   A52, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 4
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A52, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 4
+   A53, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 4
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -78649,22 +78870,22 @@ HeatPump:AirToWater,
         \type real
         \minimum> 0.0
         \units W/W
-   A53, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 5
+   A54, \field Normalized Cooling Capacity Function of Temperature Curve Name at Speed 5
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A54, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 5
+   A55, \field Cooling Energy Input Ratio Function of Temperature Curve Name at Speed 5
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A55, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 5
+   A56, \field Cooling Energy Input Ratio Function of PLR Curve Name at Speed 5
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
         \note which is a cubic curve or a lookup table.
-   A56, \field Booster Mode On Cooling
+   A57, \field Booster Mode On Cooling
         \type choice
         \key Yes
         \key No
@@ -78678,17 +78899,17 @@ HeatPump:AirToWater,
         \minimum> 0.0
         \units W/W
         \default 3.0
-   A57, \field Normalized Cooling Capacity Function of Temperature Curve Name in Booster Mode
+   A58, \field Normalized Cooling Capacity Function of Temperature Curve Name in Booster Mode
         \type object-list
         \object-list BivariateFunctions
         \note CAPFT - Normalized Capacity Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A58, \field Cooling Energy Input Ratio Function of Temperature Curve Name in Booster Mode
+   A59, \field Cooling Energy Input Ratio Function of Temperature Curve Name in Booster Mode
         \type object-list
         \object-list BivariateFunctions
         \note EIRFT - Fuel Energy Input Ratio Function of Temperature Curve Name,
         \note which is a biquadratic curve or a lookup table of air and water temperature.
-   A59; \field Cooling Energy Input Ratio Function of PLR Curve Name in Booster Mode
+   A60; \field Cooling Energy Input Ratio Function of PLR Curve Name in Booster Mode
         \type object-list
         \object-list UnivariateFunctions
         \note EIRFPLR - Fuel Energy Input Ratio Function of Part Load Ratio(PLR) Curve Name,
@@ -96835,6 +97056,75 @@ WaterUse:Equipment,
        \object-list ScheduleNames
        \note Defaults to 0.0 at all times
   A9 ; \field Latent Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+
+WaterUse:Equipment:Instance,
+       \memo A generalized object for simulating all water end uses.
+       \memo The physical characteristics are given by the referenced WaterUse:Equipment:Definition object.
+       \memo Can be used stand-alone, or referenced by a WaterUse:Connections object.
+       \min-fields 3
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentNames
+  A2 , \field Water Use Equipment Definition Name
+       \required-field
+       \type object-list
+       \object-list WaterUseEquipmentDefinitionNames
+  A3 , \field Zone or Space Name
+       \note ZoneList and SpaceList names are not allowed.
+       \required-field
+       \type object-list
+       \object-list ZoneNames
+       \object-list SpaceNames
+  A4 , \field Flow Rate Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 1.0 at all times
+  N1 , \field Multiplier
+       \note Multiplies the peak flow rate from the referenced definition.
+       \type real
+       \minimum 0
+       \default 1
+  A5 ; \field End-Use Subcategory
+       \note Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table.
+       \type alpha
+       \retaincase
+       \default General
+
+WaterUse:Equipment:Definition,
+       \memo Defines the physical characteristics (peak flow rate and temperature/heat gain schedules) for water use equipment.
+       \memo Referenced by one or more WaterUse:Equipment:Instance objects.
+       \min-fields 2
+  A1 , \field Name
+       \required-field
+       \type alpha
+       \reference WaterUseEquipmentDefinitionNames
+  N1 , \field Peak Flow Rate
+       \required-field
+       \units m3/s
+       \ip-units gal/min
+       \type real
+       \minimum 0.0
+  A2 , \field Target Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to hot water supply temperature
+  A3 , \field Hot Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to cold water supply temperature
+  A4 , \field Cold Water Supply Temperature Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to water temperatures calculated by Site:WaterMainsTemperature object
+  A5 , \field Sensible Fraction Schedule Name
+       \type object-list
+       \object-list ScheduleNames
+       \note Defaults to 0.0 at all times
+  A6 ; \field Latent Fraction Schedule Name
        \type object-list
        \object-list ScheduleNames
        \note Defaults to 0.0 at all times

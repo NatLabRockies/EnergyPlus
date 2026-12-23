@@ -96,6 +96,16 @@ namespace EIRPlantLoopHeatPumps {
         Num,
     };
 
+    // which supply water temp limit the setpoint is past, if any
+    enum class SupplyWaterTempLimit
+    {
+        Invalid = -1,
+        None,
+        Minimum,
+        Maximum,
+        Num
+    };
+
     struct InOutNodePair
     {
         int inlet;
@@ -152,6 +162,8 @@ namespace EIRPlantLoopHeatPumps {
         int heatRecoveryCapFTempCurveIndex = 0;
         int heatRecoveryEIRFTempCurveIndex = 0;
         bool waterTempExceeded = false; // flag to indicate if water temperature exceeded the limits
+        SupplyWaterTempLimit waterTempLimitExceeded = SupplyWaterTempLimit::None;
+        Real64 waterTempLimit = 0.0; // {C}
 
         // flow rate terms
         Real64 loadSideDesignVolFlowRate = 0.0;
@@ -272,6 +284,8 @@ namespace EIRPlantLoopHeatPumps {
         void
         calcAvailableCapacity(EnergyPlusData &state, Real64 const currentLoad, int curveIndex, Real64 &availableCapacity, Real64 &t_partLoadRatio);
 
+        Real64 getSupplyWaterLoadLimit(EnergyPlusData &state, Real64 availableCapacity) const;
+
         Real64 heatingCapacityModifierASHP(EnergyPlusData &state) const;
 
         void setPartLoadAndCyclingRatio(EnergyPlusData &state, Real64 &t_partLoadRatio);
@@ -300,7 +314,7 @@ namespace EIRPlantLoopHeatPumps {
 
         void sizeHeatRecoveryASHP(EnergyPlusData &state);
 
-        void doDefrost(EnergyPlusData &state, Real64 &AvailableCapacity);
+        void doDefrost(EnergyPlusData &state, Real64 &availableCapacity, Real64 maxLoad = Constant::BigNumber);
 
         void capModFTCurveCheck(EnergyPlusData &state, const Real64 loadSideOutletSPTemp, Real64 &capModFTemp);
 
@@ -530,6 +544,7 @@ namespace EIRPlantLoopHeatPumps {
         CompressorControlType controlType = CompressorControlType::FixedSpeed;
 
         void doPhysics(EnergyPlusData &state, Real64 currentLoad) override;
+        void setOperatingFlowRatesASHP(EnergyPlusData &state, bool FirstHVACIteration, Real64 const currentLoad) override;
         void oneTimeInit(EnergyPlusData &state) override;
         void calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 availableCapacity, Real64 currentLoad);
         void calcPowerUsage(EnergyPlusData &state, Real64 availableCapacityBeforeMultiplier);

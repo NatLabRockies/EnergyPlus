@@ -5164,6 +5164,62 @@ namespace OutputProcessor {
         compare_err_stream(errMsg);
     }
 
+    TEST_F(EnergyPlusFixture, OutputProcessor_InstantMeterWithIntegerSources)
+    {
+        ASSERT_TRUE(process_idf(delimited_string({
+            "Meter:Custom,Total Count,Generic,*,Iteration Count;",
+            "Meter:CustomDecrement,Remaining Count,Generic,Total Count,First,Iteration Count;",
+        })));
+        state->init_state(*state);
+
+        int first = 3;
+        int second = 7;
+        SetupOutputVariable(*state, "Iteration Count", Constant::Units::None, first, TimeStepType::System, StoreType::Sum, "First");
+        SetupOutputVariable(*state, "Iteration Count", Constant::Units::None, second, TimeStepType::System, StoreType::Sum, "Second");
+
+        bool errorsFound = false;
+        GetCustomMeterInput(*state, errorsFound);
+        ASSERT_FALSE(errorsFound);
+        int const total = GetMeterIndex(*state, "TOTAL COUNT");
+        int const remaining = GetMeterIndex(*state, "REMAINING COUNT");
+        ASSERT_NE(-1, total);
+        ASSERT_NE(-1, remaining);
+
+        EXPECT_DOUBLE_EQ(10.0, GetInstantMeterValue(*state, total, TimeStepType::System));
+        EXPECT_DOUBLE_EQ(7.0, GetInstantMeterValue(*state, remaining, TimeStepType::System));
+        EXPECT_DOUBLE_EQ(0.0, GetInstantMeterValue(*state, total, TimeStepType::Zone));
+    }
+
+    TEST_F(EnergyPlusFixture, OutputProcessor_InternalVariableWithMixedKeyTypes)
+    {
+        ASSERT_TRUE(process_idf("Output:Variable,*,Iteration Count,Hourly;"));
+        state->init_state(*state);
+
+        // An EMS output can share a name and units with a built-in integer output.
+        Real64 emsCount = 2.5;
+        int solverCount = 5;
+        SetupOutputVariable(*state, "Iteration Count", Constant::Units::None, emsCount, TimeStepType::System, StoreType::Sum, "EMS");
+        SetupOutputVariable(*state, "Iteration Count", Constant::Units::None, solverCount, TimeStepType::System, StoreType::Sum, "SimHVAC");
+
+        int numKeys;
+        VariableType type;
+        StoreType store;
+        TimeStepType step;
+        Constant::Units units;
+        GetVariableKeyCountandType(*state, "Iteration Count", numKeys, type, store, step, units);
+        ASSERT_EQ(2, numKeys);
+        Array1D_string keys(numKeys);
+        Array1D_int indices(numKeys);
+        GetVariableKeys(*state, "Iteration Count", type, keys, indices);
+
+        for (int i = 1; i <= numKeys; ++i) {
+            EXPECT_DOUBLE_EQ(keys(i) == "EMS" ? 2.5 : 5.0, GetInternalVariableValue(*state, type, indices(i)));
+            SetInternalVariableValue(*state, type, indices(i), 1.5, 3);
+        }
+        EXPECT_DOUBLE_EQ(1.5, emsCount);
+        EXPECT_EQ(3, solverCount);
+    }
+
     TEST_F(EnergyPlusFixture, OutputProcessor_MeterCustomDecrement_SameCustomMeterAsSourceAndSubtraction)
     {
         std::string const idf_objects = delimited_string({

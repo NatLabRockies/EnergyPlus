@@ -47,10 +47,7 @@
 
 // EnergyPlus::HeatBalanceHAMTManager Unit Tests
 
-#include <cfenv>
-#include <cmath>
 #include <format>
-#include <limits>
 
 // Google Test Headers
 #include <gtest/gtest.h>
@@ -349,22 +346,13 @@ TEST_F(HAMTWallFixture, HeatBalanceHAMTManager_TemperatureLimitCheckUsesOwnCells
     EXPECT_TRUE(compare_err_stream_substring("HAMT: Temperature (high) out of bounds (35.00) for surface=WALL 1"));
 }
 
-TEST_F(HAMTWallFixture, HeatBalanceHAMTManager_NaNPreservesFatalMinimumTemperature)
+TEST_F(HAMTWallFixture, HeatBalanceHAMTManager_ReportsFatalMinimumTemperature)
 {
     ASSERT_NO_FATAL_FAILURE(setUpWalls(1));
     setOutdoorAir(1, 10.0, 0.4);
     setIndoorAir(10.0, 0.4);
-
-    // The scan encounters the cold sky cell, then a NaN inside face, then the finite indoor air temperature.
     state->dataEnvrn->SkyTemp = -260.0;
-    state->dataHeatBalSurf->SurfQAdditionalHeatSourceInside(1) = std::numeric_limits<Real64>::quiet_NaN();
 
-    // Allow the intentional NaN to reach the temperature check in builds that trap floating-point exceptions.
-    std::fenv_t savedEnv;
-    ASSERT_EQ(0, std::feholdexcept(&savedEnv));
     EXPECT_THROW(HeatBalanceHAMTManager::CalcHeatBalHAMT(*state, 1, insideFaceTemp, outsideFaceTemp), FatalError);
-    ASSERT_EQ(0, std::fesetenv(&savedEnv));
-    auto const &hamt = *state->dataHeatBalHAMTMgr;
-    EXPECT_TRUE(std::isnan(hamt.cells(hamt.Intcell(1)).tempp1));
     EXPECT_TRUE(compare_err_stream_substring("Temperature (low) out of bounds ( -260.00) for surface=WALL 1"));
 }

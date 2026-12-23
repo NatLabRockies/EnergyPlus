@@ -54,6 +54,8 @@
 
 namespace EnergyPlus {
 
+Real64 zoneInternalGainSpaceFraction(EnergyPlusData const &state, int zoneNum, int spaceNum);
+
 void SetupZoneInternalGain(EnergyPlusData &state,
                            int ZoneNum,
                            std::string_view const cComponentName, // user unique name for device
@@ -68,19 +70,20 @@ void SetupZoneInternalGain(EnergyPlusData &state,
                            int RetNodeNum = 0 // for return air heat gains
 );
 
-void SetupSpaceInternalGain(EnergyPlusData &state,
-                            int SpaceNum,
-                            Real64 SpaceGainFraction,              // Fraction of gain value assigned to this space
-                            std::string_view const cComponentName, // user unique name for device
-                            DataHeatBalance::IntGainType IntGainCompType,
-                            Real64 *ConvectionGainRate = nullptr, // pointer target for remote convection gain value to be accessed
-                            Real64 *ReturnAirConvectionGainRate = nullptr,
-                            Real64 *ThermalRadiationGainRate = nullptr, // pointer target for remote IR radiation gain value to be accessed
-                            Real64 *LatentGainRate = nullptr,
-                            Real64 *ReturnAirLatentGainRate = nullptr,
-                            Real64 *CarbonDioxideGainRate = nullptr,
-                            Real64 *GenericContamGainRate = nullptr,
-                            int RetNodeNum = 0 // for return air heat gains
+// Returns the device index in this space, or zero if registration failed.
+int SetupSpaceInternalGain(EnergyPlusData &state,
+                           int SpaceNum,
+                           Real64 SpaceGainFraction,              // Fraction of gain value assigned to this space
+                           std::string_view const cComponentName, // user unique name for device
+                           DataHeatBalance::IntGainType IntGainCompType,
+                           Real64 *ConvectionGainRate = nullptr, // pointer target for remote convection gain value to be accessed
+                           Real64 *ReturnAirConvectionGainRate = nullptr,
+                           Real64 *ThermalRadiationGainRate = nullptr, // pointer target for remote IR radiation gain value to be accessed
+                           Real64 *LatentGainRate = nullptr,
+                           Real64 *ReturnAirLatentGainRate = nullptr,
+                           Real64 *CarbonDioxideGainRate = nullptr,
+                           Real64 *GenericContamGainRate = nullptr,
+                           int RetNodeNum = 0 // for return air heat gains
 );
 
 // Tank losses should be distributed across multiplied zones/spaces - these are the internal gains that need adjust for this

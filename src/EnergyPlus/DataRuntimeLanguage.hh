@@ -352,7 +352,7 @@ namespace DataRuntimeLanguage {
     };
 
     // Erl values are copied constantly by the interpreter and their error message is almost always empty,
-    // so this string skips the copy when both sides are empty.
+    // so this string skips the copy or move when both sides are empty.
     struct ErlErrorString : std::string
     {
         using std::string::string;
@@ -381,7 +381,20 @@ namespace DataRuntimeLanguage {
             return *this;
         }
 
-        ErlErrorString &operator=(ErlErrorString &&) noexcept = default;
+        ErlErrorString &operator=(ErlErrorString &&other) noexcept
+        {
+            if (!empty() || !other.empty()) {
+                std::string::operator=(std::move(other));
+            }
+            return *this;
+        }
+    };
+
+    struct ErlErrorSource
+    {
+        int stackNum = 0;
+        int lineNum = 0;
+        int variableNum = 0; // Variable carrying the error at the current read
     };
 
     struct ErlValueType
@@ -396,8 +409,9 @@ namespace DataRuntimeLanguage {
         bool TrendVariable;   // true if Erl variable is really a trend variable
         int TrendVarPointer;  // index to match in TrendVariable structure
         ErlErrorString Error; // holds error message string for reporting
-        bool initialized;     // true if number value has been SET (ie. has been on LHS in SET expression)
-        bool SetupInit;       // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
+        ErlErrorSource errorSource;
+        bool initialized; // true if number value has been SET (ie. has been on LHS in SET expression)
+        bool SetupInit;   // false when marked by an uninitialized-variable evaluation error so it can be treated as uninitialized later
 
         // Default Constructor
         ErlValueType()

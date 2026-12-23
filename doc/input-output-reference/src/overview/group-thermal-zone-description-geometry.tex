@@ -648,6 +648,8 @@ These output variables represent the sum of convective gains from specific sourc
 	Lights   &  Lights \tabularnewline
 	ElectricEquipment   &  ElectricEquipment \tabularnewline
 	ElectricEquipment:ITE:AirCooled   &  ElectricEquipmentITEAirCooled \tabularnewline
+	ElectricEquipment:ITE:LiquidCooled   &  ElectricEquipmentITELiquidCooled \tabularnewline
+	Coil:Cooling:ITE:ColdPlate   &  CoilCoolingITEColdPlate \tabularnewline
 	GasEquipment   &  GasEquipment \tabularnewline
 	HotWaterEquipment   &  HotWaterEquipment \tabularnewline
 	SteamEquipment   &  SteamEquipment \tabularnewline
@@ -656,6 +658,8 @@ These output variables represent the sum of convective gains from specific sourc
 	\bottomrule
 
 \end{longtable}
+
+The rack contributes heat released directly to its space. Each cold plate contributes the rack and supplemental heat it releases to its assigned space or zone, summed over the HVAC timesteps within the zone timestep.
 
 \paragraph{Space or Zone Total Internal Latent Gain Rate {[}W{]}}\label{zone-total-internal-latent-gain-rate-w}
 
