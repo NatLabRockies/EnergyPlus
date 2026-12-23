@@ -170,7 +170,6 @@ namespace UnitVentilator {
         std::string AvailManagerListName; // Name of an availability manager list object
         Avail::Status availStatus = Avail::Status::NoAction;
         Real64 FanPartLoadRatio = 0.0;                          // fan part-load ratio for time step
-        Real64 PartLoadFrac = 0.0;                              // unit ventilator part-load ratio for time step
         int ZonePtr = 0;                                        // pointer to a zone served by a unit ventilator
         int HVACSizingIndex = 0;                                // index of a HVACSizing object for a unit ventilator
         bool ATMixerExists = false;                             // True if there is an ATMixer

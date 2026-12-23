@@ -985,27 +985,24 @@ struct UnitarySystemsData : BaseGlobalStruct
 
     // MODULE PARAMETER DEFINITIONS
     int numUnitarySystems = 0;
-    bool economizerFlag = false;      // holds air loop economizer status
-    bool SuppHeatingCoilFlag = false; // set to TRUE when simulating supplemental heating coil
-    bool HeatingLoad = false;         // True when zone needs heating
-    bool CoolingLoad = false;         // True when zone needs cooling
-    Real64 MoistureLoad = 0.0;        // Dehumidification Load (W)
-    Real64 CompOnMassFlow = 0.0;      // Supply air mass flow rate w/ compressor ON [kg/s]
-    Real64 CompOffMassFlow = 0.0;     // Supply air mass flow rate w/ compressor OFF [kg/s]
-    Real64 OACompOnMassFlow = 0.0;    // OA mass flow rate w/ compressor ON [kg/s]
-    Real64 OACompOffMassFlow = 0.0;   // OA mass flow rate w/ compressor OFF [kg/s]
+    bool economizerFlag = false;    // holds air loop economizer status
+    bool HeatingLoad = false;       // True when zone needs heating
+    bool CoolingLoad = false;       // True when zone needs cooling
+    Real64 MoistureLoad = 0.0;      // Dehumidification Load (W)
+    Real64 CompOnMassFlow = 0.0;    // Supply air mass flow rate w/ compressor ON [kg/s]
+    Real64 CompOffMassFlow = 0.0;   // Supply air mass flow rate w/ compressor OFF [kg/s]
+    Real64 OACompOnMassFlow = 0.0;  // OA mass flow rate w/ compressor ON [kg/s]
+    Real64 OACompOffMassFlow = 0.0; // OA mass flow rate w/ compressor OFF [kg/s]
 
-    Real64 CompOnFlowRatio = 0.0;       // fan flow ratio when coil on
-    Real64 CompOffFlowRatio = 0.0;      // fan flow ratio when coil off
-    Real64 FanSpeedRatio = 0.0;         // ratio of air flow ratio passed to fan object
-    Real64 CoolHeatPLRRat = 1.0;        // ratio of cooling to heating PLR, used for cycling fan RH control
-    Real64 OnOffAirFlowRatioSave = 0.0; // Saves the OnOffAirFlowRatio calculated in RegulaFalsi calls.
-    Real64 QToCoolSetPt = 0.0;          // load to cooling set point {W}
-    Real64 QToHeatSetPt = 0.0;          // load to heating set point {W}
-    Real64 m_massFlow1 = 0.0;           // Mass flow rate in operating mode 1 (Compressor On) [kg/s]
-    Real64 m_massFlow2 = 0.0;           // Mass flow rate in operating mode 2 (Compressor Off) [kg/s]
-    Real64 m_runTimeFraction1 = 0.0;    // Fan runtime fraction in operating mode 1 (Compressor On)
-    Real64 m_runTimeFraction2 = 0.0;    // Fan runtime fraction in operating mode 2 (Compressor Off)
+    Real64 CompOnFlowRatio = 0.0;    // fan flow ratio when coil on
+    Real64 CompOffFlowRatio = 0.0;   // fan flow ratio when coil off
+    Real64 FanSpeedRatio = 0.0;      // ratio of air flow ratio passed to fan object
+    Real64 QToCoolSetPt = 0.0;       // load to cooling set point {W}
+    Real64 QToHeatSetPt = 0.0;       // load to heating set point {W}
+    Real64 m_massFlow1 = 0.0;        // Mass flow rate in operating mode 1 (Compressor On) [kg/s]
+    Real64 m_massFlow2 = 0.0;        // Mass flow rate in operating mode 2 (Compressor Off) [kg/s]
+    Real64 m_runTimeFraction1 = 0.0; // Fan runtime fraction in operating mode 1 (Compressor On)
+    Real64 m_runTimeFraction2 = 0.0; // Fan runtime fraction in operating mode 2 (Compressor Off)
 
     bool initUnitarySystemsErrFlag = false;
     bool initUnitarySystemsErrorsFound = false;
@@ -1019,7 +1016,6 @@ struct UnitarySystemsData : BaseGlobalStruct
     std::vector<UnitarySystems::UnitarySys> unitarySys;
     std::vector<UnitarySystems::DesignSpecMSHP> designSpecMSHP;
 
-    bool getInputFlag = true;
     bool setupOutputOnce = true;
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
@@ -1036,7 +1032,6 @@ struct UnitarySystemsData : BaseGlobalStruct
         HeatingLoad = false;
         CoolingLoad = false;
         MoistureLoad = 0.0;
-        SuppHeatingCoilFlag = false;
         CompOnMassFlow = 0.0;
         CompOffMassFlow = 0.0;
         CompOnFlowRatio = 0.0;
@@ -1044,8 +1039,6 @@ struct UnitarySystemsData : BaseGlobalStruct
         OACompOnMassFlow = 0.0;
         OACompOffMassFlow = 0.0;
         FanSpeedRatio = 0.0;
-        CoolHeatPLRRat = 1.0;
-        OnOffAirFlowRatioSave = 0.0;
         QToCoolSetPt = 0.0;
         QToHeatSetPt = 0.0;
         m_massFlow1 = 0.0;
@@ -1065,7 +1058,6 @@ struct UnitarySystemsData : BaseGlobalStruct
         if (!designSpecMSHP.empty()) {
             designSpecMSHP.clear();
         }
-        getInputFlag = true;
     }
 
     // Default Constructor

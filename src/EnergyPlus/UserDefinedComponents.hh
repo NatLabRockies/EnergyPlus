@@ -153,7 +153,6 @@ namespace UserDefinedComponents {
     struct ZoneInternalGainsStruct
     {
         // Members
-        bool DeviceHasInternalGains;
         int ZoneNum;
         Real64 ConvectionGainRate;
         Real64 ReturnAirConvectionGainRate;
@@ -165,8 +164,8 @@ namespace UserDefinedComponents {
 
         // Default Constructor
         ZoneInternalGainsStruct()
-            : DeviceHasInternalGains(false), ZoneNum(0), ConvectionGainRate(0.0), ReturnAirConvectionGainRate(0.0), ThermalRadiationGainRate(0.0),
-              LatentGainRate(0.0), ReturnAirLatentGainRate(0.0), CarbonDioxideGainRate(0.0), GenericContamGainRate(0.0)
+            : ZoneNum(0), ConvectionGainRate(0.0), ReturnAirConvectionGainRate(0.0), ThermalRadiationGainRate(0.0), LatentGainRate(0.0),
+              ReturnAirLatentGainRate(0.0), CarbonDioxideGainRate(0.0), GenericContamGainRate(0.0)
         {
         }
     };
@@ -287,10 +286,9 @@ namespace UserDefinedComponents {
 
     struct UserAirTerminalComponentStruct : public UserAirComponentStruct
     {
-        int ActualCtrlZoneNum;
         int ADUNum; // index of corresponding air distribution unit
 
-        UserAirTerminalComponentStruct() : UserAirComponentStruct(), ActualCtrlZoneNum(0), ADUNum(0)
+        UserAirTerminalComponentStruct() : UserAirComponentStruct(), ADUNum(0)
         {
         }
 

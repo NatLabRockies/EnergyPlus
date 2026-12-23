@@ -953,7 +953,6 @@ namespace UserDefinedComponents {
                             state, std::format("{} = {}:  Ambient Zone Name not found = {}", cCurrentModuleObject, cAlphaArgs(1), cAlphaArgs(31)));
                         ErrorsFound = true;
                     } else {
-                        state.dataUserDefinedComponents->UserPlantComp(CompLoop).Zone.DeviceHasInternalGains = true;
                         SetupZoneInternalGain(state,
                                               state.dataUserDefinedComponents->UserPlantComp(CompLoop).Zone.ZoneNum,
                                               cAlphaArgs(1),
@@ -1351,7 +1350,6 @@ namespace UserDefinedComponents {
                                 std::format("{} = {}:  Ambient Zone Name not found = {}", cCurrentModuleObject, cAlphaArgs(1), cAlphaArgs(13)));
                             ErrorsFound = true;
                         } else {
-                            state.dataUserDefinedComponents->UserCoil(CompLoop).Zone.DeviceHasInternalGains = true;
                             SetupZoneInternalGain(state,
                                                   state.dataUserDefinedComponents->UserCoil(CompLoop).Zone.ZoneNum,
                                                   cAlphaArgs(1),
@@ -1829,7 +1827,6 @@ namespace UserDefinedComponents {
                             state, std::format("{} = {}:  Ambient Zone Name not found = {}", cCurrentModuleObject, cAlphaArgs(1), cAlphaArgs(16)));
                         ErrorsFound = true;
                     } else {
-                        state.dataUserDefinedComponents->UserZoneAirHVAC(CompLoop).Zone.DeviceHasInternalGains = true;
                         SetupZoneInternalGain(state,
                                               state.dataUserDefinedComponents->UserZoneAirHVAC(CompLoop).Zone.ZoneNum,
                                               cAlphaArgs(1),
@@ -2144,8 +2141,6 @@ namespace UserDefinedComponents {
                                     state.dataDefineEquipment->AirDistUnit(state.dataUserDefinedComponents->UserAirTerminal(CompLoop).ADUNum)
                                         .ZoneEqNum = CtrlZone;
                                 }
-
-                                state.dataUserDefinedComponents->UserAirTerminal(CompLoop).ActualCtrlZoneNum = CtrlZone;
                             }
                         }
                     }
@@ -2367,7 +2362,6 @@ namespace UserDefinedComponents {
                             state, std::format("{} = {}:  Ambient Zone Name not found = {}", cCurrentModuleObject, cAlphaArgs(1), cAlphaArgs(14)));
                         ErrorsFound = true;
                     } else {
-                        state.dataUserDefinedComponents->UserAirTerminal(CompLoop).Zone.DeviceHasInternalGains = true;
                         SetupZoneInternalGain(state,
                                               state.dataUserDefinedComponents->UserAirTerminal(CompLoop).Zone.ZoneNum,
                                               cAlphaArgs(1),
