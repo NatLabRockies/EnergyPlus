@@ -76,10 +76,6 @@ TEST_F(EnergyPlusFixture, ZonePlenum_InitAirZoneReturnPlenumTest)
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedNode.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum)
         .InducedMassFlowRate.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum)
-        .InducedMassFlowRateMaxAvail.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum)
-        .InducedMassFlowRateMinAvail.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedTemp.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum)
         .InducedHumRat.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
@@ -92,8 +88,6 @@ TEST_F(EnergyPlusFixture, ZonePlenum_InitAirZoneReturnPlenumTest)
         .InducedGenContam.allocate(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes);
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InletNode(1) = 1;
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRate = 0.0;
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMaxAvail = 0.0;
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMinAvail = 0.0;
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedTemp = 0.0;
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedHumRat = 0.0;
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedEnthalpy = 0.0;
@@ -136,14 +130,16 @@ TEST_F(EnergyPlusFixture, ZonePlenum_InitAirZoneReturnPlenumTest)
     EXPECT_EQ(state->dataLoopNodes->Node(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).ZoneNodeNum).CO2,
               state->dataLoopNodes->Node(state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).OutletNode).CO2);
 
+    // Plenum updates must preserve the flow limits set on the induced air nodes.
+    EXPECT_EQ(0.25, state->dataLoopNodes->Node(2).MassFlowRateMaxAvail);
+    EXPECT_EQ(0.10, state->dataLoopNodes->Node(2).MassFlowRateMinAvail);
+    EXPECT_EQ(0.50, state->dataLoopNodes->Node(3).MassFlowRateMaxAvail);
+    EXPECT_EQ(0.22, state->dataLoopNodes->Node(3).MassFlowRateMinAvail);
+
     for (InducedNodeIndex = 1; InducedNodeIndex <= state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).NumInducedNodes; ++InducedNodeIndex) {
         InducedNodeNum = state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedNode(InducedNodeIndex);
         EXPECT_EQ(state->dataLoopNodes->Node(InducedNodeNum).MassFlowRate,
                   state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRate(InducedNodeIndex));
-        EXPECT_EQ(state->dataLoopNodes->Node(InducedNodeNum).MassFlowRateMaxAvail,
-                  state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMaxAvail(InducedNodeIndex));
-        EXPECT_EQ(state->dataLoopNodes->Node(InducedNodeNum).MassFlowRateMinAvail,
-                  state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMinAvail(InducedNodeIndex));
         EXPECT_EQ(state->dataLoopNodes->Node(ZoneNodeNum).Temp, state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedTemp(InducedNodeIndex));
         EXPECT_EQ(state->dataLoopNodes->Node(ZoneNodeNum).HumRat,
                   state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedHumRat(InducedNodeIndex));
@@ -163,8 +159,6 @@ TEST_F(EnergyPlusFixture, ZonePlenum_InitAirZoneReturnPlenumTest)
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InletNode.deallocate();
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedNode.deallocate();
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRate.deallocate();
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMaxAvail.deallocate();
-    state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedMassFlowRateMinAvail.deallocate();
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedTemp.deallocate();
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedHumRat.deallocate();
     state->dataZonePlenum->ZoneRetPlenCond(ZonePlenumNum).InducedEnthalpy.deallocate();

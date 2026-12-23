@@ -70,7 +70,6 @@ namespace ZonePlenum {
     {
         std::string ZonePlenumName;
         std::string ZoneName;
-        std::string ZoneNodeName;
         Real64 ZoneTemp = 0.0;
         Real64 ZoneHumRat = 0.0;
         Real64 ZoneEnthalpy = 0.0;
@@ -87,23 +86,17 @@ namespace ZonePlenum {
         int NumInducedNodes = 0;
         Array1D_int InducedNode;
         Array1D<Real64> InducedMassFlowRate;
-        Array1D<Real64> InducedMassFlowRateMaxAvail;
-        Array1D<Real64> InducedMassFlowRateMinAvail;
         Array1D<Real64> InducedTemp;
         Array1D<Real64> InducedHumRat;
         Array1D<Real64> InducedEnthalpy;
         Array1D<Real64> InducedPressure;
         Array1D<Real64> InducedCO2;
         Array1D<Real64> InducedGenContam;
-        bool InitFlag = false;
         int NumInletNodes = 0;
         Array1D_int InletNode;
         Array1D<Real64> InletMassFlowRate;
         Array1D<Real64> InletMassFlowRateMaxAvail;
         Array1D<Real64> InletMassFlowRateMinAvail;
-        Array1D<Real64> InletTemp;
-        Array1D<Real64> InletHumRat;
-        Array1D<Real64> InletEnthalpy;
         Array1D<Real64> InletPressure;
         Array1D_int ADUIndex; // index to AirDistUnit leaking to this plenum
         int NumADUs = 0;      // number of ADUs that can leak to this plenum
@@ -114,21 +107,15 @@ namespace ZonePlenum {
     {
         std::string ZonePlenumName;
         std::string ZoneName;
-        std::string ZoneNodeName;
         Real64 ZoneTemp = 0.0;
         Real64 ZoneHumRat = 0.0;
         Real64 ZoneEnthalpy = 0.0;
-        Real64 InletTemp = 0.0;
-        Real64 InletHumRat = 0.0;
-        Real64 InletEnthalpy = 0.0;
-        Real64 InletPressure = 0.0;
         int ZoneNodeNum = 0;
         int ActualZoneNum = 0;
         int InletNode = 0;
         Real64 InletMassFlowRate = 0.0;         // MassFlow through the ZonePlenum being Simulated [kg/Sec]
         Real64 InletMassFlowRateMaxAvail = 0.0; // [kg/Sec]
         Real64 InletMassFlowRateMinAvail = 0.0; // [kg/Sec]
-        bool InitFlag = false;
         int NumOutletNodes = 0;
         Array1D_int OutletNode;
         Array1D<Real64> OutletMassFlowRate;
@@ -137,7 +124,6 @@ namespace ZonePlenum {
         Array1D<Real64> OutletTemp;
         Array1D<Real64> OutletHumRat;
         Array1D<Real64> OutletEnthalpy;
-        Array1D<Real64> OutletPressure;
         bool checkEquipName = true;
     };
 

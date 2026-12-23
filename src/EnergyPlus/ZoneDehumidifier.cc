@@ -385,7 +385,6 @@ namespace ZoneDehumidifier {
                 }
 
                 // A8;  \field Condensate Collection Water Storage Tank Name
-                dehumid.CondensateCollectName = condensateCollectionWaterStorageTankName;
                 if (condensateCollectionWaterStorageTankName.empty()) {
                     dehumid.CondensateCollectMode = CondensateOutlet::Discarded;
                 } else {

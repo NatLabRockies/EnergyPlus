@@ -108,7 +108,6 @@ namespace ZoneDehumidifier {
         int PLFPLRErrorCount = 0;                                             // Count number of times PLF < PLR
         int PLFPLRErrorIndex = 0;                                             // Index for PLF < PLR recurring warning messages
         CondensateOutlet CondensateCollectMode = CondensateOutlet::Discarded; // Where does water come from
-        std::string CondensateCollectName;                                    // Name of water storage (collection) tank
         int CondensateTankID = 0;                                             // Condensate collection tank ID number
         int CondensateTankSupplyARRID = 0;                                    // Condensate collection tank supply ID number
         // Report data
