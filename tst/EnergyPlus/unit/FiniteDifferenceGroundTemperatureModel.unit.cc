@@ -137,6 +137,26 @@ TEST_F(EnergyPlusFixture, FiniteDiffGroundTempModelTest)
     EXPECT_NEAR(14.52, thisModel.getGroundTempAtTimeInSeconds(*state, 25.0, 0.0), 0.01);
     EXPECT_NEAR(14.55, thisModel.getGroundTempAtTimeInSeconds(*state, 25.0, 14342400), 0.01);
     EXPECT_NEAR(14.52, thisModel.getGroundTempAtTimeInSeconds(*state, 25.0, 30153600), 0.01);
+
+    // Multi-year simulations: times past the first year must wrap onto the same day of the year.
+    // std::remainder rounds to the nearest year and returned negative days for the second half of each later year,
+    // which made the lookup return the Dec 31 temperature from about July through December.
+    Real64 constexpr secsInYear = 365 * Constant::rSecsInDay;
+    for (Real64 const dayOfYear : {10.25, 100.5, 182.4, 182.6, 200.5, 300.75, 364.5}) {
+        for (Real64 const depth : {0.0, 3.0, 25.0}) {
+            Real64 const firstYearTemp = thisModel.getGroundTempAtTimeInSeconds(*state, depth, dayOfYear * Constant::rSecsInDay);
+            for (int year = 1; year <= 3; ++year) {
+                Real64 const laterTime = dayOfYear * Constant::rSecsInDay + year * secsInYear;
+                EXPECT_NEAR(firstYearTemp, thisModel.getGroundTempAtTimeInSeconds(*state, depth, laterTime), 1.0e-6)
+                    << "day " << dayOfYear << ", depth " << depth << ", year " << year + 1;
+            }
+        }
+    }
+
+    // Monthly lookup uses 30-day months; month 20 is 30 * 19.5 = 585 days, i.e. day 220 of the second year
+    EXPECT_NEAR(thisModel.getGroundTempAtTimeInSeconds(*state, 0.0, 220 * Constant::rSecsInDay),
+                thisModel.getGroundTempAtTimeInMonths(*state, 0.0, 20),
+                1.0e-6);
 }
 
 TEST_F(EnergyPlusFixture, FiniteDiffGroundTempModel_GetWeather_NoWeather)

@@ -82,6 +82,16 @@ TEST_F(EnergyPlusFixture, KusudaAchenbachGroundTempModelTest1)
 
     EXPECT_NEAR(10.15, thisModel->getGroundTempAtTimeInMonths(*state, 0.0, 1), 0.01); // January
     EXPECT_NEAR(19.75, thisModel->getGroundTempAtTimeInMonths(*state, 0.0, 6), 0.01); // June
+
+    // Multi-year simulations: times past the first year wrap onto the same day of the year
+    Real64 constexpr secsInYear = 365 * Constant::rSecsInDay;
+    for (Real64 const dayOfYear : {10.25, 182.6, 300.75}) {
+        Real64 const firstYearTemp = thisModel->getGroundTempAtTimeInSeconds(*state, 2.0, dayOfYear * Constant::rSecsInDay);
+        for (int year = 1; year <= 3; ++year) {
+            Real64 const laterTime = dayOfYear * Constant::rSecsInDay + year * secsInYear;
+            EXPECT_NEAR(firstYearTemp, thisModel->getGroundTempAtTimeInSeconds(*state, 2.0, laterTime), 1.0e-6);
+        }
+    }
 }
 
 TEST_F(EnergyPlusFixture, KusudaAchenbachGroundTempModelTest2) // lNumericFieldBlanks not working correctly for this test
