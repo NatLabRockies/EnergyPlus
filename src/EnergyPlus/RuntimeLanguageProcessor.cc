@@ -104,19 +104,19 @@ void InitializeRuntimeLanguage(EnergyPlusData &state, EMSManager::EMSCallFrom iC
     Real64 tmpCurrentTime(0.0);
     Real64 tmpHours(0.0);
     Real64 tmpCurEnvirNum(0.0);
-    Array1D_int datevalues(8);
-    // value(1)   Current year
-    // value(2)   Current month
-    // value(3)   Current day
-    // value(4)   Time difference with respect to UTC in minutes (0-59)
-    // value(5)   Hour of the day (0-23)
-    // value(6)   Minutes (0-59)
-    // value(7)   Seconds (0-59)
-    // value(8)   Milliseconds (0-999)
 
     if (state.dataRuntimeLangProcessor->InitializeOnce) {
 
         std::string datestring; // supposedly returns blank when no date available.
+        Array1D_int datevalues(8);
+        // value(1)   Current year
+        // value(2)   Current month
+        // value(3)   Current day
+        // value(4)   Time difference with respect to UTC in minutes (0-59)
+        // value(5)   Hour of the day (0-23)
+        // value(6)   Minutes (0-59)
+        // value(7)   Seconds (0-59)
+        // value(8)   Milliseconds (0-999)
 
         state.dataRuntimeLang->emsVarBuiltInStart = state.dataRuntimeLang->NumErlVariables + 1;
 
@@ -995,7 +995,8 @@ static std::string describeErlError(EnergyPlusData const &state, ErlValueType co
                        std::string_view(value.Error));
 }
 
-void WriteTrace(EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
+void writeTraceOutput(
+    EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
 {
 
     // SUBROUTINE INFORMATION:
@@ -1015,15 +1016,6 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
     // Locals
     // SUBROUTINE ARGUMENT DEFINITIONS:
 
-    // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-    int LineNum;
-    std::string NameString;
-    std::string LineNumString;
-    std::string LineString;
-    std::string cValueString;
-    std::string TimeString;
-    std::string OccurrenceTimingInfo;
-
     if ((!state.dataRuntimeLang->OutputFullEMSTrace) && (!state.dataRuntimeLang->OutputEMSErrors) && (!seriousErrorFound)) {
         return;
     }
@@ -1041,6 +1033,15 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
         state.dataRuntimeLangProcessor->WriteTraceMyOneTimeFlag = true;
     }
     // if have not return'd yet then write out full trace
+
+    // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
+    int LineNum;
+    std::string NameString;
+    std::string LineNumString;
+    std::string LineString;
+    std::string cValueString;
+    std::string TimeString;
+    std::string OccurrenceTimingInfo;
 
     NameString = state.dataRuntimeLang->ErlStack(StackNum).Name;
     LineNum = state.dataRuntimeLang->ErlStack(StackNum).Instruction(InstructionNum).LineNum;
@@ -1084,6 +1085,14 @@ void WriteTrace(EnergyPlusData &state, int const StackNum, int const Instruction
         ShowContinueError(state, std::format("Error message: {}", cValueString));
         ShowContinueErrorTimeStamp(state, "");
         ShowFatalError(state, "Previous EMS error caused program termination.");
+    }
+}
+
+void WriteTrace(EnergyPlusData &state, int const StackNum, int const InstructionNum, ErlValueType const &ReturnValue, bool const seriousErrorFound)
+{
+    // Called after every Erl instruction, so keep the common nothing-to-write case cheap (small enough to inline)
+    if (state.dataRuntimeLang->OutputFullEMSTrace || state.dataRuntimeLang->OutputEMSErrors || seriousErrorFound) {
+        writeTraceOutput(state, StackNum, InstructionNum, ReturnValue, seriousErrorFound);
     }
 }
 
@@ -3819,31 +3828,6 @@ void ReportRuntimeLanguage(EnergyPlusData &state)
             state.dataRuntimeLangProcessor->RuntimeReportVar(RuntimeReportVarNum).Value = 0.0;
         }
     }
-}
-
-ErlValueType SetErlValueNumber(Real64 const Number, ObjexxFCL::Optional<ErlValueType const> OrigValue)
-{
-    // FUNCTION INFORMATION:
-    //       AUTHOR         P. Ellis
-    //       DATE WRITTEN   unknown
-
-    ErlValueType newValue;
-
-    if (present(OrigValue)) { // Preserve metadata such as the trend variable index.
-        newValue = OrigValue;
-        if (newValue.Type == Value::Error) {
-            newValue.Type = Value::Number;
-            newValue.Error.clear();
-            newValue.errorSource = {};
-        }
-        newValue.Number = Number;
-    } else {
-        newValue.Type = Value::Number;
-        newValue.Number = Number;
-    }
-
-    newValue.initialized = true;
-    return newValue;
 }
 
 std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value)

@@ -74,6 +74,7 @@
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HVACStandAloneERV.hh>
 #include <EnergyPlus/HVACVariableRefrigerantFlow.hh>
+#include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HybridUnitaryAirConditioners.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
@@ -605,6 +606,107 @@ TEST_F(EnergyPlusFixture, RoomAirInternalGains_InternalHeatGains_Check)
                           "   **   ~~~   ** Internal gain did not match correctly"});
 
     EXPECT_TRUE(compare_err_stream(error_string, true));
+}
+
+TEST_F(EnergyPlusFixture, RoomAirflowNetwork_MissingInternalGainsList)
+{
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "  Server Room;              !- Name",
+
+        "RoomAirSettings:AirflowNetwork,",
+        "  Server Room Air,          !- Name",
+        "  Server Room,              !- Zone Name",
+        "  Rack Node,                !- Control Point Node Name",
+        "  Rack Node,                !- Node 1 Name",
+        "  Plate Node;               !- Node 2 Name",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Rack Node,                !- Name",
+        "  Server Room,              !- Zone Name",
+        "  0.5;                      !- Fraction of Zone Air Volume",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Plate Node,               !- Name",
+        "  Server Room,              !- Zone Name",
+        "  0.5,                      !- Fraction of Zone Air Volume",
+        "  ,                         !- Adjacent Surface List Name",
+        "  Missing Gains;            !- Internal Gains Name",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    state->dataRoomAir->AirModel.allocate(1);
+    state->dataRoomAir->AirModel(1).AirModel = RoomAir::RoomAirModel::AirflowNetwork;
+
+    RoomAir::GetRoomAirflowNetworkData(*state, errorsFound);
+    EXPECT_TRUE(errorsFound);
+    EXPECT_TRUE(compare_err_stream(delimited_string({
+        "   ** Severe  ** GetRoomAirflowNetworkData: RoomAir:Node:AirflowNetwork = PLATE NODE",
+        "   **   ~~~   ** RoomAir:Node:AirflowNetwork:InternalGains Name = MISSING GAINS, item not found.",
+    })));
+}
+
+TEST_F(EnergyPlusFixture, RoomAirflowNetwork_UnassignedLiquidCooledITEGains)
+{
+    using DataHeatBalance::IntGainType;
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Zone,",
+        "  Server Room;              !- Name",
+        "Space,",
+        "  East,                     !- Name",
+        "  Server Room;              !- Zone Name",
+        "Space,",
+        "  West,                     !- Name",
+        "  Server Room;              !- Zone Name",
+
+        "RoomAirSettings:AirflowNetwork,",
+        "  Server Room Air,          !- Name",
+        "  Server Room,              !- Zone Name",
+        "  Server Node,              !- Control Point Node Name",
+        "  Server Node;              !- Node 1 Name",
+
+        "RoomAir:Node:AirflowNetwork,",
+        "  Server Node,              !- Name",
+        "  Server Room,              !- Zone Name",
+        "  1.0,                      !- Fraction of Zone Air Volume",
+        "  ,                         !- Adjacent Surface List Name",
+        "  Server Gains;             !- Internal Gains Name",
+
+        "RoomAir:Node:AirflowNetwork:InternalGains,",
+        "  Server Gains,             !- Name",
+        "  Coil:Cooling:ITE:ColdPlate,  !- Internal Gain Object 1 Type",
+        "  Plate B,                  !- Internal Gain Object 1 Name",
+        "  1.0;                      !- Fraction of Gains to Node 1",
+    })));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    DataHeatBalance::AllocateIntGains(*state);
+    for (int spaceNum : state->dataHeatBal->Zone(1).spaceIndexes) {
+        SetupSpaceInternalGain(*state, spaceNum, 0.5, "Rack", IntGainType::ElectricEquipmentITELiquidCooled);
+        SetupSpaceInternalGain(*state, spaceNum, 0.5, "Plate A", IntGainType::CoilCoolingITEColdPlate);
+    }
+    SetupSpaceInternalGain(*state, 1, 1.0, "Plate B", IntGainType::CoilCoolingITEColdPlate);
+    state->dataRoomAir->AirModel.allocate(1);
+    state->dataRoomAir->AirModel(1).AirModel = RoomAir::RoomAirModel::AirflowNetwork;
+
+    RoomAir::GetRoomAirflowNetworkData(*state, errorsFound);
+    EXPECT_TRUE(errorsFound);
+    EXPECT_TRUE(compare_err_stream(delimited_string({
+        "   ** Severe  ** GetRoomAirflowNetworkData: Invalid, internal gain fractions do not sum to 1.0",
+        "   **   ~~~   ** Assign ElectricEquipment:ITE:LiquidCooled=\"RACK\" to one or more RoomAir:Node:AirflowNetwork:InternalGains lists in "
+        "Zone=\"SERVER ROOM\" with fractions totaling 1.0.",
+        "   **   ~~~   ** The sum of fractions entered = 0.000",
+        "   ** Severe  ** GetRoomAirflowNetworkData: Invalid, internal gain fractions do not sum to 1.0",
+        "   **   ~~~   ** Assign Coil:Cooling:ITE:ColdPlate=\"PLATE A\" to one or more RoomAir:Node:AirflowNetwork:InternalGains lists in "
+        "Zone=\"SERVER ROOM\" with fractions totaling 1.0.",
+        "   **   ~~~   ** The sum of fractions entered = 0.000",
+    })));
 }
 
 TEST_F(EnergyPlusFixture, RoomAirflowNetwork_CheckEquipName_Test)

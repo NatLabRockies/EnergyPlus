@@ -352,7 +352,7 @@ namespace DataRuntimeLanguage {
     };
 
     // Erl values are copied constantly by the interpreter and their error message is almost always empty,
-    // so this string skips the copy when both sides are empty.
+    // so this string skips the copy or move when both sides are empty.
     struct ErlErrorString : std::string
     {
         using std::string::string;
@@ -381,7 +381,13 @@ namespace DataRuntimeLanguage {
             return *this;
         }
 
-        ErlErrorString &operator=(ErlErrorString &&) noexcept = default;
+        ErlErrorString &operator=(ErlErrorString &&other) noexcept
+        {
+            if (!empty() || !other.empty()) {
+                std::string::operator=(std::move(other));
+            }
+            return *this;
+        }
     };
 
     struct ErlErrorSource
