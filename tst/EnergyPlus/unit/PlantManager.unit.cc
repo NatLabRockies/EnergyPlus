@@ -627,9 +627,13 @@ namespace PlantManager {
         EXPECT_EQ(ctrlType, DataPlant::CtrlType::HeatingOp);
         ctrlType = DataPlant::PlantEquipmentCtrlType[static_cast<int>(DataPlant::PlantEquipmentType::PurchSteam)];
         EXPECT_EQ(ctrlType, DataPlant::CtrlType::HeatingOp);
-        // Check that last slot is initialized
+        ctrlType = DataPlant::PlantEquipmentCtrlType[static_cast<int>(DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate)];
+        EXPECT_EQ(ctrlType, DataPlant::CtrlType::Invalid);
+        ctrlType = DataPlant::PlantEquipmentCtrlType[static_cast<int>(DataPlant::PlantEquipmentType::IceRink_Indoor)];
+        EXPECT_EQ(ctrlType, DataPlant::CtrlType::Invalid);
+        // Check that last slot is initialized (a missing element would be CtrlType::HeatingOp, the enumerator with value 0)
         ctrlType = DataPlant::PlantEquipmentCtrlType[static_cast<int>(DataPlant::PlantEquipmentType::Num) - 1];
-        EXPECT_EQ(ctrlType, DataPlant::CtrlType::HeatingOp);
+        EXPECT_EQ(ctrlType, DataPlant::CtrlType::Invalid);
 
         // Check random other types
         ctrlType = DataPlant::PlantEquipmentCtrlType[static_cast<int>(DataPlant::PlantEquipmentType::FluidCooler_SingleSpd)];

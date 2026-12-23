@@ -172,6 +172,7 @@ EnergyPlusData::EnergyPlusData()
     this->dataHysteresisPhaseChange = std::make_unique<HysteresisPhaseChangeData>();
     this->dataICEngElectGen = std::make_unique<ICEngineElectricGeneratorData>();
     this->dataIndoorGreen = std::make_unique<IndoorGreenData>();
+    this->dataIndoorIceRink = std::make_unique<IndoorIceRinkData>();
     this->dataInputProcessing = std::make_unique<DataInputProcessing>();
     this->dataIPShortCut = std::make_unique<IPShortCutsData>();
     this->dataIceThermalStorage = std::make_unique<IceThermalStorageData>();
@@ -435,6 +436,7 @@ void EnergyPlusData::clear_state()
     this->dataIPShortCut->clear_state();
     this->dataIceThermalStorage->clear_state();
     this->dataIndoorGreen->clear_state();
+    this->dataIndoorIceRink->clear_state();
     this->dataInputProcessing->clear_state();
     this->dataIntegratedHP->clear_state();
     this->dataInternalHeatGains->clear_state();
@@ -713,6 +715,7 @@ void EnergyPlusData::init_constant_state(EnergyPlusData &state)
     this->dataIPShortCut->init_constant_state(state);
     this->dataIceThermalStorage->init_constant_state(state);
     this->dataIndoorGreen->init_constant_state(state);
+    this->dataIndoorIceRink->init_constant_state(state);
     this->dataInputProcessing->init_constant_state(state);
     this->dataIntegratedHP->init_constant_state(state);
     this->dataInternalHeatGains->init_constant_state(state);
@@ -979,6 +982,7 @@ void EnergyPlusData::init_state(EnergyPlusData &state)
     this->dataIPShortCut->init_state(state);
     this->dataIceThermalStorage->init_state(state);
     this->dataIndoorGreen->init_state(state);
+    this->dataIndoorIceRink->init_state(state);
     this->dataInputProcessing->init_state(state);
     this->dataIntegratedHP->init_state(state);
     this->dataInternalHeatGains->init_state(state);

@@ -106,6 +106,7 @@
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
 #include <EnergyPlus/HighTempRadiantSystem.hh>
+#include <EnergyPlus/IndoorIceRink.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/LowTempRadiantSystem.hh>
@@ -676,6 +677,10 @@ void InitSurfaceHeatBalance(EnergyPlusData &state)
             } // ...end of Zone Surf loop
         }
     } // ...end of Zone loop
+
+    if (state.dataHeatBal->AnyInternalHeatSourceInInput) {
+        IndoorIceRink::InitIceRinkHeatFluxes(state);
+    }
 
     for (int surfNum : state.dataSurface->allGetsRadiantHeatSurfaceList) {
         auto &thisSurfQRadFromHVAC = state.dataHeatBalFanSys->surfQRadFromHVAC(surfNum);
@@ -5470,6 +5475,8 @@ void UpdateFinalSurfaceHeatBalance(EnergyPlusData &state)
     ElectricBaseboardRadiator::UpdateBBElecRadSourceValAvg(state, ElecBaseboardSysOn);
     CoolingPanelSimple::UpdateCoolingPanelSourceValAvg(state, CoolingPanelSysOn);
     SwimmingPool::UpdatePoolSourceValAvg(state, SwimmingPoolOn);
+    // True if an indoor ice rink is present.  Called after UpdateRadSysSourceValAvg, which resets the source of all surfaces
+    bool const IceRinkOn = IndoorIceRink::UpdateIceRinkSourceValAvg(state);
 
     // A radiant source can be non-zero during an HVAC trial calculation and resolve to zero after plant flow constraints are applied.
     // In that case, all of the system-on flags above are false, but the last surface heat balance still contains the trial source.
@@ -5488,7 +5495,7 @@ void UpdateFinalSurfaceHeatBalance(EnergyPlusData &state)
     state.dataHVACGlobal->PVSurfaceHeatBalanceResimFlag = false;
 
     if (LowTempRadSysOn || HighTempRadSysOn || HWBaseboardSysOn || SteamBaseboardSysOn || ElecBaseboardSysOn || CoolingPanelSysOn || SwimmingPoolOn ||
-        radiantSourceChanged || PVSurfaceHeatBalanceResim) {
+        IceRinkOn || radiantSourceChanged || PVSurfaceHeatBalanceResim) {
         // Solve the zone heat balance 'Detailed' solution
         // Call the outside and inside surface heat balances
         CalcHeatBalanceOutsideSurf(state);
@@ -8123,6 +8130,7 @@ void CalcHeatBalanceInsideSurf(EnergyPlusData &state,
         // Cannot use CalcHeatBalanceInsideSurf2CTFOnly because resimulated zone includes adjacent interzone surfaces
         CalcHeatBalanceInsideSurf2(state, zoneHTSurfList, zoneIZSurfList, zoneHTNonWindowSurfList, zoneHTWindowSurfList, ZoneToResimulate);
     }
+    IndoorIceRink::AddIceRinkVaporTransfer(state);
     CalculateZoneMRT(state, ZoneToResimulate); // Update here so that the proper value of MRT is available to radiant systems
     UpdateIntermediateSurfaceHeatBalanceResults(state, ZoneToResimulate);
 }

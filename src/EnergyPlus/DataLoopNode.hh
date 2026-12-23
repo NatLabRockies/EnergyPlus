@@ -321,6 +321,7 @@ namespace Node {
         HeatPumpWaterToWaterParameterEstimationHeating,
         HumidifierSteamElectric,
         HumidifierSteamGas,
+        IceRinkIndoor,
         Lights,
         LoadProfilePlant,
         OutdoorAirMixer,

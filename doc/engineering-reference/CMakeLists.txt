@@ -108,6 +108,7 @@ set(INCLUDED_TEX
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-002/air-system-humidifiers.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003/zone-internal-gains.tex
+    ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003/indoor-ice-rink.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003/indoor-swimming-pool.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003/pipes.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference-003/pumps.tex

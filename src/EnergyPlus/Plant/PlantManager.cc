@@ -92,6 +92,7 @@
 #include <EnergyPlus/HeatPumpWaterToWaterSimple.hh>
 #include <EnergyPlus/ICEngineElectricGenerator.hh>
 #include <EnergyPlus/IceThermalStorage.hh>
+#include <EnergyPlus/IndoorIceRink.hh>
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/LiquidCooledITEPlantComponents.hh>
 #include <EnergyPlus/MicroCHPElectricGenerator.hh>
@@ -1369,6 +1370,20 @@ void GetPlantInput(EnergyPlusData &state)
                     case PlantEquipmentType::SwimmingPool_Indoor: {
                         this_comp.CurOpSchemeType = OpScheme::Demand;
                         this_comp.compPtr = SwimmingPool::SwimmingPoolData::factory(state, CompNames(CompNum));
+                        break;
+                    }
+                    case PlantEquipmentType::IceRink_Indoor: {
+                        if (LoopSideNum == LoopSideLocation::Supply) {
+                            ShowSevereError(state,
+                                            std::format("IceRink:Indoor=\"{}\" is on supply-side Branch=\"{}\" of loop=\"{}\". "
+                                                        "Place the ice rink on a demand-side branch.",
+                                                        CompNames(CompNum),
+                                                        branch.Name,
+                                                        plantLoop.Name));
+                            ErrorsFound = true;
+                        }
+                        this_comp.CurOpSchemeType = OpScheme::Demand;
+                        this_comp.compPtr = IndoorIceRink::IceRinkData::factory(state, CompNames(CompNum), this_comp.location);
                         break;
                     }
                     case PlantEquipmentType::PackagedTESCoolingCoil:
@@ -3155,7 +3170,8 @@ void CheckPlantOnAbort(EnergyPlusData &state)
                         case DataPlant::PlantEquipmentType::CoilSteamAirHeating:
                         case DataPlant::PlantEquipmentType::SolarCollectorFlatPlate:
                         case DataPlant::PlantEquipmentType::PlantLoadProfile:
-                        case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate: {
+                        case DataPlant::PlantEquipmentType::CoilCoolingITEColdPlate:
+                        case DataPlant::PlantEquipmentType::IceRink_Indoor: {
                             ShouldBeACTIVE = true;
                         } break;
                         default: {
@@ -4477,6 +4493,11 @@ void SetupBranchControlTypes(EnergyPlusData &state)
                         this_component.HowLoadServed = DataPlant::HowMet::PassiveCap;
                     } break;
                     case DataPlant::PlantEquipmentType::PlantLoadProfile: { //            = 45  ! demand side component
+                        this_component.FlowCtrl = DataBranchAirLoopPlant::ControlType::Active;
+                        this_component.FlowPriority = DataPlant::LoopFlowStatus::NeedyAndTurnsLoopOn;
+                        this_component.HowLoadServed = DataPlant::HowMet::NoneDemand;
+                    } break;
+                    case DataPlant::PlantEquipmentType::IceRink_Indoor: {
                         this_component.FlowCtrl = DataBranchAirLoopPlant::ControlType::Active;
                         this_component.FlowPriority = DataPlant::LoopFlowStatus::NeedyAndTurnsLoopOn;
                         this_component.HowLoadServed = DataPlant::HowMet::NoneDemand;
