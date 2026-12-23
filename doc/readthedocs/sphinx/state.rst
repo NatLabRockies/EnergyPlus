@@ -31,7 +31,7 @@ Python plugin override methods also accept a state instance argument so that API
 State really is just a small payload that needs to be properly passed around through the API.
 
 
-.. automodule:: state
+.. automodule:: energyplus.state
     :members:
     :undoc-members:
     :show-inheritance:
