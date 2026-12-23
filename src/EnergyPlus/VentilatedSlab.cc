@@ -1027,7 +1027,6 @@ namespace VentilatedSlab {
                                                                           Node::CompFluidStream::Primary,
                                                                           Node::ObjectIsParent);
                     }
-                    ventSlab.HotControlOffset = 0.001;
 
                     if (ventSlab.heatCoilType == HVAC::CoilType::HeatingWater) {
                         ventSlab.MaxVolHotWaterFlow = GetWaterCoilMaxFlowRate(state, "Coil:Heating:Water", ventSlab.heatingCoilName, ErrorsFound);
@@ -1141,8 +1140,6 @@ namespace VentilatedSlab {
                             std::format("{}=\"{}\" invalid {} is blank and must be entered.", CurrentModuleObject, ventSlab.Name, cAlphaFields(32)));
                         ErrorsFound = true;
                     }
-
-                    ventSlab.ColdControlOffset = 0.001;
 
                     if (ventSlab.coolCoilType == HVAC::CoilType::CoolingWater) {
                         ventSlab.MaxVolColdWaterFlow = GetWaterCoilMaxFlowRate(state, "Coil:Cooling:Water", ventSlab.coolingCoilName, ErrorsFound);
@@ -1522,7 +1519,6 @@ namespace VentilatedSlab {
 
             if (state.dataVentilatedSlab->NumOfVentSlabs > 0) {
                 for (auto &e : state.dataVentilatedSlab->VentSlab) {
-                    e.ZeroVentSlabSourceSumHATsurf = 0.0;
                     e.RadHeatingPower = 0.0;
                     e.RadHeatingEnergy = 0.0;
                     e.RadCoolingPower = 0.0;
@@ -1642,10 +1638,7 @@ namespace VentilatedSlab {
             state.dataLoopNodes->Node(OutsideAirNode).Press = state.dataEnvrn->OutBaroPress;
 
             // The first pass through in a particular time step
-            int ZoneNum = ventSlab.ZonePtr;
-            ventSlab.ZeroVentSlabSourceSumHATsurf =
-                state.dataHeatBal->Zone(ZoneNum).sumHATsurf(state); // Set this to figure what part of the load the radiant system meets
-            ventSlab.QRadSysSrcAvg = 0.0;                           // Initialize this variable to zero (radiant system defaults to off)
+            ventSlab.QRadSysSrcAvg = 0.0;      // Initialize this variable to zero (radiant system defaults to off)
             ventSlab.LastQRadSysSrc = 0.0;     // At the start of a time step, reset to zero so average calculation can begin again
             ventSlab.LastSysTimeElapsed = 0.0; // At the start of a time step, reset to zero so average calculation can begin again
             ventSlab.LastTimeStepSys = 0.0;    // At the start of a time step, reset to zero so average calculation can begin again
