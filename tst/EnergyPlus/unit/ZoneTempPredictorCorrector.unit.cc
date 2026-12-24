@@ -2462,6 +2462,149 @@ TEST_F(EnergyPlusFixture, GetZoneAirSetPoints_ITEApproachTempNoWarningForInactiv
     EXPECT_FALSE(compare_err_stream_substring("The zone cooling setpoint is ignored for this zone", true, false));
 }
 
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_solveAirTemp)
+{
+    // The zone air temperature solution should satisfy the zone air heat balance for each zone air solution algorithm
+    ZoneTempPredictorCorrector::ZoneHeatBalanceData zoneHB;
+    zoneHB.AirPowerCap = 500.0;
+    zoneHB.ZTM = {24.0, 23.5, 23.0, 0.0};
+    zoneHB.T1 = 24.0;
+    zoneHB.ZT = 22.0;
+    Real64 const tempDepCoef = 300.0;
+    Real64 const tempIndCoef = 7000.0;
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+    Real64 T = zoneHB.solveAirTemp(*state, tempDepCoef, tempIndCoef);
+    EXPECT_NEAR(zoneHB.AirPowerCap * ((11.0 / 6.0) * T - 3.0 * zoneHB.ZTM[0] + 1.5 * zoneHB.ZTM[1] - zoneHB.ZTM[2] / 3.0),
+                tempIndCoef - tempDepCoef * T,
+                1.0e-8);
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::AnalyticalSolution;
+    T = zoneHB.solveAirTemp(*state, tempDepCoef, tempIndCoef);
+    Real64 const steadyStateTemp = tempIndCoef / tempDepCoef;
+    EXPECT_NEAR(steadyStateTemp + (zoneHB.T1 - steadyStateTemp) * std::exp(-tempDepCoef / zoneHB.AirPowerCap), T, 1.0e-10);
+    EXPECT_NEAR(zoneHB.T1 + tempIndCoef / zoneHB.AirPowerCap, zoneHB.solveAirTemp(*state, 0.0, tempIndCoef), 1.0e-10);
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::EulerMethod;
+    T = zoneHB.solveAirTemp(*state, tempDepCoef, tempIndCoef);
+    EXPECT_NEAR(zoneHB.AirPowerCap * (T - zoneHB.T1), tempIndCoef - tempDepCoef * T, 1.0e-8);
+}
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcMoistLoadToSetPoint)
+{
+    // Adding the moisture load to the moisture balance should result in the setpoint humidity ratio at the end of the time step (the
+    // corrector's solution) for each zone air solution algorithm
+    ZoneTempPredictorCorrector::ZoneHeatBalanceData zoneHB;
+    zoneHB.MoistDepCoef = 0.03;
+    zoneHB.MoistIndCoef = 0.0006;
+    zoneHB.AirMoistCap = 0.15;
+    zoneHB.WPrevZoneTSTemp = {0.0100, 0.0098, 0.0097, 0.0};
+    zoneHB.W1 = 0.0100;
+    Real64 const humRatSetPoint = 0.0093;
+    Real64 const A = zoneHB.MoistDepCoef;
+    Real64 const C = zoneHB.AirMoistCap;
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+    Real64 load = zoneHB.calcMoistLoadToSetPoint(*state, humRatSetPoint);
+    EXPECT_LT(load, 0.0); // dehumidification
+    Real64 B = zoneHB.MoistIndCoef + load;
+    EXPECT_NEAR(humRatSetPoint,
+                (B + C * (3.0 * zoneHB.WPrevZoneTSTemp[0] - 1.5 * zoneHB.WPrevZoneTSTemp[1] + zoneHB.WPrevZoneTSTemp[2] / 3.0)) /
+                    ((11.0 / 6.0) * C + A),
+                1.0e-12);
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::AnalyticalSolution;
+    load = zoneHB.calcMoistLoadToSetPoint(*state, humRatSetPoint);
+    EXPECT_LT(load, 0.0);
+    B = zoneHB.MoistIndCoef + load;
+    EXPECT_NEAR(humRatSetPoint, (zoneHB.W1 - B / A) * std::exp(-A / C) + B / A, 1.0e-12);
+
+    zoneHB.MoistDepCoef = 0.0;
+    load = zoneHB.calcMoistLoadToSetPoint(*state, humRatSetPoint);
+    EXPECT_LT(load, 0.0);
+    B = zoneHB.MoistIndCoef + load;
+    EXPECT_NEAR(humRatSetPoint, zoneHB.W1 + B / C, 1.0e-12);
+    zoneHB.MoistDepCoef = A;
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::EulerMethod;
+    load = zoneHB.calcMoistLoadToSetPoint(*state, humRatSetPoint);
+    EXPECT_LT(load, 0.0);
+    B = zoneHB.MoistIndCoef + load;
+    EXPECT_NEAR(humRatSetPoint, (C * zoneHB.W1 + B) / (C + A), 1.0e-12);
+}
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcPredictedHumidityRatio_SavesRHSetPoint)
+{
+    // The predictor saves the dehumidifying relative humidity setpoint and moisture balance coefficients so that ZoneHVAC:Dehumidifier:DX can
+    // re-evaluate the relative humidity setpoint at the end-of-time-step air temperature
+    state->init_state(*state);
+
+    int constexpr zoneNum = 1;
+    state->dataGlobal->NumOfZones = 1;
+    state->dataHeatBal->Zone.allocate(1);
+    auto &zone = state->dataHeatBal->Zone(zoneNum);
+    zone.Name = "ZONE 1";
+    zone.Volume = 400.0;
+    zone.humidityControlZoneIndex = 1;
+
+    state->dataZoneCtrls->NumHumidityControlZones = 1;
+    state->dataZoneCtrls->HumidityControlZone.allocate(1);
+    auto &humidistat = state->dataZoneCtrls->HumidityControlZone(1);
+    humidistat.ControlName = "HUMIDISTAT 1";
+    humidistat.ActualZoneNum = zoneNum;
+    humidistat.humidityControlVariableType = HumidityCtrlVarType::RelativeHumidity;
+    humidistat.humidifyingSched = Sched::AddScheduleConstant(*state, "HUMIDIFYING SETPOINT", 30.0);
+    humidistat.dehumidifyingSched = Sched::AddScheduleConstant(*state, "DEHUMIDIFYING SETPOINT", 55.0);
+
+    state->dataZoneEnergyDemand->ZoneSysMoistureDemand.allocate(1);
+    state->dataHeatBalFanSys->SumLatentHTRadSys.allocate(1);
+    state->dataHeatBalFanSys->SumLatentHTRadSys(zoneNum) = 0.0;
+    state->dataHeatBalFanSys->SumLatentPool.allocate(1);
+    state->dataHeatBalFanSys->SumLatentPool(zoneNum) = 0.0;
+    state->dataRoomAir->AirModel.allocate(1);
+    state->dataRoomAir->AirModel(zoneNum).AirModel = RoomAirModel::Mixing;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataEnvrn->OutHumRat = 0.015;
+    state->dataHVACGlobal->TimeStepSysSec = Constant::rSecsInHour;
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    auto &zoneHB = state->dataZoneTempPredictorCorrector->zoneHeatBalance(zoneNum);
+    zoneHB.ZT = 24.0;
+    zoneHB.airHumRat = 0.0105;
+    zoneHB.WPrevZoneTSTemp = {0.0105, 0.0105, 0.0105, 0.0105};
+    zoneHB.latentGain = 100.0;
+    zoneHB.OAMFL = 0.02;
+
+    auto &moistDemand = state->dataZoneEnergyDemand->ZoneSysMoistureDemand(zoneNum);
+
+    zoneHB.calcPredictedHumidityRatio(*state, 0.0, zoneNum);
+    Real64 const setPointW = Psychrometrics::PsyWFnTdbRhPb(*state, 24.0, 0.55, 101325.0);
+    EXPECT_DOUBLE_EQ(55.0, zoneHB.dehumidSetPointRH);
+    EXPECT_NEAR(setPointW, zoneHB.dehumidSetPointW, 1.0e-12);
+    EXPECT_DOUBLE_EQ(1.0, zoneHB.dehumidSupplyFrac);
+    EXPECT_DOUBLE_EQ(0.02, zoneHB.MoistDepCoef);
+    Real64 const rhoAir = Psychrometrics::PsyRhoAirFnPbTdbW(*state, 101325.0, 24.0, 0.0105);
+    EXPECT_NEAR(rhoAir * zone.Volume / Constant::rSecsInHour, zoneHB.AirMoistCap, 1.0e-12);
+    Real64 const loadToDehumidSP = zoneHB.calcMoistLoadToSetPoint(*state, zoneHB.dehumidSetPointW);
+    EXPECT_LT(loadToDehumidSP, 0.0);
+    EXPECT_NEAR(loadToDehumidSP, moistDemand.OutputRequiredToDehumidifyingSP, 1.0e-12);
+
+    // Only a fraction of the system output reaches the control node with the RoomAirflowNetwork model
+    zoneHB.calcPredictedHumidityRatio(*state, 0.6, zoneNum);
+    EXPECT_DOUBLE_EQ(55.0, zoneHB.dehumidSetPointRH);
+    EXPECT_DOUBLE_EQ(0.6, zoneHB.dehumidSupplyFrac);
+    EXPECT_NEAR(loadToDehumidSP / 0.6, moistDemand.OutputRequiredToDehumidifyingSP, 1.0e-12);
+
+    // Dew-point setpoints don't depend on air temperature, so there is no relative humidity setpoint to re-evaluate
+    humidistat.humidityControlVariableType = HumidityCtrlVarType::DewPoint;
+    humidistat.humidifyingSched->currentVal = 5.0;
+    humidistat.dehumidifyingSched->currentVal = 14.0;
+    zoneHB.calcPredictedHumidityRatio(*state, 0.0, zoneNum);
+    EXPECT_DOUBLE_EQ(0.0, zoneHB.dehumidSetPointRH);
+    EXPECT_LT(moistDemand.OutputRequiredToDehumidifyingSP, 0.0);
+}
+
 #ifdef GET_OUT
 TEST_F(EnergyPlusFixture, FillPredefinedTableOnThermostatSchedules_MultipleControls)
 {
