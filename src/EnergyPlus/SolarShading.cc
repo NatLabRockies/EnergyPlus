@@ -7094,6 +7094,8 @@ void CalcInteriorSolarDistribution(EnergyPlusData &state)
         }
     }
 
+    // Clearing inside the loop would erase beam gains from earlier enclosures.
+    state.dataHeatBal->EnclSolDBIntWin = 0.0;
     for (int enclosureNum = 1; enclosureNum <= state.dataViewFactor->NumOfSolarEnclosures; ++enclosureNum) {
         // Solar entering a zone as beam or diffuse radiation, originating as beam solar incident on exterior windows)/(Beam normal solar) [W/(W/m2)]
         Real64 BTOTZone = 0.0;
@@ -7101,7 +7103,6 @@ void CalcInteriorSolarDistribution(EnergyPlusData &state)
         Real64 BABSZone = 0.0;
         state.dataHeatBal->EnclSolDB(enclosureNum) = 0.0;
         state.dataHeatBal->EnclSolDBSSG(enclosureNum) = 0.0;
-        state.dataHeatBal->EnclSolDBIntWin(enclosureNum) = 0.0;
         // Loop over exterior surfaces in this zone
         auto &thisEnclosure = state.dataViewFactor->EnclSolInfo(enclosureNum);
         // delete values from previous timestep
