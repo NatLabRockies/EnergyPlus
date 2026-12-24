@@ -3182,7 +3182,8 @@ namespace SurfaceGeometry {
         // Set Zone and Space Surface First/Last Pointers
         // Space surface lists have been built earlier in createSpaceSurfaceLists
         for (int ZoneNum = 1; ZoneNum <= state.dataGlobal->NumOfZones; ++ZoneNum) {
-            for (int spaceNum : state.dataHeatBal->Zone(ZoneNum).spaceIndexes) {
+            auto &thisZone = state.dataHeatBal->Zone(ZoneNum);
+            for (int spaceNum : thisZone.spaceIndexes) {
                 auto &thisSpace = state.dataHeatBal->space(spaceNum);
                 for (int SurfNum : thisSpace.surfaces) {
                     auto &surf = state.dataSurface->Surface(SurfNum);
@@ -3190,6 +3191,10 @@ namespace SurfaceGeometry {
                         thisSpace.AllSurfaceFirst = SurfNum;
                     }
                     thisSpace.AllSurfaceLast = SurfNum;
+                    if (thisZone.AllSurfaceFirst == 0) {
+                        thisZone.AllSurfaceFirst = SurfNum;
+                    }
+                    thisZone.AllSurfaceLast = SurfNum;
 
                     if (surf.IsAirBoundarySurf) {
                         surf.HeatTransSurf = false;
@@ -3222,10 +3227,7 @@ namespace SurfaceGeometry {
                         thisSpace.OpaqOrWinSurfaceLast = SurfNum;
                     }
                 }
-                state.dataHeatBal->Zone(ZoneNum).AllSurfaceLast = thisSpace.AllSurfaceLast;
             }
-            int firstSpaceNum = state.dataHeatBal->Zone(ZoneNum).spaceIndexes(1);
-            state.dataHeatBal->Zone(ZoneNum).AllSurfaceFirst = state.dataHeatBal->space(firstSpaceNum).AllSurfaceFirst;
         }
     }
 
