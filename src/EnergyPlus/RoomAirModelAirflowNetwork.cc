@@ -1147,14 +1147,6 @@ namespace RoomAir {
         // PURPOSE OF THIS SUBROUTINE:
         // Sum system sensible loads used at the next time step
 
-        // USE STATEMENTS:
-        using ZoneDehumidifier::SimZoneDehumidifier;
-
-        // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-        Real64 LatOutputProvided;
-
-        // TODO
-
         auto &afnZoneInfo = state.dataRoomAir->AFNZoneInfo(zoneNum);
 
         // SysDepZoneLoads saved to be added to zone heat balance next
@@ -1164,7 +1156,12 @@ namespace RoomAir {
             for (auto &afnHVAC : afnNode.HVAC) {
                 if (afnHVAC.zoneEquipType == DataZoneEquipment::ZoneEquipType::DehumidifierDX) {
                     if (SysOutputProvided == 0.0) {
-                        SimZoneDehumidifier(state, afnHVAC.Name, zoneNum, false, SysOutputProvided, LatOutputProvided, afnHVAC.CompIndex);
+                        // Use the sensible output from the zone equipment simulation; simulating the dehumidifier again here would not
+                        // necessarily reproduce it (e.g., its relative humidity setpoint adjustment depends on the zone equipment sequence)
+                        if (afnHVAC.CompIndex == 0) {
+                            afnHVAC.CompIndex = ZoneDehumidifier::getZoneDehumidifierIndex(state, afnHVAC.Name);
+                        }
+                        SysOutputProvided = state.dataZoneDehumidifier->ZoneDehumid(afnHVAC.CompIndex).SensHeatingRate;
                     }
                     if (SysOutputProvided > 0.0) {
                         break;

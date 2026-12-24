@@ -216,6 +216,7 @@ namespace ZoneTempPredictorCorrector {
         // end-of-time-step air temperature (dehumidSetPointRH is zero otherwise)
         Real64 dehumidSetPointRH = 0.0; // Dehumidifying relative humidity setpoint [%]
         Real64 dehumidSetPointW = 0.0;  // Dehumidifying humidity ratio setpoint used by the predictor [kgWater/kgDryAir]
+        Real64 dehumidSupplyFrac = 1.0; // Fraction of zone equipment output reaching the controlled air (RoomAirflowNetwork control node) [-]
 
         virtual ~ZoneSpaceHeatBalanceData() = default;
 

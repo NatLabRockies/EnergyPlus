@@ -3797,10 +3797,10 @@ void ZoneSpaceHeatBalanceData::calcPredictedHumidityRatio(EnergyPlusData &state,
         // The relative humidity setpoint was converted to a humidity ratio setpoint at the previous time step's air temperature, but
         // the zone relative humidity is evaluated at the end of the time step. Save what ZoneHVAC:Dehumidifier:DX needs to re-evaluate
         // the setpoint once the sensible output of the other zone equipment is known.
-        if (rhSetPoints &&
-            (!state.dataRoomAir->anyNonMixingRoomAirModel || state.dataRoomAir->AirModel(zoneNum).AirModel == RoomAir::RoomAirModel::Mixing)) {
+        if (rhSetPoints) {
             this->dehumidSetPointRH = ZoneRHDehumidifyingSetPoint;
             this->dehumidSetPointW = WZoneSetPoint;
+            this->dehumidSupplyFrac = (RAFNFrac > 0.0) ? RAFNFrac : 1.0;
         }
 
         // The load is added to the TotalOutputRequired as in the Temperature Predictor.  There is also the remaining

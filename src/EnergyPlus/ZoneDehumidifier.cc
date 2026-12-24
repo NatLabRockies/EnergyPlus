@@ -55,7 +55,6 @@
 #include <EnergyPlus/DataContaminantBalance.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
-#include <EnergyPlus/DataHeatBalFanSys.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataWater.hh>
@@ -178,18 +177,21 @@ namespace ZoneDehumidifier {
         // the end-of-time-step air temperature implied by the sensible output of the other zone equipment. Since this dehumidifier's
         // sensible heat is added to the zone at the next time step, it can then meet the relative humidity setpoint.
         auto const &zoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ZoneNum);
-        Real64 const loadCorrFactor = state.dataHeatBalFanSys->LoadCorrectionFactor(ZoneNum);
         if (state.dataZoneDehumidifier->ZoneDehumid(ZoneDehumidNum).AdjustRHSetPoint && zoneHB.dehumidSetPointRH > 0.0 && zoneHB.AirPowerCap > 0.0 &&
-            zoneHB.AirMoistCap > 0.0 && loadCorrFactor > 0.0) {
+            zoneHB.AirMoistCap > 0.0) {
             auto const &energyDemand = state.dataZoneEnergyDemand->ZoneSysEnergyDemand(ZoneNum);
             Real64 const zoneMult = state.dataHeatBal->Zone(ZoneNum).Multiplier * state.dataHeatBal->Zone(ZoneNum).ListMultiplier;
-            Real64 const sysSensOutput =
-                (energyDemand.OutputRequiredToHeatingSP - energyDemand.UnadjRemainingOutputReqToHeatSP) / (zoneMult * loadCorrFactor);
-            Real64 const endTemp = zoneHB.solveAirTemp(state, zoneHB.TempDepCoef, zoneHB.TempIndCoef + sysSensOutput);
+            // Sensible output of the zone equipment simulated so far. For room air models with a load correction factor, it is applied
+            // to the mixed zone air as is; the lagged factor is not reliable enough to divide by (e.g., when a system turns on).
+            Real64 const sysSensOutput = (energyDemand.OutputRequiredToHeatingSP - energyDemand.UnadjRemainingOutputReqToHeatSP) / zoneMult;
+            // Only a fraction of the zone equipment output reaches the control node with the RoomAirflowNetwork model (as in the predictor)
+            Real64 const supplyFrac = zoneHB.dehumidSupplyFrac;
+            Real64 const endTemp = zoneHB.solveAirTemp(state, zoneHB.TempDepCoef, zoneHB.TempIndCoef + sysSensOutput * supplyFrac);
             Real64 const endSetPointW =
                 Psychrometrics::PsyWFnTdbRhPb(state, endTemp, zoneHB.dehumidSetPointRH / 100.0, state.dataEnvrn->OutBaroPress);
-            Real64 loadAdj =
-                zoneMult * (zoneHB.calcMoistLoadToSetPoint(state, endSetPointW) - zoneHB.calcMoistLoadToSetPoint(state, zoneHB.dehumidSetPointW));
+            Real64 loadAdj = zoneMult *
+                             (zoneHB.calcMoistLoadToSetPoint(state, endSetPointW) - zoneHB.calcMoistLoadToSetPoint(state, zoneHB.dehumidSetPointW)) /
+                             supplyFrac;
             if (moistDemand.UnadjRemainingOutputReqToDehumidSP != 0.0) { // apply any sequential load fraction
                 loadAdj *= max(0.0, min(1.0, QZnDehumidReq / moistDemand.UnadjRemainingOutputReqToDehumidSP));
             }
