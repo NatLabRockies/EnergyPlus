@@ -1371,7 +1371,9 @@ Real64 GLHEVert::calcHXResistance(EnergyPlusData &state)
     }
     constexpr std::string_view RoutineName = "calcBHResistance";
     Real64 const cpFluid = state.dataPlnt->PlantLoop(this->plantLoc.loopNum).glycol->getSpecificHeat(state, this->inletTemp, RoutineName);
-    return calcBHAverageResistance(state) + 1 / (3 * calcBHTotalInternalResistance(state)) * pow_2(this->bhLength / (this->massFlowRate * cpFluid));
+    // Eq. 3-67 applies to a single borehole, so use the mass flow rate through each borehole (the boreholes are in parallel)
+    Real64 const bhMassFlowRate = this->massFlowRate / this->myRespFactors->numBoreholes;
+    return calcBHAverageResistance(state) + 1 / (3 * calcBHTotalInternalResistance(state)) * pow_2(this->bhLength / (bhMassFlowRate * cpFluid));
 }
 
 Real64 GLHEVert::calcPipeConductionResistance() const
