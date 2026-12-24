@@ -17325,3 +17325,148 @@ TEST_F(EnergyPlusFixture, SurfaceGeometry_NewSubSurfaceTypes)
         EXPECT_LE(surfNum, thisSpace.WindowSurfaceLast);
     }
 }
+
+TEST_F(EnergyPlusFixture, SurfaceGeometry_SpacesWithNoSurfaces)
+{
+    // Spaces with no surfaces must not corrupt the zone surface first/last range
+    // Zone 1: first and last spaces have no surfaces
+    // Zone 2: last space has no surfaces (previously gave AllSurfaceLast=-1 and a negative vector size in CalculateZoneVolume)
+    std::string const idf_objects = delimited_string({
+        "Zone,",
+        "    Zone 1;                  !- Name",
+
+        "Zone,",
+        "    Zone 2;                  !- Name",
+
+        "Space,",
+        "    Space 1 Empty,           !- Name",
+        "    Zone 1;                  !- Zone Name",
+
+        "Space,",
+        "    Space 2,                 !- Name",
+        "    Zone 1;                  !- Zone Name",
+
+        "Space,",
+        "    Space 3 Empty,           !- Name",
+        "    Zone 1;                  !- Zone Name",
+
+        "Space,",
+        "    Space 4,                 !- Name",
+        "    Zone 2;                  !- Zone Name",
+
+        "Space,",
+        "    Space 5 Empty,           !- Name",
+        "    Zone 2;                  !- Zone Name",
+
+        "Material,",
+        "    Some Material,           !- Name",
+        "    VeryRough,               !- Roughness",
+        "    0.006,                   !- Thickness {m}",
+        "    0.815,                   !- Conductivity {W/m-K}",
+        "    929,                     !- Density {kg/m3}",
+        "    3140,                    !- Specific Heat {J/kg-K}",
+        "    0.9,                     !- Thermal Absorptance",
+        "    0.7,                     !- Solar Absorptance",
+        "    0.7;                     !- Visible Absorptance",
+
+        "Construction,",
+        "    Some Construction,       !- Name",
+        "    Some Material;           !- Outside Layer",
+
+        "BuildingSurface:Detailed,",
+        "    Space2-Wall1,          !- Name",
+        "    Wall,                    !- Surface Type",
+        "    Some Construction,       !- Construction Name",
+        "    Zone 1,                  !- Zone Name",
+        "    Space 2,                 !- Space Name",
+        "    Adiabatic,               !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    NoSun,                   !- Sun Exposure",
+        "    NoWind,                  !- Wind Exposure",
+        "    ,                        !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    0,0,1,                 !- X,Y,Z Vertex 1",
+        "    0,0,0,                 !- X,Y,Z Vertex 2",
+        "    0,1,0,                 !- X,Y,Z Vertex 3",
+        "    0,1,1;                 !- X,Y,Z Vertex 4",
+
+        "BuildingSurface:Detailed,",
+        "    Space2-Wall2,          !- Name",
+        "    Wall,                    !- Surface Type",
+        "    Some Construction,       !- Construction Name",
+        "    Zone 1,                  !- Zone Name",
+        "    Space 2,                 !- Space Name",
+        "    Adiabatic,               !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    NoSun,                   !- Sun Exposure",
+        "    NoWind,                  !- Wind Exposure",
+        "    ,                        !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    1,0,1,                 !- X,Y,Z Vertex 1",
+        "    1,0,0,                 !- X,Y,Z Vertex 2",
+        "    1,1,0,                 !- X,Y,Z Vertex 3",
+        "    1,1,1;                 !- X,Y,Z Vertex 4",
+
+        "BuildingSurface:Detailed,",
+        "    Space4-Wall1,          !- Name",
+        "    Wall,                    !- Surface Type",
+        "    Some Construction,       !- Construction Name",
+        "    Zone 2,                  !- Zone Name",
+        "    Space 4,                 !- Space Name",
+        "    Adiabatic,               !- Outside Boundary Condition",
+        "    ,                        !- Outside Boundary Condition Object",
+        "    NoSun,                   !- Sun Exposure",
+        "    NoWind,                  !- Wind Exposure",
+        "    ,                        !- View Factor to Ground",
+        "    4,                       !- Number of Vertices",
+        "    2,0,1,                 !- X,Y,Z Vertex 1",
+        "    2,0,0,                 !- X,Y,Z Vertex 2",
+        "    2,1,0,                 !- X,Y,Z Vertex 3",
+        "    2,1,1;                 !- X,Y,Z Vertex 4",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    bool ErrorsFound = false;
+
+    GetMaterialData(*state, ErrorsFound);
+    EXPECT_FALSE(ErrorsFound);
+
+    GetConstructData(*state, ErrorsFound);
+    EXPECT_FALSE(ErrorsFound);
+
+    GetZoneData(*state, ErrorsFound);
+    EXPECT_FALSE(ErrorsFound);
+
+    SetupZoneGeometry(*state, ErrorsFound);
+    EXPECT_FALSE(ErrorsFound);
+    EXPECT_TRUE(compare_err_stream_substring("createSpaceSurfaceLists: Space=SPACE 1 EMPTY has no surfaces.", false));
+    EXPECT_TRUE(compare_err_stream_substring("createSpaceSurfaceLists: Space=SPACE 3 EMPTY has no surfaces.", false));
+    EXPECT_TRUE(compare_err_stream_substring("createSpaceSurfaceLists: Space=SPACE 5 EMPTY has no surfaces."));
+
+    auto const &zone1 = state->dataHeatBal->Zone(Util::FindItemInList("ZONE 1", state->dataHeatBal->Zone));
+    auto const &zone2 = state->dataHeatBal->Zone(Util::FindItemInList("ZONE 2", state->dataHeatBal->Zone));
+    auto const &space1 = state->dataHeatBal->space(Util::FindItemInList("SPACE 1 EMPTY", state->dataHeatBal->space));
+    auto const &space2 = state->dataHeatBal->space(Util::FindItemInList("SPACE 2", state->dataHeatBal->space));
+    auto const &space3 = state->dataHeatBal->space(Util::FindItemInList("SPACE 3 EMPTY", state->dataHeatBal->space));
+    auto const &space4 = state->dataHeatBal->space(Util::FindItemInList("SPACE 4", state->dataHeatBal->space));
+    auto const &space5 = state->dataHeatBal->space(Util::FindItemInList("SPACE 5 EMPTY", state->dataHeatBal->space));
+    int const space2Wall1 = Util::FindItemInList("SPACE2-WALL1", state->dataSurface->Surface);
+    int const space2Wall2 = Util::FindItemInList("SPACE2-WALL2", state->dataSurface->Surface);
+    int const space4Wall1 = Util::FindItemInList("SPACE4-WALL1", state->dataSurface->Surface);
+
+    // Empty spaces keep the default (empty) range
+    for (auto const *emptySpace : {&space1, &space3, &space5}) {
+        EXPECT_EQ(emptySpace->AllSurfaceFirst, 0);
+        EXPECT_EQ(emptySpace->AllSurfaceLast, -1);
+    }
+
+    EXPECT_EQ(space2.AllSurfaceFirst, std::min(space2Wall1, space2Wall2));
+    EXPECT_EQ(space2.AllSurfaceLast, std::max(space2Wall1, space2Wall2));
+    EXPECT_EQ(zone1.AllSurfaceFirst, space2.AllSurfaceFirst);
+    EXPECT_EQ(zone1.AllSurfaceLast, space2.AllSurfaceLast);
+
+    EXPECT_EQ(space4.AllSurfaceFirst, space4Wall1);
+    EXPECT_EQ(space4.AllSurfaceLast, space4Wall1);
+    EXPECT_EQ(zone2.AllSurfaceFirst, space4Wall1);
+    EXPECT_EQ(zone2.AllSurfaceLast, space4Wall1);
+}

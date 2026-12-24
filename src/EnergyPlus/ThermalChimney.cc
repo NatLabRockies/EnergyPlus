@@ -740,9 +740,15 @@ namespace ThermalChimney {
 
             int ZoneNum = state.dataThermalChimneys->ThermalChimneySys(Loop).RealZonePtr;
             auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ZoneNum);
-            // start off with first surface in zone widths
-            int firstSpaceHTSurfaceFirst = state.dataHeatBal->space(state.dataHeatBal->Zone(ZoneNum).spaceIndexes(1)).HTSurfaceFirst;
-            majorW = state.dataSurface->Surface(firstSpaceHTSurfaceFirst).Width;
+            // start off with first surface in zone widths (skipping spaces with no heat transfer surfaces)
+            int firstHTSurfNum = 0;
+            for (int spaceNum : state.dataHeatBal->Zone(ZoneNum).spaceIndexes) {
+                firstHTSurfNum = state.dataHeatBal->space(spaceNum).HTSurfaceFirst;
+                if (firstHTSurfNum > 0) {
+                    break;
+                }
+            }
+            majorW = state.dataSurface->Surface(firstHTSurfNum).Width;
             minorW = majorW;
             TempmajorW = 0.0;
             TemporaryWallSurfTemp = -10000.0;
