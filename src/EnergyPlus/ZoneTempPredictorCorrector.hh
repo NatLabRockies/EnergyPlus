@@ -208,6 +208,15 @@ namespace ZoneTempPredictorCorrector {
         Real64 AirPowerCap = 0.0; // "air power capacity"  Vol*VolMult*rho*Cp/timestep [W/degK]
         int hmThermalMassMultErrIndex = 0;
 
+        Real64 MoistDepCoef = 0.0; // Humidity ratio dependent coefficient of the predicted moisture balance [kgDryAir/s]
+        Real64 MoistIndCoef = 0.0; // Humidity ratio independent coefficient of the predicted moisture balance [kgWater/s]
+        Real64 AirMoistCap = 0.0;  // Air moisture capacity Vol*VolMult*rho/timestep [kgDryAir/s]
+
+        // Saved by calcPredictedHumidityRatio so ZoneHVAC:Dehumidifier:DX can re-evaluate a relative humidity setpoint at the
+        // end-of-time-step air temperature (dehumidSetPointRH is zero otherwise)
+        Real64 dehumidSetPointRH = 0.0; // Dehumidifying relative humidity setpoint [%]
+        Real64 dehumidSetPointW = 0.0;  // Dehumidifying humidity ratio setpoint used by the predictor [kgWater/kgDryAir]
+
         virtual ~ZoneSpaceHeatBalanceData() = default;
 
         void beginEnvironmentInit(EnergyPlusData &state);
@@ -241,6 +250,10 @@ namespace ZoneTempPredictorCorrector {
         void correctHumRat(EnergyPlusData &state, int zoneNum, int spaceNum = 0);
 
         void calcPredictedHumidityRatio(EnergyPlusData &state, Real64 RAFNFrac, int zoneNum, int spaceNum = 0);
+
+        Real64 solveAirTemp(EnergyPlusData const &state, Real64 tempDepCoef, Real64 tempIndCoef) const;
+
+        Real64 calcMoistLoadToSetPoint(EnergyPlusData const &state, Real64 humRatSetPoint) const;
 
         void pushZoneTimestepHistory(EnergyPlusData &state, int zoneNum, int spaceNum = 0);
 
