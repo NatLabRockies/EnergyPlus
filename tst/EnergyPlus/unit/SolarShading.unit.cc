@@ -62,6 +62,7 @@
 #include <EnergyPlus/DataSurfaces.hh>
 #include <EnergyPlus/DataSystemVariables.hh>
 #include <EnergyPlus/DataVectorTypes.hh>
+#include <EnergyPlus/DataViewFactorInformation.hh>
 #include <EnergyPlus/DaylightingManager.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/HeatBalanceIntRadExchange.hh>
@@ -6922,6 +6923,77 @@ TEST_F(EnergyPlusFixture, SolarShadingTest_HorAndVertDividersAreAlwaysIntegers)
     EXPECT_EQ(state->dataSurface->SurfWinFrameEdgeArea(1), state->dataSurface->SurfWinFrameEdgeArea(2));
     EXPECT_NE(state->dataSurface->SurfWinFrameEdgeArea(1), state->dataSurface->SurfWinFrameEdgeArea(3));
     EXPECT_NE(state->dataSurface->SurfWinFrameEdgeArea(2), state->dataSurface->SurfWinFrameEdgeArea(3));
+}
+
+TEST_F(EnergyPlusFixture, SolarShading_InteriorWindowBeamToLaterEnclosure)
+{
+    auto &hb = *state->dataHeatBal;
+    auto &surfaces = *state->dataSurface;
+    auto &view = *state->dataViewFactor;
+    state->dataGlobal->TimeStepsInHour = 1;
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->TimeStepZoneSec = 3600.0;
+    hb.SolarDistribution = Shadowing::FullInteriorExterior;
+    hb.MaxSolidWinLayers = 1;
+
+    // Surfaces 2 and 3 are opposite faces of the same interior window.
+    view.NumOfSolarEnclosures = 2;
+    view.EnclSolInfo.allocate(2);
+    view.EnclSolInfo(1).SurfacePtr.allocate(2);
+    view.EnclSolInfo(1).SurfacePtr = {1, 2};
+    view.EnclSolInfo(2).SurfacePtr.dimension(1, 3);
+    hb.EnclSolDB.allocate(2);
+    hb.EnclSolDBSSG.allocate(2);
+    hb.EnclSolDBIntWin.dimension(2, 0.0);
+
+    surfaces.TotSurfaces = 4;
+    surfaces.Surface.allocate(4);
+    surfaces.SurfaceWindow.allocate(4);
+    surfaces.surfShades.allocate(4);
+    surfaces.SurfDaylightingShelfInd.dimension(4, 0);
+    SurfaceGeometry::AllocateSurfaceWindows(*state, 4);
+    Window::initWindowModel(*state);
+    SolarShading::AllocateModuleArrays(*state);
+    state->dataHeatBalSurf->SurfWinInitialBeamSolInTrans.dimension(4, 0.0);
+    state->dataSolarShading->SurfWinIntBeamAbsByShadFac = 0.0;
+    state->dataSolarShading->SurfWinExtBeamAbsByShadFac = 0.0;
+
+    state->dataConstruction->Construct.allocate(1);
+    auto &glass = state->dataConstruction->Construct(1);
+    glass.TotGlassLayers = 1;
+    glass.setArraysBasedOnMaxSolidWinLayers(*state);
+    glass.TransDiff = 0.5;
+    glass.TransSolBeamCoef[0] = 0.5;
+    for (int i = 1; i <= 3; ++i) {
+        surfaces.Surface(i).Class = SurfaceClass::Window;
+        surfaces.Surface(i).Area = 2.0;
+        surfaces.Surface(i).SolarEnclIndex = (i == 3) ? 2 : 1;
+        surfaces.SurfActiveConstruction(i) = 1;
+    }
+    surfaces.Surface(1).ExtSolar = true;
+    surfaces.Surface(1).BaseSurf = 4;
+    surfaces.Surface(4).Area = 10.0;
+    surfaces.Surface(2).ExtBoundCond = 3;
+    surfaces.Surface(3).ExtBoundCond = 2;
+
+    // At normal incidence, 100 W/m2 * 2 m2 * 0.5 * 0.5 = 50 W.
+    state->dataEnvrn->BeamSolarRad = 100.0;
+    hb.SurfSunlitFrac(1, 1, 1) = 1.0;
+    hb.SurfCosIncAng(1, 1, 1) = 1.0;
+    hb.SurfCosIncAng(1, 1, 2) = -1.0;
+    auto &overlap = hb.SurfWinBackSurfOverlaps(1, 1, 1, 1);
+    overlap.backSurfNum = 2;
+    overlap.overlapArea = 2.0;
+    SolarShading::CalcInteriorSolarDistribution(*state);
+    EXPECT_DOUBLE_EQ(50.0, surfaces.SurfWinBmSolTransThruIntWinRep(2));
+    EXPECT_DOUBLE_EQ(50.0, hb.ZoneBmSolFrIntWinsRep(2));
+    EXPECT_DOUBLE_EQ(0.5, hb.EnclSolDB(2));
+
+    overlap.overlapArea = 0.0;
+    SolarShading::CalcInteriorSolarDistribution(*state);
+    EXPECT_DOUBLE_EQ(0.0, hb.ZoneBmSolFrIntWinsRep(2));
+    EXPECT_DOUBLE_EQ(0.0, hb.EnclSolDB(2));
 }
 
 TEST_F(EnergyPlusFixture, SolarShadingTest_CalcInteriorSolarDistribution_Detailed)
