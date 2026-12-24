@@ -664,6 +664,120 @@ TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_ReportingTest)
     EXPECT_EQ(-2500.0, state->dataZoneEnergyDemand->ZoneSysEnergyDemand(DualZoneNum).TotalOutputRequired); // should show a cooling load
 }
 
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcLoadToSetPoint)
+{
+    ZoneHeatBalanceData zoneHB;
+    zoneHB.tempDepLoad = 200.0;
+    zoneHB.tempIndLoad = 3000.0;
+    zoneHB.AirPowerCap = 500.0;
+    zoneHB.T1 = 22.0;
+    Real64 constexpr setPoint = 24.0;
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+    EXPECT_DOUBLE_EQ(1800.0, zoneHB.calcLoadToSetPoint(*state, setPoint)); // 200 * 24 - 3000
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::EulerMethod;
+    EXPECT_DOUBLE_EQ(2800.0, zoneHB.calcLoadToSetPoint(*state, setPoint)); // 500 * (24 - 22) + 200 * 24 - 3000
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::AnalyticalSolution;
+    Real64 const expTA = std::exp(-200.0 / 500.0);
+    EXPECT_NEAR(200.0 * (24.0 - 22.0 * expTA) / (1.0 - expTA) - 3000.0, zoneHB.calcLoadToSetPoint(*state, setPoint), 1.0e-8);
+    zoneHB.tempDepLoad = 0.0;
+    EXPECT_DOUBLE_EQ(-2000.0, zoneHB.calcLoadToSetPoint(*state, setPoint)); // B=0: 500 * (24 - 22) - 3000
+}
+
+namespace {
+void allocateOneZoneForCalcPredictedSystemLoad(EnergyPlus::EnergyPlusData &state)
+{
+    state.dataGlobal->NumOfZones = 1;
+    state.dataHeatBal->Zone.allocate(1);
+    state.dataHeatBalFanSys->TempControlType.allocate(1);
+    state.dataHeatBalFanSys->zoneTstatSetpts.allocate(1);
+    state.dataHeatBalFanSys->LoadCorrectionFactor.allocate(1);
+    state.dataHeatBalFanSys->LoadCorrectionFactor(1) = 1.0;
+    state.dataZoneEnergyDemand->ZoneSysEnergyDemand.allocate(1);
+    state.dataZoneEnergyDemand->Setback.allocate(1);
+    state.dataZoneEnergyDemand->DeadBandOrSetback.allocate(1);
+    state.dataZoneEnergyDemand->CurDeadBandOrSetback.allocate(1);
+    state.dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+}
+} // namespace
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_CalcPredictedSystemLoad_SingleSetPointRAFNFrac)
+{
+    // The RoomAirflowNetwork HVAC supply fraction scales the load to the setpoint for both single heating and single cooling thermostats
+    allocateOneZoneForCalcPredictedSystemLoad(*state);
+    auto &zoneHB = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    auto const &demand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1);
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+    zoneHB.tempDepLoad = 100.0;
+    zoneHB.tempIndLoad = 3000.0;
+    Real64 constexpr RAFNFrac = 0.5;
+
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::SingleCool;
+    state->dataHeatBalFanSys->zoneTstatSetpts(1).setpt = 24.0;
+    zoneHB.calcPredictedSystemLoad(*state, RAFNFrac, 1);
+    EXPECT_DOUBLE_EQ(-1200.0, demand.TotalOutputRequired); // (100 * 24 - 3000) / 0.5
+    EXPECT_DOUBLE_EQ(-1200.0, demand.OutputRequiredToCoolingSP);
+    EXPECT_DOUBLE_EQ(-1200.0, demand.OutputRequiredToHeatingSP);
+    EXPECT_FALSE(state->dataZoneEnergyDemand->CurDeadBandOrSetback(1));
+
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::SingleHeat;
+    state->dataHeatBalFanSys->zoneTstatSetpts(1).setpt = 33.0;
+    zoneHB.calcPredictedSystemLoad(*state, RAFNFrac, 1);
+    EXPECT_DOUBLE_EQ(600.0, demand.TotalOutputRequired); // (100 * 33 - 3000) / 0.5
+    EXPECT_DOUBLE_EQ(600.0, demand.OutputRequiredToCoolingSP);
+    EXPECT_DOUBLE_EQ(600.0, demand.OutputRequiredToHeatingSP);
+    EXPECT_FALSE(state->dataZoneEnergyDemand->CurDeadBandOrSetback(1));
+}
+
+TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_CalcPredictedSystemLoad_ITEAdjustedReturnTemp)
+{
+    // The load to the ITE adjusted return temperature, which replaces the cooling setpoint, must use the active solution algorithm
+    allocateOneZoneForCalcPredictedSystemLoad(*state);
+    auto &zoneHB = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    auto const &demand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(1);
+    state->dataGlobal->BeginSimFlag = false;
+    state->dataHeatBal->Zone(1).HasAdjustedReturnTempByITE = true;
+    state->dataHeatBal->Zone(1).AdjustedReturnTempByITE = 26.0;
+    zoneHB.tempDepLoad = 100.0;
+    zoneHB.tempIndLoad = 3000.0;
+    zoneHB.AirPowerCap = 500.0;
+    zoneHB.T1 = 25.0;
+
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::DualHeatCool;
+    state->dataHeatBalFanSys->zoneTstatSetpts(1).setptLo = 20.0;
+    state->dataHeatBalFanSys->zoneTstatSetpts(1).setptHi = 24.0; // ignored in favor of AdjustedReturnTempByITE
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
+    zoneHB.calcPredictedSystemLoad(*state, 0.0, 1);
+    EXPECT_DOUBLE_EQ(-1000.0, demand.OutputRequiredToHeatingSP); // 100 * 20 - 3000
+    EXPECT_DOUBLE_EQ(-400.0, demand.OutputRequiredToCoolingSP);  // 100 * 26 - 3000
+    EXPECT_DOUBLE_EQ(-400.0, demand.TotalOutputRequired);
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::EulerMethod;
+    zoneHB.calcPredictedSystemLoad(*state, 0.0, 1);
+    EXPECT_DOUBLE_EQ(-3500.0, demand.OutputRequiredToHeatingSP); // 500 * (20 - 25) + 100 * 20 - 3000
+    EXPECT_DOUBLE_EQ(100.0, demand.OutputRequiredToCoolingSP);   // 500 * (26 - 25) + 100 * 26 - 3000
+    EXPECT_DOUBLE_EQ(0.0, demand.TotalOutputRequired);           // deadband
+    EXPECT_TRUE(state->dataZoneEnergyDemand->CurDeadBandOrSetback(1));
+
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::AnalyticalSolution;
+    zoneHB.calcPredictedSystemLoad(*state, 0.0, 1);
+    Real64 const expTA = std::exp(-100.0 / 500.0);
+    EXPECT_NEAR(100.0 * (20.0 - 25.0 * expTA) / (1.0 - expTA) - 3000.0, demand.OutputRequiredToHeatingSP, 1.0e-8);
+    EXPECT_NEAR(100.0 * (26.0 - 25.0 * expTA) / (1.0 - expTA) - 3000.0, demand.OutputRequiredToCoolingSP, 1.0e-8);
+
+    // Single cooling setpoint takes the same path
+    state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::EulerMethod;
+    state->dataHeatBalFanSys->TempControlType(1) = HVAC::SetptType::SingleCool;
+    state->dataHeatBalFanSys->zoneTstatSetpts(1).setpt = 24.0;
+    zoneHB.calcPredictedSystemLoad(*state, 0.0, 1);
+    EXPECT_DOUBLE_EQ(100.0, demand.TotalOutputRequired);
+    EXPECT_DOUBLE_EQ(100.0, demand.OutputRequiredToCoolingSP);
+    EXPECT_TRUE(state->dataZoneEnergyDemand->CurDeadBandOrSetback(1));
+}
+
 TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_AdaptiveThermostat)
 {
     // AUTHOR: Xuan Luo

@@ -223,6 +223,8 @@ namespace ZoneTempPredictorCorrector {
 
         void calcPredictedSystemLoad(EnergyPlusData &state, Real64 RAFNFrac, int zoneNum, int spaceNum = 0);
 
+        Real64 calcLoadToSetPoint(EnergyPlusData const &state, Real64 setPoint) const;
+
         void calcZoneOrSpaceSums(EnergyPlusData &state,
                                  bool CorrectorFlag, // Corrector call flag
                                  int zoneNum,
