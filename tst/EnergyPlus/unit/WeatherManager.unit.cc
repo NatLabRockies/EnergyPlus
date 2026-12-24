@@ -1825,6 +1825,43 @@ TEST_F(EnergyPlusFixture, WeatherManager_GroupReportPeriodByType)
     EXPECT_EQ(state->dataWeather->CO2ReportPeriodInput(1).endHour, 18);
 }
 
+TEST_F(EnergyPlusFixture, WeatherManager_DesignDayAfterRunPeriodRestoresRainAndSnow)
+{
+    // Issue #12047: the last run period in the kickoff pass must not suppress design-day weather.
+    std::string const idf_objects = delimited_string({
+        "Timestep,4;",
+        "SizingPeriod:DesignDay,Winter,1,21,WinterDesignDay,-10,0,DefaultMultipliers,,WetBulb,-10,,,,,99063,4,120,Yes,Yes,No,ASHRAEClearSky,,,,,0;",
+        "RunPeriod,January,1,1,,1,31,,,No,No,No,No,No;",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->dataWeather->WeatherFileExists = true;
+    state->files.inputWeatherFilePath.filePath = configured_source_directory() / "weather/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw";
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->DoDesDaySim = true;
+    state->dataGlobal->DoWeathSim = true;
+
+    bool available = false;
+    bool errorsFound = false;
+    Weather::GetNextEnvironment(*state, available, errorsFound);
+    ASSERT_TRUE(available);
+    EXPECT_ENUM_EQ(Constant::KindOfSim::DesignDay, state->dataGlobal->KindOfSim);
+
+    Weather::GetNextEnvironment(*state, available, errorsFound);
+    ASSERT_TRUE(available);
+    EXPECT_ENUM_EQ(Constant::KindOfSim::RunPeriodWeather, state->dataGlobal->KindOfSim);
+    EXPECT_FALSE(state->dataWeather->UseRainValues);
+    EXPECT_FALSE(state->dataWeather->UseSnowValues);
+
+    Weather::GetNextEnvironment(*state, available, errorsFound);
+    ASSERT_FALSE(available);
+    Weather::GetNextEnvironment(*state, available, errorsFound);
+    ASSERT_TRUE(available);
+    ASSERT_FALSE(errorsFound);
+    EXPECT_ENUM_EQ(Constant::KindOfSim::DesignDay, state->dataGlobal->KindOfSim);
+    EXPECT_TRUE(state->dataWeather->UseRainValues);
+    EXPECT_TRUE(state->dataWeather->UseSnowValues);
+}
+
 TEST_F(EnergyPlusFixture, WeatherRunPeriod_WeatherFile_OK)
 {
 
