@@ -1999,6 +1999,7 @@ namespace SimulationManager {
 
         // Close the External Shading Output File
         state.files.shade.close();
+        state.files.shadeDiffuse.close();
     }
 
     void SetupSimulation(EnergyPlusData &state, bool &ErrorsFound)

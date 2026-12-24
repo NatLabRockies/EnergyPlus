@@ -1248,8 +1248,7 @@ namespace SolarReflectionManager {
                             }
                         }
 
-                        if (!state.dataSysVars->DetailedSkyDiffuseAlgorithm || !state.dataSurface->ShadingTransmittanceVaries ||
-                            state.dataHeatBal->SolarDistribution == DataHeatBalance::Shadowing::Minimal) {
+                        if (!state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS.allocated()) {
                             state.dataSolarReflectionManager->SkyReflSolRadiance =
                                 state.dataSurface->Surface(state.dataSolarReflectionManager->HitPtSurfNumX).ViewFactorSky *
                                 state.dataSolarShading->SurfDifShdgRatioIsoSky(state.dataSolarReflectionManager->HitPtSurfNumX) *
