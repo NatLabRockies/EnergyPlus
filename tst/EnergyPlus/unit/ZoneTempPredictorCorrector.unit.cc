@@ -2470,8 +2470,8 @@ TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_solveAirTemp)
     zoneHB.ZTM = {24.0, 23.5, 23.0, 0.0};
     zoneHB.T1 = 24.0;
     zoneHB.ZT = 22.0;
-    Real64 const tempDepCoef = 300.0;
-    Real64 const tempIndCoef = 7000.0;
+    constexpr Real64 tempDepCoef = 300.0;
+    constexpr Real64 tempIndCoef = 7000.0;
 
     state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
     Real64 T = zoneHB.solveAirTemp(*state, tempDepCoef, tempIndCoef);
@@ -2500,7 +2500,7 @@ TEST_F(EnergyPlusFixture, ZoneTempPredictorCorrector_calcMoistLoadToSetPoint)
     zoneHB.AirMoistCap = 0.15;
     zoneHB.WPrevZoneTSTemp = {0.0100, 0.0098, 0.0097, 0.0};
     zoneHB.W1 = 0.0100;
-    Real64 const humRatSetPoint = 0.0093;
+    constexpr Real64 humRatSetPoint = 0.0093;
     Real64 const A = zoneHB.MoistDepCoef;
     Real64 const C = zoneHB.AirMoistCap;
 

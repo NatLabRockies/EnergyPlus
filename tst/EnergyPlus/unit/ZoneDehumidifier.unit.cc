@@ -330,7 +330,7 @@ TEST_F(EnergyPlusFixture, ZoneDehumidifierDX_RHSetPointAtEndOfTimeStep)
     state->dataHVACGlobal->TimeStepSysSec = Constant::rSecsInHour;
     state->dataHeatBal->ZoneAirSolutionAlgo = DataHeatBalance::SolutionAlgo::ThirdOrder;
 
-    Real64 const zoneTemp = 24.0;
+    constexpr Real64 zoneTemp = 24.0;
     Real64 const zoneHumRat = Psychrometrics::PsyWFnTdbRhPb(*state, zoneTemp, 0.52, baroPress);
     auto &inletNode = state->dataLoopNodes->Node(dehumid.AirInletNodeNum);
     inletNode.Temp = zoneTemp;
@@ -362,7 +362,7 @@ TEST_F(EnergyPlusFixture, ZoneDehumidifierDX_RHSetPointAtEndOfTimeStep)
     };
 
     // Other zone equipment simulated before the dehumidifier provided 4000 W of sensible cooling
-    Real64 const sysSensOutput = -4000.0;
+    constexpr Real64 sysSensOutput = -4000.0;
     state->dataZoneEnergyDemand->ZoneSysEnergyDemand.allocate(1);
     auto &energyDemand = state->dataZoneEnergyDemand->ZoneSysEnergyDemand(zoneNum);
     energyDemand.OutputRequiredToHeatingSP = -3000.0;
@@ -417,7 +417,7 @@ TEST_F(EnergyPlusFixture, ZoneDehumidifierDX_RHSetPointAtEndOfTimeStep)
 
     // With the RoomAirflowNetwork model, only a fraction of the zone equipment output reaches the control node, and the predictor's loads
     // were divided by that fraction
-    Real64 const supplyFrac = 0.5;
+    constexpr Real64 supplyFrac = 0.5;
     zoneHB.dehumidSupplyFrac = supplyFrac;
     moistDemand.RemainingOutputReqToDehumidSP = loadAtPrevTemp / supplyFrac;
     moistDemand.UnadjRemainingOutputReqToDehumidSP = loadAtPrevTemp / supplyFrac;
