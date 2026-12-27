@@ -11637,6 +11637,81 @@ TEST_F(SQLiteFixture, OutputReportTabular_DistrictHeating)
     }
 }
 
+TEST_F(SQLiteFixture, OutputReportTabular_LEEDEnergyUseSummary_AdditionalInGJ)
+{
+    // The predefined LEED tables hold GJ until they are written, in every unit style. In EAp2-6 the "Additional" row has to add up
+    // with "Electricity" and "Natural Gas" to "Total".
+    state->dataSQLiteProcedures->sqlite->createSQLiteSimulationsRecord(1, "EnergyPlus Version", "Current Time");
+
+    SetPredefinedTables(*state);
+    state->dataOutRptTab->displayTabularBEPS = true;
+    state->dataOutRptTab->displayLEEDSummary = true;
+    state->dataOutRptTab->WriteTabularFiles = true;
+
+    SetupUnitConversions(*state);
+    state->dataOutRptTab->unitsStyle_Tabular = OutputReportTabular::UnitsStyle::InchPound;
+    state->dataOutRptTab->unitsStyle_SQLite = OutputReportTabular::UnitsStyle::InchPound;
+    setTabularReportStyles(*state);
+
+    // Needed to avoid crash (from ElectricPowerServiceManager.hh)
+    createFacilityElectricPowerServiceObject(*state);
+
+    // Energy for one timestep, in J
+    Real64 electricity = 1.0e9;
+    Real64 naturalGas = 2.0e9;
+    Real64 coal = 3.0e9;
+    Real64 districtCooling = 4.0e9;
+    Real64 districtHeatingWater = 5.0e9;
+    Real64 districtHeatingSteam = 6.0e9;
+
+    auto setupExteriorEquipment = [&](std::string const &name, Real64 &energy, Constant::eResource const resource) {
+        SetupOutputVariable(*state,
+                            "Exterior Equipment " + name + " Energy",
+                            Constant::Units::J,
+                            energy,
+                            OutputProcessor::TimeStepType::Zone,
+                            OutputProcessor::StoreType::Sum,
+                            name + "ExtEq",
+                            resource,
+                            OutputProcessor::Group::Invalid,
+                            OutputProcessor::EndUseCat::ExteriorEquipment,
+                            "General");
+    };
+    setupExteriorEquipment("Electricity", electricity, Constant::eResource::Electricity);
+    setupExteriorEquipment("NaturalGas", naturalGas, Constant::eResource::NaturalGas);
+    setupExteriorEquipment("Coal", coal, Constant::eResource::Coal);
+    setupExteriorEquipment("DistrictCooling", districtCooling, Constant::eResource::DistrictCooling);
+    setupExteriorEquipment("DistrictHeatingWater", districtHeatingWater, Constant::eResource::DistrictHeatingWater);
+    setupExteriorEquipment("DistrictHeatingSteam", districtHeatingSteam, Constant::eResource::DistrictHeatingSteam);
+
+    state->dataGlobal->DoWeathSim = true;
+    state->dataGlobal->TimeStepZone = 1.0;
+    state->dataGlobal->MinutesInTimeStep = state->dataGlobal->TimeStepZone * 60;
+    state->dataGlobal->TimeStepZoneSec = state->dataGlobal->TimeStepZone * 3600.0;
+
+    auto timeStep = 1.0;
+    SetupTimePointers(*state, OutputProcessor::TimeStepType::Zone, timeStep);
+    SetupTimePointers(*state, OutputProcessor::TimeStepType::System, timeStep);
+    *state->dataOutputProcessor->TimeValue[(int)OutputProcessor::TimeStepType::Zone].TimeStep = 60;
+    *state->dataOutputProcessor->TimeValue[(int)OutputProcessor::TimeStepType::System].TimeStep = 60;
+
+    GetInputOutputTableSummaryReports(*state);
+
+    state->dataEnvrn->Month = 12;
+
+    UpdateMeterReporting(*state);
+    UpdateDataandReport(*state, OutputProcessor::TimeStepType::Zone);
+    GatherBEPSResultsForTimestep(*state, OutputProcessor::TimeStepType::Zone);
+
+    OutputReportTabular::WriteBEPSTable(*state);
+
+    int const energyUseTotal = state->dataOutRptPredefined->pdchLeedEusTotal;
+    EXPECT_EQ("1.00", RetrievePreDefTableEntry(*state, energyUseTotal, "Electricity"));
+    EXPECT_EQ("2.00", RetrievePreDefTableEntry(*state, energyUseTotal, "Natural Gas"));
+    EXPECT_EQ("18.00", RetrievePreDefTableEntry(*state, energyUseTotal, "Additional"));
+    EXPECT_EQ("21.00", RetrievePreDefTableEntry(*state, energyUseTotal, "Total"));
+}
+
 TEST_F(EnergyPlusFixture, OutputReportTabular_Test_SetupUnitConversion_Fix)
 {
     // Unit test for PR 10261 that fixes Issue 10260
