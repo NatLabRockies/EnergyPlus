@@ -2080,6 +2080,10 @@ void SizeWaterCoil(EnergyPlusData &state, int const CoilNum)
 
             if (waterCoil.WaterCoilModel == CoilModel::CoolingDetailed) {                  // 'DETAILED FLAT FIN'
                 CompType = HVAC::coilTypeNames[(int)HVAC::CoilType::CoolingWaterDetailed]; // Coil:Cooling:Water:DetailedGeometry
+                // Detailed coils have no design airflow input. Autosize when the parent leaves the default zero.
+                if (waterCoil.DesAirVolFlowRate == 0.0) {
+                    waterCoil.DesAirVolFlowRate = DataSizing::AutoSize;
+                }
             } else {
                 CompType = HVAC::coilTypeNames[(int)HVAC::CoilType::CoolingWater]; // Coil:Cooling:Water
             }
