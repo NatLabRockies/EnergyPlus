@@ -3765,6 +3765,7 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
                 ErrorsFound = true;
             }
             Tank.HeaterHeight1 = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "temperature_sensor_height");
+            Tank.HeaterHeight2 = 0.0;
             kwHeatingCooling = "cooling";
         } else { // "ThermalStorage:HotWater:Stratified"
             Tank.WaterThermalTankType = DataPlant::PlantEquipmentType::HotWaterTankStratified;
@@ -3797,6 +3798,8 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
                 ErrorsFound = true;
             }
             Tank.HeaterHeight1 = state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "top_temperature_sensor_height");
+            Tank.HeaterHeight2 =
+                state.dataInputProcessing->inputProcessor->getRealFieldValue(fields, schemaProps, "bottom_temperature_sensor_height");
             // use side
             auto const &UseFlowDirectionScheName = fields.find("use_side_flow_direction_schedule");
             if (UseFlowDirectionScheName == fields.end() || UseFlowDirectionScheName->empty()) {
@@ -3834,8 +3837,6 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
         Tank.Efficiency = 1.0;
         Tank.setptTemp2Sched = nullptr;
         Tank.MaxCapacity2 = 0.0;
-        // Both tank types use the bottom node regardless of the hot water tank's Bottom Temperature Sensor Height input.
-        Tank.HeaterHeight2 = 0.0;
         Tank.FuelType = Constant::eFuel::Electricity;
 
         Tank.OffCycParaLoad = 0.0;
@@ -4105,6 +4106,14 @@ bool getWaterTankStratifiedInput(EnergyPlusData &state, std::string objectType)
         }
 
         Tank.SetupStratifiedNodes(state);
+        if (Tank.WaterThermalTankType == DataPlant::PlantEquipmentType::HotWaterTankStratified && Tank.HeaterNode2 == 0) {
+            ShowSevereError(state,
+                            std::format("{} = {}: Bottom Temperature Sensor Height of {} m exceeds the tank's vertical height.",
+                                        cCurrentModuleObject,
+                                        thisObjectName,
+                                        Tank.HeaterHeight2));
+            ErrorsFound = true;
+        }
         WaterThermalTankNum += 1;
     }
 
