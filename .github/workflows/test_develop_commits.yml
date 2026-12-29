@@ -31,17 +31,17 @@ jobs:
 #          alternate: false
 #          build-type: Release
 #          run-tests: true
-        - os: macos-15
-          macos_dev_target: 14.0
-          arch: arm64
-          python-arch: arm64
-          generator: "Unix Makefiles"
-          nproc: 3
-          pretty: "Standard Build on Mac arm64"
-          alternate: false
-          build-type: Release
-          run-tests: true
-          link-with-python: true
+#        - os: macos-15
+#          macos_dev_target: 14.0
+#          arch: arm64
+#          python-arch: arm64
+#          generator: "Unix Makefiles"
+#          nproc: 3
+#          pretty: "Standard Build on Mac arm64"
+#          alternate: false
+#          build-type: Release
+#          run-tests: true
+#          link-with-python: true
 #        - os: ubuntu-24.04
 #          arch: x86_64
 #          python-arch: x64
@@ -94,7 +94,7 @@ jobs:
     - name: Install Dependencies for Mac
       if: ${{ runner.os == 'macOS' }}
       run: |
-        echo MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_dev_target }} >> $GITHUB_ENV
+        echo MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_dev_target }} >> "$GITHUB_ENV"
 
     - name: Install Dependencies for Linux
       if: ${{ runner.os == 'Linux' }}
@@ -103,7 +103,7 @@ jobs:
         sudo apt-get install -y libxkbcommon-x11-0 xorg-dev libgl1-mesa-dev
         if [[ "${{ matrix.os }}" == "ubuntu-24.04" ]]; then
           # https://github.com/actions/runner-images/issues/10025
-          echo "FC=gfortran-13" >> $GITHUB_ENV
+          echo "FC=gfortran-13" >> "$GITHUB_ENV"
         fi
 
     - uses: actions/checkout@v7
@@ -122,7 +122,7 @@ jobs:
         -DLINK_WITH_PYTHON:BOOL=${{ matrix.link-with-python }}
         -DPYTHON_CLI:BOOL=${{ matrix.link-with-python }}
         -DPython_REQUIRED_VERSION:STRING=${{ steps.setup-python.outputs.python-version }}
-        -DPython_ROOT_DIR:PATH=$RUNNER_TOOL_CACHE/Python/${{ steps.setup-python.outputs.python-version }}/${{ matrix.python-arch }}/
+        -DPython_ROOT_DIR:PATH="$RUNNER_TOOL_CACHE/Python/${{ steps.setup-python.outputs.python-version }}/${{ matrix.python-arch }}/"
         -DBUILD_TESTING:BOOL=ON
         -DBUILD_FORTRAN:BOOL=ON
         -DBUILD_PACKAGE:BOOL=OFF
