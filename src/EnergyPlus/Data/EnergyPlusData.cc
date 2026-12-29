@@ -169,7 +169,6 @@ EnergyPlusData::EnergyPlusData()
     this->dataHumidifiers = std::make_unique<HumidifiersData>();
     this->dataHybridModel = std::make_unique<HybridModelData>();
     this->dataHybridUnitaryAC = std::make_unique<HybridUnitaryAirConditionersData>();
-    this->dataHysteresisPhaseChange = std::make_unique<HysteresisPhaseChangeData>();
     this->dataICEngElectGen = std::make_unique<ICEngineElectricGeneratorData>();
     this->dataIndoorGreen = std::make_unique<IndoorGreenData>();
     this->dataInputProcessing = std::make_unique<DataInputProcessing>();
@@ -430,7 +429,6 @@ void EnergyPlusData::clear_state()
     this->dataHumidifiers->clear_state();
     this->dataHybridModel->clear_state();
     this->dataHybridUnitaryAC->clear_state();
-    this->dataHysteresisPhaseChange->clear_state();
     this->dataICEngElectGen->clear_state();
     this->dataIPShortCut->clear_state();
     this->dataIceThermalStorage->clear_state();
@@ -708,7 +706,6 @@ void EnergyPlusData::init_constant_state(EnergyPlusData &state)
     this->dataHumidifiers->init_constant_state(state);
     this->dataHybridModel->init_constant_state(state);
     this->dataHybridUnitaryAC->init_constant_state(state);
-    this->dataHysteresisPhaseChange->init_constant_state(state);
     this->dataICEngElectGen->init_constant_state(state);
     this->dataIPShortCut->init_constant_state(state);
     this->dataIceThermalStorage->init_constant_state(state);
@@ -974,7 +971,6 @@ void EnergyPlusData::init_state(EnergyPlusData &state)
     this->dataHumidifiers->init_state(state);
     this->dataHybridModel->init_state(state);
     this->dataHybridUnitaryAC->init_state(state);
-    this->dataHysteresisPhaseChange->init_state(state);
     this->dataICEngElectGen->init_state(state);
     this->dataIPShortCut->init_state(state);
     this->dataIceThermalStorage->init_state(state);

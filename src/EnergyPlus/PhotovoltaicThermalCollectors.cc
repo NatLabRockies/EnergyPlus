@@ -1986,20 +1986,6 @@ namespace PhotovoltaicThermalCollectors {
         return PVTIndex;
     }
 
-    void SetPVTQdotSource(EnergyPlusData &state,
-                          int const PVTNum,
-                          Real64 const QSource // source term in Watts
-    )
-    {
-        // PURPOSE OF THIS SUBROUTINE:
-        // object oriented "Set" routine for updating sink term without exposing variables
-
-        // METHODOLOGY EMPLOYED:
-        // update derived type with new data , turn power into W/m2
-
-        state.dataPhotovoltaicThermalCollector->PVT(PVTNum).QdotSource = QSource / state.dataPhotovoltaicThermalCollector->PVT(PVTNum).AreaCol;
-    }
-
     void GetPVTTsColl(EnergyPlusData &state, int const PVTNum, Real64 &TsColl)
     {
         // PURPOSE OF THIS SUBROUTINE:

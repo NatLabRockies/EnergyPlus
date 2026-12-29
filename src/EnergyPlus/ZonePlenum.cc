@@ -408,7 +408,7 @@ void GetZonePlenumInput(EnergyPlusData &state)
                         ShowContinueError(state, std::format("Occurs for ReturnPlenum = {}", AlphArray(1)));
                         ErrorsFound = true;
                     }
-                    PIUInducesPlenumAir(state, retPlenum.InducedNode(NodeNum), ZonePlenumNum);
+                    PIUInducesPlenumAir(state, retPlenum.InducedNode(NodeNum));
                 }
             }
         } else {

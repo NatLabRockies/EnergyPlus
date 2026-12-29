@@ -48,6 +48,9 @@
 #ifndef OutputReportPredefined_hh_INCLUDED
 #define OutputReportPredefined_hh_INCLUDED
 
+// C++ Headers
+#include <array>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 #include <ObjexxFCL/Optional.hh>
@@ -75,6 +78,7 @@ namespace OutputReportPredefined {
     int constexpr recKindSubsurface(2);
 
     inline std::string_view standard62RptSummaryName = "Standard62.1Summary";
+    inline constexpr std::array<Real64, 11> fanPowerFlowFractions = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0};
 
     // Types
 
@@ -110,14 +114,13 @@ namespace OutputReportPredefined {
         std::string charEntry;
         std::string objectName;
         int indexColumn;
-        int indexTable;
         int uniqueObjName;
         Real64 origRealEntry;
         int significantDigits;
         bool origEntryIsReal;
 
         // Default Constructor
-        TableEntryType() : indexColumn(0), indexTable(0), uniqueObjName(0), origRealEntry(0.0), significantDigits(0), origEntryIsReal(false)
+        TableEntryType() : indexColumn(0), uniqueObjName(0), origRealEntry(0.0), significantDigits(0), origEntryIsReal(false)
         {
         }
     };
@@ -272,17 +275,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
 
     int pdstFanPower = 0;
     int pdchFanPowerType = 0;
-    int pdchFanPower00 = 0;
-    int pdchFanPower01 = 0;
-    int pdchFanPower02 = 0;
-    int pdchFanPower03 = 0;
-    int pdchFanPower04 = 0;
-    int pdchFanPower05 = 0;
-    int pdchFanPower06 = 0;
-    int pdchFanPower07 = 0;
-    int pdchFanPower08 = 0;
-    int pdchFanPower09 = 0;
-    int pdchFanPower10 = 0;
 
     // Pump subtable
     int pdstPump = 0;
@@ -468,7 +460,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
     int pdchWtCnDrnHxType = 0;
     int pdchWtCnDrnHxDest = 0;
     int pdchWtCnDrnHxUA = 0;
-    int pdchWtCnDrnHxEff = 0;
     int pdchWtCnHotTempSch = 0;
     int pdchWtCnHotTempMax = 0;
     int pdchWtCnColdTempSch = 0;
@@ -747,19 +738,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
     int pdrSizing = 0;
     int pdstSpaceClSize = 0;
     int pdchSpClCalcDesLd = 0;
-    int pdchSpClUserDesLd = 0;
-    int pdchSpClUserDesLdPerArea = 0;
-    int pdchSpClCalcDesAirFlow = 0;
-    int pdchSpClUserDesAirFlow = 0;
-    int pdchSpClDesDay = 0;
-    int pdchSpClPkTime = 0;
-    int pdchSpClPkTstatTemp = 0;
-    int pdchSpClPkIndTemp = 0;
-    int pdchSpClPkIndHum = 0;
-    int pdchSpClPkOATemp = 0;
-    int pdchSpClPkOAHum = 0;
-    int pdchSpClPkOAMinFlow = 0;
-    int pdchSpClPkDOASHeatGain = 0;
     int pdstZoneClSize = 0;
     int pdchZnClCalcDesLd = 0;
     int pdchZnClUserDesLd = 0;
@@ -776,20 +754,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
     int pdchZnClPkOAMinFlow = 0;
     int pdchZnClPkDOASHeatGain = 0;
     int pdstSpaceHtSize = 0;
-    int pdchSpHtCalcDesLd = 0;
-    int pdchSpHtUserDesLd = 0;
-    int pdchSpHtUserDesLdPerArea = 0;
-    int pdchSpHtCalcDesAirFlow = 0;
-    int pdchSpHtUserDesAirFlow = 0;
-    int pdchSpHtDesDay = 0;
-    int pdchSpHtPkTime = 0;
-    int pdchSpHtPkTstatTemp = 0;
-    int pdchSpHtPkIndTemp = 0;
-    int pdchSpHtPkIndHum = 0;
-    int pdchSpHtPkOATemp = 0;
-    int pdchSpHtPkOAHum = 0;
-    int pdchSpHtPkOAMinFlow = 0;
-    int pdchSpHtPkDOASHeatGain = 0;
     int pdstZoneHtSize = 0;
     int pdchZnHtCalcDesLd = 0;
     int pdchZnHtUserDesLd = 0;
@@ -889,7 +853,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
 
     int pdchFanHeatGainIdealPeak = 0;
     int pdchCoilNetTotalCapacityIdealPeak = 0;
-    int pdchCoilPlantLoopName = 0;
 
     int pdchPlantMassFlowMaximum = 0;
     int pdchPlantRetTempDesign = 0;
@@ -980,9 +943,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
     int pdchEcoMinOA = 0;
     int pdchEcoMaxOA = 0;
     int pdchEcoRetTemp = 0;
-    int pdchEcoRetEnth = 0;
-    int pdchEcoOATempLim = 0;
-    int pdchEcoOAEnthLim = 0;
     int pdchEcoOAsysNm = 0;
     int pdstDemCntlVent = 0;
     int pdchDCVventMechName = 0;
@@ -1054,7 +1014,6 @@ struct OutputReportPredefinedData : BaseGlobalStruct
     int pdchSPMRetMaxT = 0;
     int pdchSPMRetRetType = 0;
     int pdchSPMRetRetT = 0;
-    int pdchSPMRetRetSch = 0;
 
     int pdstAvlMgrSch = 0;
     int pdchAvlMgrSchAvailNm = 0;

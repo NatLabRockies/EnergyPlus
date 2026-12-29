@@ -493,15 +493,6 @@ namespace SimulationManager {
             state.dataGlobal->DayOfSim = 0;
             state.dataGlobal->DayOfSimChr = "0";
             state.dataReportFlag->NumOfWarmupDays = 0;
-            if (state.dataEnvrn->CurrentYearIsLeapYear) {
-                if (state.dataGlobal->NumOfDayInEnvrn <= 366) {
-                    state.dataOutputProcessor->isFinalYear = true;
-                }
-            } else {
-                if (state.dataGlobal->NumOfDayInEnvrn <= 365) {
-                    state.dataOutputProcessor->isFinalYear = true;
-                }
-            }
 
             HVACManager::ResetNodeData(state); // Reset here, because some zone calcs rely on node data (e.g. ZoneITEquip)
 

@@ -274,9 +274,9 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
         }
 
         // get inlet node data
-        state.dataPipeHT->PipeHT(Item).InletNode = s_ipsc->cAlphaArgs(3);
+        auto const &inletNodeName = s_ipsc->cAlphaArgs(3);
         state.dataPipeHT->PipeHT(Item).InletNodeNum = GetOnlySingleNode(state,
-                                                                        s_ipsc->cAlphaArgs(3),
+                                                                        inletNodeName,
                                                                         ErrorsFound,
                                                                         Node::ConnectionObjectType::PipeIndoor,
                                                                         s_ipsc->cAlphaArgs(1),
@@ -285,15 +285,15 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                         Node::CompFluidStream::Primary,
                                                                         Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).InletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), inletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
         // get outlet node data
-        state.dataPipeHT->PipeHT(Item).OutletNode = s_ipsc->cAlphaArgs(4);
+        auto const &outletNodeName = s_ipsc->cAlphaArgs(4);
         state.dataPipeHT->PipeHT(Item).OutletNodeNum = GetOnlySingleNode(state,
-                                                                         s_ipsc->cAlphaArgs(4),
+                                                                         outletNodeName,
                                                                          ErrorsFound,
                                                                          Node::ConnectionObjectType::PipeIndoor,
                                                                          s_ipsc->cAlphaArgs(1),
@@ -302,12 +302,12 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                          Node::CompFluidStream::Primary,
                                                                          Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).OutletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), s_ipsc->cAlphaArgs(4)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), outletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
-        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), s_ipsc->cAlphaArgs(3), s_ipsc->cAlphaArgs(4), "Pipe Nodes");
+        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), inletNodeName, outletNodeName, "Pipe Nodes");
 
         // get environmental boundary condition type
 
@@ -417,9 +417,9 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
         }
 
         // get inlet node data
-        state.dataPipeHT->PipeHT(Item).InletNode = s_ipsc->cAlphaArgs(3);
+        auto const &inletNodeName = s_ipsc->cAlphaArgs(3);
         state.dataPipeHT->PipeHT(Item).InletNodeNum = GetOnlySingleNode(state,
-                                                                        s_ipsc->cAlphaArgs(3),
+                                                                        inletNodeName,
                                                                         ErrorsFound,
                                                                         Node::ConnectionObjectType::PipeOutdoor,
                                                                         s_ipsc->cAlphaArgs(1),
@@ -428,15 +428,15 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                         Node::CompFluidStream::Primary,
                                                                         Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).InletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), inletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
         // get outlet node data
-        state.dataPipeHT->PipeHT(Item).OutletNode = s_ipsc->cAlphaArgs(4);
+        auto const &outletNodeName = s_ipsc->cAlphaArgs(4);
         state.dataPipeHT->PipeHT(Item).OutletNodeNum = GetOnlySingleNode(state,
-                                                                         s_ipsc->cAlphaArgs(4),
+                                                                         outletNodeName,
                                                                          ErrorsFound,
                                                                          Node::ConnectionObjectType::PipeOutdoor,
                                                                          s_ipsc->cAlphaArgs(1),
@@ -445,20 +445,20 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                          Node::CompFluidStream::Primary,
                                                                          Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).OutletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), s_ipsc->cAlphaArgs(4)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), outletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
-        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), s_ipsc->cAlphaArgs(3), s_ipsc->cAlphaArgs(4), "Pipe Nodes");
+        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), inletNodeName, outletNodeName, "Pipe Nodes");
 
         // get environmental boundary condition type
         //    PipeHT(Item)%Environment = 'OutdoorAir'
         state.dataPipeHT->PipeHT(Item).EnvironmentPtr = EnvrnPtr::OutsideAirEnv;
 
-        state.dataPipeHT->PipeHT(Item).EnvrAirNode = s_ipsc->cAlphaArgs(5);
+        auto const &outdoorAirNodeName = s_ipsc->cAlphaArgs(5);
         state.dataPipeHT->PipeHT(Item).EnvrAirNodeNum = GetOnlySingleNode(state,
-                                                                          s_ipsc->cAlphaArgs(5),
+                                                                          outdoorAirNodeName,
                                                                           ErrorsFound,
                                                                           Node::ConnectionObjectType::PipeOutdoor,
                                                                           s_ipsc->cAlphaArgs(1),
@@ -468,13 +468,13 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                           Node::ObjectIsNotParent);
         if (!s_ipsc->lAlphaFieldBlanks(5)) {
             if (!CheckOutAirNodeNumber(state, state.dataPipeHT->PipeHT(Item).EnvrAirNodeNum)) {
-                ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(5), s_ipsc->cAlphaArgs(5)));
+                ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(5), outdoorAirNodeName));
                 ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
                 ShowContinueError(state, "Outdoor Air Node not on OutdoorAir:NodeList or OutdoorAir:Node");
                 ErrorsFound = true;
             }
         } else {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(5), s_ipsc->cAlphaArgs(5)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(5), outdoorAirNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ShowContinueError(state, std::format("An {} must be used ", s_ipsc->cAlphaFieldNames(5)));
             ErrorsFound = true;
@@ -547,9 +547,9 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
         }
 
         // get inlet node data
-        state.dataPipeHT->PipeHT(Item).InletNode = s_ipsc->cAlphaArgs(3);
+        auto const &inletNodeName = s_ipsc->cAlphaArgs(3);
         state.dataPipeHT->PipeHT(Item).InletNodeNum = GetOnlySingleNode(state,
-                                                                        s_ipsc->cAlphaArgs(3),
+                                                                        inletNodeName,
                                                                         ErrorsFound,
                                                                         Node::ConnectionObjectType::PipeUnderground,
                                                                         s_ipsc->cAlphaArgs(1),
@@ -558,15 +558,15 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                         Node::CompFluidStream::Primary,
                                                                         Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).InletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), s_ipsc->cAlphaArgs(3)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(3), inletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
         // get outlet node data
-        state.dataPipeHT->PipeHT(Item).OutletNode = s_ipsc->cAlphaArgs(4);
+        auto const &outletNodeName = s_ipsc->cAlphaArgs(4);
         state.dataPipeHT->PipeHT(Item).OutletNodeNum = GetOnlySingleNode(state,
-                                                                         s_ipsc->cAlphaArgs(4),
+                                                                         outletNodeName,
                                                                          ErrorsFound,
                                                                          Node::ConnectionObjectType::PipeUnderground,
                                                                          s_ipsc->cAlphaArgs(1),
@@ -575,12 +575,12 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
                                                                          Node::CompFluidStream::Primary,
                                                                          Node::ObjectIsNotParent);
         if (state.dataPipeHT->PipeHT(Item).OutletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), s_ipsc->cAlphaArgs(4)));
+            ShowSevereError(state, std::format("Invalid {}={}", s_ipsc->cAlphaFieldNames(4), outletNodeName));
             ShowContinueError(state, std::format("Entered in {}={}", s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
-        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), s_ipsc->cAlphaArgs(3), s_ipsc->cAlphaArgs(4), "Pipe Nodes");
+        TestCompSet(state, s_ipsc->cCurrentModuleObject, s_ipsc->cAlphaArgs(1), inletNodeName, outletNodeName, "Pipe Nodes");
 
         state.dataPipeHT->PipeHT(Item).EnvironmentPtr = EnvrnPtr::GroundEnv;
 
@@ -615,10 +615,10 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
 
         // Also get the soil material name
         // A7,  \field Soil Material
-        state.dataPipeHT->PipeHT(Item).SoilMaterial = s_ipsc->cAlphaArgs(6);
-        state.dataPipeHT->PipeHT(Item).SoilMaterialNum = Material::GetMaterialNum(state, s_ipsc->cAlphaArgs(6));
+        auto const &soilMaterialName = s_ipsc->cAlphaArgs(6);
+        state.dataPipeHT->PipeHT(Item).SoilMaterialNum = Material::GetMaterialNum(state, soilMaterialName);
         if (state.dataPipeHT->PipeHT(Item).SoilMaterialNum == 0) {
-            ShowSevereItemNotFound(state, eoh, s_ipsc->cAlphaFieldNames(6), s_ipsc->cAlphaArgs(6));
+            ShowSevereItemNotFound(state, eoh, s_ipsc->cAlphaFieldNames(6), soilMaterialName);
             ErrorsFound = true;
         } else {
             auto const *matSoil = s_mat->materials(state.dataPipeHT->PipeHT(Item).SoilMaterialNum);
@@ -634,7 +634,6 @@ void GetPipesHeatTransfer(EnergyPlusData &state)
             state.dataPipeHT->PipeHT(Item).DomainDepth = state.dataPipeHT->PipeHT(Item).PipeDepth * 2.0;
             state.dataPipeHT->PipeHT(Item).SoilDiffusivity = state.dataPipeHT->PipeHT(Item).SoilConductivity /
                                                              (state.dataPipeHT->PipeHT(Item).SoilDensity * state.dataPipeHT->PipeHT(Item).SoilCp);
-            state.dataPipeHT->PipeHT(Item).SoilDiffusivityPerDay = state.dataPipeHT->PipeHT(Item).SoilDiffusivity * Constant::rSecsInDay;
 
             // Mesh the cartesian domain
             state.dataPipeHT->PipeHT(Item).NumDepthNodes = NumberOfDepthNodes;
@@ -822,8 +821,6 @@ void PipeHTData::ValidatePipeConstruction(EnergyPlusData &state,
     // na
 
     // SUBROUTINE LOCAL VARIABLE DECLARATIONS:
-    Real64 Density = 0.0; // average density [kg/m^3]
-    Real64 SpHeat = 0.0;  // average specific heat [J/kg.K]
     Real64 Resistance = 0.0;
     Real64 TotThickness = 0.0;
 
@@ -835,7 +832,6 @@ void PipeHTData::ValidatePipeConstruction(EnergyPlusData &state,
     if (TotalLayers == 1) { // no insulation layer
         auto const *mat = s_mat->materials(state.dataConstruction->Construct(t_ConstructionNum).LayerPoint(1));
 
-        this->PipeConductivity = mat->Conductivity;
         this->PipeDensity = mat->Density;
         this->PipeCp = mat->SpecHeat;
         this->PipeOD = this->PipeID + 2.0 * mat->Thickness;
@@ -847,21 +843,14 @@ void PipeHTData::ValidatePipeConstruction(EnergyPlusData &state,
         for (int LayerNum = 1; LayerNum <= TotalLayers - 1; ++LayerNum) {
             auto const *mat = state.dataMaterial->materials(state.dataConstruction->Construct(t_ConstructionNum).LayerPoint(LayerNum));
             Resistance += mat->Thickness / mat->Conductivity;
-            Density = mat->Density * mat->Thickness;
             TotThickness += mat->Thickness;
-            SpHeat = mat->SpecHeat * mat->Thickness;
-            this->InsulationThickness = mat->Thickness;
             this->SumTK += mat->Thickness / mat->Conductivity;
         }
 
         this->InsulationResistance = Resistance;
-        this->InsulationConductivity = TotThickness / Resistance;
-        this->InsulationDensity = Density / TotThickness;
-        this->InsulationCp = SpHeat / TotThickness;
         this->InsulationThickness = TotThickness;
 
         auto const *mat = state.dataMaterial->materials(state.dataConstruction->Construct(t_ConstructionNum).LayerPoint(TotalLayers));
-        this->PipeConductivity = mat->Conductivity;
         this->PipeDensity = mat->Density;
         this->PipeCp = mat->SpecHeat;
 
@@ -1599,8 +1588,6 @@ void PipeHTData::ReportPipesHeatTransfer(EnergyPlusData &state)
     // update other variables from module variables
     this->FluidHeatLossRate = state.dataPipeHT->nsvFluidHeatLossRate;
     this->FluidHeatLossEnergy = state.dataPipeHT->nsvFluidHeatLossRate * state.dataPipeHT->nsvDeltaTime; // DeltaTime is in seconds
-    this->PipeInletTemp = this->PipeTemp(1);
-    this->PipeOutletTemp = this->PipeTemp(this->NumSections);
 
     // need to average the heat rate because it is now summing over multiple inner time steps
     this->EnvironmentHeatLossRate = state.dataPipeHT->nsvEnvHeatLossRate / state.dataPipeHT->nsvNumInnerTimeSteps;

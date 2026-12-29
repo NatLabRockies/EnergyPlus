@@ -71,16 +71,13 @@ namespace DataPlant {
         bool SimLoopSideNeeded;       // Determine whether or not to re-simulate this plant LoopSide
         bool SimZoneEquipNeeded;      // Plant requests resimulate zone HVAC equipment
         bool SimAirLoopsNeeded;       // Plant requests resimulate air loop HVAC equipment
-        bool SimNonZoneEquipNeeded;   // Plant requests resimulate non zone Equip
         bool SimElectLoadCentrNeeded; // Plant requests resimulate generators
         bool OncePerTimeStepOperations;
-        Real64 TimeElapsed;            // store time for dynamic updates for last time
-        Real64 FlowRequest;            // Flow request in the half loop
-        Real64 FlowRequestTemperature; // Average Flow request outlet Temp in the half loop
+        Real64 TimeElapsed; // store time for dynamic updates for last time
+        Real64 FlowRequest; // Flow request in the half loop
         // It's necessary to hold the values here since AIR and GROUND SPs aren't associated with either a node or a SP manager
         Real64 TempSetPoint;            // Loop temperature setpoint
         Real64 TempSetPointHi;          // High Loop temperature setpoint
-        Real64 TempSetPointLo;          // Low Loop temperature setpoint
         Real64 TempInterfaceTankOutlet; // Used by interface manager in common pipe simulation
         // This is the temperature at the loop outlet linterface
         // with half-loop capacitance and pump heat accounted for.
@@ -101,8 +98,6 @@ namespace DataPlant {
         bool OutletNodeSetPt;
         bool EMSCtrl;
         Real64 EMSValue;
-        bool FlowRestrictionFlag; // Max available flow at the outlet of the half loop
-        // is less than max available flow at inlet
         DataPlant::FlowLock FlowLock;
         int TotalConnected;                   // total number of other loops connected to this loop side
         Array1D<ConnectedLoopData> Connected; // Other loops connected to this Loop side
@@ -110,13 +105,7 @@ namespace DataPlant {
         SplitterData Splitter;                // Data for splitter on branch (if any)
         MixerData Mixer;                      // Data for splitter on branch (if any)
         bool HasPressureComponents;
-        bool HasParallelPressComps;
         Real64 PressureDrop;
-        Real64 PressureEffectiveK;
-        int errCount_LoadWasntDist;
-        int errIndex_LoadWasntDist;
-        int errCount_LoadRemains;
-        int errIndex_LoadRemains;
         int errIndex_ForcedDemandFlow = 0;
         Real64 LoopSideInlet_TankTemp;
         Real64 LoopSideInlet_MdotCpDeltaT;
@@ -137,25 +126,19 @@ namespace DataPlant {
         Real64 LoadToLoopSetPointThatWasntMet; // Unmet Demand
         Real64 InitialDemandToLoopSetPointSAVED;
         std::string loopSideDescription;
-        // report variables
-        Real64 LoopSetPtDemandAtInlet;
-        Real64 ThisSideLoadAlterations;
         PlantLocation plantLoc;
         // Default Constructor
         HalfLoopData()
-            : SimLoopSideNeeded(true), SimZoneEquipNeeded(true), SimAirLoopsNeeded(true), SimNonZoneEquipNeeded(true), SimElectLoadCentrNeeded(true),
-              OncePerTimeStepOperations(true), TimeElapsed(0.0), FlowRequest(0.0), FlowRequestTemperature(0.0),
-              TempSetPoint(Node::SensedNodeFlagValue), TempSetPointHi(Node::SensedNodeFlagValue), TempSetPointLo(Node::SensedNodeFlagValue),
-              TempInterfaceTankOutlet(0.0), LastTempInterfaceTankOutlet(0.0), TotalBranches(0), NodeNumIn(0), NodeNumOut(0), TotalPumps(0),
-              BranchPumpsExist(false), TotalPumpHeat(0.0), BypassExists(false), InletNodeSetPt(false), OutletNodeSetPt(false), EMSCtrl(false),
-              EMSValue(0.0), FlowRestrictionFlag(false), FlowLock(DataPlant::FlowLock::Unlocked), TotalConnected(0), HasPressureComponents(false),
-              HasParallelPressComps(false), PressureDrop(0.0), PressureEffectiveK(0.0), errCount_LoadWasntDist(0), errIndex_LoadWasntDist(0),
-              errCount_LoadRemains(0), errIndex_LoadRemains(0), LoopSideInlet_TankTemp(0.0), LoopSideInlet_MdotCpDeltaT(0.0),
+            : SimLoopSideNeeded(true), SimZoneEquipNeeded(true), SimAirLoopsNeeded(true), SimElectLoadCentrNeeded(true),
+              OncePerTimeStepOperations(true), TimeElapsed(0.0), FlowRequest(0.0), TempSetPoint(Node::SensedNodeFlagValue),
+              TempSetPointHi(Node::SensedNodeFlagValue), TempInterfaceTankOutlet(0.0), LastTempInterfaceTankOutlet(0.0), TotalBranches(0),
+              NodeNumIn(0), NodeNumOut(0), TotalPumps(0), BranchPumpsExist(false), TotalPumpHeat(0.0), BypassExists(false), InletNodeSetPt(false),
+              OutletNodeSetPt(false), EMSCtrl(false), EMSValue(0.0), FlowLock(DataPlant::FlowLock::Unlocked), TotalConnected(0),
+              HasPressureComponents(false), PressureDrop(0.0), LoopSideInlet_TankTemp(0.0), LoopSideInlet_MdotCpDeltaT(0.0),
               LoopSideInlet_McpDTdt(0.0), LoopSideInlet_CapExcessStorageTime(0.0), LoopSideInlet_CapExcessStorageTimeReport(0.0),
               LoopSideInlet_TotalTime(0.0), InletNode(0.0, 0.0), OutletNode(0.0, 0.0), flowRequestNeedIfOn(0.0), flowRequestNeedAndTurnOn(0.0),
               flowRequestFinal(0.0), hasConstSpeedBranchPumps(false), InitialDemandToLoopSetPoint(0.0), CurrentAlterationsToDemand(0.0),
-              UpdatedDemandToLoopSetPoint(0.0), LoadToLoopSetPointThatWasntMet(0.0), InitialDemandToLoopSetPointSAVED(0.0),
-              LoopSetPtDemandAtInlet(0.0), ThisSideLoadAlterations(0.0), plantLoc{}
+              UpdatedDemandToLoopSetPoint(0.0), LoadToLoopSetPointThatWasntMet(0.0), InitialDemandToLoopSetPointSAVED(0.0), plantLoc{}
         {
         }
 

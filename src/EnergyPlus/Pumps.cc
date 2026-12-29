@@ -857,20 +857,14 @@ void GetPumpInput(EnergyPlusData &state)
                                                    ObjectIsNotParent);
         TestCompSet(state, cCurrentModuleObject, thisPump.Name, thisInput->cAlphaArgs(2), thisInput->cAlphaArgs(3), "Water Nodes");
 
-        if (Util::SameString(thisInput->cAlphaArgs(4), "Optimal")) {
-            thisPump.SequencingScheme = PumpBankControlSeq::OptimalScheme;
-        } else if (Util::SameString(thisInput->cAlphaArgs(4), "Sequential")) {
-            thisPump.SequencingScheme = PumpBankControlSeq::SequentialScheme;
-        } else if (Util::SameString(thisInput->cAlphaArgs(4), "SupplyEquipmentAssigned")) {
-            thisPump.SequencingScheme = PumpBankControlSeq::UserDefined;
-        } else {
+        auto const &sequencingScheme = thisInput->cAlphaArgs(4);
+        if (!Util::SameString(sequencingScheme, "Optimal") && !Util::SameString(sequencingScheme, "Sequential") &&
+            !Util::SameString(sequencingScheme, "SupplyEquipmentAssigned")) {
             ShowWarningError(
                 state, std::format("{}{}=\"{}\", Invalid {}", RoutineName, cCurrentModuleObject, thisPump.Name, thisInput->cAlphaFieldNames(4)));
-            ShowContinueError(state,
-                              std::format("Entered Value=[{}]. {} has been set to Sequential for this pump.",
-                                          thisInput->cAlphaArgs(4),
-                                          thisInput->cAlphaFieldNames(4)));
-            thisPump.SequencingScheme = PumpBankControlSeq::SequentialScheme;
+            ShowContinueError(
+                state,
+                std::format("Entered Value=[{}]. {} has been set to Sequential for this pump.", sequencingScheme, thisInput->cAlphaFieldNames(4)));
         }
 
         thisPump.PumpControl = static_cast<PumpControlType>(getEnumValue(pumpCtrlTypeNamesUC, Util::makeUPPER(state.dataIPShortCut->cAlphaArgs(5))));
@@ -1005,18 +999,13 @@ void GetPumpInput(EnergyPlusData &state)
                                                    ObjectIsNotParent);
         TestCompSet(state, cCurrentModuleObject, thisPump.Name, thisInput->cAlphaArgs(2), thisInput->cAlphaArgs(3), "Water Nodes");
 
-        if (Util::SameString(thisInput->cAlphaArgs(4), "Optimal")) {
-            thisPump.SequencingScheme = PumpBankControlSeq::OptimalScheme;
-        } else if (Util::SameString(thisInput->cAlphaArgs(4), "Sequential")) {
-            thisPump.SequencingScheme = PumpBankControlSeq::SequentialScheme;
-        } else {
+        auto const &sequencingScheme = thisInput->cAlphaArgs(4);
+        if (!Util::SameString(sequencingScheme, "Optimal") && !Util::SameString(sequencingScheme, "Sequential")) {
             ShowWarningError(
                 state, std::format("{}{}=\"{}\", Invalid {}", RoutineName, cCurrentModuleObject, thisPump.Name, thisInput->cAlphaFieldNames(4)));
-            ShowContinueError(state,
-                              std::format("Entered Value=[{}]. {} has been set to Sequential for this pump.",
-                                          thisInput->cAlphaArgs(4),
-                                          thisInput->cAlphaFieldNames(4)));
-            thisPump.SequencingScheme = PumpBankControlSeq::SequentialScheme;
+            ShowContinueError(
+                state,
+                std::format("Entered Value=[{}]. {} has been set to Sequential for this pump.", sequencingScheme, thisInput->cAlphaFieldNames(4)));
         }
 
         thisPump.PumpControl = static_cast<PumpControlType>(getEnumValue(pumpCtrlTypeNamesUC, Util::makeUPPER(state.dataIPShortCut->cAlphaArgs(5))));
@@ -1751,10 +1740,6 @@ void CalcPumps(EnergyPlusData &state, int const PumpNum, Real64 const FlowReques
     Real64 FullLoadPowerRatio;
     Real64 TotalEffic;
     PumpType pumpType;
-    Real64 RotSpeed_Min;
-    Real64 RotSpeed_Max;
-    Real64 PumpActualRPMValueOne;
-    Real64 PumpActualRPMValueTwo;
 
     auto &daPumps = state.dataPumps;
     auto &thisPump = state.dataPumps->PumpEquip(PumpNum);
@@ -1798,21 +1783,6 @@ void CalcPumps(EnergyPlusData &state, int const PumpNum, Real64 const FlowReques
     daPumps->PumpMassFlowRate = max(thisPump.MassFlowRateMin, daPumps->PumpMassFlowRate);
 
     SetComponentFlowRate(state, daPumps->PumpMassFlowRate, InletNode, OutletNode, thisPump.plantLoc);
-
-    // Get RPM value for reporting as output
-    // RPM is calculated using pump affinity laws for rotation speed
-    if (thisPump.plantLoc.loop->UsePressureForPumpCalcs && thisPump.HasVFD) {
-        RotSpeed_Min = (thisPump.VFD.minRPMSched != nullptr) ? thisPump.VFD.minRPMSched->getCurrentVal() : 0.0;
-        RotSpeed_Max = (thisPump.VFD.maxRPMSched != nullptr) ? thisPump.VFD.maxRPMSched->getCurrentVal() : 0.0;
-        if (thisPump.PumpMassFlowRateMaxRPM < DataBranchAirLoopPlant::MassFlowTolerance ||
-            thisPump.PumpMassFlowRateMinRPM < DataBranchAirLoopPlant::MassFlowTolerance) {
-            thisPump.VFD.PumpActualRPM = 0.0;
-        } else {
-            PumpActualRPMValueOne = (daPumps->PumpMassFlowRate / thisPump.PumpMassFlowRateMaxRPM) * RotSpeed_Max;
-            PumpActualRPMValueTwo = (daPumps->PumpMassFlowRate / thisPump.PumpMassFlowRateMinRPM) * RotSpeed_Min;
-            thisPump.VFD.PumpActualRPM = (PumpActualRPMValueOne + PumpActualRPMValueTwo) / 2;
-        }
-    }
 
     //****************************!
     //** DETERMINE IF PUMP IS ON *!

@@ -928,9 +928,6 @@ namespace Photovoltaics {
         case CellIntegration::ExteriorVentedCavity: {
             SetVentedModuleQdotSource(state, pv.ExtVentCavPtr, -1.0 * pv.SurfaceSink);
         } break;
-        case CellIntegration::PVTSolarCollector: {
-            PhotovoltaicThermalCollectors::SetPVTQdotSource(state, pv.PVTPtr, -1.0 * pv.SurfaceSink);
-        } break;
         default:
             break;
         }

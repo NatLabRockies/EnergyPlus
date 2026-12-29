@@ -216,9 +216,9 @@ void GetPondGroundHeatExchanger(EnergyPlusData &state)
         state.dataPondGHE->PondGHE(Item).Name = state.dataIPShortCut->cAlphaArgs(1);
 
         // get inlet node data
-        state.dataPondGHE->PondGHE(Item).InletNode = state.dataIPShortCut->cAlphaArgs(2);
+        auto const &inletNodeName = state.dataIPShortCut->cAlphaArgs(2);
         state.dataPondGHE->PondGHE(Item).InletNodeNum = Node::GetOnlySingleNode(state,
-                                                                                state.dataIPShortCut->cAlphaArgs(2),
+                                                                                inletNodeName,
                                                                                 ErrorsFound,
                                                                                 Node::ConnectionObjectType::GroundHeatExchangerPond,
                                                                                 state.dataIPShortCut->cAlphaArgs(1),
@@ -227,16 +227,16 @@ void GetPondGroundHeatExchanger(EnergyPlusData &state)
                                                                                 Node::CompFluidStream::Primary,
                                                                                 Node::ObjectIsNotParent);
         if (state.dataPondGHE->PondGHE(Item).InletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", state.dataIPShortCut->cAlphaFieldNames(2), state.dataIPShortCut->cAlphaArgs(2)));
+            ShowSevereError(state, std::format("Invalid {}={}", state.dataIPShortCut->cAlphaFieldNames(2), inletNodeName));
             ShowContinueError(state,
                               std::format("Entered in {}={}", state.dataIPShortCut->cCurrentModuleObject, state.dataIPShortCut->cAlphaArgs(1)));
             ErrorsFound = true;
         }
 
         // get outlet node data
-        state.dataPondGHE->PondGHE(Item).OutletNode = state.dataIPShortCut->cAlphaArgs(3);
+        auto const &outletNodeName = state.dataIPShortCut->cAlphaArgs(3);
         state.dataPondGHE->PondGHE(Item).OutletNodeNum = Node::GetOnlySingleNode(state,
-                                                                                 state.dataIPShortCut->cAlphaArgs(3),
+                                                                                 outletNodeName,
                                                                                  ErrorsFound,
                                                                                  Node::ConnectionObjectType::GroundHeatExchangerPond,
                                                                                  state.dataIPShortCut->cAlphaArgs(1),
@@ -245,7 +245,7 @@ void GetPondGroundHeatExchanger(EnergyPlusData &state)
                                                                                  Node::CompFluidStream::Primary,
                                                                                  Node::ObjectIsNotParent);
         if (state.dataPondGHE->PondGHE(Item).OutletNodeNum == 0) {
-            ShowSevereError(state, std::format("Invalid {}={}", state.dataIPShortCut->cAlphaFieldNames(3), state.dataIPShortCut->cAlphaArgs(3)));
+            ShowSevereError(state, std::format("Invalid {}={}", state.dataIPShortCut->cAlphaFieldNames(3), outletNodeName));
             ShowContinueError(state,
                               std::format("Entered in {}={}", state.dataIPShortCut->cCurrentModuleObject, state.dataIPShortCut->cAlphaArgs(1)));
             ErrorsFound = true;
@@ -254,8 +254,8 @@ void GetPondGroundHeatExchanger(EnergyPlusData &state)
         Node::TestCompSet(state,
                           state.dataIPShortCut->cCurrentModuleObject,
                           state.dataIPShortCut->cAlphaArgs(1),
-                          state.dataIPShortCut->cAlphaArgs(2),
-                          state.dataIPShortCut->cAlphaArgs(3),
+                          inletNodeName,
+                          outletNodeName,
                           "Condenser Water Nodes");
 
         // pond geometry data

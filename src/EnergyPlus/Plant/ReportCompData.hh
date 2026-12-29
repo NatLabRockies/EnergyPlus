@@ -48,7 +48,6 @@
 #ifndef PlantReportingReportCompData_hh_INCLUDED
 #define PlantReportingReportCompData_hh_INCLUDED
 
-#include <EnergyPlus/Plant/Connection.hh>
 #include <EnergyPlus/Plant/Subcomponents.hh>
 
 namespace EnergyPlus {
@@ -57,28 +56,15 @@ namespace DataPlant {
     struct ReportCompData
     {
         // Members
-        std::string TypeOf;      // The 'keyWord' identifying  component type
-        std::string Name;        // Component name
-        int CompIndex;           // Component Index in whatever is using this component
-        std::string NodeNameIn;  // Component inlet node name
-        std::string NodeNameOut; // Component outlet node name
-        int NodeNumIn;           // Component inlet node number
-        int NodeNumOut;          // Component outlet node number
+        std::string TypeOf; // The 'keyWord' identifying  component type
+        std::string Name;   // Component name
         int NumMeteredVars;
         int NumSubComps;
-        Real64 LoopLoadFrac; // Fraction of loop load met by component
-        Real64 TotPlantSupplyElec;
-        Real64 TotPlantSupplyGas;
-        Real64 TotPlantSupplyPurch;
-        Real64 TotPlantSupplyOther;
-        PlantConnection ConnectPlant;                   // Index of energy output report data
         Array1D<OutputProcessor::MeterData> MeteredVar; // Index of energy output report data
         Array1D<SubcomponentData> SubComp;
 
         // Default Constructor
-        ReportCompData()
-            : CompIndex(0), NodeNumIn(0), NodeNumOut(0), NumMeteredVars(0), NumSubComps(0), LoopLoadFrac(0.0), TotPlantSupplyElec(0.0),
-              TotPlantSupplyGas(0.0), TotPlantSupplyPurch(0.0), TotPlantSupplyOther(0.0)
+        ReportCompData() : NumMeteredVars(0), NumSubComps(0)
         {
         }
     };

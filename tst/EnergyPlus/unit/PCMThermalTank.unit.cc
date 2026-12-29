@@ -90,7 +90,7 @@ TEST_F(EnergyPlusFixture, PCMThermalTankUseEnergy)
                                                       "  2,                       !- Low Temperature Difference of Melting Curve {deltaC}",
                                                       "  0.5,                     !- Solid State Thermal Conductivity {W/m-K}",
                                                       "  800,                     !- Solid State Density {kg/m3}",
-                                                      "  2000,                    !- Solid State Specific Heat {J/kg-K}",
+                                                      "  1800,                    !- Solid State Specific Heat {J/kg-K}",
                                                       "  2,                       !- High Temperature Difference of Freezing Curve {deltaC}",
                                                       "  35,                      !- Peak Freezing Temperature {C}",
                                                       "  2;                       !- Low Temperature Difference of Freezing Curve {deltaC}",
@@ -139,7 +139,8 @@ TEST_F(EnergyPlusFixture, PCMThermalTankUseEnergy)
     EXPECT_GT(pcm.LatentHeat, 0.0);
     EXPECT_GT(pcm.MeltingTemp, 0.0);
     EXPECT_GT(pcm.FreezingTemp, 0.0);
-    EXPECT_GT(pcm.SpecificHeat, 0.0);
+    EXPECT_DOUBLE_EQ(1800.0, pcm.PCMmat->specificHeatSolid);
+    EXPECT_DOUBLE_EQ(2000.0, pcm.PCMmat->specificHeatLiquid);
 
     // Stop here — WH minimal tests end after input parsing & sanity asserts.
     // (No Init/Calculate: that would require plant context and is outside this simple parse test.)

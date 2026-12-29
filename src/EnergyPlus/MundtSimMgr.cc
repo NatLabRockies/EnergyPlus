@@ -359,8 +359,6 @@ namespace RoomAir {
         }
 
         // determine information required by Mundt model
-        state.dataMundtSimMgr->ZoneHeight = Zone(ZoneNum).CeilingHeight;
-        state.dataMundtSimMgr->ZoneFloorArea = Zone(ZoneNum).FloorArea;
         ZoneMult = Zone(ZoneNum).Multiplier * Zone(ZoneNum).ListMultiplier;
 
         // supply air flowrate is the same as zone air flowrate

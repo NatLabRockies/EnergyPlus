@@ -146,10 +146,7 @@ namespace PoweredInductionUnits {
         Real64 MaxVolHotWaterFlow; // m3/s
         Real64 MaxVolHotSteamFlow; // m3/s
         Real64 MaxHotWaterFlow;    // kg/s
-        Real64 MaxHotSteamFlow;    // kg/s
         Real64 MinVolHotWaterFlow; // m3/s
-        Real64 MinHotSteamFlow;    // kg/s
-        Real64 MinVolHotSteamFlow; // m3/s
         Real64 MinHotWaterFlow;    // kg/s
         int HotControlNode;        // hot water control node
         int HotCoilOutNodeNum;     // outlet of coil
@@ -189,7 +186,6 @@ namespace PoweredInductionUnits {
         int damperLeakageZoneNum; // zone index designated as the destination for the PIU backdraft damper leaks
 
         int CurOperationControlStage = -1; // integer reference for what stage of control the unit is in
-        int plenumIndex = 0;
         // Default Constructor
         PowIndUnitData()
             : UnitType_Num(DataDefineEquip::ZnAirLoopEquipType::Invalid), MaxTotAirVolFlow(0.0), MaxTotAirMassFlow(0.0), MaxPriAirVolFlow(0.0),
@@ -197,10 +193,10 @@ namespace PoweredInductionUnits {
               MaxSecAirMassFlow(0.0), FanOnFlowFrac(0.0), FanOnAirMassFlow(0.0), PriAirInNode(0), SecAirInNode(0), OutAirNode(0), HCoilInAirNode(0),
               ControlCompTypeNum(0), CompErrIndex(0), Mixer_Num(0), fanType(HVAC::FanType::Invalid), Fan_Index(0),
               HCoil_PlantType(DataPlant::PlantEquipmentType::Invalid), HCoil_Index(0), MaxVolHotWaterFlow(0.0), MaxVolHotSteamFlow(0.0),
-              MaxHotWaterFlow(0.0), MaxHotSteamFlow(0.0), MinVolHotWaterFlow(0.0), MinHotSteamFlow(0.0), MinVolHotSteamFlow(0.0),
-              MinHotWaterFlow(0.0), HotControlNode(0), HotCoilOutNodeNum(0), HotControlOffset(0.0), HWplantLoc{}, ADUNum(0), InducesPlenumAir(false),
-              HeatingRate(0.0), HeatingEnergy(0.0), SensCoolRate(0.0), SensCoolEnergy(0.0), CtrlZoneNum(0), ctrlZoneInNodeIndex(0), AirLoopNum(0),
-              OutdoorAirFlowRate(0.0), leakFrac(0.0), leakFlow(0.0), leakFracCurve(0), damperLeakageZoneNum(0)
+              MaxHotWaterFlow(0.0), MinVolHotWaterFlow(0.0), MinHotWaterFlow(0.0), HotControlNode(0), HotCoilOutNodeNum(0), HotControlOffset(0.0),
+              HWplantLoc{}, ADUNum(0), InducesPlenumAir(false), HeatingRate(0.0), HeatingEnergy(0.0), SensCoolRate(0.0), SensCoolEnergy(0.0),
+              CtrlZoneNum(0), ctrlZoneInNodeIndex(0), AirLoopNum(0), OutdoorAirFlowRate(0.0), leakFrac(0.0), leakFlow(0.0), leakFracCurve(0),
+              damperLeakageZoneNum(0)
         {
         }
 
@@ -263,7 +259,7 @@ namespace PoweredInductionUnits {
 
     bool PIUnitHasMixer(EnergyPlusData &state, std::string_view CompName); // component (mixer) name
 
-    void PIUInducesPlenumAir(EnergyPlusData &state, int NodeNum, int const plenumNum); // induced air node number
+    void PIUInducesPlenumAir(EnergyPlusData &state, int NodeNum); // induced air node number
 
     int getParallelPIUNumFromSecNodeNum(EnergyPlusData &state, int const zoneNum); // get parallel PIU index
 

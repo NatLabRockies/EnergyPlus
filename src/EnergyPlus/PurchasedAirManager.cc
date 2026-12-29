@@ -1931,7 +1931,6 @@ void CalcPurchAirLoads(EnergyPlusData &state,
     RecircNodeNum = PurchAir.ZoneRecircAirNodeNum;
     SupplyMassFlowRate = 0.0;
     OAMassFlowRate = 0.0;
-    PurchAir.MinOAMassFlowRate = 0.0;
     PurchAir.TimeEconoActive = 0.0;
     PurchAir.TimeHtRecActive = 0.0;
     SysOutputProvided = 0.0;
@@ -2750,7 +2749,6 @@ void CalcPurchAirMinOAMassFlow(EnergyPlusData &state,
     } else { // No outdoor air
         OAMassFlowRate = 0.0;
     }
-    PurchAir.MinOAMassFlowRate = OAMassFlowRate;
 }
 
 void CalcPurchAirMixedAir(EnergyPlusData &state,

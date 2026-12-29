@@ -104,14 +104,12 @@ namespace PlantChillers {
         Real64 BasinHeaterSetPointTemp;              // Setpoint temperature for basin heater operation (C)
         Sched::Schedule *basinHeaterSched = nullptr; // basin heater schedule
         int ErrCount1;                               // for recurring error messages
-        int ErrCount2;                               // for recurring error messages
         std::string MsgBuffer1;                      // - buffer to print warning messages on following time step
         std::string MsgBuffer2;                      // - buffer to print warning messages on following time step
         Real64 MsgDataLast;                          // value of data when warning occurred (passed to Recurring Warn)
         bool PrintMessage;                           // logical to determine if message is valid
         int MsgErrorCount;                           // number of occurrences of warning
-        bool CheckEquipName;
-        bool PossibleSubcooling; // flag to indicate chiller is doing less cooling that requested
+        bool PossibleSubcooling;                     // flag to indicate chiller is doing less cooling that requested
         int CondMassFlowIndex;
         // Operational fault parameters
         bool FaultyChillerSWTFlag;         // True if the chiller has SWT sensor fault
@@ -151,10 +149,10 @@ namespace PlantChillers {
               EvapInletNodeNum(0), EvapOutletNodeNum(0), CondInletNodeNum(0), CondOutletNodeNum(0), EvapVolFlowRate(0.0),
               EvapVolFlowRateWasAutoSized(false), EvapMassFlowRateMax(0.0), CondVolFlowRate(0.0), CondVolFlowRateWasAutoSized(false),
               CondMassFlowRateMax(0.0), CWPlantLoc{}, CDPlantLoc{}, SizFac(0.0), BasinHeaterPowerFTempDiff(0.0), BasinHeaterSetPointTemp(0.0),
-              ErrCount1(0), ErrCount2(0), MsgDataLast(0.0), PrintMessage(false), MsgErrorCount(0), CheckEquipName(true), PossibleSubcooling(false),
-              CondMassFlowIndex(0), FaultyChillerSWTFlag(false), FaultyChillerSWTIndex(0), FaultyChillerSWTOffset(0.0),
-              FaultyChillerFoulingFlag(false), FaultyChillerFoulingIndex(0), FaultyChillerFoulingFactor(1.0), MyFlag(true), MyEnvrnFlag(true),
-              TimeStepSysLast(0.0), CurrentEndTimeLast(0.0), CondMassFlowRate(0.0), EvapMassFlowRate(0.0), CondOutletTemp(0.0),
+              ErrCount1(0), MsgDataLast(0.0), PrintMessage(false), MsgErrorCount(0), PossibleSubcooling(false), CondMassFlowIndex(0),
+              FaultyChillerSWTFlag(false), FaultyChillerSWTIndex(0), FaultyChillerSWTOffset(0.0), FaultyChillerFoulingFlag(false),
+              FaultyChillerFoulingIndex(0), FaultyChillerFoulingFactor(1.0), MyFlag(true), MyEnvrnFlag(true), TimeStepSysLast(0.0),
+              CurrentEndTimeLast(0.0), CondMassFlowRate(0.0), EvapMassFlowRate(0.0), CondOutletTemp(0.0),
               EvapOutletTemp(0.0),    // C - evaporator outlet temperature, water side
               QEvaporator(0.0),       // W - rate of heat transfer to the evaporator coil
               QCondenser(0.0),        // W - rate of heat transfer to the condenser coil
@@ -283,9 +281,7 @@ namespace PlantChillers {
         int RecJacHeattoFuelCurve;                 // Curve Index for Ratio of Recoverable Jacket Heat to
         int RecLubeHeattoFuelCurve;                // Curve Index for Ratio of Recoverable Lube Oil Heat to
         int TotExhausttoFuelCurve;                 // Curve Index for Total Exhaust heat Input to Fuel Energy Input Coeffs Poly Fit
-        Real64 ExhaustTemp;                        // (TEXDC) Exhaust Gas Temp to Fuel Energy Input
         int ExhaustTempCurve;                      // Curve Index for Exhaust Gas Temp to Fuel Energy Input Coeffs Poly Fit
-        Real64 UA;                                 // (UACDC) exhaust gas Heat Exchanger UA to Capacity
         Array1D<Real64> UACoef;                    // Heat Exchanger UA Coeffs Poly Fit
         Real64 MaxExhaustperPowerOutput;           // MAX EXHAUST FLOW PER W DSL POWER OUTPUT COEFF
         Real64 DesignMinExitGasTemp;               // Steam Saturation Temperature
@@ -322,8 +318,8 @@ namespace PlantChillers {
         // Default Constructor
         EngineDrivenChillerSpecs()
             : CapRatCoef(3, 0.0), PowerRatCoef(3, 0.0), FullLoadCoef(3, 0.0), TempLowLimitEvapOut(0.0), ClngLoadtoFuelCurve(0),
-              RecJacHeattoFuelCurve(0), RecLubeHeattoFuelCurve(0), TotExhausttoFuelCurve(0), ExhaustTemp(0.0), ExhaustTempCurve(0), UA(0.0),
-              UACoef(2, 0.0), MaxExhaustperPowerOutput(0.0), DesignMinExitGasTemp(0.0), FuelHeatingValue(0.0), DesignHeatRecVolFlowRate(0.0),
+              RecJacHeattoFuelCurve(0), RecLubeHeattoFuelCurve(0), TotExhausttoFuelCurve(0), ExhaustTempCurve(0), UACoef(2, 0.0),
+              MaxExhaustperPowerOutput(0.0), DesignMinExitGasTemp(0.0), FuelHeatingValue(0.0), DesignHeatRecVolFlowRate(0.0),
               DesignHeatRecVolFlowRateWasAutoSized(false), DesignHeatRecMassFlowRate(0.0), HeatRecActive(false), HeatRecInletNodeNum(0),
               HeatRecOutletNodeNum(0), HeatRecCapacityFraction(0.0), HeatRecMaxTemp(0.0), HRPlantLoc{}, HeatRecInletTemp(0.0), HeatRecMdotActual(0.0),
               QTotalHeatRecovered(0.0), QJacketRecovered(0.0),
@@ -381,16 +377,13 @@ namespace PlantChillers {
         Real64 FuelEnergyIn;                      // (EFUEL) Amount of Fuel Energy Required to run gas turbine
         Array1D<Real64> PLBasedFuelInputCoef;     // (FUL1GC) Part Load Ratio Based Fuel Input Coefficients Poly Fit
         Array1D<Real64> TempBasedFuelInputCoef;   // (FUL2GC) Ambient Temperature Based Fuel Input Coeff Poly Fit
-        Real64 ExhaustFlow;                       // (FEX) Exhaust Gas Flow Rate cubic meters per second
         Array1D<Real64> ExhaustFlowCoef;          // (FEXGC) Exhaust Gas Flow Rate Input Coef Poly Fit
-        Real64 ExhaustTemp;                       // (TEX) Exhaust Gas Temperature in C
         Array1D<Real64> PLBasedExhaustTempCoef;   // (TEX1GC) Part Load Ratio Based Exhaust Temperature Input Coeffs Poly Fit
         Array1D<Real64> TempBasedExhaustTempCoef; // (TEX2GC) Ambient Temperature Based Exhaust Gas Temp to
         // Fuel Energy Input Coeffs Poly Fit
         Real64 HeatRecLubeEnergy;                  // (ELUBE) Recoverable Lube Oil Energy
         Real64 HeatRecLubeRate;                    // (ELUBE) Recoverable Lube Oil Rate of Recovery (W)
         Array1D<Real64> HeatRecLubeEnergyCoef;     // (ELUBEGC)  Recoverable Lube Oil Energy Input Coef Poly Fit
-        Real64 UAtoCapRat;                         // (UACGC) Heat Exchanger UA to Capacity
         Array1D<Real64> UAtoCapCoef;               // Heat Exchanger UA to Capacity Coeffs Poly Fit
         Real64 GTEngineCapacity;                   // Capacity of GT Unit attached to Chiller
         bool GTEngineCapacityWasAutoSized;         // true if previous field was autosize on input
@@ -420,13 +413,13 @@ namespace PlantChillers {
         // Default Constructor
         GTChillerSpecs()
             : CapRatCoef(3, 0.0), PowerRatCoef(3, 0.0), FullLoadCoef(3, 0.0), TempLowLimitEvapOut(0.0), FuelEnergyIn(0.0),
-              PLBasedFuelInputCoef(3, 0.0), TempBasedFuelInputCoef(3, 0.0), ExhaustFlow(0.0), ExhaustFlowCoef(3, 0.0), ExhaustTemp(0.0),
-              PLBasedExhaustTempCoef(3, 0.0), TempBasedExhaustTempCoef(3, 0.0), HeatRecLubeEnergy(0.0), HeatRecLubeRate(0.0),
-              HeatRecLubeEnergyCoef(3, 0.0), UAtoCapRat(0.0), UAtoCapCoef(3, 0.0), GTEngineCapacity(0.0), GTEngineCapacityWasAutoSized(false),
-              MaxExhaustperGTPower(0.0), DesignSteamSatTemp(0.0), ExhaustStackTemp(0.0), HeatRecInletNodeNum(0), HeatRecOutletNodeNum(0),
-              HeatRecInletTemp(0.0), HeatRecMdot(0.0), DesignHeatRecVolFlowRate(0.0), DesignHeatRecVolFlowRateWasAutoSized(false),
-              DesignHeatRecMassFlowRate(0.0), HeatRecActive(false), FuelHeatingValue(0.0), HeatRecCapacityFraction(0.0), engineCapacityScalar(0.35),
-              HeatRecMaxTemp(0.0), HRPlantLoc{}, FuelEnergyUsed(0.0), FuelEnergyUsedRate(0.0), FuelMassUsed(0.0), FuelMassUsedRate(0.0), FuelCOP(0.0)
+              PLBasedFuelInputCoef(3, 0.0), TempBasedFuelInputCoef(3, 0.0), ExhaustFlowCoef(3, 0.0), PLBasedExhaustTempCoef(3, 0.0),
+              TempBasedExhaustTempCoef(3, 0.0), HeatRecLubeEnergy(0.0), HeatRecLubeRate(0.0), HeatRecLubeEnergyCoef(3, 0.0), UAtoCapCoef(3, 0.0),
+              GTEngineCapacity(0.0), GTEngineCapacityWasAutoSized(false), MaxExhaustperGTPower(0.0), DesignSteamSatTemp(0.0), ExhaustStackTemp(0.0),
+              HeatRecInletNodeNum(0), HeatRecOutletNodeNum(0), HeatRecInletTemp(0.0), HeatRecMdot(0.0), DesignHeatRecVolFlowRate(0.0),
+              DesignHeatRecVolFlowRateWasAutoSized(false), DesignHeatRecMassFlowRate(0.0), HeatRecActive(false), FuelHeatingValue(0.0),
+              HeatRecCapacityFraction(0.0), engineCapacityScalar(0.35), HeatRecMaxTemp(0.0), HRPlantLoc{}, FuelEnergyUsed(0.0),
+              FuelEnergyUsedRate(0.0), FuelMassUsed(0.0), FuelMassUsedRate(0.0), FuelCOP(0.0)
         {
         }
 

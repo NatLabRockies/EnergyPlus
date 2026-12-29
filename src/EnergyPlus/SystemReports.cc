@@ -692,74 +692,10 @@ void InitEnergyReports(EnergyPlusData &state)
                         ai.LastDemandSidePtr = 0;
                     }
                 }
-
-                // 2. Find Supply Side loop for every demand side component
-                // The demand side components only need to know what supply side loop
-                // they are connected to.  The input and plant data structure will
-                // force the loop numbers to be the same.
-
-                // 3. Find Demand Side Component Corresponding to Supply Side Component
-                for (int PlantLoopNum = 1; PlantLoopNum <= state.dataHVACGlobal->NumPlantLoops; ++PlantLoopNum) {
-                    for (int BranchNum = 1;
-                         BranchNum <= state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum).TotalBranches;
-                         ++BranchNum) {
-                        for (CompNum = 1;
-                             CompNum <=
-                             state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum).Branch(BranchNum).TotalComponents;
-                             ++CompNum) {
-                            {
-                                auto &thisVentRepComp = state.dataPlnt->VentRepPlant[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum)
-                                                            .Branch(BranchNum)
-                                                            .Comp(CompNum);
-                                const std::string &CompType = thisVentRepComp.TypeOf;
-                                const std::string &CompName = thisVentRepComp.Name;
-                                int MatchLoop = 0;
-                                int MatchLoopType = 0;
-                                int MatchBranch = 0;
-                                int MatchComp = 0;
-                                bool MatchFound = false;
-                                FindDemandSideMatch(state, CompType, CompName, MatchFound, MatchLoopType, MatchLoop, MatchBranch, MatchComp);
-                                thisVentRepComp.ConnectPlant.LoopType = MatchLoopType;
-                                thisVentRepComp.ConnectPlant.LoopNum = MatchLoop;
-                                thisVentRepComp.ConnectPlant.BranchNum = MatchBranch;
-                                thisVentRepComp.ConnectPlant.CompNum = MatchComp;
-                            }
-                        }
-                    }
-                }
-
-                for (int PlantLoopNum = 1; PlantLoopNum <= state.dataHVACGlobal->NumCondLoops; ++PlantLoopNum) {
-                    for (int BranchNum = 1;
-                         BranchNum <= state.dataPlnt->VentRepCond[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum).TotalBranches;
-                         ++BranchNum) {
-                        for (CompNum = 1;
-                             CompNum <=
-                             state.dataPlnt->VentRepCond[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum).Branch(BranchNum).TotalComponents;
-                             ++CompNum) {
-                            {
-                                auto &thisVentRepComp = state.dataPlnt->VentRepCond[static_cast<int>(LoopSideLocation::Supply)](PlantLoopNum)
-                                                            .Branch(BranchNum)
-                                                            .Comp(CompNum);
-                                const std::string &CompType = thisVentRepComp.TypeOf;
-                                const std::string &CompName = thisVentRepComp.Name;
-                                int MatchLoop = 0;
-                                int MatchLoopType = 0;
-                                int MatchBranch = 0;
-                                int MatchComp = 0;
-                                bool MatchFound = false;
-                                FindDemandSideMatch(state, CompType, CompName, MatchFound, MatchLoopType, MatchLoop, MatchBranch, MatchComp);
-                                thisVentRepComp.ConnectPlant.LoopType = MatchLoopType;
-                                thisVentRepComp.ConnectPlant.LoopNum = MatchLoop;
-                                thisVentRepComp.ConnectPlant.BranchNum = MatchBranch;
-                                thisVentRepComp.ConnectPlant.CompNum = MatchComp;
-                            }
-                        }
-                    }
-                }
             }
         } // Controlled Zone Loop
 
-        // 4.  Now Load all of the plant supply/demand side connections in a single array with pointers from the
+        // 2. Load all of the plant supply/demand side connections in a single array with pointers from the
         //    connection arrays (ZoneCompToPlant, ZoneSubCompToPlant, ZoneSubSubCompToPlant, AirSysCompToPlant, etc.)
         int NumZoneConnectComps = 0;
         int NumZoneConnectSubComps = 0;
@@ -2128,8 +2064,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                                 state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).Branch(BranchNum).Comp(CompNum).SubComp(SubCompNum);
                             thisSubComponent.TypeOf = Node::ConnectionObjectTypeNamesUC[static_cast<int>(SubCompTypes(SubCompNum))];
                             thisSubComponent.Name = SubCompNames(SubCompNum);
-                            thisSubComponent.NodeNameIn = InletNodeNames(SubCompNum);
-                            thisSubComponent.NodeNameOut = OutletNodeNames(SubCompNum);
                             thisSubComponent.NodeNumIn = InletNodeNumbers(SubCompNum);
                             thisSubComponent.NodeNumOut = OutletNodeNumbers(SubCompNum);
                         }
@@ -2190,8 +2124,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                                 thisSubSubComponent.TypeOf =
                                     static_cast<std::string>(Node::ConnectionObjectTypeNamesUC[static_cast<int>(SubCompTypes(SubSubCompNum))]);
                                 thisSubSubComponent.Name = SubCompNames(SubSubCompNum);
-                                thisSubSubComponent.NodeNameIn = InletNodeNames(SubSubCompNum);
-                                thisSubSubComponent.NodeNameOut = OutletNodeNames(SubSubCompNum);
                                 thisSubSubComponent.NodeNumIn = InletNodeNumbers(SubSubCompNum);
                                 thisSubSubComponent.NodeNumOut = OutletNodeNumbers(SubSubCompNum);
                                 NumLeft = Node::GetNumChildren(state, SubCompTypes(SubSubCompNum), SubCompNames(SubSubCompNum));
@@ -2211,7 +2143,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                         OutletNodeNumbers.deallocate();
                     } else {
                         NumGrandChildren = 0;
-                        state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).Branch(BranchNum).Comp(CompNum).SubComp(SubCompNum).Parent = false;
                     }
 
                     state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).Branch(BranchNum).Comp(CompNum).SubComp(SubCompNum).NumSubSubComps =
@@ -2641,8 +2572,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                             for (SubCompNum = 1; SubCompNum <= NumChildren; ++SubCompNum) {
                                 thisComp.SubComp(SubCompNum).TypeOf = Node::ConnectionObjectTypeNamesUC[static_cast<int>(SubCompTypes(SubCompNum))];
                                 thisComp.SubComp(SubCompNum).Name = SubCompNames(SubCompNum);
-                                thisComp.SubComp(SubCompNum).NodeNameIn = InletNodeNames(SubCompNum);
-                                thisComp.SubComp(SubCompNum).NodeNameOut = OutletNodeNames(SubCompNum);
                                 thisComp.SubComp(SubCompNum).NodeNumIn = InletNodeNumbers(SubCompNum);
                                 thisComp.SubComp(SubCompNum).NodeNumOut = OutletNodeNumbers(SubCompNum);
                             }
@@ -2692,8 +2621,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                                         auto &thisSubSubComp = thisComp.SubComp(SubCompNum).SubSubComp(SubSubCompNum);
                                         thisSubSubComp.TypeOf = Node::ConnectionObjectTypeNamesUC[static_cast<int>(SubCompTypes(SubSubCompNum))];
                                         thisSubSubComp.Name = SubCompNames(SubSubCompNum);
-                                        thisSubSubComp.NodeNameIn = InletNodeNames(SubSubCompNum);
-                                        thisSubSubComp.NodeNameOut = OutletNodeNames(SubSubCompNum);
                                         thisSubSubComp.NodeNumIn = InletNodeNumbers(SubSubCompNum);
                                         thisSubSubComp.NodeNumOut = OutletNodeNumbers(SubSubCompNum);
                                     }
@@ -2707,7 +2634,6 @@ void CreateEnergyReportStructure(EnergyPlusData &state)
                                 OutletNodeNumbers.deallocate();
                             } else {
                                 NumGrandChildren = 0;
-                                thisComp.SubComp(SubCompNum).Parent = false;
                             }
 
                             thisComp.SubComp(SubCompNum).NumSubSubComps = NumGrandChildren;
@@ -4359,8 +4285,6 @@ void MatchPlantSys(EnergyPlusData &state,
     // calculate energy contribution of outside air through mixing box and pro-rate to
     // zones according to zone mass flow rates.
 
-    int constexpr EnergyTrans(1);
-
     for (int CompNum = 1; CompNum <= state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).Branch(BranchNum).TotalComponents; ++CompNum) {
         {
             auto &thisComp = state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).Branch(BranchNum).Comp(CompNum);
@@ -4387,7 +4311,6 @@ void MatchPlantSys(EnergyPlusData &state,
                     auto &thisSubComp(thisComp.SubComp(SubCompNum));
                     for (int VarNum = 1; VarNum <= thisSubComp.NumMeteredVars; ++VarNum) {
                         if (thisSubComp.MeteredVar(VarNum).resource == Constant::eResource::EnergyTransfer) {
-                            thisSubComp.EnergyTransComp = EnergyTrans;
                             const std::string &CompType = thisComp.TypeOf;
                             const std::string &CompName = thisComp.Name;
                             bool MatchFound = false; // Set to .TRUE. when a match is found
@@ -4401,7 +4324,6 @@ void MatchPlantSys(EnergyPlusData &state,
                                 UpdateAirSysSubCompPtrArray(
                                     state, Idx, AirLoopNum, BranchNum, CompNum, SubCompNum, MatchLoopType, MatchLoop, MatchBranch, MatchComp);
                             }
-                            thisSubComp.AirSysToPlantPtr = Idx;
                             break;
                         }
                     }
@@ -4411,7 +4333,6 @@ void MatchPlantSys(EnergyPlusData &state,
                             auto &thisSubSubComp = thisSubComp.SubSubComp(SubSubCompNum);
                             for (int VarNum = 1; VarNum <= thisSubSubComp.NumMeteredVars; ++VarNum) {
                                 if (thisSubSubComp.MeteredVar(VarNum).resource == Constant::eResource::EnergyTransfer) {
-                                    thisSubSubComp.EnergyTransComp = EnergyTrans;
                                     const std::string &CompType = thisComp.TypeOf;
                                     const std::string &CompName = thisComp.Name;
                                     bool MatchFound = false; // Set to .TRUE. when a match is found
@@ -4434,7 +4355,6 @@ void MatchPlantSys(EnergyPlusData &state,
                                                                        MatchBranch,
                                                                        MatchComp);
                                     }
-                                    thisSubSubComp.AirSysToPlantPtr = Idx;
                                     break;
                                 }
                             }

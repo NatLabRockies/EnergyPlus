@@ -71,24 +71,6 @@ namespace DataPlant {
 
     constexpr std::array<std::string_view, (int)LoopType::Num> loopTypeNames = {"PlantLoop", "CondenserLoop", "Both"};
 
-    enum class WaterLoopType
-    {
-        Invalid = -1,
-        HotWater,
-        ChilledWater,
-        None,
-        Num
-    };
-
-    constexpr std::array<std::string_view, (int)LoopType::Num> waterLoopTypeNames = {"HotWater", "ChilledWater", "None"};
-
-    static constexpr std::array<std::string_view, static_cast<int>(PressSimType::Num)> waterLoopTypeNamesUC{
-        "HOTWATER",
-        "CHILLEDWATER",
-        "NONE",
-    };
-    // This needs to go, it's not helping
-
     struct HalfLoopContainer : std::array<HalfLoopData, static_cast<int>(DataPlant::LoopSideLocation::Num)>
     {
         HalfLoopData &operator()(LoopSideLocation ls)
@@ -121,7 +103,6 @@ namespace DataPlant {
         // (see CheckPlantMixerSplitterConsistency)
         // Loop Operating Setpoints and Limits
         int TempSetPointNodeNum;         // Node Number for Loop Temp SP associated with SP manager
-        int MaxBranch;                   // Max branches in the loop
         Real64 MinTemp;                  // Minimum temperature allowed in the loop
         Real64 MaxTemp;                  // Maximum temperature allowed in the loop
         int MinTempErrIndex;             // for recurring too cold errors
@@ -147,15 +128,8 @@ namespace DataPlant {
         DataPlant::LoopDemandCalcScheme LoopDemandCalcScheme; // Load distribution scheme 1 SingleSetPoint,
         // 2 DualSetPointWithDeadBand
         DataPlant::CommonPipeType CommonPipeType;
-        int EconPlantSideSensedNodeNum;
-        int EconCondSideSensedNodeNum;
-        int EconPlacement;
-        int EconBranch;
-        int EconComp;
-        Real64 EconControlTempDiff;
         bool LoopHasConnectionComp;
         LoopType TypeOfLoop;
-        WaterLoopType TypeOfWaterLoop;
         DataPlant::PressSimType PressureSimType;
         bool HasPressureComponents;
         Real64 PressureDrop;
@@ -179,12 +153,11 @@ namespace DataPlant {
 
         // Default Constructor
         PlantLoopData()
-            : FluidType(Node::FluidType::Blank), MFErrIndex(0), MFErrIndex1(0), MFErrIndex2(0), TempSetPointNodeNum(0), MaxBranch(0), MinTemp(0.0),
-              MaxTemp(0.0), MinTempErrIndex(0), MaxTempErrIndex(0), MinVolFlowRate(0.0), MaxVolFlowRate(0.0), MaxVolFlowRateWasAutoSized(false),
+            : FluidType(Node::FluidType::Blank), MFErrIndex(0), MFErrIndex1(0), MFErrIndex2(0), TempSetPointNodeNum(0), MinTemp(0.0), MaxTemp(0.0),
+              MinTempErrIndex(0), MaxTempErrIndex(0), MinVolFlowRate(0.0), MaxVolFlowRate(0.0), MaxVolFlowRateWasAutoSized(false),
               MinMassFlowRate(0.0), MaxMassFlowRate(0.0), Volume(0.0), VolumeWasAutoSized(false), CirculationTime(2.0), Mass(0.0), EMSCtrl(false),
               EMSValue(0.0), NumOpSchemes(0), LoadDistribution(DataPlant::LoadingScheme::Invalid), PlantSizNum(0),
               LoopDemandCalcScheme(DataPlant::LoopDemandCalcScheme::Invalid), CommonPipeType(DataPlant::CommonPipeType::No),
-              EconPlantSideSensedNodeNum(0), EconCondSideSensedNodeNum(0), EconPlacement(0), EconBranch(0), EconComp(0), EconControlTempDiff(0.0),
               LoopHasConnectionComp(false), TypeOfLoop(LoopType::Invalid), PressureSimType(DataPlant::PressSimType::NoPressure),
               HasPressureComponents(false), PressureDrop(0.0), UsePressureForPumpCalcs(false), PressureEffectiveK(0.0), CoolingDemand(0.0),
               HeatingDemand(0.0), DemandNotDispatched(0.0), UnmetDemand(0.0), BypassFrac(0.0), InletNodeFlowrate(0.0), InletNodeTemperature(0.0),

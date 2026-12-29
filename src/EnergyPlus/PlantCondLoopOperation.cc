@@ -1023,9 +1023,9 @@ void FindDeltaTempRangeInput(EnergyPlusData &state,
                 state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).EquipList.allocate(
                     state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).NumEquipLists);
                 int NumEquipLists = state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).NumEquipLists;
-                state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).ReferenceNodeName = AlphArray(2);
+                auto const &referenceNodeName = AlphArray(2);
                 state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).ReferenceNodeNumber = GetOnlySingleNode(state,
-                                                                                                               AlphArray(2),
+                                                                                                               referenceNodeName,
                                                                                                                ErrorsFound,
                                                                                                                CurrentModuleObject,
                                                                                                                AlphArray(1),
@@ -1454,11 +1454,10 @@ void FindCompSPInput(EnergyPlusData &state,
                         state.dataIPShortCut->cAlphaArgs(CompNumA - 3);
                     state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).EquipList(1).Comp(CompNum).Name =
                         state.dataIPShortCut->cAlphaArgs(CompNumA - 2);
-                    state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).EquipList(1).Comp(CompNum).DemandNodeName =
-                        state.dataIPShortCut->cAlphaArgs(CompNumA - 1);
+                    auto const &demandNodeName = state.dataIPShortCut->cAlphaArgs(CompNumA - 1);
                     state.dataPlnt->PlantLoop(LoopNum).OpScheme(SchemeNum).EquipList(1).Comp(CompNum).DemandNodeNum =
                         GetOnlySingleNode(state,
-                                          state.dataIPShortCut->cAlphaArgs(CompNumA - 1),
+                                          demandNodeName,
                                           ErrorsFound,
                                           objType,
                                           state.dataIPShortCut->cAlphaArgs(1),
@@ -1856,7 +1855,6 @@ void GetChillerHeaterChangeoverOpSchemeInput(EnergyPlusData &state,
                     auto const &thisObjectName = Util::makeUPPER(instance.key());
                     state.dataInputProcessing->inputProcessor->markObjectAsUsed(cCurrentModuleObject, thisObjectName);
                     scheme.Name = thisObjectName;
-                    scheme.TypeOf = "PlantEquipmentOperation:ChillerHeaterChangeover";
                     scheme.Type = OpScheme::ChillerHeaterSupervisory;
                     scheme.Setpoint.PrimCW = fields.at("primary_cooling_plant_setpoint_temperature").get<Real64>();
                     auto const secCWSP = fields.find("secondary_distribution_cooling_plant_setpoint_temperature");

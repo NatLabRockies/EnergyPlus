@@ -153,8 +153,6 @@ struct MundtSimMgrData : BaseGlobalStruct
     Array1D_int RoomNodeIDs;          // ids of the first NumRoomNode Air Nodes
     Array1D_int ID1dSurf;             // numbers used to identify surfaces
     int MundtZoneNum = 0;             // index of zones using Mundt model
-    Real64 ZoneHeight = 0.0;          // zone height
-    Real64 ZoneFloorArea = 0.0;       // zone floor area
     Real64 QventCool = 0.0;           // heat gain due to ventilation
     Real64 ConvIntGain = 0.0;         // heat gain due to internal gains
     Real64 SupplyAirTemp = 0.0;       // supply air temperature
@@ -190,8 +188,6 @@ struct MundtSimMgrData : BaseGlobalStruct
         this->RoomNodeIDs.clear();       // ids of the first NumRoomNode Air Nodes
         this->ID1dSurf.clear();          // numbers used to identify surfaces
         this->MundtZoneNum = 0;          // index of zones using Mundt model
-        this->ZoneHeight = 0.0;          // zone height
-        this->ZoneFloorArea = 0.0;       // zone floor area
         this->QventCool = 0.0;           // heat gain due to ventilation
         this->ConvIntGain = 0.0;         // heat gain due to internal gains
         this->SupplyAirTemp = 0.0;       // supply air temperature

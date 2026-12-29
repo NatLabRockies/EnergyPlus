@@ -519,26 +519,11 @@ void GetMTGeneratorInput(EnergyPlusData &state)
                 state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefThermalEffLHV = 0.0;
             }
 
-            // Next store thermal power output ranges using nominal thermal to electrical efficiency ratio and electrical power data
-            state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefThermalPowerOutput =
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefElecPowerOutput *
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefThermalEffLHV /
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefElecEfficiencyLHV;
-            state.dataMircoturbElectGen->MTGenerator(GeneratorNum).MinThermalPowerOutput =
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).MinElecPowerOutput *
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefThermalEffLHV /
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefElecEfficiencyLHV;
-            state.dataMircoturbElectGen->MTGenerator(GeneratorNum).MaxThermalPowerOutput =
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).MaxElecPowerOutput *
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefThermalEffLHV /
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefElecEfficiencyLHV;
-
             state.dataMircoturbElectGen->MTGenerator(GeneratorNum).RefInletWaterTemp = NumArray(13);
 
             if (Util::SameString(AlphArray(9), "InternalControl")) {
                 state.dataMircoturbElectGen->MTGenerator(GeneratorNum).InternalFlowControl =
                     true; //  A9, \field Heat Recovery Water Flow Operating Mode
-                state.dataMircoturbElectGen->MTGenerator(GeneratorNum).PlantFlowControl = false;
             }
             if ((!(Util::SameString(AlphArray(9), "InternalControl"))) && (!(Util::SameString(AlphArray(9), "PlantControl")))) {
                 ShowSevereError(state, std::format("Invalid {}={}", state.dataIPShortCut->cAlphaFieldNames(9), AlphArray(9)));

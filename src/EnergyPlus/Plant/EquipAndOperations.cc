@@ -683,10 +683,6 @@ namespace DataPlant {
                     this->DedicatedHR_CoolingPLHP = thisHP; // store pointer to cooling side of heat pump
                     founditCooling = true;
 
-                    int pltSizNum = this->DedicatedHR_CoolingPLHP.loadSidePlantLoc.loop->PlantSizNum;
-                    this->PlantOps.DedicatedHR_SecChW_DesignCapacity = state.dataSize->PlantSizData(pltSizNum).DesCapacity;
-                    this->PlantOps.SecondaryChWLoopIndex = this->DedicatedHR_CoolingPLHP.loadSidePlantLoc.loopNum;
-
                     // set up load side plant loop information for cooling side of heat pump
                     this->DedicatedHR_CoolingPLHP.loadSidePlantLoc.comp->OpScheme.allocate(1);
                     this->DedicatedHR_CoolingPLHP.loadSidePlantLoc.comp->OpScheme(1).OpSchemePtr = 1;
@@ -703,10 +699,6 @@ namespace DataPlant {
                 if (thisPLHPName == targetDedHRHeatName) {  // found it
                     this->DedicatedHR_HeatingPLHP = thisHP; // store pointer to heating side of heat pump
                     founditHeating = true;
-
-                    int pltSizNum = this->DedicatedHR_HeatingPLHP.loadSidePlantLoc.loop->PlantSizNum;
-                    this->PlantOps.DedicatedHR_SecHW_DesignCapacity = state.dataSize->PlantSizData(pltSizNum).DesCapacity;
-                    this->PlantOps.SecondaryHWLoopIndex = this->DedicatedHR_HeatingPLHP.loadSidePlantLoc.loopNum;
 
                     this->DedicatedHR_HeatingPLHP.loadSidePlantLoc.comp->OpScheme.allocate(1);
                     this->DedicatedHR_HeatingPLHP.loadSidePlantLoc.comp->OpScheme(1).OpSchemePtr = 1;

@@ -181,7 +181,6 @@ struct HighTempRadiantSystemData;
 struct HumidifiersData;
 struct HybridModelData;
 struct HybridUnitaryAirConditionersData;
-struct HysteresisPhaseChangeData;
 struct ICEngineElectricGeneratorData;
 struct IPShortCutsData;
 struct IceThermalStorageData;
@@ -441,7 +440,6 @@ struct EnergyPlusData : BaseGlobalStruct
     std::unique_ptr<HumidifiersData> dataHumidifiers;
     std::unique_ptr<HybridModelData> dataHybridModel;
     std::unique_ptr<HybridUnitaryAirConditionersData> dataHybridUnitaryAC;
-    std::unique_ptr<HysteresisPhaseChangeData> dataHysteresisPhaseChange;
     std::unique_ptr<ICEngineElectricGeneratorData> dataICEngElectGen;
     std::unique_ptr<IPShortCutsData> dataIPShortCut;
     std::unique_ptr<IceThermalStorageData> dataIceThermalStorage;

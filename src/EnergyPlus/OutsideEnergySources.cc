@@ -488,7 +488,6 @@ void OutsideEnergySourceSpecs::calculate(EnergyPlusData &state, bool runFlag, Re
             PlantUtilities::SetComponentFlowRate(state, this->MassFlowRate, this->InletNodeNum, this->OutletNodeNum, this->plantLoc);
             // Like the assumption in Boiler:Steam, assume that it can meet the steam loop setpoint
             this->OutletTemp = state.dataLoopNodes->Node(loop.TempSetPointNodeNum).TempSetPoint;
-            this->OutletSteamQuality = 0.0;
             // apply loop limits on mass flow rate result to keep in check
             if (this->MassFlowRate < LoopMinMdot) {
                 this->MassFlowRate = max(this->MassFlowRate, LoopMinMdot);

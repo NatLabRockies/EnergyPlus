@@ -313,27 +313,18 @@ namespace OutdoorAirUnit {
             }
 
             // A3
-            thisOutAirUnit.ZoneName = state.dataIPShortCut->cAlphaArgs(3);
-            thisOutAirUnit.ZonePtr = Util::FindItemInList(state.dataIPShortCut->cAlphaArgs(3), state.dataHeatBal->Zone);
-
+            auto const &zoneName = state.dataIPShortCut->cAlphaArgs(3);
+            thisOutAirUnit.ZonePtr = Util::FindItemInList(zoneName, state.dataHeatBal->Zone);
             if (thisOutAirUnit.ZonePtr == 0) {
                 if (lAlphaBlanks(3)) {
-                    ShowSevereError(state,
-                                    std::format("{}=\"{}\" invalid {} is required but input is blank.",
-                                                CurrentModuleObject,
-                                                state.dataIPShortCut->cAlphaArgs(1),
-                                                state.dataIPShortCut->cAlphaArgs(3)));
+                    ShowSevereEmptyField(state, eoh, cAlphaFields(3));
                 } else {
-                    ShowSevereError(state,
-                                    std::format("{}=\"{}\" invalid {}=\"{}\" not found.",
-                                                CurrentModuleObject,
-                                                state.dataIPShortCut->cAlphaArgs(1),
-                                                state.dataIPShortCut->cAlphaArgs(3),
-                                                state.dataIPShortCut->cAlphaArgs(3)));
+                    ShowSevereItemNotFound(state, eoh, cAlphaFields(3), zoneName);
                 }
                 ErrorsFound = true;
+            } else {
+                thisOutAirUnit.ZoneNodeNum = state.dataHeatBal->Zone(thisOutAirUnit.ZonePtr).SystemZoneNodeNumber;
             }
-            thisOutAirUnit.ZoneNodeNum = state.dataHeatBal->Zone(thisOutAirUnit.ZonePtr).SystemZoneNodeNumber;
             // Outside air information:
             // N1
             thisOutAirUnit.OutAirVolFlow = NumArray(1);
@@ -391,7 +382,6 @@ namespace OutdoorAirUnit {
                     ErrorsFound = true;
                 } else {
                     auto *fan = state.dataFans->fans(thisOutAirUnit.ExtFan_Index);
-                    thisOutAirUnit.extFanType = fan->type;
                     thisOutAirUnit.EFanMaxAirVolFlow = fan->maxAirFlowRate;
                     thisOutAirUnit.extFanAvailSched = fan->availSched;
                 }
@@ -558,7 +548,6 @@ namespace OutdoorAirUnit {
                                                  state.dataOutdoorAirUnit->ComponentListUniqueNames,
                                                  ErrorsFound);
             std::string const ComponentListName = state.dataIPShortCut->cAlphaArgs(16);
-            thisOutAirUnit.ComponentListName = ComponentListName;
             if (!lAlphaBlanks(16)) {
                 int const ListNum = state.dataInputProcessing->inputProcessor->getObjectItemNum(state, ZoneHVACEqList, ComponentListName);
                 if (ListNum > 0) {
@@ -626,9 +615,7 @@ namespace OutdoorAirUnit {
 
                             oaEquip.MaxVolWaterFlow = GetCoilMaxSteamFlowRate(state, oaEquip.ComponentIndex, ErrorsFound);
                             oaEquip.MinVolWaterFlow = 0.0;
-                            // below: no extra error needed if steam properties not in input
-                            // file because getting the steam coil will have done that.
-                            oaEquip.FluidIndex = Fluid::GetRefrigNum(state, "STEAM");
+                            Fluid::GetRefrigNum(state, "STEAM"); // Mark steam as used.
                             break;
                         }
                         case CompType::WaterCoil_DetailedCool: {

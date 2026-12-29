@@ -251,7 +251,6 @@ void InitPressureDrop(EnergyPlusData &state, int const LoopNum, bool const First
                 if (NumBranches > 2) {
                     for (int BranchNum = 2; BranchNum <= NumBranches - 1; ++BranchNum) {
                         if (loop_side.Branch(BranchNum).HasPressureComponents) {
-                            loop_side.HasParallelPressComps = true;
                             ++BranchPressureTally;
                         }
                     }
@@ -627,9 +626,6 @@ void UpdatePressureDrop(EnergyPlusData &state, int const LoopNum)
         // Always take the last branch K, it will be in series
         BranchNum = size(state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideNum).Branch);
         EffectiveLoopSideKValue += state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideNum).Branch(BranchNum).PressureEffectiveK;
-
-        // Assign this loop side's K-value
-        state.dataPlnt->PlantLoop(LoopNum).LoopSide(LoopSideNum).PressureEffectiveK = EffectiveLoopSideKValue;
 
         // Keep adding the overall loop K-value
         EffectiveLoopKValue += EffectiveLoopSideKValue;

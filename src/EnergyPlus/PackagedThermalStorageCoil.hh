@@ -99,14 +99,6 @@ namespace PackagedThermalStorageCoil {
     };
 
     // Water Systems
-    enum class CondensateAction
-    {
-        Invalid = -1,
-        Discard, // default mode where water is "lost"
-        ToTank,  // collect coil condensate from air and store in water storage tank
-        Num
-    };
-
     enum class EvapWaterSupply
     {
         Invalid = -1,
@@ -149,24 +141,17 @@ namespace PackagedThermalStorageCoil {
         Real64 CoolingOnlyRatedCOP;    // Coefficient of performance at rating conditions [W/W]
         int CoolingOnlyCapFTempCurve;  // curve index for total cooling capacity modifier curve
         // (function of entering wetbulb, outside drybulb)
-        int CoolingOnlyCapFTempObjectNum; // type of object used for curve input
-        int CoolingOnlyCapFFlowCurve;     // curve index for total cooling capacity modifier curve
+        int CoolingOnlyCapFFlowCurve; // curve index for total cooling capacity modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingOnlyCapFFlowObjectNum; // type of object used for curve input
-        int CoolingOnlyEIRFTempCurve;     // curve index for energy input ratio modifier curve
+        int CoolingOnlyEIRFTempCurve; // curve index for energy input ratio modifier curve
         // (function of entering wetbulb, outside drybulb)
-        int CoolingOnlyEIRFTempObjectNum; // type of object used for curve input
-        int CoolingOnlyEIRFFlowCurve;     // curve index for energy input ratio modifier curve
+        int CoolingOnlyEIRFFlowCurve; // curve index for energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingOnlyEIRFFlowObjectNum; // type of object used for curve input
-        int CoolingOnlyPLFFPLRCurve;      // curve index for part-load fact vs part load ratio,EIR modifier
-        int CoolingOnlyPLFFPLRObjectNum;  // type of object used for curve input
-        int CoolingOnlySHRFTempCurve;     // curve index for sensible heat ratio modifier curve
+        int CoolingOnlyPLFFPLRCurve;  // curve index for part-load fact vs part load ratio,EIR modifier
+        int CoolingOnlySHRFTempCurve; // curve index for sensible heat ratio modifier curve
         // (function of entering wetbulb and drybulb)
-        int CoolingOnlySHRFTempObjectNum; // type of object used for curve input
-        int CoolingOnlySHRFFlowCurve;     // curve index for sensible heat ratio modifier curve
+        int CoolingOnlySHRFFlowCurve; // curve index for sensible heat ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingOnlySHRFFlowObjectNum;
         // cooling and charge mode
         bool CoolingAndChargeModeAvailable;
         Real64 CoolingAndChargeRatedTotCap;                // gross total evaporator cooling capacity at rating conditions [W]
@@ -178,39 +163,28 @@ namespace PackagedThermalStorageCoil {
         Real64 CoolingAndChargeChargingRatedCOP;           // Coefficient of performance at rating conditions, for charging [W/W]
         int CoolingAndChargeCoolingCapFTempCurve;          // curve index for total cooling capacity modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndChargeCoolingCapFTempObjectNum;
         int CoolingAndChargeCoolingCapFFlowCurve; // curve index for total cooling capacity modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndChargeCoolingCapFFlowObjectNum;
         int CoolingAndChargeCoolingEIRFTempCurve; // curve index for cooling energy input ratio modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndChargeCoolingEIRFTempObjectNum;
         int CoolingAndChargeCoolingEIRFFlowCurve; // curve index for cooling energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndChargeCoolingEIRFFlowObjectNum;
         int CoolingAndChargeCoolingPLFFPLRCurve; // curve index for cooling part-load fact vs part load ratio, EIR modifier
         // (function of evaporator part load)
-        int CoolingAndChargeCoolingPLFFPLRObjectNum;
         int CoolingAndChargeChargingCapFTempCurve; // curve index for charging capacity modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndChargeChargingCapFTempObjectNum;
         int CoolingAndChargeChargingCapFEvapPLRCurve; // curve index for charging capacity modifier curve
         // function of evaporator part load ratio
-        int CoolingAndChargeChargingCapFEvapPLRObjectNum;
         int CoolingAndChargeChargingEIRFTempCurve; // curve index for charging energy input ratio modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndChargeChargingEIRFTempObjectNum;
         int CoolingAndChargeChargingEIRFFLowCurve; // curve index for charging energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndChargeChargingEIRFFLowObjectNum;
         int CoolingAndChargeChargingPLFFPLRCurve; // curve index for chargine part-load fact vs part load ratio, EIR modif
         // (function of evaporator part load)
-        int CoolingAndChargeChargingPLFFPLRObjectNum;
         int CoolingAndChargeSHRFTempCurve; // curve index for sensible heat ratio modifier curve
         // (function of entering wetbulb and drybulb)
         int CoolingAndChargeSHRFFlowCurve; // curve index for sensible heat ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndChargeSHRFFlowObjectNum;
         // cooling and discharge mode
         bool CoolingAndDischargeModeAvailable;
         Real64 CoolingAndDischargeRatedTotCap;                   // gross total evaporator cooling capacity at rating conditions [W]
@@ -222,43 +196,30 @@ namespace PackagedThermalStorageCoil {
         Real64 CoolingAndDischargeDischargingRatedCOP;           // Coefficient of performance at rating conditions, for charging [W/W]
         int CoolingAndDischargeCoolingCapFTempCurve;             // curve index for total cooling capacity modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndDischargeCoolingCapFTempObjectNum;
         int CoolingAndDischargeCoolingCapFFlowCurve; // curve index for total cooling capacity modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndDischargeCoolingCapFFlowObjectNum;
         int CoolingAndDischargeCoolingEIRFTempCurve; // curve index for cooling energy input ratio modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndDischargeCoolingEIRFTempObjectNum;
         int CoolingAndDischargeCoolingEIRFFlowCurve; // curve index for cooling energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndDischargeCoolingEIRFFlowObjectNum;
         int CoolingAndDischargeCoolingPLFFPLRCurve; // curve index for cooling part-load fact vs part load ratio,
         // EIR modifier (function of evaporator part load)
-        int CoolingAndDischargeCoolingPLFFPLRObjectNum;
         int CoolingAndDischargeDischargingCapFTempCurve; // curve index for discharging capacity modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndDischargeDischargingCapFTempObjectNum;
         int CoolingAndDischargeDischargingCapFFlowCurve; // curve index for discharging capacity modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndDischargeDischargingCapFFlowObjectNum;
         int CoolingAndDischargeDischargingCapFEvapPLRCurve; // curve index for discharging capacity modifier curve
         // function of evaporator part load ratio
-        int CoolingAndDischargeDischargingCapFEvapPLRObjectNum;
         int CoolingAndDischargeDischargingEIRFTempCurve; // curve index for discharging energy input ratio modifier curve
         // (function of entering wetbulb, outside drybulb, state of TES)
-        int CoolingAndDischargeDischargingEIRFTempObjectNum;
         int CoolingAndDischargeDischargingEIRFFLowCurve; // curve index for discharging energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndDischargeDischargingEIRFFLowObjectNum;
         int CoolingAndDischargeDischargingPLFFPLRCurve; // curve index for discharging part-load fact vs part load ratio
         //  EIR modifier (function of evaporator part load)
-        int CoolingAndDischargeDischargingPLFFPLRObjectNum;
         int CoolingAndDischargeSHRFTempCurve; // curve index for sensible heat ratio modifier curve
         // (function of entering wetbulb and drybulb)
-        int CoolingAndDischargeSHRFTempObjectNum;
         int CoolingAndDischargeSHRFFlowCurve; // curve index for sensible heat ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int CoolingAndDischargeSHRFFlowObjectNum;
         // Charge Only Mode
         bool ChargeOnlyModeAvailable;
         Real64 ChargeOnlyRatedCapacity;             // net storage charging capacity at rating conditions [W]
@@ -266,10 +227,8 @@ namespace PackagedThermalStorageCoil {
         Real64 ChargeOnlyRatedCOP;                  // coefficient of performance at rating conditions [W/W]
         int ChargeOnlyChargingCapFTempCurve;        // curve index for charging capacity modifier curve
         // function of outside drybulb and state of TES
-        int ChargeOnlyChargingCapFTempObjectNum;
         int ChargeOnlyChargingEIRFTempCurve; // curve index for charging energy input ratio modifier curve
         // function of outside drybulb and state of TES
-        int ChargeOnlyChargingEIRFTempObjectNum;
         // Discharge Only mode
         bool DischargeOnlyModeAvailable;
         Real64 DischargeOnlyRatedDischargeCap;             // gross total evaporator cooling capacity at rating conditions [W]
@@ -278,23 +237,16 @@ namespace PackagedThermalStorageCoil {
         Real64 DischargeOnlyRatedCOP;                      // coefficient of performance at rating conditions for discharging [W/W]
         int DischargeOnlyCapFTempCurve;                    // curve index for total cooling capacity modifier curve
         // function of entering wetbulb and state of TES
-        int DischargeOnlyCapFTempObjectNum;
         int DischargeOnlyCapFFlowCurve; // curve index for tot cooling capacity modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int DischargeOnlyCapFFlowObjectNum;
         int DischargeOnlyEIRFTempCurve; // curve index for energy input ratio modifier curve
         // function of entering wetbulb and state of TES
-        int DischargeOnlyEIRFTempObjectNum;
         int DischargeOnlyEIRFFlowCurve; // curve index for energy input ratio modifier curve
         // (function of actual supply air flow vs rated air flow)
-        int DischargeOnlyEIRFFlowObjectNum;
-        int DischargeOnlyPLFFPLRCurve; // curve index for part-load fact vs evaporator part load ratio
-        int DischargeOnlyPLFFPLRObjectNum;
+        int DischargeOnlyPLFFPLRCurve;  // curve index for part-load fact vs evaporator part load ratio
         int DischargeOnlySHRFTempCurve; // curve index for sensible heat ratio modifier curve
         // (function of entering wetbulb and drybulb)
-        int DischargeOnlySHRFTempObjectNum;
         int DischargeOnlySHRFFLowCurve; // curve index for
-        int DischargeOnlySHRFFLowObjectNum;
         // other inputs
         Real64 AncillaryControlsPower;                          // standby and controls electric power, draws when available [W]
         Real64 ColdWeatherMinimumTempLimit;                     // temperature limit for cold weather operation mode [C]
@@ -308,7 +260,6 @@ namespace PackagedThermalStorageCoil {
         Real64 EvapCondEffect;                                  // effectiveness of the evaporatively cooled condenser
         Real64 CondInletTemp;                                   // air temperature drybulb entering condenser section after evap cooling [C]
         Real64 EvapCondPumpElecNomPower;                        // Nominal power input to the evap condenser water circulation pump [W]
-        Real64 EvapCondPumpElecEnergy;                          // Electric energy used by condenser water circulation pump [J]
         Real64 BasinHeaterPowerFTempDiff;                       // Basin heater power for evaporatively cooled condensers [W/K]
         Sched::Schedule *basinHeaterAvailSched = nullptr;       // basin heater availability schedule pointer num
         Real64 BasinHeaterSetpointTemp;                         // evap water basin temperature setpoint [C]
@@ -316,13 +267,11 @@ namespace PackagedThermalStorageCoil {
         std::string EvapWaterSupplyName;                        // name of water source e.g. water storage tank
         int EvapWaterSupTankID;                                 // supply tank index, if any
         int EvapWaterTankDemandARRID;                           // evap water demand array index
-        CondensateAction CondensateCollectMode;                 // where does condensate  water go to
         std::string CondensateCollectName;                      // name of water source e.g. water storage tank
         int CondensateTankID;
         int CondensateTankSupplyARRID;
         // TES tank
-        MediaType StorageMedia;       // water/fluid or ice based TES
-        std::string StorageFluidName; // if user defined, name of fluid type
+        MediaType StorageMedia; // water/fluid or ice based TES
         Fluid::GlycolProps *glycol = nullptr;
 
         Real64 FluidStorageVolume;          // volume of water in storage tank for water systems [m3/s]
@@ -339,9 +288,6 @@ namespace PackagedThermalStorageCoil {
         int TESPlantLoopNum;                             // plant loop connection index
         DataPlant::LoopSideLocation TESPlantLoopSideNum; // plant loop side connection index
         int TESPlantBranchNum;                           // plant loop branch connection index
-        int TESPlantCompNum;                             // plant loop component connection index
-        Real64 TESPlantDesignVolumeFlowRate;             // plant connection design mass flow rate [m3/s]
-        Real64 TESPlantDesignMassFlowRate;               // [kg/s]
         Real64 TESPlantEffectiveness;
         Real64 TimeElapsed;
         Real64 IceFracRemain;             // state of storage for current time step [0..1.0]
@@ -381,51 +327,36 @@ namespace PackagedThermalStorageCoil {
             : ModeControlType(PTSCCtrlType::Invalid), EMSControlModeOn(false), EMSControlModeValue(0.0), ControlModeErrorIndex(0),
               RatedEvapAirVolFlowRate(0.0), RatedEvapAirMassFlowRate(0.0), EvapAirInletNodeNum(0), EvapAirOutletNodeNum(0),
               CoolingOnlyModeIsAvailable(false), CoolingOnlyRatedTotCap(0.0), CoolingOnlyRatedSHR(0.0), CoolingOnlyRatedCOP(0.0),
-              CoolingOnlyCapFTempCurve(0), CoolingOnlyCapFTempObjectNum(0), CoolingOnlyCapFFlowCurve(0), CoolingOnlyCapFFlowObjectNum(0),
-              CoolingOnlyEIRFTempCurve(0), CoolingOnlyEIRFTempObjectNum(0), CoolingOnlyEIRFFlowCurve(0), CoolingOnlyEIRFFlowObjectNum(0),
-              CoolingOnlyPLFFPLRCurve(0), CoolingOnlyPLFFPLRObjectNum(0), CoolingOnlySHRFTempCurve(0), CoolingOnlySHRFTempObjectNum(0),
-              CoolingOnlySHRFFlowCurve(0), CoolingOnlySHRFFlowObjectNum(0), CoolingAndChargeModeAvailable(false), CoolingAndChargeRatedTotCap(0.0),
-              CoolingAndChargeRatedTotCapSizingFactor(0.0), CoolingAndChargeRatedChargeCap(0.0), CoolingAndChargeRatedChargeCapSizingFactor(0.0),
-              CoolingAndChargeRatedSHR(0.0), CoolingAndChargeCoolingRatedCOP(0.0), CoolingAndChargeChargingRatedCOP(0.0),
-              CoolingAndChargeCoolingCapFTempCurve(0), CoolingAndChargeCoolingCapFTempObjectNum(0), CoolingAndChargeCoolingCapFFlowCurve(0),
-              CoolingAndChargeCoolingCapFFlowObjectNum(0), CoolingAndChargeCoolingEIRFTempCurve(0), CoolingAndChargeCoolingEIRFTempObjectNum(0),
-              CoolingAndChargeCoolingEIRFFlowCurve(0), CoolingAndChargeCoolingEIRFFlowObjectNum(0), CoolingAndChargeCoolingPLFFPLRCurve(0),
-              CoolingAndChargeCoolingPLFFPLRObjectNum(0), CoolingAndChargeChargingCapFTempCurve(0), CoolingAndChargeChargingCapFTempObjectNum(0),
-              CoolingAndChargeChargingCapFEvapPLRCurve(0), CoolingAndChargeChargingCapFEvapPLRObjectNum(0), CoolingAndChargeChargingEIRFTempCurve(0),
-              CoolingAndChargeChargingEIRFTempObjectNum(0), CoolingAndChargeChargingEIRFFLowCurve(0), CoolingAndChargeChargingEIRFFLowObjectNum(0),
-              CoolingAndChargeChargingPLFFPLRCurve(0), CoolingAndChargeChargingPLFFPLRObjectNum(0), CoolingAndChargeSHRFTempCurve(0),
-              CoolingAndChargeSHRFFlowCurve(0), CoolingAndChargeSHRFFlowObjectNum(0), CoolingAndDischargeModeAvailable(false),
-              CoolingAndDischargeRatedTotCap(0.0), CoolingAndDischargeRatedTotCapSizingFactor(0.0), CoolingAndDischargeRatedDischargeCap(0.0),
+              CoolingOnlyCapFTempCurve(0), CoolingOnlyCapFFlowCurve(0), CoolingOnlyEIRFTempCurve(0), CoolingOnlyEIRFFlowCurve(0),
+              CoolingOnlyPLFFPLRCurve(0), CoolingOnlySHRFTempCurve(0), CoolingOnlySHRFFlowCurve(0), CoolingAndChargeModeAvailable(false),
+              CoolingAndChargeRatedTotCap(0.0), CoolingAndChargeRatedTotCapSizingFactor(0.0), CoolingAndChargeRatedChargeCap(0.0),
+              CoolingAndChargeRatedChargeCapSizingFactor(0.0), CoolingAndChargeRatedSHR(0.0), CoolingAndChargeCoolingRatedCOP(0.0),
+              CoolingAndChargeChargingRatedCOP(0.0), CoolingAndChargeCoolingCapFTempCurve(0), CoolingAndChargeCoolingCapFFlowCurve(0),
+              CoolingAndChargeCoolingEIRFTempCurve(0), CoolingAndChargeCoolingEIRFFlowCurve(0), CoolingAndChargeCoolingPLFFPLRCurve(0),
+              CoolingAndChargeChargingCapFTempCurve(0), CoolingAndChargeChargingCapFEvapPLRCurve(0), CoolingAndChargeChargingEIRFTempCurve(0),
+              CoolingAndChargeChargingEIRFFLowCurve(0), CoolingAndChargeChargingPLFFPLRCurve(0), CoolingAndChargeSHRFTempCurve(0),
+              CoolingAndChargeSHRFFlowCurve(0), CoolingAndDischargeModeAvailable(false), CoolingAndDischargeRatedTotCap(0.0),
+              CoolingAndDischargeRatedTotCapSizingFactor(0.0), CoolingAndDischargeRatedDischargeCap(0.0),
               CoolingAndDischargeRatedDischargeCapSizingFactor(0.0), CoolingAndDischargeRatedSHR(0.0), CoolingAndDischargeCoolingRatedCOP(0.0),
-              CoolingAndDischargeDischargingRatedCOP(0.0), CoolingAndDischargeCoolingCapFTempCurve(0), CoolingAndDischargeCoolingCapFTempObjectNum(0),
-              CoolingAndDischargeCoolingCapFFlowCurve(0), CoolingAndDischargeCoolingCapFFlowObjectNum(0), CoolingAndDischargeCoolingEIRFTempCurve(0),
-              CoolingAndDischargeCoolingEIRFTempObjectNum(0), CoolingAndDischargeCoolingEIRFFlowCurve(0),
-              CoolingAndDischargeCoolingEIRFFlowObjectNum(0), CoolingAndDischargeCoolingPLFFPLRCurve(0),
-              CoolingAndDischargeCoolingPLFFPLRObjectNum(0), CoolingAndDischargeDischargingCapFTempCurve(0),
-              CoolingAndDischargeDischargingCapFTempObjectNum(0), CoolingAndDischargeDischargingCapFFlowCurve(0),
-              CoolingAndDischargeDischargingCapFFlowObjectNum(0), CoolingAndDischargeDischargingCapFEvapPLRCurve(0),
-              CoolingAndDischargeDischargingCapFEvapPLRObjectNum(0), CoolingAndDischargeDischargingEIRFTempCurve(0),
-              CoolingAndDischargeDischargingEIRFTempObjectNum(0), CoolingAndDischargeDischargingEIRFFLowCurve(0),
-              CoolingAndDischargeDischargingEIRFFLowObjectNum(0), CoolingAndDischargeDischargingPLFFPLRCurve(0),
-              CoolingAndDischargeDischargingPLFFPLRObjectNum(0), CoolingAndDischargeSHRFTempCurve(0), CoolingAndDischargeSHRFTempObjectNum(0),
-              CoolingAndDischargeSHRFFlowCurve(0), CoolingAndDischargeSHRFFlowObjectNum(0), ChargeOnlyModeAvailable(false),
-              ChargeOnlyRatedCapacity(0.0), ChargeOnlyRatedCapacitySizingFactor(0.0), ChargeOnlyRatedCOP(0.0), ChargeOnlyChargingCapFTempCurve(0),
-              ChargeOnlyChargingCapFTempObjectNum(0), ChargeOnlyChargingEIRFTempCurve(0), ChargeOnlyChargingEIRFTempObjectNum(0),
-              DischargeOnlyModeAvailable(false), DischargeOnlyRatedDischargeCap(0.0), DischargeOnlyRatedDischargeCapSizingFactor(0.0),
-              DischargeOnlyRatedSHR(0.0), DischargeOnlyRatedCOP(0.0), DischargeOnlyCapFTempCurve(0), DischargeOnlyCapFTempObjectNum(0),
-              DischargeOnlyCapFFlowCurve(0), DischargeOnlyCapFFlowObjectNum(0), DischargeOnlyEIRFTempCurve(0), DischargeOnlyEIRFTempObjectNum(0),
-              DischargeOnlyEIRFFlowCurve(0), DischargeOnlyEIRFFlowObjectNum(0), DischargeOnlyPLFFPLRCurve(0), DischargeOnlyPLFFPLRObjectNum(0),
-              DischargeOnlySHRFTempCurve(0), DischargeOnlySHRFTempObjectNum(0), DischargeOnlySHRFFLowCurve(0), DischargeOnlySHRFFLowObjectNum(0),
-              AncillaryControlsPower(0.0), ColdWeatherMinimumTempLimit(0.0), ColdWeatherAncillaryPower(0.0), CondAirInletNodeNum(0),
-              CondAirOutletNodeNum(0), CondenserAirVolumeFlow(0.0), CondenserAirFlowSizingFactor(0.0), CondenserAirMassFlow(0.0), EvapCondEffect(0.0),
-              CondInletTemp(0.0), EvapCondPumpElecNomPower(0.0), EvapCondPumpElecEnergy(0.0), BasinHeaterPowerFTempDiff(0.0),
-              BasinHeaterSetpointTemp(0.0), EvapWaterSupplyMode(EvapWaterSupply::WaterSupplyFromMains), EvapWaterSupTankID(0),
-              EvapWaterTankDemandARRID(0), CondensateCollectMode(CondensateAction::Discard), CondensateTankID(0), CondensateTankSupplyARRID(0),
-              StorageMedia(MediaType::Invalid), FluidStorageVolume(0.0), IceStorageCapacity(0.0), StorageCapacitySizingFactor(0.0),
-              MinimumFluidTankTempLimit(0.0), MaximumFluidTankTempLimit(100.0), RatedFluidTankTemp(0.0), StorageAmbientNodeNum(0), StorageUA(0.0),
-              TESPlantConnectionAvailable(false), TESPlantInletNodeNum(0), TESPlantOutletNodeNum(0), TESPlantLoopNum(0),
-              TESPlantLoopSideNum(DataPlant::LoopSideLocation::Invalid), TESPlantBranchNum(0), TESPlantCompNum(0), TESPlantDesignVolumeFlowRate(0.0),
-              TESPlantDesignMassFlowRate(0.0), TESPlantEffectiveness(0.0), TimeElapsed(0.0), IceFracRemain(0.0), IceFracRemainLastTimestep(0.0),
+              CoolingAndDischargeDischargingRatedCOP(0.0), CoolingAndDischargeCoolingCapFTempCurve(0), CoolingAndDischargeCoolingCapFFlowCurve(0),
+              CoolingAndDischargeCoolingEIRFTempCurve(0), CoolingAndDischargeCoolingEIRFFlowCurve(0), CoolingAndDischargeCoolingPLFFPLRCurve(0),
+              CoolingAndDischargeDischargingCapFTempCurve(0), CoolingAndDischargeDischargingCapFFlowCurve(0),
+              CoolingAndDischargeDischargingCapFEvapPLRCurve(0), CoolingAndDischargeDischargingEIRFTempCurve(0),
+              CoolingAndDischargeDischargingEIRFFLowCurve(0), CoolingAndDischargeDischargingPLFFPLRCurve(0), CoolingAndDischargeSHRFTempCurve(0),
+              CoolingAndDischargeSHRFFlowCurve(0), ChargeOnlyModeAvailable(false), ChargeOnlyRatedCapacity(0.0),
+              ChargeOnlyRatedCapacitySizingFactor(0.0), ChargeOnlyRatedCOP(0.0), ChargeOnlyChargingCapFTempCurve(0),
+              ChargeOnlyChargingEIRFTempCurve(0), DischargeOnlyModeAvailable(false), DischargeOnlyRatedDischargeCap(0.0),
+              DischargeOnlyRatedDischargeCapSizingFactor(0.0), DischargeOnlyRatedSHR(0.0), DischargeOnlyRatedCOP(0.0), DischargeOnlyCapFTempCurve(0),
+              DischargeOnlyCapFFlowCurve(0), DischargeOnlyEIRFTempCurve(0), DischargeOnlyEIRFFlowCurve(0), DischargeOnlyPLFFPLRCurve(0),
+              DischargeOnlySHRFTempCurve(0), DischargeOnlySHRFFLowCurve(0), AncillaryControlsPower(0.0), ColdWeatherMinimumTempLimit(0.0),
+              ColdWeatherAncillaryPower(0.0), CondAirInletNodeNum(0), CondAirOutletNodeNum(0), CondenserAirVolumeFlow(0.0),
+              CondenserAirFlowSizingFactor(0.0), CondenserAirMassFlow(0.0), EvapCondEffect(0.0), CondInletTemp(0.0), EvapCondPumpElecNomPower(0.0),
+              BasinHeaterPowerFTempDiff(0.0), BasinHeaterSetpointTemp(0.0), EvapWaterSupplyMode(EvapWaterSupply::WaterSupplyFromMains),
+              EvapWaterSupTankID(0), EvapWaterTankDemandARRID(0), CondensateTankID(0), CondensateTankSupplyARRID(0), StorageMedia(MediaType::Invalid),
+              FluidStorageVolume(0.0), IceStorageCapacity(0.0), StorageCapacitySizingFactor(0.0), MinimumFluidTankTempLimit(0.0),
+              MaximumFluidTankTempLimit(100.0), RatedFluidTankTemp(0.0), StorageAmbientNodeNum(0), StorageUA(0.0), TESPlantConnectionAvailable(false),
+              TESPlantInletNodeNum(0), TESPlantOutletNodeNum(0), TESPlantLoopNum(0), TESPlantLoopSideNum(DataPlant::LoopSideLocation::Invalid),
+              TESPlantBranchNum(0), TESPlantEffectiveness(0.0), TimeElapsed(0.0), IceFracRemain(0.0), IceFracRemainLastTimestep(0.0),
               FluidTankTempFinal(0.0), FluidTankTempFinalLastTimestep(0.0), QdotPlant(0.0), Q_Plant(0.0), QdotAmbient(0.0), Q_Ambient(0.0),
               QdotTES(0.0), Q_TES(0.0), ElecCoolingPower(0.0), ElecCoolingEnergy(0.0), EvapTotCoolingRate(0.0), EvapTotCoolingEnergy(0.0),
               EvapSensCoolingRate(0.0), EvapSensCoolingEnergy(0.0), EvapLatCoolingRate(0.0), EvapLatCoolingEnergy(0.0), RuntimeFraction(0.0),

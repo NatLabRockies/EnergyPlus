@@ -499,7 +499,6 @@ set(SRC
     Plant/Component.cc
     Plant/Component.hh
     Plant/ConnectedLoopData.hh
-    Plant/Connection.hh
     Plant/DataPlant.hh
     Plant/Enums.hh
     Plant/EquipAndOperations.cc

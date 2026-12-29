@@ -66,12 +66,6 @@ namespace MatrixDataManager {
 
     // Using/Aliasing
 
-    // Data
-    // MODULE PARAMETER DEFINITIONS:
-    // INTEGER, PARAMETER :: OneDimensional = 1
-    int constexpr TwoDimensional = 2;
-    // INTEGER, PARAMETER :: ThreeDimensional = 3
-
     // DERIVED TYPE DEFINITIONS:
     // na
 
@@ -82,7 +76,6 @@ namespace MatrixDataManager {
     // todo, flush out the following routines, see CurveManager for patterns
     // PUBLIC GetMatrixValue
     // PUBLIC GetMatrixCheck
-    // PUBLIC GetMatrixType
     // PUBLIC GetMatrixMinMaxValues
     // PUBLIC SetMatrixOutputMinMaxValues
     // PUBLIC GetMatrixName
@@ -92,16 +85,8 @@ namespace MatrixDataManager {
     struct MatrixDataStruct
     {
         // Members
-        std::string Name; // Matrix Name
-        int MatrixType;
-        // REAL(r64), DIMENSION(:), ALLOCATABLE     :: Mat1D ! hold data if one dimensional
+        std::string Name;      // Matrix Name
         Array2D<Real64> Mat2D; // hold data if two dimensional
-        // REAL(r64), DIMENSION(:,:,:), Allocatable :: Mat3D ! hold data if three dimensional
-
-        // Default Constructor
-        MatrixDataStruct() : MatrixType(0)
-        {
-        }
     };
 
     // Object Data

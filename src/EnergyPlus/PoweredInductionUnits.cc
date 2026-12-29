@@ -2635,7 +2635,7 @@ bool PIUnitHasMixer(EnergyPlusData &state, std::string_view CompName) // compone
     return YesNo;
 }
 
-void PIUInducesPlenumAir(EnergyPlusData &state, int const NodeNum, int const plenumNum) // induced air node number
+void PIUInducesPlenumAir(EnergyPlusData &state, int const NodeNum) // induced air node number
 {
 
     // SUBROUTINE INFORMATION:
@@ -2656,7 +2656,6 @@ void PIUInducesPlenumAir(EnergyPlusData &state, int const NodeNum, int const ple
     for (int PIUIndex = 1; PIUIndex <= state.dataPowerInductionUnits->NumPIUs; ++PIUIndex) {
         if (NodeNum == state.dataPowerInductionUnits->PIU(PIUIndex).SecAirInNode) {
             state.dataPowerInductionUnits->PIU(PIUIndex).InducesPlenumAir = true;
-            state.dataPowerInductionUnits->PIU(PIUIndex).plenumIndex = plenumNum;
             break;
         }
     }
