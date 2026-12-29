@@ -47,10 +47,18 @@
 
 // C++ Headers
 #include <algorithm>
+#include <array>
 #include <cassert>
+#include <charconv>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <format>
+#include <fstream>
+#include <limits>
 #include <memory>
+#include <optional>
+#include <sstream>
 
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array.functions.hh>
@@ -60,7 +68,6 @@
 #include <WCEMultiLayerOptics.hpp>
 
 // EnergyPlus Headers
-#include <EnergyPlus/CommandLineInterface.hh>
 #include <EnergyPlus/Construction.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataDaylightingDevices.hh>
@@ -82,6 +89,7 @@
 #include <EnergyPlus/DisplayRoutines.hh>
 #include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/EnergyPlusLogger.hh>
+#include <EnergyPlus/FileSystem.hh>
 #include <EnergyPlus/Geometry/Vector2D.hh>
 #include <EnergyPlus/Geometry/Vector3D.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
@@ -94,6 +102,7 @@
 #include <EnergyPlus/SolarShading.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
 #include <EnergyPlus/Vectors.hh>
+#include <EnergyPlus/WeatherManager.hh>
 #include <EnergyPlus/WindowComplexManager.hh>
 #include <EnergyPlus/WindowEquivalentLayer.hh>
 #include <EnergyPlus/WindowManager.hh>
@@ -2778,8 +2787,7 @@ void AnisoSkyViewFactors(EnergyPlusData &state)
         state.dataSolarShading->SurfMultCircumSolar(SurfNum) = F1 * CircumSolarFac;
         state.dataSolarShading->SurfMultHorizonZenith(SurfNum) = F2 * s_surf->Surface(SurfNum).SinTilt;
 
-        if (!state.dataSysVars->DetailedSkyDiffuseAlgorithm || !s_surf->ShadingTransmittanceVaries ||
-            state.dataHeatBal->SolarDistribution == DataHeatBalance::Shadowing::Minimal) {
+        if (!state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS.allocated()) {
             state.dataSolarShading->SurfAnisoSkyMult(SurfNum) =
                 state.dataSolarShading->SurfMultIsoSky(SurfNum) * state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum) +
                 state.dataSolarShading->SurfMultCircumSolar(SurfNum) *
@@ -4908,6 +4916,498 @@ void DeterminePolygonOverlap(EnergyPlusData &state,
     }
 }
 
+static fs::path DiffuseShadingFilePath(EnergyPlusData &state)
+{
+    // Returns the path of the companion file that holds externally-computed diffuse sky shading for the
+    // Schedule:File:Shading file, that is "<shading file name without its extension>_diffuse.csv". Returns an
+    // empty path when the model has no Schedule:File:Shading object.
+
+    fs::path const &shadingFilePath = state.dataSched->ShadingSunlitFracFilePath;
+    if (shadingFilePath.empty()) {
+        return {};
+    }
+    return shadingFilePath.parent_path() / (shadingFilePath.stem().string() + "_diffuse.csv");
+}
+
+struct DiffuseShadingField
+{
+    std::string_view name;
+    Real64 DiffuseShadingValues::*member;
+};
+
+static constexpr DiffuseShadingField diffuseShadingFields[] = {
+    {"SurfDifShdgRatioIsoSky", &DiffuseShadingValues::isoSkyRatio},
+    {"SurfDifShdgRatioHoriz", &DiffuseShadingValues::horizonRatio},
+    {"ViewFactorSkyIR", &DiffuseShadingValues::skyIRViewFactor},
+    {"ViewFactorGroundIR", &DiffuseShadingValues::groundIRViewFactor},
+};
+
+// A quoted CSV cell can contain commas and doubled quotation marks.
+static bool readDiffuseShadingField(std::istringstream &fields, std::string &value)
+{
+    if ((fields >> std::ws).peek() != '"') {
+        return static_cast<bool>(std::getline(fields, value, ','));
+    }
+    fields.get();
+    value.clear();
+    std::string part;
+    while (std::getline(fields, part, '"') && !fields.eof()) {
+        value += part;
+        if (fields.peek() != '"') {
+            fields >> std::ws;
+            return fields.eof() || fields.get() == ',';
+        }
+        fields.get();
+        value += '"';
+    }
+    return false;
+}
+
+struct DiffuseShadingColumn
+{
+    std::size_t surfaceIndex;
+    Real64 DiffuseShadingValues::*member;
+};
+
+static bool readDiffuseShadingHeader(EnergyPlusData &state,
+                                     fs::path const &filePath,
+                                     std::string const &record,
+                                     bool &calendarRows,
+                                     std::optional<std::size_t> &yearColumn,
+                                     std::vector<std::optional<DiffuseShadingColumn>> &columns)
+{
+    std::istringstream fields(record);
+    std::string label;
+    auto invalidHeader = [&]() {
+        ShowWarningError(state, std::format("ImportDiffuseShading: Invalid CSV header in {}. Diffuse shading will be calculated instead.", filePath));
+        return false;
+    };
+    if (!readDiffuseShadingField(fields, label)) {
+        return invalidHeader();
+    }
+    calendarRows = Util::SameString(label, "Calendar Date/Time");
+
+    std::unordered_map<std::string, std::size_t> byName;
+    for (std::size_t i = 0; fields.peek() != std::char_traits<char>::eof(); ++i) {
+        if (!readDiffuseShadingField(fields, label)) {
+            return invalidHeader();
+        }
+        if (calendarRows && Util::SameString(label, "Calendar Year")) {
+            if (yearColumn) {
+                return invalidHeader();
+            }
+            yearColumn = i;
+            columns.resize(i + 1);
+            continue;
+        }
+        // A surface name can itself contain colons. Only the final colon separates the quantity.
+        auto const colon = label.rfind(':');
+        if (colon == std::string::npos) {
+            continue;
+        }
+        std::string_view const header(label);
+        auto key = Util::makeUPPER(std::format("{}:{}", stripped(header.substr(0, colon)), stripped(header.substr(colon + 1))));
+        auto [it, inserted] = byName.try_emplace(std::move(key), i);
+        if (!inserted) {
+            it->second = std::string::npos;
+        }
+    }
+
+    auto const &surfaces = state.dataSurface->AllExtSolAndShadingSurfaceList;
+    for (std::size_t i = 0; i < surfaces.size(); ++i) {
+        auto const &surface = state.dataSurface->Surface(surfaces[i]);
+        for (auto const &field : diffuseShadingFields) {
+            auto const name = std::format("{}:{}", surface.Name, field.name);
+            auto const it = byName.find(Util::makeUPPER(name));
+            if (it == byName.end() || it->second == std::string::npos) {
+                ShowWarningError(state,
+                                 std::format("ImportDiffuseShading: {} column \"{}\" in {}. Diffuse shading will be calculated instead.",
+                                             it == byName.end() ? "Missing" : "Duplicate",
+                                             name,
+                                             filePath));
+                return false;
+            }
+            if (it->second >= columns.size()) {
+                columns.resize(it->second + 1);
+            }
+            columns[it->second] = DiffuseShadingColumn{i, field.member};
+        }
+    }
+    return true;
+}
+
+static bool parseDiffuseShadingValue(std::string const &field, Real64 &value)
+{
+    char const *const begin = field.c_str();
+    char *end = nullptr;
+    Real64 const parsed = std::strtod(begin, &end);
+    if (end == begin || !std::isfinite(parsed) || field.find_first_not_of(" \t\r", end - begin) != std::string::npos) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
+static std::optional<std::string> validateDiffuseShadingValues(DiffuseShadingValues &values, Real64 surroundingViewFactor)
+{
+    for (auto const &field : diffuseShadingFields) {
+        Real64 const value = values.*field.member;
+        if (value < 0.0 || value > 1.0) {
+            return std::format("{} = {} is outside [0, 1].", field.name, value);
+        }
+    }
+
+    Real64 const available = 1.0 - surroundingViewFactor;
+    Real64 const skyAndGround = values.skyIRViewFactor + values.groundIRViewFactor;
+    // Each of the two exported factors is rounded to eight decimal places.
+    constexpr Real64 csvRoundoff = 1.0e-8 + std::numeric_limits<Real64>::epsilon();
+    if (skyAndGround > available + csvRoundoff) {
+        return std::format("ViewFactorSkyIR ({}) + ViewFactorGroundIR ({}) + surrounding surface view factor ({}) exceeds 1.",
+                           values.skyIRViewFactor,
+                           values.groundIRViewFactor,
+                           surroundingViewFactor);
+    }
+    if (skyAndGround > available) {
+        values.skyIRViewFactor = std::min(values.skyIRViewFactor, available);
+        values.groundIRViewFactor = available - values.skyIRViewFactor;
+    }
+    return std::nullopt;
+}
+
+// Imported dates can omit the year. Keep the first occurrence for annual reuse and index explicit years separately.
+static bool indexDiffuseShadingTimeStamp(std::unordered_map<std::string, int> &calendar, std::string stamp, std::optional<std::string> year, int row)
+{
+    if (stamp.size() == 16 && stamp[4] == '-' && stamp[7] == '-') {
+        // Older companions included the year in the timestamp.
+        if (year && *year != stamp.substr(0, 4)) {
+            return false;
+        }
+        year = stamp.substr(0, 4);
+        stamp.erase(0, 5);
+        stamp[2] = '/';
+    }
+    if (stamp.size() != 11 || stamp[2] != '/' || stamp[5] != ' ' || stamp[8] != ':' || (year && year->size() != 4)) {
+        return false;
+    }
+    auto number = [](std::string_view digits) {
+        unsigned value = 0;
+        auto const *end = digits.data() + digits.size();
+        auto const result = std::from_chars(digits.data(), end, value);
+        return result.ec == std::errc{} && result.ptr == end ? static_cast<int>(value) : -1;
+    };
+    std::string_view const dateTime(stamp);
+    int const calendarYear = year ? number(*year) : 2000; // A yearless schedule may include February 29.
+    auto const date = std::chrono::year(calendarYear) / number(dateTime.substr(0, 2)) / number(dateTime.substr(3, 2));
+    int const hour = number(dateTime.substr(6, 2));
+    int const minute = number(dateTime.substr(9, 2));
+    if (calendarYear <= 0 || !date.ok() || hour < 0 || hour > 24 || minute < 0 || minute >= 60 || (hour == 24 && minute != 0)) {
+        return false;
+    }
+    if (year) {
+        calendar[std::format("{} {}", *year, stamp)] = row;
+    }
+    calendar.try_emplace(std::move(stamp), row);
+    return true;
+}
+
+bool ImportDiffuseShading(EnergyPlusData &state)
+{
+    // PURPOSE OF THIS SUBROUTINE:
+    // Imports externally-computed diffuse sky shading from the companion file of the Schedule:File:Shading
+    // file, so that a model can use diffuse shading computed by an external tool instead of the sky patch
+    // sweep of SkyDifSolarShading. Only the Scheduled and Imported shading methods look for the file, and a
+    // model without the file keeps calculating its own diffuse shading.
+
+    // METHODOLOGY EMPLOYED:
+    // The file is a csv holding a header row followed by either a single data row, which then applies to the
+    // whole run, or one data row per timestep. After the leading label or timestamp, the header identifies
+    // each data column by its surface name and quantity. The two view factors are
+    // the unshaded values, so that the shading ratio is applied to them here exactly as it is applied to the
+    // values a model calculates for itself. ReportDiffuseShading writes this same format.
+
+    using DataSystemVariables::ShadingMethod;
+
+    auto &s_shade = state.dataSolarShading;
+    auto const &s_surf = state.dataSurface;
+
+    if (s_shade->importedDiffuseShadingChecked) {
+        return s_shade->importedDiffuseShadingRows > 0;
+    }
+    s_shade->importedDiffuseShadingChecked = true;
+
+    if (state.dataSysVars->shadingMethod != ShadingMethod::Scheduled && state.dataSysVars->shadingMethod != ShadingMethod::Imported) {
+        return false;
+    }
+
+    fs::path const filePath = DiffuseShadingFilePath(state);
+    if (filePath.empty() || !FileSystem::fileExists(filePath)) {
+        return false;
+    }
+
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        ShowWarningError(state,
+                         format("ImportDiffuseShading: Could not open \"{}\" for reading. Diffuse shading will be calculated instead.",
+                                FileSystem::toString(filePath)));
+        return false;
+    }
+
+    std::string record;
+    if (!std::getline(file, record)) {
+        ShowWarningError(
+            state, format("ImportDiffuseShading: \"{}\" is empty. Diffuse shading will be calculated instead.", FileSystem::toString(filePath)));
+        return false;
+    }
+
+    auto const &surfaceList = s_surf->AllExtSolAndShadingSurfaceList;
+    if (record.ends_with('\r')) {
+        record.pop_back();
+    }
+    bool calendarRows = false;
+    std::vector<std::optional<DiffuseShadingColumn>> columns;
+    std::optional<std::size_t> yearColumn;
+    if (!readDiffuseShadingHeader(state, filePath, record, calendarRows, yearColumn, columns)) {
+        return false;
+    }
+    std::vector<DiffuseShadingValues> rowValues(surfaceList.size());
+    std::string field;
+    std::unordered_map<std::string, int> calendarRowIndex;
+    int rowCount = 0;
+    int lineNumber = 1;
+    bool constantCalendarRow = false;
+    while (std::getline(file, record)) {
+        ++lineNumber;
+        if (record.ends_with('\r')) {
+            record.pop_back();
+        }
+        if (record.find_first_not_of(" \t\r\n") == std::string::npos) {
+            continue; // Skip blank records, a trailing newline is common
+        }
+
+        std::istringstream fields(record);
+        std::string timeStamp;
+        if (!readDiffuseShadingField(fields, timeStamp)) {
+            ShowWarningError(state,
+                             std::format("ImportDiffuseShading: Invalid CSV label in {} at row {}. Diffuse shading will be calculated instead.",
+                                         filePath,
+                                         lineNumber));
+            s_shade->importedDiffuseShading.clear();
+            return false;
+        }
+        if (calendarRows) {
+            timeStamp = stripped(timeStamp);
+            constantCalendarRow = constantCalendarRow || Util::SameString(timeStamp, "Constant");
+            if (constantCalendarRow && rowCount > 0) {
+                ShowWarningError(
+                    state,
+                    std::format("ImportDiffuseShading: A Constant row must be the only data row in {}. Diffuse shading will be calculated instead.",
+                                filePath));
+                s_shade->importedDiffuseShading.clear();
+                return false;
+            }
+        }
+        std::optional<std::string> year;
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            if (constantCalendarRow && yearColumn == i && i + 1 == columns.size()) {
+                break; // A constant schedule has no year, so a trailing Calendar Year field may be empty.
+            }
+            auto const &column = columns[i];
+            if (!readDiffuseShadingField(fields, field) ||
+                (column && !parseDiffuseShadingValue(field, rowValues[column->surfaceIndex].*column->member))) {
+                ShowWarningError(
+                    state,
+                    std::format("ImportDiffuseShading: Missing or invalid value in {} at row {}. Diffuse shading will be calculated instead.",
+                                filePath,
+                                lineNumber));
+                s_shade->importedDiffuseShading.clear();
+                return false;
+            }
+            if (yearColumn == i) {
+                year = stripped(field);
+            }
+        }
+        if (calendarRows && !constantCalendarRow &&
+            !indexDiffuseShadingTimeStamp(calendarRowIndex, std::move(timeStamp), std::move(year), rowCount)) {
+            ShowWarningError(state,
+                             std::format("ImportDiffuseShading: Invalid calendar timestamp in {} at row {}. Expected MM/DD HH:MM. Diffuse shading "
+                                         "will be calculated instead.",
+                                         filePath,
+                                         lineNumber));
+            s_shade->importedDiffuseShading.clear();
+            return false;
+        }
+        for (std::size_t i = 0; i < surfaceList.size(); ++i) {
+            auto const &surface = s_surf->Surface(surfaceList[i]);
+            if (auto error = validateDiffuseShadingValues(rowValues[i], surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0)) {
+                ShowWarningError(
+                    state,
+                    std::format(
+                        "ImportDiffuseShading: Invalid shading for surface \"{}\" in {} at row {}. {} Diffuse shading will be calculated instead.",
+                        surface.Name,
+                        filePath,
+                        lineNumber,
+                        *error));
+                s_shade->importedDiffuseShading.clear();
+                return false;
+            }
+            s_shade->importedDiffuseShading[surfaceList[i]].push_back(rowValues[i]);
+        }
+        ++rowCount;
+    }
+
+    if (rowCount == 0) {
+        ShowWarningError(
+            state,
+            format("ImportDiffuseShading: \"{}\" holds no data rows. Diffuse shading will be calculated instead.", FileSystem::toString(filePath)));
+        s_shade->importedDiffuseShading.clear();
+        return false;
+    }
+
+    if (file.bad()) {
+        ShowWarningError(state, std::format("ImportDiffuseShading: Error reading {}. Diffuse shading will be calculated instead.", filePath));
+        s_shade->importedDiffuseShading.clear();
+        return false;
+    }
+    s_shade->diffuseShadingCalendarRows = std::move(calendarRowIndex);
+    s_shade->importedDiffuseShadingRows = rowCount;
+    ShowMessage(state,
+                format("ImportDiffuseShading: Imported diffuse shading for {} surfaces over {} timesteps from \"{}\".",
+                       surfaceList.size(),
+                       rowCount,
+                       FileSystem::toString(filePath)));
+    return true;
+}
+
+std::string shadingTimeStamp(int month, int day, int hour, int timeStep, int timeStepsInHour)
+{
+    int const minutes = 60 * timeStep / timeStepsInHour;
+    return std::format("{:02}/{:02} {:02}:{:02}", month, day, hour - 1 + minutes / 60, minutes % 60);
+}
+
+int ImportedDiffuseShadingRow(EnergyPlusData &state, int const iHour, int const iTimeStep)
+{
+    // Returns the row of the imported diffuse shading that applies to the given hour and timestep, or -1
+    // when nothing was imported or the row is missing. A file holding a single row applies to the whole run,
+    // a file holding more than one day of rows is indexed by the day of the year, and anything in between is
+    // treated as a single day that repeats.
+
+    auto const &s_shade = state.dataSolarShading;
+
+    int const rowCount = s_shade->importedDiffuseShadingRows;
+    if (rowCount <= 0) {
+        return -1;
+    }
+    if (rowCount == 1) {
+        return 0;
+    }
+
+    int const rowsPerDay = state.dataGlobal->TimeStepsInHour * Constant::iHoursInDay;
+    int row = (iHour - 1) * state.dataGlobal->TimeStepsInHour + (iTimeStep - 1);
+    auto const &calendar = s_shade->diffuseShadingCalendarRows;
+    if (!calendar.empty()) {
+        // Exported weather periods can start midyear, wrap around January, or contain gaps.
+        auto const stamp = shadingTimeStamp(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, iHour, iTimeStep, state.dataGlobal->TimeStepsInHour);
+        auto it = calendar.find(std::format("{:04} {}", state.dataGlobal->CalendarYear, stamp));
+        if (it == calendar.end()) {
+            it = calendar.find(stamp);
+        }
+        if (it != calendar.end()) {
+            return it->second;
+        }
+        return rowCount == rowsPerDay && row >= 0 && row < rowsPerDay ? row : -1;
+    }
+    if (rowCount > rowsPerDay) {
+        row += (state.dataEnvrn->DayOfYear - 1) * rowsPerDay;
+    }
+    return (row >= 0 && row < rowCount) ? row : -1;
+}
+
+void UpdateImportedDiffuseShading(EnergyPlusData &state)
+{
+    auto &shading = *state.dataSolarShading;
+    int const hour = state.dataGlobal->HourOfDay;
+    int const step = state.dataGlobal->TimeStep;
+    if (state.dataGlobal->BeginDayFlag) {
+        // Daylighting can request any hour of the day while computing its coefficients.
+        for (int h = 1; h <= Constant::iHoursInDay; ++h) {
+            for (int ts = 1; ts <= state.dataGlobal->TimeStepsInHour; ++ts) {
+                int const row = std::max(0, ImportedDiffuseShadingRow(state, h, ts));
+                for (auto const &[surfNum, values] : shading.importedDiffuseShading) {
+                    shading.SurfDifShdgRatioIsoSkyHRTS(ts, h, surfNum) = values[row].isoSkyRatio;
+                    shading.SurfDifShdgRatioHorizHRTS(ts, h, surfNum) = values[row].horizonRatio;
+                }
+            }
+        }
+    }
+
+    // IR exchange continues at night and between periodic beam-shadow updates.
+    int const row = std::max(0, ImportedDiffuseShadingRow(state, hour, step));
+    for (auto const &[surfNum, values] : shading.importedDiffuseShading) {
+        auto &surface = state.dataSurface->Surface(surfNum);
+        shading.SurfCurDifShdgRatioIsoSky(surfNum) = values[row].isoSkyRatio;
+        shading.SurfDifShdgRatioHoriz(surfNum) = values[row].horizonRatio;
+        surface.ViewFactorSkyIR = values[row].skyIRViewFactor;
+        surface.ViewFactorGroundIR = values[row].groundIRViewFactor;
+    }
+}
+
+static void writeDiffuseShadingHeader(EnergyPlusData &state, bool timeVarying)
+{
+    auto &file = state.files.shadeDiffuse.ensure_open(state, "ReportDiffuseShading", state.files.outputControl.extshd);
+    print(file, "{}", timeVarying ? "Calendar Date/Time" : "Surface Name");
+    for (int surfNum : state.dataSurface->AllExtSolAndShadingSurfaceList) {
+        std::string name;
+        for (char c : state.dataSurface->Surface(surfNum).Name) {
+            if (c == '"') {
+                name += '"';
+            }
+            name += c;
+        }
+        for (auto const &field : diffuseShadingFields) {
+            print(file, ",\"{}:{}\"", name, field.name);
+        }
+    }
+    auto const &periods = state.dataWeather->RunPeriodInput;
+    auto spansYears = [&periods](auto const &period) { return period.startYear != periods(1).startYear || period.endYear != periods(1).startYear; };
+    state.dataSolarShading->exportDiffuseShadingYear = timeVarying && std::any_of(periods.begin(), periods.end(), spansYears);
+    if (state.dataSolarShading->exportDiffuseShadingYear) {
+        print(file, ",Calendar Year");
+    }
+    print(file, "\n");
+}
+
+void ReportDiffuseShading(EnergyPlusData &state, bool timeVarying)
+{
+    auto &file = state.files.shadeDiffuse;
+    auto const &shading = *state.dataSolarShading;
+    int const hour = state.dataGlobal->HourOfDay;
+    int const step = state.dataGlobal->TimeStep;
+    // The sky sweep skips slots below the horizon. Their arrays can still contain a previous day's values.
+    bool const haveTimestepRatios = timeVarying && state.dataBSDFWindow->SUNCOSTS(step, hour).z >= DataEnvironment::SunIsUpValue;
+    // A constant row represents the entire schedule. Label it with the first annual timestep.
+    auto const stepsPerHour = state.dataGlobal->TimeStepsInHour;
+    auto const stamp = timeVarying ? shadingTimeStamp(state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, hour, step, stepsPerHour)
+                                   : shadingTimeStamp(1, 1, 1, 1, stepsPerHour);
+    print(file, " {}", stamp);
+    for (int surfNum : state.dataSurface->AllExtSolAndShadingSurfaceList) {
+        auto const &surface = state.dataSurface->Surface(surfNum);
+        DiffuseShadingValues const values{
+            .isoSkyRatio = haveTimestepRatios ? shading.SurfDifShdgRatioIsoSkyHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioIsoSky(surfNum),
+            .horizonRatio = haveTimestepRatios ? shading.SurfDifShdgRatioHorizHRTS(step, hour, surfNum) : shading.SurfDifShdgRatioHoriz(surfNum),
+            .skyIRViewFactor = surface.ViewFactorSkyIR,
+            // For constant shading this row is written before the IR adjustment, including when the isotropic ratio is zero.
+            .groundIRViewFactor = 1.0 - surface.ViewFactorSkyIR - (surface.SurfHasSurroundingSurfProperty ? surface.ViewFactorSrdSurfs : 0.0),
+        };
+        for (auto const &field : diffuseShadingFields) {
+            print(file, ",{:.8F}", values.*field.member);
+        }
+    }
+    if (shading.exportDiffuseShadingYear) {
+        print(file, ",{:04}", state.dataGlobal->CalendarYear);
+    }
+    print(file, "\n");
+}
+
 void CalcPerSolarBeam(EnergyPlusData &state,
                       Real64 const AvgEqOfTime,       // Average value of Equation of Time for period
                       Real64 const AvgSinSolarDeclin, // Average value of Sine of Solar Declination for period
@@ -5153,9 +5653,8 @@ void FigureSolarBeamAtTimestep(EnergyPlusData &state, int const iHour, int const
             }
         }
     }
-    //   Note -- if not the below, values are set in SkyDifSolarShading routine (constant for simulation)
-    if (state.dataSysVars->DetailedSkyDiffuseAlgorithm && s_surf->ShadingTransmittanceVaries &&
-        state.dataHeatBal->SolarDistribution != DataHeatBalance::Shadowing::Minimal) {
+    if (state.dataSolarShading->importedDiffuseShadingRows == 0 && state.dataSysVars->DetailedSkyDiffuseAlgorithm &&
+        s_surf->ShadingTransmittanceVaries && state.dataHeatBal->SolarDistribution != DataHeatBalance::Shadowing::Minimal) {
         for (int SurfNum = 1; SurfNum <= s_surf->TotSurfaces; ++SurfNum) {
             state.dataSolarShading->SurfWithShdgIsoSky(SurfNum) = 0.;
             state.dataSolarShading->SurfWoShdgIsoSky(SurfNum) = 0.;
@@ -5225,21 +5724,7 @@ void FigureSolarBeamAtTimestep(EnergyPlusData &state, int const iHour, int const
                     (state.dataSolarShading->SurfWithShdgHoriz(SurfNum)) / (state.dataSolarShading->SurfWoShdgHoriz(SurfNum) + Eps);
             }
         }
-
-        //  ! Get IR view factors. An exterior surface can receive IR radiation from
-        //  ! sky, ground or shadowing surfaces. Assume shadowing surfaces have same
-        //  ! temperature as outside air (and therefore same temperature as ground),
-        //  ! so that the view factor to these shadowing surfaces can be included in
-        //  ! the ground view factor. Sky IR is assumed to be isotropic and shadowing
-        //  ! surfaces are assumed to be opaque to IR so they totally "shade" IR from
-        //  ! sky or ground.
-
-        //  DO SurfNum = 1,TotSurfaces
-        //    Surface(SurfNum)%ViewFactorSkyIR = Surface(SurfNum)%ViewFactorSkyIR * DifShdgRatioIsoSky(SurfNum,IHOUR,TS)
-        //    Surface(SurfNum)%ViewFactorGroundIR = 1.0 - Surface(SurfNum)%ViewFactorSkyIR
-        //  END DO
-
-    } // test for shading surfaces
+    }
 
     for (int SurfNum : s_surf->AllExtSolWinWithFrameSurfaceList) {
         // For exterior windows with frame/divider that are partially or fully sunlit,
@@ -9019,14 +9504,6 @@ void PerformSolarCalculations(EnergyPlusData &state)
     // not used INTEGER SurfNum
 
     const auto &s_surf = state.dataSurface;
-    // Calculate sky diffuse shading
-
-    if (state.dataGlobal->BeginSimFlag) {
-        state.dataSolarShading->CalcSkyDifShading = true;
-        SkyDifSolarShading(state); // Calculate factors for shading of sky diffuse solar
-        state.dataSolarShading->CalcSkyDifShading = false;
-    }
-
     if (state.dataGlobal->BeginEnvrnFlag) {
         state.dataSolarShading->ShadowingDaysLeft = 0;
     }
@@ -10546,8 +11023,10 @@ void SkyDifSolarShading(EnergyPlusData &state)
     // Initialize Surfaces Arrays
     auto &s_surf = state.dataSurface;
 
-    bool detailedShading = state.dataSysVars->DetailedSkyDiffuseAlgorithm && s_surf->ShadingTransmittanceVaries &&
-                           state.dataHeatBal->SolarDistribution != DataHeatBalance::Shadowing::Minimal;
+    bool const importedDiffuseShading = ImportDiffuseShading(state);
+    bool const detailedShading = state.dataSolarShading->importedDiffuseShadingRows > 1 ||
+                                 (state.dataSysVars->DetailedSkyDiffuseAlgorithm && s_surf->ShadingTransmittanceVaries &&
+                                  state.dataHeatBal->SolarDistribution != DataHeatBalance::Shadowing::Minimal);
     state.dataSolarShading->SurfSunlitArea = 0.0;
     state.dataSolarShading->SurfWithShdgIsoSky.dimension(s_surf->TotSurfaces, 0.0);
     state.dataSolarShading->SurfWoShdgIsoSky.dimension(s_surf->TotSurfaces, 0.0);
@@ -10610,66 +11089,73 @@ void SkyDifSolarShading(EnergyPlusData &state)
                             surf.Name);
     }
 
-    for (int IPhi = 0; IPhi < NPhi; ++IPhi) { // Loop over patch altitude values
-        state.dataSolarShading->SUNCOS.z = state.dataSolarShading->sin_Phi[IPhi];
-
-        for (int ITheta = 0; ITheta < NTheta; ++ITheta) { // Loop over patch azimuth values
-            state.dataSolarShading->SUNCOS.x = state.dataSolarShading->cos_Phi[IPhi] * state.dataSolarShading->cos_Theta[ITheta];
-            state.dataSolarShading->SUNCOS.y = state.dataSolarShading->cos_Phi[IPhi] * state.dataSolarShading->sin_Theta[ITheta];
-
-            for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
-                const auto &surf = s_surf->Surface(SurfNum);
-
-                // Cosine of angle of incidence on surface of solar radiation from patch
-                state.dataSolarShading->SurfSunCosTheta(SurfNum) = state.dataSolarShading->SUNCOS.x * surf.OutNormVec.x +
-                                                                   state.dataSolarShading->SUNCOS.y * surf.OutNormVec.y +
-                                                                   state.dataSolarShading->SUNCOS.z * surf.OutNormVec.z;
-            }
-
-            SHADOW(state, 24, 0);
-
-            for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
-                const auto &surf = s_surf->Surface(SurfNum);
-
-                if (state.dataSolarShading->SurfSunCosTheta(SurfNum) < 0.0) {
-                    continue;
-                }
-
-                Fac1WoShdg = state.dataSolarShading->cos_Phi[IPhi] * DThetaDPhi * state.dataSolarShading->SurfSunCosTheta(SurfNum);
-                SurfArea = surf.NetAreaShadowCalc;
-                if (SurfArea > Eps) {
-                    FracIlluminated = state.dataSolarShading->SurfSunlitArea(SurfNum) / SurfArea;
-                } else {
-                    FracIlluminated = state.dataSolarShading->SurfSunlitArea(SurfNum) / (SurfArea + Eps);
-                }
-                Fac1WithShdg = Fac1WoShdg * FracIlluminated;
-                state.dataSolarShading->SurfWithShdgIsoSky(SurfNum) += Fac1WithShdg;
-                state.dataSolarShading->SurfWoShdgIsoSky(SurfNum) += Fac1WoShdg;
-
-                // Horizon region
-                if (IPhi == 0) {
-                    state.dataSolarShading->SurfWithShdgHoriz(SurfNum) += Fac1WithShdg;
-                    state.dataSolarShading->SurfWoShdgHoriz(SurfNum) += Fac1WoShdg;
-                }
-            } // End of surface loop
-        } // End of Theta loop
-    } // End of Phi loop
-
-    for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
-
-        if (std::abs(state.dataSolarShading->SurfWoShdgIsoSky(SurfNum)) > Eps) {
-            state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum) =
-                (state.dataSolarShading->SurfWithShdgIsoSky(SurfNum)) / (state.dataSolarShading->SurfWoShdgIsoSky(SurfNum));
-        } else {
-            state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum) =
-                (state.dataSolarShading->SurfWithShdgIsoSky(SurfNum)) / (state.dataSolarShading->SurfWoShdgIsoSky(SurfNum) + Eps);
+    if (importedDiffuseShading) {
+        for (auto const &[surfNum, rows] : state.dataSolarShading->importedDiffuseShading) {
+            state.dataSolarShading->SurfDifShdgRatioIsoSky(surfNum) = rows.front().isoSkyRatio;
+            state.dataSolarShading->SurfDifShdgRatioHoriz(surfNum) = rows.front().horizonRatio;
         }
-        if (std::abs(state.dataSolarShading->SurfWoShdgHoriz(SurfNum)) > Eps) {
-            state.dataSolarShading->SurfDifShdgRatioHoriz(SurfNum) =
-                (state.dataSolarShading->SurfWithShdgHoriz(SurfNum)) / (state.dataSolarShading->SurfWoShdgHoriz(SurfNum));
-        } else {
-            state.dataSolarShading->SurfDifShdgRatioHoriz(SurfNum) =
-                (state.dataSolarShading->SurfWithShdgHoriz(SurfNum)) / (state.dataSolarShading->SurfWoShdgHoriz(SurfNum) + Eps);
+    } else {
+        for (int IPhi = 0; IPhi < NPhi; ++IPhi) { // Loop over patch altitude values
+            state.dataSolarShading->SUNCOS.z = state.dataSolarShading->sin_Phi[IPhi];
+
+            for (int ITheta = 0; ITheta < NTheta; ++ITheta) { // Loop over patch azimuth values
+                state.dataSolarShading->SUNCOS.x = state.dataSolarShading->cos_Phi[IPhi] * state.dataSolarShading->cos_Theta[ITheta];
+                state.dataSolarShading->SUNCOS.y = state.dataSolarShading->cos_Phi[IPhi] * state.dataSolarShading->sin_Theta[ITheta];
+
+                for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
+                    const auto &surf = s_surf->Surface(SurfNum);
+
+                    // Cosine of angle of incidence on surface of solar radiation from patch
+                    state.dataSolarShading->SurfSunCosTheta(SurfNum) = state.dataSolarShading->SUNCOS.x * surf.OutNormVec.x +
+                                                                       state.dataSolarShading->SUNCOS.y * surf.OutNormVec.y +
+                                                                       state.dataSolarShading->SUNCOS.z * surf.OutNormVec.z;
+                }
+
+                SHADOW(state, 24, 0);
+
+                for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
+                    const auto &surf = s_surf->Surface(SurfNum);
+
+                    if (state.dataSolarShading->SurfSunCosTheta(SurfNum) < 0.0) {
+                        continue;
+                    }
+
+                    Fac1WoShdg = state.dataSolarShading->cos_Phi[IPhi] * DThetaDPhi * state.dataSolarShading->SurfSunCosTheta(SurfNum);
+                    SurfArea = surf.NetAreaShadowCalc;
+                    if (SurfArea > Eps) {
+                        FracIlluminated = state.dataSolarShading->SurfSunlitArea(SurfNum) / SurfArea;
+                    } else {
+                        FracIlluminated = state.dataSolarShading->SurfSunlitArea(SurfNum) / (SurfArea + Eps);
+                    }
+                    Fac1WithShdg = Fac1WoShdg * FracIlluminated;
+                    state.dataSolarShading->SurfWithShdgIsoSky(SurfNum) += Fac1WithShdg;
+                    state.dataSolarShading->SurfWoShdgIsoSky(SurfNum) += Fac1WoShdg;
+
+                    // Horizon region
+                    if (IPhi == 0) {
+                        state.dataSolarShading->SurfWithShdgHoriz(SurfNum) += Fac1WithShdg;
+                        state.dataSolarShading->SurfWoShdgHoriz(SurfNum) += Fac1WoShdg;
+                    }
+                } // End of surface loop
+            } // End of Theta loop
+        } // End of Phi loop
+
+        for (int SurfNum : s_surf->AllExtSolAndShadingSurfaceList) {
+
+            if (std::abs(state.dataSolarShading->SurfWoShdgIsoSky(SurfNum)) > Eps) {
+                state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum) =
+                    (state.dataSolarShading->SurfWithShdgIsoSky(SurfNum)) / (state.dataSolarShading->SurfWoShdgIsoSky(SurfNum));
+            } else {
+                state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum) =
+                    (state.dataSolarShading->SurfWithShdgIsoSky(SurfNum)) / (state.dataSolarShading->SurfWoShdgIsoSky(SurfNum) + Eps);
+            }
+            if (std::abs(state.dataSolarShading->SurfWoShdgHoriz(SurfNum)) > Eps) {
+                state.dataSolarShading->SurfDifShdgRatioHoriz(SurfNum) =
+                    (state.dataSolarShading->SurfWithShdgHoriz(SurfNum)) / (state.dataSolarShading->SurfWoShdgHoriz(SurfNum));
+            } else {
+                state.dataSolarShading->SurfDifShdgRatioHoriz(SurfNum) =
+                    (state.dataSolarShading->SurfWithShdgHoriz(SurfNum)) / (state.dataSolarShading->SurfWoShdgHoriz(SurfNum) + Eps);
+            }
         }
     }
 
@@ -10681,13 +11167,29 @@ void SkyDifSolarShading(EnergyPlusData &state)
     // surfaces are assumed to be opaque to IR so they totally "shade" IR from
     // sky or ground.
 
+    if (!importedDiffuseShading && state.dataSysVars->ReportExtShadingSunlitFrac && (!detailedShading || state.dataGlobal->DoWeathSim)) {
+        writeDiffuseShadingHeader(state, detailedShading);
+        if (!detailedShading) {
+            ReportDiffuseShading(state, false);
+        }
+    }
+
     for (int SurfNum = 1; SurfNum <= s_surf->TotSurfaces; ++SurfNum) {
         auto &surface = s_surf->Surface(SurfNum);
-        if (!state.dataSysVars->DetailedSkyDiffuseAlgorithm || !s_surf->ShadingTransmittanceVaries ||
-            state.dataHeatBal->SolarDistribution == DataHeatBalance::Shadowing::Minimal) {
+        if (importedDiffuseShading) {
+            auto const it = state.dataSolarShading->importedDiffuseShading.find(SurfNum);
+            if (it != state.dataSolarShading->importedDiffuseShading.end()) {
+                auto const &values = it->second.front();
+                // Constant shading moves the obstructed sky IR contribution to the ground.
+                // Detailed shading uses the unshaded IR factors independently of solar transmittance.
+                Real64 const obstructed = detailedShading ? 0.0 : values.skyIRViewFactor * (1.0 - values.isoSkyRatio);
+                surface.ViewFactorSkyIR = values.skyIRViewFactor - obstructed;
+                surface.ViewFactorGroundIR = values.groundIRViewFactor + obstructed;
+                continue;
+            }
+        }
+        if (!detailedShading) {
             surface.ViewFactorSkyIR *= state.dataSolarShading->SurfDifShdgRatioIsoSky(SurfNum);
-        } else {
-            surface.ViewFactorSkyIR *= state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS(1, 1, SurfNum);
         }
         surface.ViewFactorGroundIR = 1.0 - surface.ViewFactorSkyIR;
 
@@ -10701,8 +11203,7 @@ void SkyDifSolarShading(EnergyPlusData &state)
     //  DEALLOCATE(WithShdgHoriz)
     //  DEALLOCATE(WoShdgHoriz)
 
-    if (state.dataSysVars->DetailedSkyDiffuseAlgorithm && s_surf->ShadingTransmittanceVaries &&
-        state.dataHeatBal->SolarDistribution != DataHeatBalance::Shadowing::Minimal) {
+    if (detailedShading) {
         // SurfNum is the last (fastest varying) index of the row-major HRTS arrays, so keep it innermost
         for (int iTimeStep = 1; iTimeStep <= state.dataGlobal->TimeStepsInHour; ++iTimeStep) {
             for (int iHour = 1; iHour <= 24; ++iHour) {

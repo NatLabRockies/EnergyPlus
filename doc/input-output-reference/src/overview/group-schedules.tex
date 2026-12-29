@@ -791,6 +791,22 @@ The first row of the CSV file should be the header, and the first column of the 
 
 With a \textbf{Schedule:File:Shading} object defined, the shading schedules for all exterior surfaces (if defined) can be imported altogether without repeatedly defining \hyperref[schedulefile]{Schedule:File} objects.
 
+With the \textbf{Scheduled} or \textbf{Imported} shading calculation method, EnergyPlus also looks for a diffuse shading CSV beside the sunlit fraction file. For example, the companion to \texttt{buildingShading.csv} is \texttt{buildingShading\_diffuse.csv}. Selecting \textbf{Output External Shading Calculation Results} in \hyperref[shadowcalculation]{ShadowCalculation} writes this companion when EnergyPlus calculates diffuse shading.
+
+After the leading label or timestamp, columns can appear in any order. EnergyPlus matches each header to the surface name and quantity without regard to case. The final colon separates the surface name from the quantity. For example, \texttt{ZN001:WALL-SOUTH:SHADE001:SurfDifShdgRatioIsoSky} supplies the isotropic sky diffuse shading ratio for the surface named \texttt{ZN001:WALL-SOUTH:SHADE001}. Spaces around the final colon are optional. Each exterior solar or shading surface requires exactly one column for each of \texttt{SurfDifShdgRatioIsoSky}, \texttt{SurfDifShdgRatioHoriz}, \texttt{ViewFactorSkyIR}, and \texttt{ViewFactorGroundIR}. These hold the isotropic and horizon diffuse shading ratios and the unshaded sky and ground infrared view factors, respectively. EnergyPlus ignores extra columns. If a required column is missing or duplicated, EnergyPlus issues a warning and calculates diffuse shading internally.
+
+All four values must be in the range $[0,1]$. For each surface and timestep, the sum of the sky, ground, and any explicitly assigned surrounding surface infrared view factors must be at most 1. EnergyPlus adjusts an excess of up to $10^{-8}$ in this sum to account for rounding in the CSV. A larger excess or any individual value outside $[0,1]$ causes EnergyPlus to warn and calculate diffuse shading internally for the entire run.
+
+For constant shading under the simple sky diffuse model, EnergyPlus assigns the obstructed part of the sky infrared view factor to the ground. Time-varying imports supply both infrared view factors at each zone timestep, including at night.
+
+Diffuse and beam shading files use the same end-of-timestep timestamp, \texttt{MM/DD HH:MM}. For example, the first and last quarter-hour intervals on January 1 end at \texttt{01/01 00:15} and \texttt{01/01 24:00}.
+
+A single data row applies throughout the run. With either the \texttt{Surface Name} or \texttt{Calendar Date/Time} header, its first cell can contain a timestamp or the word \texttt{Constant} (case-insensitive). EnergyPlus labels a constant export with the first timestep of January 1.
+
+Use \texttt{Surface Name} as the first header cell for a positional schedule. A day of timestep rows repeats daily. Longer positional schedules begin on January 1. Missing timesteps use the first row.
+
+Time-varying diffuse exports use \texttt{Calendar Date/Time} as the first header cell. EnergyPlus matches rows by month, day, and time, including for partial run periods. Exports spanning multiple calendar years include a separate \texttt{Calendar Year} column to distinguish repeated dates. Without a matching year, EnergyPlus uses the first occurrence of that month, day, and time. The importer also accepts older calendar timestamps with an embedded year. If a required value is missing, malformed, or nonfinite, EnergyPlus warns and calculates diffuse shading internally.
+
 \subsubsection{Inputs}\label{inputs-schedule-file-shading}
 
 \paragraph{Field: File Name}\label{schedulefileshading-field-file-name}

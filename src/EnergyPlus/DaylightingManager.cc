@@ -3049,8 +3049,7 @@ void FigureDayltgCoeffsAtPointsForSunPosition(
                     NearestHitSurfNumX = NearestHitSurfNum + 1;
                 }
             }
-            if (!state.dataSysVars->DetailedSkyDiffuseAlgorithm || !s_surf->ShadingTransmittanceVaries ||
-                state.dataHeatBal->SolarDistribution == DataHeatBalance::Shadowing::Minimal) {
+            if (!state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS.allocated()) {
                 SkyReflVisLum = ObsVisRefl * s_surf->Surface(NearestHitSurfNumX).ViewFactorSky *
                                 state.dataSolarShading->SurfDifShdgRatioIsoSky(NearestHitSurfNumX) / Constant::Pi;
             } else {
@@ -7494,8 +7493,7 @@ void DayltgInterReflectedIllum(EnergyPlusData &state,
                             NearestHitSurfNumX = NearestHitSurfNum + 1;
                         }
                     }
-                    if (!state.dataSysVars->DetailedSkyDiffuseAlgorithm || !s_surf->ShadingTransmittanceVaries ||
-                        state.dataHeatBal->SolarDistribution == DataHeatBalance::Shadowing::Minimal) {
+                    if (!state.dataSolarShading->SurfDifShdgRatioIsoSkyHRTS.allocated()) {
                         SkyReflVisLum = ObsVisRefl * s_surf->Surface(NearestHitSurfNumX).ViewFactorSky *
                                         state.dataSolarShading->SurfDifShdgRatioIsoSky(NearestHitSurfNumX) / Constant::Pi;
                     } else {
