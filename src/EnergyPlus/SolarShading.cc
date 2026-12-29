@@ -52,7 +52,6 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <limits>
@@ -66,6 +65,7 @@
 
 // Third Party Headers
 #include <WCEMultiLayerOptics.hpp>
+#include <fast_float/fast_float.h>
 
 // EnergyPlus Headers
 #include <EnergyPlus/Construction.hh>
@@ -5038,10 +5038,20 @@ static bool readDiffuseShadingHeader(EnergyPlusData &state,
 
 static bool parseDiffuseShadingValue(std::string const &field, Real64 &value)
 {
-    char const *const begin = field.c_str();
-    char *end = nullptr;
-    Real64 const parsed = std::strtod(begin, &end);
-    if (end == begin || !std::isfinite(parsed) || field.find_first_not_of(" \t\r", end - begin) != std::string::npos) {
+    auto first = field.find_first_not_of(" \t\r");
+    if (first == std::string::npos) {
+        return false;
+    }
+    if (field[first] == '+') {
+        ++first;
+        if (first == field.size() || field[first] == '-') {
+            return false;
+        }
+    }
+    // strtod can trap on overflow before a Debug build can reject the value.
+    Real64 parsed;
+    auto const result = fast_float::from_chars(field.data() + first, field.data() + field.size(), parsed);
+    if (result.ec != std::errc{} || !std::isfinite(parsed) || field.find_first_not_of(" \t\r", result.ptr - field.data()) != std::string::npos) {
         return false;
     }
     value = parsed;
