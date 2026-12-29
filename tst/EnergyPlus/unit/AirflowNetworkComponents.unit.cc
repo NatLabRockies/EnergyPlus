@@ -251,6 +251,74 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_SimpleOpening_NeutralPlaneFromOpeningBo
     EXPECT_NEAR(1.3278800044, DF[1], 1.0e-8);
 }
 
+TEST_F(EnergyPlusFixture, AirflowNetwork_DetailedOpening_StartHeightFactor)
+{
+    // A 1 m wide, 2 m high window between a zone (node 1) and outdoors (node 2). Its centroid, the link height, is
+    // 2 m: the window spans 1 m to 3 m. At opening factor 1 it is open over its upper half only (height factor 0.5,
+    // start height factor 0.5), so the stack pressure profile must run from 2 m to 3 m (Input Output Reference,
+    // DetailedOpening: "Start Height is the distance between the bottom of the window or door and the bottom of
+    // the window or door opening").
+    auto &afn = *state->afn;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataEnvrn->OutDryBulbTemp = 10.0;
+    state->dataEnvrn->OutHumRat = 0.005;
+    state->dataEnvrn->Latitude = 0.0;
+    Real64 constexpr G = 9.780373; // pstack's gravity at latitude 0
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Tilt = 90.0;
+
+    DetailedOpening opening;
+    opening.name = "OPENING";
+    opening.FlowCoef = 0.001;
+    opening.FlowExpo = 0.667;
+    opening.LVOType = 1;
+    opening.NumFac = 2;
+    opening.OpenFac1 = 0.0;
+    opening.DischCoeff1 = 0.6;
+    opening.HeightFac1 = 0.5;
+    opening.StartHFac1 = 0.5;
+    opening.OpenFac2 = 1.0;
+    opening.DischCoeff2 = 0.6;
+    opening.WidthFac2 = 1.0;
+    opening.HeightFac2 = 0.5;
+    opening.StartHFac2 = 0.5;
+
+    afn.NumOfLinksMultiZone = 1;
+    afn.NumOfLinksIntraZone = 0;
+    afn.AirflowNetworkNodeData.allocate(2);
+    afn.AirflowNetworkNodeData(1).EPlusZoneNum = 1;
+    afn.AirflowNetworkNodeData(2).EPlusZoneNum = 0;
+    afn.AirflowNetworkCompData.allocate(1);
+    afn.AirflowNetworkCompData(1).CompTypeNum = iComponentTypeNum::DOP;
+    afn.MultizoneSurfaceData.allocate(1);
+    afn.MultizoneSurfaceData(1).SurfNum = 1;
+    afn.MultizoneSurfaceData(1).Width = 1.0;
+    afn.MultizoneSurfaceData(1).Height = 2.0;
+    afn.MultizoneSurfaceData(1).OpenFactor = 1.0;
+    afn.MultizoneSurfaceData(1).Multiplier = 1.0;
+    afn.AirflowNetworkLinkageData.allocate(1);
+    afn.AirflowNetworkLinkageData(1).NodeNums = {1, 2};
+    afn.AirflowNetworkLinkageData(1).NodeHeights = {2.0, 2.0};
+    afn.AirflowNetworkLinkageData(1).CompNum = 1;
+    afn.AirflowNetworkLinkageData(1).DetOpenNum = 1;
+    afn.AirflowNetworkLinkageData(1).element = &opening;
+    afn.dos.allocate(1, 1);
+
+    std::vector<AirState> props(3);
+    props[1].temperature = 20.0;
+    props[1].humidity_ratio = 0.005;
+    props[2].temperature = 10.0;
+    props[2].humidity_ratio = 0.005;
+    Array1D<Real64> pz(2, 0.0);
+    afn.dos.pstack(*state, props, pz);
+
+    // Both zone pressures are referenced to z = 0, so the stack pressure difference is about -G * drho * z
+    Real64 const drho = afn.properties.density(101325.0, 20.0, 0.005) - afn.properties.density(101325.0, 10.0, 0.005);
+    EXPECT_NEAR(-G * drho * 2.0, afn.dos.DpProf(1), 1.0e-3);         // bottom of the open part: 2 m
+    EXPECT_NEAR(-G * drho * 2.025, afn.dos.DpProf(2), 1.0e-3);       // first of 20 slices of 0.05 m
+    EXPECT_NEAR(-G * drho * 3.0, afn.dos.DpProf(NrInt + 2), 1.0e-3); // top of the open part: 3 m
+}
+
 TEST_F(EnergyPlusFixture, AirflowNetwork_SolverTest_Coil)
 {
 
