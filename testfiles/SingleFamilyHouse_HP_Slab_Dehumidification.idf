@@ -3511,8 +3511,8 @@
     ,                        !- Zone Equipment 2 Sequential Heating Fraction Schedule Name
     Fan:ZoneExhaust,         !- Zone Equipment 3 Object Type
     Zone Exhaust Fan_unit1,  !- Zone Equipment 3 Name
-    5,                       !- Zone Equipment 3 Cooling Sequence
-    5,                       !- Zone Equipment 3 Heating or No-Load Sequence
+    3,                       !- Zone Equipment 3 Cooling Sequence
+    3,                       !- Zone Equipment 3 Heating or No-Load Sequence
     ,                        !- Zone Equipment 3 Sequential Cooling Fraction Schedule Name
     ,                        !- Zone Equipment 3 Sequential Heating Fraction Schedule Name
     ZoneHVAC:EnergyRecoveryVentilator,  !- Zone Equipment 4 Object Type
@@ -3523,8 +3523,8 @@
     ,                        !- Zone Equipment 4 Sequential Heating Fraction Schedule Name
     ZoneHVAC:Dehumidifier:DX,!- Zone Equipment 5 Object Type
     North Zone Dehumidifier, !- Zone Equipment 5 Name
-    3,                       !- Zone Equipment 5 Cooling Sequence
-    3;                       !- Zone Equipment 5 Heating or No-Load Sequence
+    5,                       !- Zone Equipment 5 Cooling Sequence
+    5;                       !- Zone Equipment 5 Heating or No-Load Sequence
 
 !-   ===========  ALL OBJECTS IN CLASS: ZONEHVAC:EQUIPMENTCONNECTIONS ===========
 

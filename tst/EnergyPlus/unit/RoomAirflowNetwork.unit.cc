@@ -936,3 +936,41 @@ TEST_F(EnergyPlusFixture, RoomAirflowNetwork_CheckEquipName_Test)
     EXPECT_EQ("SupplyNode14", SupplyNodeName);
     EXPECT_EQ("ReturnNode14", ReturnNodeName);
 }
+
+TEST_F(EnergyPlusFixture, RoomAirflowNetwork_SumSystemDepResponseForNode_ZoneDehumidifier)
+{
+    // The sensible output of a zone dehumidifier from the zone equipment simulation is distributed to the room air nodes it supplies; the
+    // dehumidifier is not simulated again
+    state->dataZoneDehumidifier->GetInputFlag = false;
+    state->dataZoneDehumidifier->ZoneDehumid.allocate(1);
+    auto &dehumid = state->dataZoneDehumidifier->ZoneDehumid(1);
+    dehumid.Name = "ZONE DEHUMIDIFIER";
+    dehumid.SensHeatingRate = 1000.0;
+    dehumid.WaterRemovalRate = 0.0004;
+
+    state->dataRoomAir->AFNZoneInfo.allocate(1);
+    auto &afnZoneInfo = state->dataRoomAir->AFNZoneInfo(1);
+    afnZoneInfo.Node.allocate(2);
+    for (auto &afnNode : afnZoneInfo.Node) {
+        afnNode.NumHVACs = 1;
+        afnNode.HVAC.allocate(1);
+        afnNode.HVAC(1).Name = dehumid.Name;
+        afnNode.HVAC(1).zoneEquipType = DataZoneEquipment::ZoneEquipType::DehumidifierDX;
+        afnNode.SysDepZoneLoadsLaggedOld = 100.0;
+    }
+    afnZoneInfo.Node(1).HVAC(1).SupplyFraction = 0.7;
+    afnZoneInfo.Node(2).HVAC(1).SupplyFraction = 0.3;
+
+    SumSystemDepResponseForNode(*state, 1);
+    EXPECT_EQ(1, afnZoneInfo.Node(1).HVAC(1).CompIndex);
+    EXPECT_NEAR(700.0, afnZoneInfo.Node(1).SysDepZoneLoadsLaggedOld, 1.0e-10);
+    EXPECT_NEAR(300.0, afnZoneInfo.Node(2).SysDepZoneLoadsLaggedOld, 1.0e-10);
+    EXPECT_DOUBLE_EQ(1000.0, dehumid.SensHeatingRate);
+    EXPECT_DOUBLE_EQ(0.0004, dehumid.WaterRemovalRate);
+
+    // No sensible output when the dehumidifier is off
+    dehumid.SensHeatingRate = 0.0;
+    SumSystemDepResponseForNode(*state, 1);
+    EXPECT_DOUBLE_EQ(0.0, afnZoneInfo.Node(1).SysDepZoneLoadsLaggedOld);
+    EXPECT_DOUBLE_EQ(0.0, afnZoneInfo.Node(2).SysDepZoneLoadsLaggedOld);
+}

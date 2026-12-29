@@ -68,6 +68,7 @@
 #include <EnergyPlus/UtilityRoutines.hh>
 #include <EnergyPlus/WaterManager.hh>
 #include <EnergyPlus/ZoneDehumidifier.hh>
+#include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 namespace EnergyPlus {
 
@@ -166,9 +167,36 @@ namespace ZoneDehumidifier {
             }
         }
 
-        QZnDehumidReq = state.dataZoneEnergyDemand->ZoneSysMoistureDemand(ZoneNum).RemainingOutputReqToDehumidSP; // Negative means dehumidify
-
         InitZoneDehumidifier(state, ZoneDehumidNum, ZoneNum);
+
+        auto const &moistDemand = state.dataZoneEnergyDemand->ZoneSysMoistureDemand(ZoneNum);
+        QZnDehumidReq = moistDemand.RemainingOutputReqToDehumidSP; // Negative means dehumidify
+
+        // The predictor converted the relative humidity setpoint to a humidity ratio setpoint at the previous time step's air
+        // temperature. When this dehumidifier is the last zone equipment simulated (with the SequentialLoad scheme), re-evaluate it at
+        // the end-of-time-step air temperature implied by the sensible output of the other zone equipment. Since this dehumidifier's
+        // sensible heat is added to the zone at the next time step, it can then meet the relative humidity setpoint.
+        auto const &zoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ZoneNum);
+        if (state.dataZoneDehumidifier->ZoneDehumid(ZoneDehumidNum).AdjustRHSetPoint && zoneHB.dehumidSetPointRH > 0.0 && zoneHB.AirPowerCap > 0.0 &&
+            zoneHB.AirMoistCap > 0.0) {
+            auto const &energyDemand = state.dataZoneEnergyDemand->ZoneSysEnergyDemand(ZoneNum);
+            Real64 const zoneMult = state.dataHeatBal->Zone(ZoneNum).Multiplier * state.dataHeatBal->Zone(ZoneNum).ListMultiplier;
+            // Sensible output of the zone equipment simulated so far. For room air models with a load correction factor, it is applied
+            // to the mixed zone air as is; the lagged factor is not reliable enough to divide by (e.g., when a system turns on).
+            Real64 const sysSensOutput = (energyDemand.OutputRequiredToHeatingSP - energyDemand.UnadjRemainingOutputReqToHeatSP) / zoneMult;
+            // Only a fraction of the zone equipment output reaches the control node with the RoomAirflowNetwork model (as in the predictor)
+            Real64 const supplyFrac = zoneHB.dehumidSupplyFrac;
+            Real64 const endTemp = zoneHB.solveAirTemp(state, zoneHB.TempDepCoef, zoneHB.TempIndCoef + sysSensOutput * supplyFrac);
+            Real64 const endSetPointW =
+                Psychrometrics::PsyWFnTdbRhPb(state, endTemp, zoneHB.dehumidSetPointRH / 100.0, state.dataEnvrn->OutBaroPress);
+            Real64 loadAdj = zoneMult *
+                             (zoneHB.calcMoistLoadToSetPoint(state, endSetPointW) - zoneHB.calcMoistLoadToSetPoint(state, zoneHB.dehumidSetPointW)) /
+                             supplyFrac;
+            if (moistDemand.UnadjRemainingOutputReqToDehumidSP != 0.0) { // apply any sequential load fraction
+                loadAdj *= max(0.0, min(1.0, QZnDehumidReq / moistDemand.UnadjRemainingOutputReqToDehumidSP));
+            }
+            QZnDehumidReq += loadAdj;
+        }
 
         CalcZoneDehumidifier(state, ZoneDehumidNum, QZnDehumidReq, QSensOut, QLatOut);
 
@@ -554,6 +582,44 @@ namespace ZoneDehumidifier {
                     std::format("InitZoneDehumidifier: Zone Dehumidifier=\"{},{}\" is not on any ZoneHVAC:EquipmentList.  It will not be simulated.",
                                 dehumid.UnitType,
                                 dehumid.Name));
+            } else {
+                // The relative humidity setpoint can only be met if the dehumidifier is simulated after all other zone equipment
+                auto const &equipList = state.dataZoneEquip->ZoneEquipList(state.dataZoneEquip->ZoneEquipConfig(ZoneNum).EquipListIndex);
+                dehumid.AdjustRHSetPoint = true;
+                int coolPriority = 0;
+                int heatPriority = 0;
+                for (int i = 1; i <= equipList.NumOfEquipTypes; ++i) {
+                    if (equipList.EquipType(i) == DataZoneEquipment::ZoneEquipType::DehumidifierDX &&
+                        Util::SameString(equipList.EquipName(i), dehumid.Name)) {
+                        coolPriority = equipList.CoolingPriority(i);
+                        heatPriority = equipList.HeatingPriority(i);
+                    }
+                }
+                for (int i = 1; i <= equipList.NumOfEquipTypes; ++i) {
+                    if (equipList.EquipType(i) != DataZoneEquipment::ZoneEquipType::DehumidifierDX &&
+                        equipList.EquipType(i) != DataZoneEquipment::ZoneEquipType::ExhaustFan && // no sensible output to zone
+                        (equipList.CoolingPriority(i) > coolPriority || equipList.HeatingPriority(i) > heatPriority)) {
+                        dehumid.AdjustRHSetPoint = false;
+                        ShowWarningError(state, std::format("{} = {}:", dehumid.UnitType, dehumid.Name));
+                        ShowContinueError(state, "Zone dehumidifiers should be simulated last, after all other zone equipment.");
+                        ShowContinueError(state,
+                                          std::format("Poor humidity control may result because {} = {} has a higher Cooling or Heating sequence "
+                                                      "number in the ZoneHVAC:EquipmentList.",
+                                                      equipList.EquipTypeName(i),
+                                                      equipList.EquipName(i)));
+                        break;
+                    }
+                }
+                // The sensible output of the zone equipment simulated so far is only tracked with the SequentialLoad scheme
+                if (equipList.LoadDistScheme != DataZoneEquipment::LoadDist::Sequential) {
+                    dehumid.AdjustRHSetPoint = false;
+                    ShowWarningError(state, std::format("{} = {}:", dehumid.UnitType, dehumid.Name));
+                    ShowContinueError(
+                        state, std::format("ZoneHVAC:EquipmentList = {} does not use the SequentialLoad Load Distribution Scheme.", equipList.Name));
+                    ShowContinueError(state,
+                                      "The relative humidity setpoint will be evaluated at the previous time step's zone air temperature, so "
+                                      "poor humidity control may result.");
+                }
             }
         }
 

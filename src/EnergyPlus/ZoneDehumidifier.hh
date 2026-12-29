@@ -129,6 +129,9 @@ namespace ZoneDehumidifier {
         bool MySetPointCheckFlag = true;
         bool CheckEquipName = true;
         bool ZoneEquipmentListChecked = false;
+        bool AdjustRHSetPoint = false; // True if the relative humidity setpoint can be re-evaluated at the end-of-time-step air temperature
+                                       // (simulated after all other zone equipment other than exhaust fans and zone dehumidifiers, with
+                                       // the SequentialLoad scheme)
     };
 
     void SimZoneDehumidifier(EnergyPlusData &state,

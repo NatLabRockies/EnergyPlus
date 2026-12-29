@@ -3524,10 +3524,13 @@ void ZoneSpaceHeatBalanceData::calcPredictedHumidityRatio(EnergyPlusData &state,
 
     // Check to see if this is a "humidity controlled zone"
     bool ControlledHumidZoneFlag = false;
+    bool rhSetPoints = false; // True if the setpoints are relative humidities (so the humidity ratio setpoint depends on air temperature)
+    this->dehumidSetPointRH = 0.0;
     // Check all the controlled zones to see if it matches the zone simulated
     if (thisZone.humidityControlZoneIndex > 0) {
         auto &humidityControlZone = state.dataZoneCtrls->HumidityControlZone(thisZone.humidityControlZoneIndex);
         assert(humidityControlZone.ActualZoneNum == zoneNum);
+        rhSetPoints = (humidityControlZone.humidityControlVariableType == DataZoneControls::HumidityCtrlVarType::RelativeHumidity);
         if (humidityControlZone.humidityControlVariableType == DataZoneControls::HumidityCtrlVarType::RelativeHumidity) {
             ZoneRHHumidifyingSetPoint = humidityControlZone.humidifyingSched->getCurrentVal();
             ZoneRHDehumidifyingSetPoint = humidityControlZone.dehumidifyingSched->getCurrentVal();
@@ -3710,6 +3713,7 @@ void ZoneSpaceHeatBalanceData::calcPredictedHumidityRatio(EnergyPlusData &state,
                         SingleSetPoint = true;
                     }
                     ControlledHumidZoneFlag = true;
+                    rhSetPoints = true;
                 }
             }
             break;
@@ -3769,50 +3773,34 @@ void ZoneSpaceHeatBalanceData::calcPredictedHumidityRatio(EnergyPlusData &state,
             C = roomAFNInfo.Node(RoomAirNode).RhoAir * roomAFNInfo.Node(RoomAirNode).AirVolume * thisZone.ZoneVolCapMultpMoist / TimeStepSysSec;
         }
 
-        // Use a 3rd Order derivative to predict zone moisture addition or removal and
-        // smooth the changes using the zone air capacitance.  Positive values of Moist Load means that
-        // this amount of moisture must be added to the zone to reach the setpoint.  Negative values represent
+        this->MoistDepCoef = A;
+        this->MoistIndCoef = B;
+        this->AirMoistCap = C;
+
+        // Predict zone moisture addition or removal and smooth the changes using the zone air capacitance.  Positive values of
+        // Moist Load means that this amount of moisture must be added to the zone to reach the setpoint.  Negative values represent
         // the amount of moisture that must be removed by the system.
         // MoistLoadHumidSetPoint = massflow * HumRat = kgDryAir/s * kgWater/kgDryAir = kgWater/s
         Real64 WZoneSetPoint =
             Psychrometrics::PsyWFnTdbRhPb(state, this->ZT, (ZoneRHHumidifyingSetPoint / 100.0), state.dataEnvrn->OutBaroPress, RoutineName);
-        Real64 exp_700_A_C(0.0);
-        if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::ThirdOrder) {
-            LoadToHumidifySetPoint =
-                ((11.0 / 6.0) * C + A) * WZoneSetPoint -
-                (B + C * (3.0 * this->WPrevZoneTSTemp[0] - (3.0 / 2.0) * this->WPrevZoneTSTemp[1] + (1.0 / 3.0) * this->WPrevZoneTSTemp[2]));
-            // Exact solution
-        } else if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::AnalyticalSolution) {
-            if (A == 0.0) { // B=0
-                LoadToHumidifySetPoint = C * (WZoneSetPoint - this->W1) - B;
-            } else {
-                exp_700_A_C = std::exp(min(700.0, -A / C)); // Tuned Save expensive value
-                LoadToHumidifySetPoint = A * (WZoneSetPoint - this->W1 * exp_700_A_C) / (1.0 - exp_700_A_C) - B;
-            }
-        } else if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::EulerMethod) {
-            LoadToHumidifySetPoint = C * (WZoneSetPoint - this->W1) + A * WZoneSetPoint - B;
-        }
+        LoadToHumidifySetPoint = this->calcMoistLoadToSetPoint(state, WZoneSetPoint);
         if (RAFNFrac > 0.0) {
             LoadToHumidifySetPoint = LoadToHumidifySetPoint / RAFNFrac;
         }
         WZoneSetPoint =
             Psychrometrics::PsyWFnTdbRhPb(state, this->ZT, (ZoneRHDehumidifyingSetPoint / 100.0), state.dataEnvrn->OutBaroPress, RoutineName);
-        if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::ThirdOrder) {
-            LoadToDehumidifySetPoint =
-                ((11.0 / 6.0) * C + A) * WZoneSetPoint -
-                (B + C * (3.0 * this->WPrevZoneTSTemp[0] - (3.0 / 2.0) * this->WPrevZoneTSTemp[1] + (1.0 / 3.0) * this->WPrevZoneTSTemp[2]));
-            // Exact solution
-        } else if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::AnalyticalSolution) {
-            if (A == 0.0) { // B=0
-                LoadToDehumidifySetPoint = C * (WZoneSetPoint - this->W1) - B;
-            } else {
-                LoadToDehumidifySetPoint = A * (WZoneSetPoint - this->W1 * exp_700_A_C) / (1.0 - exp_700_A_C) - B; // exp_700_A_C set above
-            }
-        } else if (state.dataHeatBal->ZoneAirSolutionAlgo == DataHeatBalance::SolutionAlgo::EulerMethod) {
-            LoadToDehumidifySetPoint = C * (WZoneSetPoint - this->W1) + A * WZoneSetPoint - B;
-        }
+        LoadToDehumidifySetPoint = this->calcMoistLoadToSetPoint(state, WZoneSetPoint);
         if (RAFNFrac > 0.0) {
             LoadToDehumidifySetPoint = LoadToDehumidifySetPoint / RAFNFrac;
+        }
+
+        // The relative humidity setpoint was converted to a humidity ratio setpoint at the previous time step's air temperature, but
+        // the zone relative humidity is evaluated at the end of the time step. Save what ZoneHVAC:Dehumidifier:DX needs to re-evaluate
+        // the setpoint once the sensible output of the other zone equipment is known.
+        if (rhSetPoints) {
+            this->dehumidSetPointRH = ZoneRHDehumidifyingSetPoint;
+            this->dehumidSetPointW = WZoneSetPoint;
+            this->dehumidSupplyFrac = (RAFNFrac > 0.0) ? RAFNFrac : 1.0;
         }
 
         // The load is added to the TotalOutputRequired as in the Temperature Predictor.  There is also the remaining
@@ -3863,6 +3851,56 @@ void ZoneSpaceHeatBalanceData::calcPredictedHumidityRatio(EnergyPlusData &state,
             thisZoneSysMoistureDemand.OutputRequiredToDehumidifyingSP = 0.0;
             thisZoneSysMoistureDemand.OutputRequiredToHumidifyingSP = 0.0;
         }
+    }
+}
+
+Real64 ZoneSpaceHeatBalanceData::solveAirTemp(EnergyPlusData const &state, Real64 const tempDepCoef, Real64 const tempIndCoef) const
+{
+    // Solve the zone air heat balance for the end-of-time-step air temperature, given the temperature dependent and independent
+    // coefficients (which include any system output), using the zone air solution algorithm
+    switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
+    case DataHeatBalance::SolutionAlgo::ThirdOrder: {
+        return (tempIndCoef + this->AirPowerCap * (3.0 * this->ZTM[0] - (3.0 / 2.0) * this->ZTM[1] + (1.0 / 3.0) * this->ZTM[2])) /
+               ((11.0 / 6.0) * this->AirPowerCap + tempDepCoef);
+    }
+    case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
+        if (tempDepCoef == 0.0) { // B=0
+            return this->T1 + tempIndCoef / this->AirPowerCap;
+        }
+        return (this->T1 - tempIndCoef / tempDepCoef) * std::exp(min(700.0, -tempDepCoef / this->AirPowerCap)) + tempIndCoef / tempDepCoef;
+    }
+    case DataHeatBalance::SolutionAlgo::EulerMethod: {
+        return (this->AirPowerCap * this->T1 + tempIndCoef) / (this->AirPowerCap + tempDepCoef);
+    }
+    default:
+        return this->ZT;
+    }
+}
+
+Real64 ZoneSpaceHeatBalanceData::calcMoistLoadToSetPoint(EnergyPlusData const &state, Real64 const humRatSetPoint) const
+{
+    // Calculate the predicted moisture load [kgWater/s] needed to reach the humidity ratio setpoint at the end of the time step, using
+    // the moisture balance coefficients from the predictor and the zone air solution algorithm (positive means humidify)
+    Real64 const A = this->MoistDepCoef;
+    Real64 const B = this->MoistIndCoef;
+    Real64 const C = this->AirMoistCap;
+    switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
+    case DataHeatBalance::SolutionAlgo::ThirdOrder: {
+        return ((11.0 / 6.0) * C + A) * humRatSetPoint -
+               (B + C * (3.0 * this->WPrevZoneTSTemp[0] - (3.0 / 2.0) * this->WPrevZoneTSTemp[1] + (1.0 / 3.0) * this->WPrevZoneTSTemp[2]));
+    }
+    case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
+        if (A == 0.0) { // B=0
+            return C * (humRatSetPoint - this->W1) - B;
+        }
+        Real64 const exp_700_A_C = std::exp(min(700.0, -A / C));
+        return A * (humRatSetPoint - this->W1 * exp_700_A_C) / (1.0 - exp_700_A_C) - B;
+    }
+    case DataHeatBalance::SolutionAlgo::EulerMethod: {
+        return C * (humRatSetPoint - this->W1) + A * humRatSetPoint - B;
+    }
+    default:
+        return 0.0;
     }
 }
 
@@ -3999,25 +4037,7 @@ Real64 ZoneSpaceHeatBalanceData::correctAirTemp(
         }
 
         // Solve for zone air temperature
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            this->ZT = (this->TempIndCoef + this->AirPowerCap * (3.0 * this->ZTM[0] - (3.0 / 2.0) * this->ZTM[1] + (1.0 / 3.0) * this->ZTM[2])) /
-                       ((11.0 / 6.0) * this->AirPowerCap + this->TempDepCoef);
-        } break;
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->TempDepCoef == 0.0) { // B=0
-                this->ZT = this->T1 + this->TempIndCoef / this->AirPowerCap;
-            } else {
-                this->ZT = (this->T1 - this->TempIndCoef / this->TempDepCoef) * std::exp(min(700.0, -this->TempDepCoef / this->AirPowerCap)) +
-                           this->TempIndCoef / this->TempDepCoef;
-            }
-        } break;
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            this->ZT = (this->AirPowerCap * this->T1 + this->TempIndCoef) / (this->AirPowerCap + this->TempDepCoef);
-        } break;
-        default:
-            break;
-        }
+        this->ZT = this->solveAirTemp(state, this->TempDepCoef, this->TempIndCoef);
         // Update zone node temperature and thermostat temperature unless already updated in Room Air Model,
         // calculate load correction factor
         if (!state.dataRoomAir->anyNonMixingRoomAirModel) {
@@ -4114,26 +4134,7 @@ Real64 ZoneSpaceHeatBalanceData::correctAirTemp(
         }
 
         // Solve for zone air temperature
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            this->ZT = (this->TempIndCoef + this->AirPowerCap * (3.0 * this->ZTM[0] - (3.0 / 2.0) * this->ZTM[1] + (1.0 / 3.0) * this->ZTM[2])) /
-                       ((11.0 / 6.0) * this->AirPowerCap + this->TempDepCoef);
-            // Exact solution
-        } break;
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->TempDepCoef == 0.0) { // B=0
-                this->ZT = this->T1 + this->TempIndCoef / this->AirPowerCap;
-            } else {
-                this->ZT = (this->T1 - this->TempIndCoef / this->TempDepCoef) * std::exp(min(700.0, -this->TempDepCoef / this->AirPowerCap)) +
-                           this->TempIndCoef / this->TempDepCoef;
-            }
-        } break;
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            this->ZT = (this->AirPowerCap * this->T1 + this->TempIndCoef) / (this->AirPowerCap + this->TempDepCoef);
-        } break;
-        default:
-            break;
-        }
+        this->ZT = this->solveAirTemp(state, this->TempDepCoef, this->TempIndCoef);
 
         // SpaceHB TODO: For now, room air model is only for zones
         if (spaceNum == 0 && state.dataRoomAir->anyNonMixingRoomAirModel) {
