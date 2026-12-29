@@ -241,6 +241,66 @@ TEST_F(EnergyPlusFixture, SwimmingPool_InitSwimmingPoolPlantNodeFlow)
     EXPECT_EQ(state->dataSize->CompDesWaterFlow(1).DesVolFlowRate, 0.002);
 }
 
+TEST_F(EnergyPlusFixture, SwimmingPool_InitializeBlankPeopleSchedules)
+{
+    // The people schedule and the people heat gain schedule are both optional. A blank people schedule means that the maximum
+    // number of people is always present. A blank people heat gain schedule means that people add no heat to the pool.
+    bool constexpr FirstHVACIteration = false;
+
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(2);
+
+    // Plant loop with the pool as the only component on the demand side
+    state->dataPlnt->TotNumLoops = 1;
+    state->dataPlnt->PlantLoop.allocate(state->dataPlnt->TotNumLoops);
+    auto &demandSide = state->dataPlnt->PlantLoop(1).LoopSide(DataPlant::LoopSideLocation::Demand);
+    demandSide.TotalBranches = 1;
+    demandSide.Branch.allocate(1);
+    demandSide.Branch(1).TotalComponents = 1;
+    demandSide.Branch(1).Comp.allocate(1);
+    demandSide.Branch(1).Comp(1).Type = DataPlant::PlantEquipmentType::SwimmingPool_Indoor;
+    demandSide.Branch(1).Comp(1).Name = "Test Pool";
+    demandSide.Branch(1).Comp(1).NodeNumIn = 1;
+
+    SwimmingPoolData myPool;
+    myPool.Name = "Test Pool";
+    myPool.WaterInletNode = 1;
+    myPool.WaterOutletNode = 2;
+    myPool.MyOneTimeFlag = false; // no output variables needed here
+    myPool.setPtTempSched = Sched::AddScheduleConstant(*state, "POOL SETPOINT", 27.0);
+    myPool.MaxNumOfPeople = 15.0;
+
+    auto *peopleSched = Sched::AddScheduleConstant(*state, "POOL OCCUPANCY", 0.5);
+    auto *peopleHeatGainSched = Sched::AddScheduleConstant(*state, "POOL HEAT GAIN PER PERSON", 300.0);
+
+    // Test 1: both schedules entered
+    myPool.peopleSched = peopleSched;
+    myPool.peopleHeatGainSched = peopleHeatGainSched;
+    myPool.initialize(*state, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(myPool.PeopleHeatGain, 2250.0); // 0.5 * 15 people * 300 W
+
+    // Test 2: people schedule blank
+    myPool.peopleSched = nullptr;
+    myPool.peopleHeatGainSched = peopleHeatGainSched;
+    myPool.PeopleHeatGain = -1.0; // must be overwritten in each of the following tests
+    myPool.initialize(*state, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(myPool.PeopleHeatGain, 4500.0); // 15 people * 300 W
+
+    // Test 3: people heat gain schedule blank
+    myPool.peopleSched = peopleSched;
+    myPool.peopleHeatGainSched = nullptr;
+    myPool.PeopleHeatGain = -1.0;
+    myPool.initialize(*state, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(myPool.PeopleHeatGain, 0.0);
+
+    // Test 4: both schedules blank
+    myPool.peopleSched = nullptr;
+    myPool.peopleHeatGainSched = nullptr;
+    myPool.PeopleHeatGain = -1.0;
+    myPool.initialize(*state, FirstHVACIteration);
+    EXPECT_DOUBLE_EQ(myPool.PeopleHeatGain, 0.0);
+}
+
 TEST_F(EnergyPlusFixture, SwimmingPool_ErrorCheckSetupPoolSurfaceTest)
 {
 
