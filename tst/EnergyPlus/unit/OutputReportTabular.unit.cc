@@ -12183,6 +12183,37 @@ TEST_F(SQLiteFixture, ORT_EndUseBySubcategorySQL_IPUnitExceptElec)
     }
 }
 
+TEST_F(SQLiteFixture, ORT_LEEDSummary_IPUnitExceptElec_MixedFuels)
+{
+    state->dataOutRptTab->displayLEEDSummary = true;
+    state->dataOutRptTab->WriteTabularFiles = true;
+    state->dataOutRptTab->unitsStyle_Tabular = OutputReportTabular::UnitsStyle::InchPoundExceptElectricity;
+    state->dataOutRptTab->unitsStyle_SQLite = OutputReportTabular::UnitsStyle::InchPoundExceptElectricity;
+    SetupUnitConversions(*state);
+    setTabularReportStyles(*state);
+    createFacilityElectricPowerServiceObject(*state);
+    InitializeOutput(*state);
+
+    int constexpr electricity = 1;
+    int constexpr naturalGas = 2;
+    int constexpr heating = static_cast<int>(Constant::EndUse::Heating) + 1;
+    int constexpr interiorLights = static_cast<int>(Constant::EndUse::InteriorLights) + 1;
+
+    // Electricity is the larger heating source, but reads smaller in its own unit: 1667 kWh vs. 3794 kBtu
+    state->dataOutRptTab->gatherEndUseBEPS(electricity, heating) = 6.0e9;
+    state->dataOutRptTab->gatherEndUseBEPS(electricity, interiorLights) = 10.0e9;
+    state->dataOutRptTab->gatherTotalsBEPS(electricity) = 16.0e9;
+    state->dataOutRptTab->gatherEndUseBEPS(naturalGas, heating) = 4.0e9;
+    state->dataOutRptTab->gatherTotalsBEPS(naturalGas) = 4.0e9;
+
+    WriteBEPSTable(*state);
+
+    auto &orp = *state->dataOutRptPredefined;
+    EXPECT_EQ("Electricity", RetrievePreDefTableEntry(*state, orp.pdchLeedGenData, "Principal Heating Source"));
+    EXPECT_EQ("50.00", RetrievePreDefTableEntry(*state, orp.pdchLeedEupPerc, "Space Heating"));
+    EXPECT_EQ("50.00", RetrievePreDefTableEntry(*state, orp.pdchLeedEupPerc, "Interior Lighting (All)"));
+}
+
 TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_HandleMultipleDuringHoursShown)
 {
     // Test for #10899
