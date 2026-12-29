@@ -3864,14 +3864,21 @@ namespace AirflowNetwork {
         delzT = 0.0;
         Interval = ActLh * OwnHeightFactor / NrInt;
 
+        // The link heights (NodeHeights) are at the centroid of the opening's surface. The profiles cover the
+        // vertical extent of the opening, from its bottom, half that extent below the link height, to its top.
+        // DpF/T and RhoStF/T stay given at the link height (zStF/T(1) below), and the profiles are evaluated
+        // relative to it.
+        Real64 const BottomF = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] - 0.5 * ActLh * OwnHeightFactor;
+        Real64 const BottomT = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] - 0.5 * ActLh * OwnHeightFactor;
+
         for (n = 1; n <= NrInt; ++n) {
-            hghtsF(n + 1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] + Interval * (n - 0.5);
-            hghtsT(n + 1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] + Interval * (n - 0.5);
+            hghtsF(n + 1) = BottomF + Interval * (n - 0.5);
+            hghtsT(n + 1) = BottomT + Interval * (n - 0.5);
         }
-        hghtsF(1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0];
-        hghtsT(1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1];
-        hghtsF(NrInt + 2) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] + ActLh * OwnHeightFactor;
-        hghtsT(NrInt + 2) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] + ActLh * OwnHeightFactor;
+        hghtsF(1) = BottomF;
+        hghtsT(1) = BottomT;
+        hghtsF(NrInt + 2) = BottomF + ActLh * OwnHeightFactor;
+        hghtsT(NrInt + 2) = BottomT + ActLh * OwnHeightFactor;
 
         lF = 1;
         lT = 1;
