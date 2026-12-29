@@ -214,6 +214,43 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_DetailedOpening_ProfileStartsAtOpeningB
     EXPECT_NEAR(-G * (rhoF - rhoT) * 2.5, afn.dos.DpProf(NrInt + 2), 1.0e-12);
 }
 
+TEST_F(EnergyPlusFixture, AirflowNetwork_SimpleOpening_NeutralPlaneFromOpeningBottom)
+{
+    // A 1 m wide, 2 m high simple opening, vertical. PDROP is given at the link height, the surface centroid,
+    // which is the mid-height of the opening. With PDROP = 0 the neutral plane is at mid-height: two-way flow
+    // through the lower and upper halves (Engineering Reference, SimpleOpening: y = 0 at the bottom of the
+    // opening, integrated from 0 to H).
+    auto &afn = *state->afn;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Tilt = 90.0;
+    afn.MultizoneSurfaceData.allocate(1);
+    afn.MultizoneSurfaceData(1).SurfNum = 1;
+    afn.MultizoneSurfaceData(1).Width = 1.0;
+    afn.MultizoneSurfaceData(1).Height = 2.0;
+    afn.MultizoneSurfaceData(1).OpenFactor = 1.0;
+    afn.MultizoneSurfaceData(1).Multiplier = 1.0;
+
+    SimpleOpening opening;
+    opening.name = "OPENING";
+    opening.FlowCoef = 0.001;
+    opening.FlowExpo = 0.667;
+    opening.MinRhoDiff = 0.0001;
+    opening.DischCoeff = 0.6;
+
+    AirState n(1.20);
+    AirState m(1.15);
+    std::array<Real64, 2> F{{0.0, 0.0}};
+    std::array<Real64, 2> DF{{0.0, 0.0}};
+    int NF = opening.calculate(*state, false, 0.0, 1, 1.0, 1.0, n, m, F, DF);
+    // Y = 1 m: 0.43377 kg/s from n to m below mid-height, 0.42464 kg/s back above it. With heights measured from the
+    // link height, Y = 0 and the flow is one-way, 1.20107 kg/s from m to n.
+    EXPECT_EQ(2, NF);
+    EXPECT_NEAR(-0.4246410249, F[0], 1.0e-8);
+    EXPECT_NEAR(0.4337741348, F[1], 1.0e-8);
+    EXPECT_NEAR(1.2999215047, DF[0], 1.0e-8);
+    EXPECT_NEAR(1.3278800044, DF[1], 1.0e-8);
+}
+
 TEST_F(EnergyPlusFixture, AirflowNetwork_SolverTest_Coil)
 {
 

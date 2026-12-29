@@ -1888,18 +1888,21 @@ namespace AirflowNetwork {
             return 1;
         }
         if (std::abs(DRHO) < MinRhoDiff || LFLAG) {
-            DPMID = PDROP - 0.5 * Height * GDRHO;
+            DPMID = PDROP; // PDROP is given at the link height, the mid-height of the opening
             // Initialization or identical temps: treat as one-way flow.
             NF = 1;
             generic_crack(coeff, FlowExpo, LFLAG, DPMID, propN, propM, F, DF);
             // if (LIST >= 4) gio::write(Unit21, Format_900) << " Drs:" << DPMID << F[0] << DF[0];
         } else {
             // Possible two-way flow:
-            Y = PDROP / GDRHO;
+            // PDROP is given at the link height, the centroid of the opening's surface. Heights below are measured
+            // from the bottom of the opening, half the opening height lower.
+            Real64 const PDROP0 = PDROP + 0.5 * Height * GDRHO; // pressure drop at the bottom of the opening
+            Y = PDROP0 / GDRHO;
             // if (LIST >= 4) gio::write(Unit21, Format_900) << " DrY:" << PDROP << GDRHO << Y;
             // F0 = lower flow, FH = upper flow.
             C = SQRT2 * Width * DischCoeff;
-            DF0 = C * std::sqrt(std::abs(PDROP)) / std::abs(GDRHO);
+            DF0 = C * std::sqrt(std::abs(PDROP0)) / std::abs(GDRHO);
             //        F0 = 0.666667d0*C*SQRT(ABS(GDRHO*Y))*ABS(Y)
             F0 = (2.0 / 3.0) * C * std::sqrt(std::abs(GDRHO * Y)) * std::abs(Y);
             DFH = C * std::sqrt(std::abs((Height - Y) / GDRHO));
