@@ -345,7 +345,8 @@ namespace ZoneTempPredictorCorrector {
     void CalcZoneComponentLoadSums(EnergyPlusData &state,
                                    int ZoneNum, // Zone number
                                    ZoneTempPredictorCorrector::ZoneSpaceHeatBalanceData *thisHB,
-                                   DataHeatBalance::AirReportVars &thisAirRpt);
+                                   DataHeatBalance::AirReportVars &thisAirRpt,
+                                   int reportSpaceNum = 0);
 
     bool VerifyThermostatInZone(EnergyPlusData &state, std::string const &ZoneName); // Zone to verify
 

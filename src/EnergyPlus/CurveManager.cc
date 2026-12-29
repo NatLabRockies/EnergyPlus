@@ -3317,6 +3317,86 @@ namespace Curve {
         Var6Max = thisCurve->inputLimits[5].max;
     }
 
+    CurveOutputRange
+    GetCurveOutputRange(EnergyPlusData &state, int const CurveIndex, int const numPoints, std::vector<std::pair<Real64, Real64>> const &bounds)
+    {
+        Curve const *thisCurve = state.dataCurveManager->curves(CurveIndex);
+        int const numDims = thisCurve->numDims;
+        if (numDims < 1 || numDims > static_cast<int>(thisCurve->inputLimits.size())) {
+            ShowFatalError(
+                state,
+                std::format("GetCurveOutputRange: {} \"{}\" has {} independent variables, the output range can only be sampled for 1 to {}.",
+                            objectNames[static_cast<int>(thisCurve->curveType)],
+                            thisCurve->Name,
+                            numDims,
+                            thisCurve->inputLimits.size()));
+        }
+
+        std::array<Real64, 6> xMin{};
+        std::array<Real64, 6> xMax{};
+        for (int d = 0; d < numDims; ++d) {
+            xMin[d] = thisCurve->inputLimits[d].min;
+            xMax[d] = thisCurve->inputLimits[d].max;
+            if (d < static_cast<int>(bounds.size())) {
+                xMin[d] = std::max(xMin[d], bounds[d].first);
+                xMax[d] = std::min(xMax[d], bounds[d].second);
+            }
+            xMax[d] = std::max(xMin[d], xMax[d]);
+        }
+
+        int const numIntervals = std::max(1, numPoints - 1);
+        std::array<int, 6> pointIndex{};
+        std::array<Real64, 6> x{};
+        CurveOutputRange range;
+        bool firstPoint = true;
+        while (true) {
+            for (int d = 0; d < numDims; ++d) {
+                x[d] = xMin[d] + (xMax[d] - xMin[d]) * pointIndex[d] / numIntervals;
+            }
+            Real64 output = 0.0;
+            switch (numDims) {
+            case 1: {
+                output = CurveValue(state, CurveIndex, x[0]);
+            } break;
+            case 2: {
+                output = CurveValue(state, CurveIndex, x[0], x[1]);
+            } break;
+            case 3: {
+                output = CurveValue(state, CurveIndex, x[0], x[1], x[2]);
+            } break;
+            case 4: {
+                output = CurveValue(state, CurveIndex, x[0], x[1], x[2], x[3]);
+            } break;
+            case 5: {
+                output = CurveValue(state, CurveIndex, x[0], x[1], x[2], x[3], x[4]);
+            } break;
+            default: {
+                output = CurveValue(state, CurveIndex, x[0], x[1], x[2], x[3], x[4], x[5]);
+            } break;
+            }
+            if (firstPoint || output < range.minOutput) {
+                range.minOutput = output;
+                range.inputsAtMinOutput = x;
+            }
+            if (firstPoint || output > range.maxOutput) {
+                range.maxOutput = output;
+                range.inputsAtMaxOutput = x;
+            }
+            firstPoint = false;
+
+            // Move to the next grid point, the first independent variable changes fastest
+            int d = 0;
+            while (d < numDims && ++pointIndex[d] > numIntervals) {
+                pointIndex[d] = 0;
+                ++d;
+            }
+            if (d == numDims) {
+                break;
+            }
+        }
+        return range;
+    }
+
     void SetCurveOutputMinValue(EnergyPlusData &state,
                                 int const CurveIndex, // index of curve in curve array
                                 bool &ErrorsFound,    // TRUE when errors occur

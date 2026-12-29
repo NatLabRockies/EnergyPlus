@@ -944,10 +944,9 @@ void CalcEarthTube(EnergyPlusData &state)
             Real64 eff; // effectiveness
             if (AirMassFlowRate > 0.0) {
                 // Calculate the NTU parameter: NTU = UA/[(Mdot*Cp)min] where Mdot*Cp is for the air side
-                // where: U = OverallHeatTransCoef
-                //        A = 2*Pi*r1*TubeLength
-                Real64 NTU =
-                    OverallHeatTransCoef * 2.0 * Constant::Pi * thisEarthTube.r1 * thisEarthTube.PipeLength / (AirMassFlowRate * AirSpecHeat);
+                // where: UA = OverallHeatTransCoef*PipeLength
+                //        OverallHeatTransCoef is per unit length of pipe (W/m-K), so it already includes the pipe circumference
+                Real64 NTU = OverallHeatTransCoef * thisEarthTube.PipeLength / (AirMassFlowRate * AirSpecHeat);
 
                 // Effectiveness is 1 - e(-NTU)
                 Real64 constexpr maxExpPower(50.0); // Maximum power after which EXP argument would be zero for DP variables

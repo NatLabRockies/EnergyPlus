@@ -111,7 +111,7 @@ namespace Fans {
                               ObjexxFCL::Optional<Real64 const> pressureRise = _,     // Pressure difference to use for DeltaPress
                               ObjexxFCL::Optional<Real64 const> flowFraction = _,     // Flow fraction in operating mode 1
                               ObjexxFCL::Optional<Real64 const> massFlowRate1 = _,    // Mass flow rate in operating mode 1 [kg/s]
-                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Run time fraction in operating mode 1
+                              ObjexxFCL::Optional<Real64 const> runTimeFraction1 = _, // Mode 1 runtime, or fan on-time when using average airflow
                               ObjexxFCL::Optional<Real64 const> massFlowRate2 = _,    // Mass flow rate in operating mode 2 [kg/s]
                               ObjexxFCL::Optional<Real64 const> runTimeFraction2 = _, // Run time fraction in operating mode 2
                               ObjexxFCL::Optional<Real64 const> pressureRise2 = _     // Pressure difference to use for operating mode 2
@@ -416,6 +416,8 @@ namespace Fans {
                             ObjexxFCL::Optional<Real64 const> pressureRise2 // Pressure difference to use for operating mode 2
         );
 
+        void setRuntimeFractionFromParent(EnergyPlusData const &state, Real64 fraction);
+
         void update(EnergyPlusData &state) override;
 
         void report(EnergyPlusData &state) override;
@@ -440,6 +442,7 @@ namespace Fans {
         // calculation variables
         std::vector<Real64> totalEffAtSpeed;
         std::vector<Real64> runtimeFracAtSpeed;
+        Real64 runtimeFrac = 0.0;
 
         Real64 designPointFEI = 0.0; // Fan Energy Index for the fan at the design operating point
 

@@ -98,8 +98,11 @@ namespace ConstructionAssignments {
     // For a given surface, this function will call constructionWithSearchDistance for the surface and its adjacent surface (if it exists) and
     // resolve which construction to return based on the search distance for both. When the adjacent surface's construction wins, the returned
     // construction is its reverse (outside-to-inside) layer order, since this surface is the other side of the same assembly.
-    ConstructionWithSearchDistance
-    resolveConstructionWithSearchDistance(EnergyPlusData &state, DataSurfaces::SurfaceData const &surface, bool &ErrorsFound);
+    // otherSurface is the adjacent surface (the surface itself if adiabatic), or nullptr if there is none.
+    ConstructionWithSearchDistance resolveConstructionWithSearchDistance(EnergyPlusData &state,
+                                                                         DataSurfaces::SurfaceData const &surface,
+                                                                         DataSurfaces::SurfaceData const *otherSurface,
+                                                                         bool &ErrorsFound);
 
     // This is a helper only, use resolveConstructionWithSearchDistance instead for public usage
     // This function looks up a construction for the surface, checking surface, space, and building-level construction assignment sets.

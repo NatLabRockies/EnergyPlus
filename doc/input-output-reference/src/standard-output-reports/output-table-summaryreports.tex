@@ -45,7 +45,7 @@ The Input Verification and Results Summary report (key: InputVerificationandResu
 \item
   Skylight-Roof Ratio table for envelope which includes the roof area and the skylight area and the ratio of the two. This includes all surfaces with a tilt of less than 60 degrees.
 \item
-  Zone Summary includes internal load summary for each zone including area, if conditioned, volume, multipliers, above ground gross wall area, underground gross wall area, window area, design lighting, design people, and design plug and process.
+  Zone Summary includes internal load summary for each zone including area, if conditioned, volume, multipliers, above ground gross wall area, underground gross wall area, window area, design lighting, design people, and design plug and process. For liquid-cooled IT equipment, the Zone, Space, and Space Type summaries include the rack design power at the rack location and the maximum load from each cold plate's IT Equipment Load Schedule at the plate location.
 \item
   Hybrid Model: Internal Thermal Mass table is only shown when the field \textit{Calculate Zone Internal Mass} is set to YES in the \hyperref[inputs-hm]{HybridModel:Zone} object. This report includes Hybrid Modeling for Internal Mass and Temperature Capacitance Multiplier values for each zone.
 \end{itemize}
@@ -347,6 +347,8 @@ Zone Steam Equipment Convective Heating Energy
 Zone Hot Water Equipment Convective Heating Energy
 
 Zone Other Equipment Convective Heating Energy
+
+Liquid-cooled IT equipment contributes the heat released directly to the zone by the rack and any heat the cold plate releases to its zone from unremoved rack or supplemental loads.
 
 \begin{itemize}
 \tightlist

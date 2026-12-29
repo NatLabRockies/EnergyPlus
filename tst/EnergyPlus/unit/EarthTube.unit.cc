@@ -47,6 +47,10 @@
 
 // EnergyPlus::EarthTube Unit Tests
 
+// C++ Headers
+#include <array>
+#include <cmath>
+
 // Google Test Headers
 #include <gtest/gtest.h>
 
@@ -56,6 +60,8 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHeatBalFanSys.hh>
 #include <EnergyPlus/EarthTube.hh>
+#include <EnergyPlus/Psychrometrics.hh>
+#include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 using namespace EnergyPlus;
@@ -213,6 +219,81 @@ TEST_F(EnergyPlusFixture, EarthTube_calcUndisturbedGroundTemperatureTest)
 
     calculatedResult = thisEarthTube.calcUndisturbedGroundTemperature(*state, depth);
     EXPECT_NEAR(calculatedResult, expectedResult, diffTol);
+}
+
+TEST_F(EnergyPlusFixture, EarthTube_VerticalNTUTest)
+{
+    // Test for #12029: OverallHeatTransCoef is per unit length of pipe (W/m-K), so NTU = U*L/(mdot*cp) for any pipe radius.
+    // An extra 2*Pi*r1 in NTU makes it too small for r1 < 1/(2*Pi) = 0.159 m and too large for bigger pipes, so check one radius on each side.
+    struct TestCase
+    {
+        Real64 r1;         // inner pipe radius (m)
+        Real64 pipeLength; // pipe length (m)
+        Real64 flowRate;   // air volume flow rate (m3/s), low enough for laminar flow (Re < 2300)
+    };
+    constexpr std::array<TestCase, 2> testCases = {{{0.05, 10.0, 0.002}, {0.25, 50.0, 0.01}}};
+
+    Real64 constexpr outTdb = 30.0;
+    Real64 constexpr groundTemp = 10.0;
+    state->dataEnvrn->OutDryBulbTemp = outTdb;
+    state->dataEnvrn->OutHumRat = 0.005;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance(1).MAT = 22.0;
+
+    // One node on each side of the earth tube node. There is no conduction between the nodes and airFlowCoeff is zero,
+    // so the earth tube node stays at groundTemp and the outlet air temperature depends only on the effectiveness.
+    state->dataEarthTube->EarthTubePars.allocate(1);
+    state->dataEarthTube->EarthTubePars(1).numNodesAbove = 1;
+    state->dataEarthTube->EarthTubePars(1).numNodesBelow = 1;
+    state->dataEarthTube->EarthTubeSys.allocate(1);
+    auto &thisEarthTube = state->dataEarthTube->EarthTubeSys(1);
+    thisEarthTube.ZonePtr = 1;
+    thisEarthTube.availSched = Sched::GetScheduleAlwaysOn(*state);
+    thisEarthTube.FanType = Ventilation::Natural;
+    thisEarthTube.MinTemperature = -100.0;
+    thisEarthTube.MaxTemperature = 100.0;
+    thisEarthTube.ConstantTermCoef = 1.0;
+    thisEarthTube.ModelType = EarthTubeModelType::Vertical;
+    thisEarthTube.vertParametersPtr = 1;
+    thisEarthTube.r2 = 0.005;
+    thisEarthTube.r3 = 0.0;
+    thisEarthTube.PipeThermCond = 0.4;
+    thisEarthTube.airFlowCoeff = 0.0;
+    thisEarthTube.totNodes = 3;
+    thisEarthTube.aCoeff.assign(3, 0.0);
+    thisEarthTube.bCoeff.assign(3, 1.0);
+    thisEarthTube.cCoeff.assign(3, 0.0);
+    thisEarthTube.dCoeff.assign(3, 0.0);
+    thisEarthTube.cPrime.assign(3, 0.0);
+    thisEarthTube.dPrime.assign(3, 0.0);
+    thisEarthTube.cPrime0.assign(3, 0.0);
+    thisEarthTube.tLast.assign(3, groundTemp);
+    thisEarthTube.tCurrent.assign(3, groundTemp);
+
+    Real64 const airDensity = Psychrometrics::PsyRhoAirFnPbTdbW(*state, state->dataEnvrn->OutBaroPress, outTdb, state->dataEnvrn->OutHumRat);
+    Real64 const airSpecHeat = Psychrometrics::PsyCpAirFnW(state->dataEnvrn->OutHumRat);
+    Real64 constexpr airThermCond = 0.02442 + 0.6992 * outTdb / 10000.0;
+    Real64 constexpr nusseltLaminar = 3.66;
+
+    for (auto const &testCase : testCases) {
+        thisEarthTube.r1 = testCase.r1;
+        thisEarthTube.PipeLength = testCase.pipeLength;
+        thisEarthTube.DesignLevel = testCase.flowRate;
+
+        // Resistances of one meter of pipe (m-K/W): convection, Rc = 1/(2*Pi*r1*h) with h = Nu*k/(2*r1), and conduction in the pipe wall
+        Real64 const resConv = 1.0 / (Constant::Pi * nusseltLaminar * airThermCond);
+        Real64 const resPipe = std::log((testCase.r1 + thisEarthTube.r2) / testCase.r1) / (2.0 * Constant::Pi * thisEarthTube.PipeThermCond);
+        Real64 const heatTransCoefPerLength = 1.0 / (resConv + resPipe);
+        Real64 const expectedNTU = heatTransCoefPerLength * testCase.pipeLength / (testCase.flowRate * airDensity * airSpecHeat);
+
+        CalcEarthTube(*state);
+
+        EXPECT_NEAR(thisEarthTube.tCurrent[1], groundTemp, 1.0e-10);
+        Real64 const effectiveness = (outTdb - thisEarthTube.InsideAirTemp) / (outTdb - groundTemp);
+        EXPECT_NEAR(-std::log(1.0 - effectiveness), expectedNTU, 1.0e-8) << "r1 = " << testCase.r1;
+    }
 }
 
 } // namespace EnergyPlus

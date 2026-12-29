@@ -390,7 +390,7 @@ Current Interfaces
 EnergyPlus is often used directly using the text file input (IDF or
 epJSON) and various output file formats along with the utilities that
 come with the installation package. More information on that can be
-found in section `[sec:Using-EnergyPlus] <#sec:Using-EnergyPlus>`__. In
+found in section `Using EnergyPlus`_. In
 addition, EnergyPlus is often the simulation engine for graphical user
 interfaces. To see a list, see the `BEST (Building Energy Software
 Tools) Directory <https://www.buildingenergysoftwaretools.com/>`__ that
@@ -1128,7 +1128,7 @@ EnergyPlus.
    setting up input files or extracting or converting results. The
    WeatherData folder includes a small sample of the many weather files
    that are available. For other weather files, please see the previous
-   section on `[subsec:Weather-Files] <#subsec:Weather-Files>`__.
+   section on `Weather Files`_.
 
 What Are All These Output Files?
 --------------------------------

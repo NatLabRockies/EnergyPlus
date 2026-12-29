@@ -87,7 +87,6 @@ set(INCLUDED_TEX
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/alternative-modeling-processes/airflownetwork-model.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/alternative-modeling-processes/room-air-models.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/alternative-modeling-processes/hybrid-model.tex
-    ${PROJECT_SOURCE_DIR}/engineering-reference/src/engineering-reference-encyclopedia.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference/air-system-distribution-terminals.tex
     ${PROJECT_SOURCE_DIR}/engineering-reference/src/simulation-models-encyclopedic-reference/boilers.tex

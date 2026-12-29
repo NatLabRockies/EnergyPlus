@@ -12604,17 +12604,23 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
         state.dataHVACVarRefFlow->LoopDXHeatCoilRTF = 0.0;
     }
 
-    Real64 OnOffFanPartLoadFraction = 1.0;
     auto &vrfTU = state.dataHVACVarRefFlow->VRFTU(VRFTUNum);
-    if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
-        OnOffFanPartLoadFraction = state.dataHVACGlobal->OnOffFanPartLoadFraction;
-    }
     // if draw through, simulate coils then fan
     if (this->fanPlace == HVAC::FanPlace::DrawThru) {
         auto *fan = state.dataFans->fans(vrfTU.FanIndex);
         if (vrfTU.fanType == HVAC::FanType::SystemModel) {
             if (OnOffAirFlowRatio > 0.0) {
-                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, OnOffFanPartLoadFraction, 0, 0, _);
+                Real64 fanRuntime = 1.0;
+                if (vrfTU.fanOp == HVAC::FanOp::Cycling) {
+                    fanRuntime = state.dataHVACGlobal->OnOffFanPartLoadFraction;
+                    if (static_cast<Fans::FanSystem *>(fan)->speedControl == Fans::SpeedControl::Continuous) {
+                        // The fan runtime is the coil's shared value: its runtime in cooling, its PLF in heating.
+                        // Keep the continuous-speed fan from dividing that value by the same shared value.
+                        // The fan resets the shared value to 1.0 when it reports.
+                        state.dataHVACGlobal->OnOffFanPartLoadFraction = 1.0;
+                    }
+                }
+                fan->simulate(state, FirstHVACIteration, _, _, _, fan->inletAirMassFlowRate, fanRuntime, 0, 0, _);
             } else {
                 fan->simulate(state, FirstHVACIteration, _, _, PartLoadRatio);
             }

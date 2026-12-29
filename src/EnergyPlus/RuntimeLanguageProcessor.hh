@@ -48,6 +48,9 @@
 #ifndef RuntimeLanguageProcessor_hh_INCLUDED
 #define RuntimeLanguageProcessor_hh_INCLUDED
 
+// C++ Headers
+#include <deque>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.hh>
 #include <ObjexxFCL/Optional.hh>
@@ -152,17 +155,36 @@ namespace RuntimeLanguageProcessor {
 
     int NewExpression(EnergyPlusData &state);
 
-    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound);
+    ErlValueType EvaluateExpression(EnergyPlusData &state, int ExpressionNum, bool &seriousErrorFound, int StackNum = 0, int InstructionNum = 0);
 
     void GetRuntimeLanguageUserInput(EnergyPlusData &state);
 
     void ReportRuntimeLanguage(EnergyPlusData &state);
 
-    ErlValueType SetErlValueNumber(Real64 Number, ObjexxFCL::Optional<ErlValueType const> OrigValue = _);
+    // Defined here so callers can inline them: they run for every Erl operation and EMS variable update
+    inline ErlValueType SetErlValueNumber(Real64 const Number)
+    {
+        ErlValueType newValue;
+        newValue.Type = DataRuntimeLanguage::Value::Number;
+        newValue.Number = Number;
+        newValue.initialized = true;
+        return newValue;
+    }
 
-    ErlValueType StringValue(std::string const &String);
+    inline ErlValueType SetErlValueNumber(Real64 const Number, ErlValueType const &OrigValue)
+    {
+        ErlValueType newValue = OrigValue; // Preserve metadata such as the trend variable index.
+        if (newValue.Type == DataRuntimeLanguage::Value::Error) {
+            newValue.Type = DataRuntimeLanguage::Value::Number;
+            newValue.Error.clear();
+            newValue.errorSource = {};
+        }
+        newValue.Number = Number;
+        newValue.initialized = true;
+        return newValue;
+    }
 
-    std::string ValueToString(ErlValueType const &Value);
+    std::string ValueToString(EnergyPlusData const &state, ErlValueType const &Value);
 
     int FindEMSVariable(EnergyPlusData &state,
                         std::string const &VariableName, // variable name in Erl
@@ -226,6 +248,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     bool WriteTraceMyOneTimeFlag = false;
     Array1D<RuntimeLanguageProcessor::TokenType> Token;
     Array1D<RuntimeLanguageProcessor::TokenType> PEToken;
+    std::deque<Array1D<DataRuntimeLanguage::ErlValueType>> OperandPool; // EvaluateExpression operand buffers, one per recursion depth
+    int OperandPoolDepth = 0;
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override
     {
@@ -238,6 +262,8 @@ struct RuntimeLanguageProcessorData : BaseGlobalStruct
     void clear_state() override
     {
         this->AlreadyDidOnce = false;
+        this->OperandPool.clear();
+        this->OperandPoolDepth = 0;
         this->GetInput = true;
         this->InitializeOnce = true;
         this->MyEnvrnFlag = true;

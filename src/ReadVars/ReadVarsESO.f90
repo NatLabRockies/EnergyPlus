@@ -56,6 +56,8 @@
   integer :: incnum=1000
   integer, parameter :: numallowed=255
   character(len=500) inputfilename
+  character(len=500) :: defaultinput='eplusout.eso', defaultoutput='eplusout.csv', auditfilename='readvars.audit'
+  character(len=12) :: standardinput='eplusout.eso', standardoutput='eplusout.csv'
   character(len=500) outputfilename
   integer esounit,csvunit
   character(len=500) line
@@ -183,6 +185,24 @@
     endif
     argnum=arg+1
     Freqs=0
+    ! EnergyPlus supplies the actual input, CSV and audit paths for its output prefix and suffix.
+    ! Keep the standalone interface and the variable selections in an explicit RVI/MVI.
+    if (cmdargs >= 5) then
+      call get_command_argument(cmdargs-3,LineArg)
+      if (LineArg == '--eso-files' .or. LineArg == '--mtr-files') then
+        if (LineArg == '--mtr-files') then
+          standardinput='eplusout.mtr'
+          standardoutput='eplusmtr.csv'
+        endif
+        call get_command_argument(cmdargs-2,defaultinput,status=ios)
+        if (ios /= 0) stop 1
+        call get_command_argument(cmdargs-1,defaultoutput,status=ios)
+        if (ios /= 0) stop 1
+        call get_command_argument(cmdargs,auditfilename,status=ios)
+        if (ios /= 0) stop 1
+        cmdargs=cmdargs-4
+      endif
+    endif
     do arg=argnum,cmdargs
       Call Get_Command_Argument(arg,LineArg)
       ! timestep
@@ -209,7 +229,7 @@
   CALL CPU_TIME(Time_Start)
 
 !!! Determine where to find the variables names to extract from the source variable file
-  open(auditunit,file='readvars.audit',position='APPEND')
+  open(auditunit,file=trim(auditfilename),position='APPEND')
   write(auditunit,*) 'ReadVarsESO'
 
 
@@ -223,8 +243,8 @@
       read(rviunit,inoutformat,iostat=ios) inputfilename
       if (ios /= 0) then  ! end of file
         write(auditunit,'(A)') ' reached end of rvi file while looking for input file name'
-        inputfilename='eplusout.eso'
-        outputfilename='eplusout.csv'
+        inputfilename=defaultinput
+        outputfilename=defaultoutput
         getvarsfromeso=.true.
         gotoutputfilename=.true.
         sepvar=charcomma
@@ -244,8 +264,8 @@
       endif
       gotinputfilename=.true.
     enddo
-    if (inputfilename == blank) then
-      inputfilename='eplusout.eso'
+    if (inputfilename == blank .or. inputfilename == standardinput) then
+      inputfilename=defaultinput
     endif
     inquire(file=trim(inputfilename),exist=esothere)
     if (.not. esothere) goto 903
@@ -268,8 +288,8 @@
       endif
       gotoutputfilename=.true.
     enddo
-    if (outputfilename == blank) then
-      outputfilename='eplusout.csv'
+    if (outputfilename == blank .or. outputfilename == standardoutput) then
+      outputfilename=defaultoutput
       sepvar=charcomma
     else
       ! check last three chars for extension
@@ -284,7 +304,7 @@
         sepvar=charcomma  ! default is still comma
       endif
     endif
-    open(csvunit,file=trim(outputfilename),iostat=ios)   ! this file can be read into excel
+    open(csvunit,file=trim(outputfilename),action='write',iostat=ios)   ! this file can be read into excel
     if (ios /= 0) goto 905
     write(auditunit,*) 'output file:',trim(outputfilename)
     ! Check out and see if next read is EOF
@@ -306,13 +326,13 @@
       endif
     endif
   else
-    inputfilename='eplusout.eso'
+    inputfilename=defaultinput
     inquire(file=trim(inputfilename),exist=esothere)
     if (.not. esothere) goto 903
     open(esounit,file=trim(inputfilename))
-    outputfilename='eplusout.csv'
+    outputfilename=defaultoutput
     sepvar=charcomma
-    open(csvunit,file=trim(outputfilename),iostat=ios)   ! this file can be read into excel
+    open(csvunit,file=trim(outputfilename),action='write',iostat=ios)   ! this file can be read into excel
     if (ios /= 0) goto 905
   endif
 
@@ -1368,7 +1388,7 @@
     write(auditunit,*) 'Requested ESO file='//trim(inputfilename)
     write(auditunit,*) 'does not exist.  ReadVarsESO program terminated.'
     write(auditunit,*) 'ReadVarsESO program terminated.'
-    stop
+    stop 1
 
 904 write(*,*) 'Requested Report Variable input file='//trim(varfilename)
     write(*,*) 'does not exist.  Check eplusout.err file for possible explanations.'
@@ -1386,7 +1406,7 @@
     write(auditunit,*) 'cannot be opened.  It may be open in another program.'
     write(auditunit,*) 'Please close it and try again.'
     write(auditunit,*) 'ReadVarsESO program terminated.'
-    stop
+    stop 1
 
 906 write(*,*) 'Output file='//trim(outputfilename)
     write(*,*) 'error occurred during processing.'

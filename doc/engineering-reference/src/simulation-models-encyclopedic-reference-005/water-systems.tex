@@ -115,7 +115,7 @@ The two equations above are easily solved to calculate the necessary hot and col
 
 Even though hot and cold flow rates are unlimited in ``unconnected'' mode, it is still possible to fail to meet the target conditions if \({T_{target}}\) ~\textgreater{} \({T_{hot}}\).~ In this case, the actual mixed water temperature at the tap, \({T_{mixed}}\), is set equal to \({T_{hot}}\).~ The target flow rate is always met.
 
-Water equipment that omits schedules for the target temperature and/or hot water supply temperature implies that no hot water is needed.~ The result is all cold water at the target flow rate.
+For unconnected WaterUse:Equipment and WaterUse:Equipment:Instance objects, a blank target temperature schedule defaults to the hot water supply temperature when a hot water supply temperature schedule is present.~ Without a hot water supply temperature schedule, all flow comes from the cold water supply.
 
 For ``unconnected'' water equipment, the heating rate and energy that is required to supply the hot water is calculated by the following equations.
 

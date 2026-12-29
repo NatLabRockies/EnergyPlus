@@ -533,7 +533,8 @@ void InitExternalInterface(EnergyPlusData &state)
         state.dataExternalInterface->varInd.allocate(state.dataExternalInterface->nInpVar);
         for (int i = 1; i <= state.dataExternalInterface->nInpVar; ++i) {
             if (state.dataExternalInterface->inpVarTypes(i) == indexSchedule) {
-                state.dataExternalInterface->varInd(i) = Sched::GetDayScheduleNum(state, state.dataExternalInterface->inpVarNames(i));
+                state.dataExternalInterface->varInd(i) =
+                    Sched::GetExternalInterfaceDayScheduleNum(state, state.dataExternalInterface->inpVarNames(i));
             } else if (state.dataExternalInterface->inpVarTypes(i) == indexVariable) {
                 state.dataExternalInterface->varInd(i) =
                     RuntimeLanguageProcessor::FindEMSVariable(state, state.dataExternalInterface->inpVarNames(i), 0);
@@ -542,11 +543,18 @@ void InitExternalInterface(EnergyPlusData &state)
                     RuntimeLanguageProcessor::FindEMSVariable(state, state.dataExternalInterface->inpVarNames(i), 0);
             }
             if (state.dataExternalInterface->varInd(i) <= 0) {
-                ShowSevereError(state,
-                                std::format("ExternalInterface: Error, xml file \"{}\" declares variable \"{}\",",
-                                            simCfgFilNam,
-                                            state.dataExternalInterface->inpVarNames(i)));
-                ShowContinueError(state, "but variable was not found in idf file.");
+                if (state.dataExternalInterface->inpVarTypes(i) == indexSchedule) {
+                    ShowSevereError(state,
+                                    std::format("ExternalInterface: No writable external schedule matches \"{}\" in \"{}\".",
+                                                state.dataExternalInterface->inpVarNames(i),
+                                                simCfgFilNam));
+                } else {
+                    ShowSevereError(state,
+                                    std::format("ExternalInterface: Error, xml file \"{}\" declares variable \"{}\",",
+                                                simCfgFilNam,
+                                                state.dataExternalInterface->inpVarNames(i)));
+                    ShowContinueError(state, "but variable was not found in idf file.");
+                }
                 state.dataExternalInterface->ErrorsFound = true;
             }
         }
@@ -1395,7 +1403,8 @@ void InitExternalInterfaceFMUImport(EnergyPlusData &state)
                             StopExternalInterfaceIfError(state);
                         }
 
-                        fmuInst.eplusInputVariableSchedule(k).VarIndex = Sched::GetScheduleNum(state, fmuInst.eplusInputVariableSchedule(k).Name);
+                        fmuInst.eplusInputVariableSchedule(k).VarIndex =
+                            Sched::GetExternalInterfaceDayScheduleNum(state, fmuInst.eplusInputVariableSchedule(k).Name);
                         fmuInst.NumOutputVariablesSchedule = k;
                         if (fmuInst.eplusInputVariableSchedule(k).VarIndex <= 0) {
                             ShowSevereError(state,

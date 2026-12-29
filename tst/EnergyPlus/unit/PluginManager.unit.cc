@@ -55,6 +55,13 @@
 
 namespace EnergyPlus {
 
+TEST_F(EnergyPlusFixture, PluginSkipsMissingAndUnsupportedCallbacks)
+{
+    PluginManagement::PluginInstance const plugin("test_module", "TestClass", "TestPlugin", false);
+    EXPECT_FALSE(plugin.run(*state, EMSManager::EMSCallFrom::HVACIterationLoop));
+    EXPECT_FALSE(plugin.run(*state, EMSManager::EMSCallFrom::SetupSimulation));
+}
+
 TEST_F(EnergyPlusFixture, TestTrendVariable)
 {
 

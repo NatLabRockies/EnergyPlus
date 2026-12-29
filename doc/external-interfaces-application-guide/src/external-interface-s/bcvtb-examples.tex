@@ -91,7 +91,9 @@ For ExternalInterface:Schedule, use
 </variable>
 \end{lstlisting}
 
-where NAME needs to be the EnergyPlus schedule name. For ExternalInterface:Actuator, use
+Set \texttt{NAME} to the name of the ExternalInterface:Schedule object, for example \texttt{TSetHea}. For compatibility, EnergyPlus also accepts its generated day schedule name, \texttt{TSetHea\_xi\_dy\_}, if no top-level schedule has that exact name. EnergyPlus rejects mappings to ordinary day schedules.
+
+For ExternalInterface:Actuator, use
 
 \begin{lstlisting}
 <variable source = "Ptolemy">

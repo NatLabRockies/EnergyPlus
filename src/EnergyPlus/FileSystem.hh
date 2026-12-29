@@ -63,6 +63,7 @@ namespace fs = std::experimental::filesystem;
 #endif
 #include <format>
 #include <string>
+#include <vector>
 
 // Third Party Headers
 #include <nlohmann/json.hpp>
@@ -168,6 +169,9 @@ namespace FileSystem {
     void moveFile(fs::path const &filePath, fs::path const &destinationPath);
 
     int systemCall(std::string const &command);
+
+    // Run an executable with literal arguments and return its exit status.
+    int runProcess(fs::path const &executable, std::vector<std::string> const &arguments);
 
     // Returns false if not fileExists(filePath), or if filePath cannot be removed
     bool removeFile(fs::path const &filePath);

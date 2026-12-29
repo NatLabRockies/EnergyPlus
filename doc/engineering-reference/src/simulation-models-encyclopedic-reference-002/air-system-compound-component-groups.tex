@@ -2557,7 +2557,7 @@ Murugappan, Arun. 2002.~ Implementing Ground Source Heat Pump and Ground Loop He
 
 \subsection{EIR Formulated Plant Loop Heat Pump Model}\label{eir-plant-loop-heat-pump-model}
 
-This section describes the EIR formulated model for plant loop heat pumps, which can be configured as either a water-source or air-source object. (Object names: HeatPump:PlantLoop:EIR:Cooling \& HeatPump:PlantLoop:EIR:Heating). The heating component has multiple defrost models to choose from and water outlet temperature minimum and maximum inputs to further control the unit, if desired. In general, these heat pump objects are treated the same as the other heat pump models by the plant loop.  Even though a heat pump is generally a single load coil and a single source coil with a reversing valve, in EnergyPlus, the paradigm is to split the operation into two separate coils, one for heating and another for cooling.  It is certainly possible to connect the load side of both of these to a single plant loop if the controls are established properly.  For water-source operation the source side of the coils are often placed on a single loop with some form of condensing supply, either a ground loop heat exchanger or a cooling tower (or a combination of the two). For air-source operation, the outdoor air node is used on the source-side inlet node. This is a typical congifiguration for chillers/boilers or heat pumps conditioning water loops that serve chilled or hot water coils.
+This section describes the EIR formulated model for plant loop heat pumps, which can be configured as either a water-source or air-source object. (Object names: HeatPump:PlantLoop:EIR:Cooling \& HeatPump:PlantLoop:EIR:Heating). Both models accept supply water temperature limits. The air-source heating model also supports defrost control. In general, these heat pump objects are treated the same as the other heat pump models by the plant loop.  Even though a heat pump is generally a single load coil and a single source coil with a reversing valve, in EnergyPlus, the paradigm is to split the operation into two separate coils, one for heating and another for cooling.  It is certainly possible to connect the load side of both of these to a single plant loop if the controls are established properly.  For water-source operation the source side of the coils are often placed on a single loop with some form of condensing supply, either a ground loop heat exchanger or a cooling tower (or a combination of the two). For air-source operation, the outdoor air node is used on the source-side inlet node. This is a typical configuration for chillers/boilers or heat pumps conditioning water loops that serve chilled or hot water coils.
 
 For advanced plant configurations the heat pump could be connected to a cold and hot plant loop to move energy from one plant to another. This is a form of heat recovery that is used to meet small plant loads in one plant loop (e.g., heating) while the other plant loop is active (e.g., cooling). The activation of a heat recovery heat pump in this manner will reduce the active cooling plant load while meeting the heating plant load which improves the overall plant efficiency. In Energyplus the plants are separate and therefore the load side of one coil is connected to one loop (e.g., cooling) while the source side is connected to the other loop (e.g., heating). The corresponding coil would be connect in the opposite fashion where the load side is connected to the other loop (e.g., heating) while the source side is connected to the original loop (e.g., cooling). Given the constraints of a single mixer and splitter for a given plant loop this connection can be challenging. One possible connection option is to connect one coil's load side to the plant inlet branch while the source side is connected to the other plant's demand side outlet branch. Only 1 or the other coil is operating while the idle coil operates as a pass-through unit. The following figure shows the HeatPump:PlantLoop:EIR coils configured as typical air-cooled plant equipment on the supply side of each plant in parallel branches where a cooling and heating coil are considered a single heat pump (i.e., 2-pipe units AWHP-1, 2 and 3. These could also be 4-pipe units connected to a condenser or ground source loop.). Also shown is a 4-pipe water-to-water heat pump connected between the plant loops in a heat recovery configuration (as of V22.3). A heat pipe configured this way would required that both plant loops have flow and specialized controls to determine which coil operates (see PlantEquipmentOperation:ChillerHeaterChangeover). An important connection criteria for the 4-pipe heat recovery configuration is to connect the load side of the heat pump to the plant supply side inlet and the source side to the demand side outlet. The model will check whether there is a connection to the plant in this fashion and use that information to decide whether to add the heat pump water flow rates during plant sizing since this configuration should not increase plant design water flow rate.
 
@@ -2577,12 +2577,10 @@ Once load and source water flow rates have been established for the component, u
       \item Determine the operating water flow rate of the heat pump. Constant water flow heat pumps will operating at the design water flow rate and variable speed water flow heat pumps will operate at a water flow rate proportional to operating part-load ratio. In addition, if a heat pump is configured as a heat recovery unit (see figure) then the water flow rate is set as pass-through when the unit is off.
 	\item If set point controlled, retrieve the load side temperature setpoint to determine the load on the heat pump. If load controlled, directly use the load passed to the model.
 	\item Evaluate the capacity modifier function using the load side setpoint temperature as the projected outlet temperature and the source inlet temperature ($CAPFT = f(T_{out,load,set}, T_{in,source}) $)
-     \item Evaluate source outlet temperature limits and defrost operation, if selected, to determine the impact on operating capacity
-	\item Calculate available load side capacity using the reference value and the modifier ($\dot{Q}_{avail} = \dot{Q}_{ref} \times CAPFT$)
-	\item Calculate the part load ratio using the current plant-dispatched load (constrained between zero and one) ($PLR = \frac{\dot{Q}_{plant}}{\dot{Q}_{avail}}$)
-	\item Calculate the actual operating load side heat transfer and the load side outlet temperature ($\dot{Q}_{load} = \dot{Q}_{avail}PLR$, $T_{out,load} = T_{in,load} \pm \frac{\dot{Q}_{load}}{\dot{m}_{load}C_{p,load}}) $) -- note the plus/minus refers to how the value will be added in heating mode and subtracted in cooling mode.
-     \item Take the reference power usage as $P_{ref}$ = $Q_{ref}$ divided by $COP_{ref}$
-	\item Evaluate power usage by evaluating the EIR curves using the target load side outlet temperature, source inlet temperature, and the current part load ratio ($EIRFT = f(T_{out,load,set}, T_{in,source})$, $EIRFPLR = f(PLR)$, $P = P_{ref} \times EIRFT \times EIRFPLR$)
+	\item Calculate available capacity and the requested part-load ratio. Account for source outlet temperature limits where applicable.
+	\item Apply the \hyperref[eir-plant-loop-heat-pump-supply-limits]{supply water temperature limits} and account for defrost during air-source heating.
+	\item Calculate the load-side heat transfer rate and outlet temperature using the final capacity, part-load ratio, and cycling ratio.
+	\item Evaluate the EIR curves at the actual load-side outlet temperature, the source or heat recovery inlet temperature, and the compressor part-load ratio to calculate power.
 	\item Perform an energy balance on the unit to determine the source side heat transfer rate and the source side outlet temperature ($\dot{Q}_{source} = \dot{Q}_{load} \pm P$, $T_{out,source} = T_{in,source} \pm \frac{\dot{Q}_{source}}{\dot{m}_{source}C_{p,source}} $) -- again the plus/minus refers to the different behavior between cooling and heating mode.
 \end{enumerate}
 
@@ -2636,7 +2634,7 @@ When the heat pump is on, regardless where the heat pump is connected, and the w
 \end{equation}
 
 \subsubsection{Operating Set Point}\label{eir-air-to-water-heat-pumps-operating-set-point}
-If the plant loop operating scheme is set point based the loop set point is used. For component based controls the component outlet set point is used otherwise the plant loop set point is used. For dual set point control the lower set point is used for cooling and the higher set point is used for heating. In the following equations the operating set point temperature is $T_{setpoint}$.
+The model uses the component setpoint for component setpoint-based operation and the plant loop setpoint otherwise. With a dual setpoint deadband, cooling uses the high setpoint and heating uses the low setpoint. The following equations denote the selected temperature by $T_{setpoint}$.
 
 \subsubsection{Heat Pump Performance Calculations}\label{eir-air-to-water-heat-pumps-heat-pump-performance-calculations}
 Calculations begin by determing the operating capacity of the heat pump. The capacity of the heat pump is a function of the load-side outlet temperature and the source-side inlet temperature. The heat pump is assumed to meet the load-side temperature set point and therefore the load-side outlet temperature is assumed to be the set point temperature.
@@ -2671,41 +2669,39 @@ Factor_{correction} = Factor_{correction,\;dry} + (1 - Factor_{correction,\;dry}
 \begin{equation}
 \dot{Q}_{avail} = \dot{Q}_{avail} \times Factor_{correction}
 \end{equation}
+
+\subsubsection{Supply Water Temperature Limits}\label{eir-plant-loop-heat-pump-supply-limits}
+
+For both air-source and water-source heat pumps, the optional minimum and maximum supply water temperature curves give $T_{min}$ and $T_{max}$ as functions of outdoor dry-bulb temperature. Each limit applies only when its curve is specified.
+
+The model first estimates the part-load ratio from the magnitude of the requested load divided by the available capacity, bounded between zero and one. If the setpoint is outside the specified range, the model evaluates the capacity curve a second time. For a setpoint below the minimum, it uses $T_{setpoint} + (1-PLR)(T_{min}-T_{setpoint})$. For a setpoint above the maximum, it uses $T_{max} + (1-PLR)(T_{setpoint}-T_{max})$. These temperatures affect the capacity estimate only.
+
+In heating mode, a setpoint below $T_{min}$ disables heating. In cooling mode, a setpoint above $T_{max}$ disables cooling. Otherwise the model limits the magnitude of the load-side heat transfer rate at the individual heat pump outlet. The limit applies under both Load and Setpoint control. For example, on parallel branches, one heat pump can reach its maximum outlet temperature even when the mixed loop setpoint is lower.
+
 \begin{equation}
-PLR = \frac{\dot{Q}_{load}}{\dot{Q}_{avail}}
+\dot{Q}_{limit} =
+\dot{m}_{load} C_{p,load}
+\begin{cases}
+\max(0, T_{max} - T_{in,load}) & \text{heating} \\
+\max(0, T_{in,load} - T_{min}) & \text{cooling}
+\end{cases}
 \end{equation}
-\begin{equation}
-T_{setpoint,\;min} = f(T_{ambient})
-\end{equation}
-\begin{equation}
-T_{setpoint,\;max} = f(T_{ambient})
-\end{equation}
-\begin{equation}
-T_{setpoint} = T_{setpoint,\;min} \le T_{setpoint} \le T_{setpoint,\;max}
-\end{equation}
-Since the capacity as a function of temperature (CAPFT) relies on $T_{setpoint}$ the above performance calculations are repeated. If the Minimum/Maximum Supply Water Temperature Curves are not used or the water temp limits are not exceeded then the calculations proceed without repeating.
+
+The model evaluates $C_{p,load}$ at the load-side inlet temperature. If the inlet is already at or beyond the applicable outlet limit, the heat pump transfers no heat, consumes no power, and leaves the water at its inlet temperature. A limit does not increase the requested load or guarantee that the heat pump can reach the limiting temperature.
 
 \subsubsection{Part Load Ratio Calculations}\label{eir-air-to-water-heat-pumps-part-load-ratio-calculations}
-The heat pump operates to meet a load or temperature set point and therefore will operate at less than full capacity for most operating hours. The heat pump will run the entire time step to the point where the part-load ratio (PLR) is below the minimum part-load ratio provided by the user. Below this point the heat pump will cycle on and off to meet the load.
+When the supply water temperature limits the output, the effective operating part-load ratio is
 \begin{equation}
-CyclingRatio = 1
+PLR_{operating} = \min\left(1,\frac{\dot{Q}_{limit}}{\dot{Q}_{avail}}\right)
 \end{equation}
+where $\dot{Q}_{avail}$ includes any defrost adjustment. If the effective ratio is below the minimum compressor part-load ratio, the compressor cycles at $PLR_{min}$. Otherwise it runs continuously at the effective ratio. During operation,
 \begin{equation}
-PLR_{operating} = PLR
+PLR = \max(PLR_{min}, PLR_{operating}), \qquad
+CyclingRatio = \frac{PLR_{operating}}{PLR}.
 \end{equation}
-\begin{equation}
-CyclingRatio = \frac{PLR_{operating}}{PLR_{min}}, {(PLR_{operating}\le PLR_{min})}
-\end{equation}
-\begin{equation}
-PLR = PLR_{min}, {(PLR_{operating}\le PLR_{min})}
-\end{equation}
-\begin{equation}
-PLR_{operating} = PLR \times CyclingRatio, {(PLR_{operating}\le PLR_{min})}
-\end{equation}
-
 
 \subsubsection{Defrost Model Description (Heating mode only)}\label{eir-air-to-water-heat-pumps-defrost-model-description}
-The plant heat pump as 3 Heat Pump Defrost Control types which will impact heat pump heating capacity. The valid choices are None, Timed, OnDemand or TimedEmpirical. When None is selected these calculations are not performed and defrost operation will not impact energy use. Otherwise, one of the following calculation sets are executed if the outdoor ambient temperature is less than or equal to the user entered Maximum Outdoor Dry Bulb Temperature For Defrost Operation. The defrost model reports are set to 0 when defrost is not used or not active. These calculations apply only to heating operation.
+Air-source heat pumps can use Timed, OnDemand, or TimedEmpirical defrost in heating mode. Defrost is inactive when the control type is None or the outdoor dry-bulb temperature exceeds the Maximum Outdoor Dry Bulb Temperature For Defrost Operation. When defrost is inactive, the capacity and power multipliers are one and the defrost outputs are zero.
 
 %                this->loadDueToDefrost = 0.0;
 %                this->defrostEnergyRate = 0.0;
@@ -2750,7 +2746,7 @@ Fraction_{defrost, time} = user\; input,\; Heat\; Pump\; Defrost\; Time\; Period
 Multiplier_{heating,\; capacity} = {0.909 - 107.33 \times w_{defrost,\; coil}}
 \end{equation}
 \begin{equation}
-Multipler_{heating,\; power} = {0.90 - 36.45 \times w_{defrost,\; coil}}
+Multiplier_{heating,\; power} = {0.90 - 36.45 \times w_{defrost,\; coil}}
 \end{equation}
 \begin{equation}
 \dot{Q}_{load,\; defrost} = {0.01 \times Fraction_{defrost,\; time} \times (7.222 - T_{ambient}) \times (\frac{Q_{ref}}{1.01667})}
@@ -2782,10 +2778,10 @@ If the Defrost Energy Input Ratio Function of Temperature Curve has been entered
 Fraction_{defrost, time} = \frac{1}{1+\frac{0.01446}{w_{defrost,\; coil}}}
 \end{equation}
 \begin{equation}
-Multiplier_{heating,\; capacity} = {0.875 \times Fraction_{defrost,\; time}}
+Multiplier_{heating,\; capacity} = {0.875 \times (1 - Fraction_{defrost,\; time})}
 \end{equation}
 \begin{equation}
-Multipler_{heating,\; power} = {0.954 \times (1 - Fraction_{defrost,\; time})}
+Multiplier_{heating,\; power} = {0.954 \times (1 - Fraction_{defrost,\; time})}
 \end{equation}
 \begin{equation}
 \dot{Q}_{load,\; defrost} = {0.01 \times Fraction_{defrost,\; time} \times (7.222 - T_{ambient}) \times (\frac{\dot{Q}_{ref}}{1.01667})}
@@ -2843,11 +2839,11 @@ The heat load per cycle of defrost is calculated based on a user provided perfor
 Heat_{load,\; defrost} = f(T_{ambient})
 \end{equation}
 \begin{equation}
-Heat_{load,\; defrost} = f(T_{ambient,\;wetbulb})
+Heat_{load,\; defrost} = f(T_{ambient,\;wetbulb}, T_{ambient})
 \end{equation}
 The heat load per cycle of defrost is applied to the available capacity and is proportional to the defrost cycle per hour as:
 \begin{equation}
-\dot{Q}_{defrost} = \dot{Q}_{avail} \times Heat_{load,\; defrost} \times Cycles_{defrost}
+\dot{Q}_{load,\; defrost} = \dot{Q}_{avail} \times Heat_{load,\; defrost} \times Cycles_{defrost}
 \end{equation}
 \begin{equation}
 Fraction_{heat,\; energy} = 0
@@ -2866,20 +2862,23 @@ DefrostPower = \frac{\dot{Q}_{ref}}{COP_{ref}} \times Fraction_{heat,\; energy} 
 Multiplier_{heating,\; capacity} = {1 + (Heat_{load,\; defrost} \times Cycles_{defrost})}
 \end{equation}
 \begin{equation}
-Multipler_{heating,\; power} = {(1 + Heat_{load,\; defrost})}
-\end{equation}
-\begin{equation}
-Fraction_{defrost, time} = user\; input, Heat\; Pump\; Defrost\; Time\; Period\; Fraction \times Cycles_{defrost}
+Multiplier_{heating,\; power} = {(1 + Heat_{load,\; defrost})}
 \end{equation}
 
-These defrost method calculations, if used, will result in an adjustment to the available heating capacity as:
-
+Let $\dot{Q}_0$ be the available heating capacity before defrost. The adjusted capacity is
 \begin{equation}
-\dot{Q}_{avail} *= Multiplier_{heating,\; capacity};
+\dot{Q}_{avail} = \dot{Q}_0 \times Multiplier_{heating,\; capacity}.
 \end{equation}
+
+When the supply water limit constrains heating during Timed or OnDemand defrost, the model recalculates the part-load ratio using the adjusted capacity, up to full capacity. For TimedEmpirical defrost, the cycle frequency itself depends on the operating part-load ratio. Let $k$ be the product of the defrost frequency curve output at full load and the heat load penalty per cycle. If the predicted heating rate exceeds the limit, the model solves for $r = PLR_{operating}$ using
+\begin{equation}
+\dot{Q}_{limit} = \dot{Q}_0\,r(1+k r), \qquad
+r = \frac{2x}{1+\sqrt{1+4kx}}, \qquad x = \frac{\dot{Q}_{limit}}{\dot{Q}_0}.
+\end{equation}
+The model uses this ratio to calculate the defrost cycle frequency, defrost power, and adjusted capacity.
 
 \subsubsection{Final Calculation of Load and Energy, Power and Electricity, and Outlet Conditions}\label{eir-air-to-water-heat-pumps-final-calculations}
-The plus/minus in a few of the following equations differentiates behavior between cooling and heating.
+The load-side temperature increases in heating mode and decreases in cooling mode. For source-side heat transfer and temperature, use the plus sign in cooling mode and the minus sign in heating mode. The effective ratio $PLR_{operating} = PLR \times CyclingRatio$ already accounts for compressor cycling.
 \begin{equation}
 \dot{Q}_{load} = \dot{Q}_{avail} \times PLR_{operating}
 \end{equation}
@@ -2887,25 +2886,25 @@ The plus/minus in a few of the following equations differentiates behavior betwe
 {Q}_{load} = \dot{Q}_{load} \times TimeStepInSeconds
 \end{equation}
 \begin{equation}
-T{out,\;load} = T_{in,\;load} \pm \frac{\dot{Q}_{load}}{\dot{m}_{load}} \times C_{p,\;load}
+T_{out,\;load} = T_{in,\;load} \pm \frac{\dot{Q}_{load}}{\dot{m}_{load} C_{p,\;load}}
 \end{equation}
 \begin{equation}
 EIRFT = {f(T_{out,\;load}, T_{in,\;source})}
 \end{equation}
 \begin{equation}
-EIRFPLR = {f(PLR_{operating})}
+EIRFPLR = {f(PLR)}
 \end{equation}
 \begin{equation}
-Power = \frac{\dot{Q}_{load}}{COP_{ref}} \times EIRFT \times EIRFPLR \times Multipler_{heating,\; power} \times CyclingRatio
+Power = \frac{\dot{Q}_{load}}{COP_{ref}} \times EIRFT \times EIRFPLR \times Multiplier_{heating,\; power}
 \end{equation}
 \begin{equation}
 Energy = Power \times TimeStepInSeconds
 \end{equation}
 \begin{equation}
-{\dot{Q}_{source} = (\dot{Q}_{load} \pm Power) \times CyclingRatio}
+\dot{Q}_{source} = \dot{Q}_{load} \pm Power
 \end{equation}
 \begin{equation}
-T{out,\;source} = T_{in,\;source} \pm \frac{\dot{Q}_{source}}{\dot{m}_{source} \times C_{p,\;source}}
+T_{out,\;source} = T_{in,\;source} \pm \frac{\dot{Q}_{source}}{\dot{m}_{source} \times C_{p,\;source}}
 \end{equation}
 \begin{equation}
 {Q}_{source} = \dot{Q}_{source} \times TimeStepInSeconds

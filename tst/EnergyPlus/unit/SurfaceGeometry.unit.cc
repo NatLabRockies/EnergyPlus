@@ -12371,12 +12371,18 @@ TEST_F(EnergyPlusFixture, SurfaceGeometry_ZoneAndSpaceAreas)
         "Zone 3;             !- Name",
 
         "Space,",
-        "Space 1a,            !- Name",
-        "Zone 1;             !- Zone Name",
+        "Space 1a,           !- Name",
+        "Zone 1,             !- Zone Name",
+        ",                   !- Ceiling Height {m}",
+        ",                   !- Volume {m3}",
+        "0;                  !- Floor Area {m2}",
 
         "Space,",
-        "Space 1b,            !- Name",
-        "Zone 1;             !- Zone Name",
+        "Space 1b,           !- Name",
+        "Zone 1,             !- Zone Name",
+        ",                   !- Ceiling Height {m}",
+        ",                   !- Volume {m3}",
+        "-1;                 !- Floor Area {m2}",
 
         "Space,",
         "Space 3,            !- Name",
@@ -12484,18 +12490,22 @@ TEST_F(EnergyPlusFixture, SurfaceGeometry_ZoneAndSpaceAreas)
     GetZoneData(*state, ErrorsFound); // read zone data
     EXPECT_FALSE(ErrorsFound);        // expect no errors
 
+    state->dataGlobal->DisplayExtraWarnings = true;
     SetupZoneGeometry(*state, ErrorsFound);
     EXPECT_FALSE(ErrorsFound); // expect no errors
 
-    // Zone 1 with user-entered floor area of 30.0 consists of Space 1 and Space 2
-    // Space 1 has a floor surface of area 1.0, user-entered floor area is blank
-    // Space 2 has a floor surface of area 2.0, user-entered floor area is blank
+    EXPECT_FALSE(match_err_stream("Entered Floor Area for Space=\"SPACE 1A\""));
+    EXPECT_FALSE(match_err_stream("Entered Floor Area for Space=\"SPACE 1B\""));
+    EXPECT_TRUE(match_err_stream("Entered Floor Area for Space=\"SPACE 3\" is 80.0% different from the calculated Floor Area."));
+
+    // Zero and negative space floor areas use the 1 m2 and 2 m2 floor surfaces.
+    // The 30 m2 zone override scales those areas to 10 m2 and 20 m2.
     EXPECT_EQ(state->dataHeatBal->space(1).Name, "SPACE 1A");
-    EXPECT_NEAR(state->dataHeatBal->space(1).userEnteredFloorArea, Constant::AutoCalculate, 0.001);
+    EXPECT_DOUBLE_EQ(0.0, state->dataHeatBal->space(1).userEnteredFloorArea);
     EXPECT_NEAR(state->dataHeatBal->space(1).FloorArea, 10.0, 0.001);
 
     EXPECT_EQ(state->dataHeatBal->space(2).Name, "SPACE 1B");
-    EXPECT_NEAR(state->dataHeatBal->space(2).userEnteredFloorArea, Constant::AutoCalculate, 0.001);
+    EXPECT_DOUBLE_EQ(-1.0, state->dataHeatBal->space(2).userEnteredFloorArea);
     EXPECT_NEAR(state->dataHeatBal->space(2).FloorArea, 20.0, 0.001);
 
     EXPECT_EQ(state->dataHeatBal->Zone(1).Name, "ZONE 1");

@@ -127,7 +127,7 @@ namespace FourPipeBeam {
                      Real64 &NonAirSysOutput        // convective cooling by the beam system [W]
         );
 
-        void calc(EnergyPlusData &state);
+        void calc(EnergyPlusData &state, Real64 requestedCWFlow, Real64 requestedHWFlow);
 
         void update(EnergyPlusData &state) const;
 

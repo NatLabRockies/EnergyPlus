@@ -13549,6 +13549,20 @@ TEST_F(EnergyPlusFixture, VRF_FluidTCtrl_ReportOutputVerificationTest)
     EXPECT_NEAR(state->dataHVACVarRefFlow->VRF(1).OUFanPower,
                 state->dataHVACVarRefFlow->VRF(1).RatedOUFanPower * state->dataHVACVarRefFlow->VRF(1).VRFCondCyclingRatio,
                 0.0001);
+
+    // The cooling coil runs for 80% of the timestep. The draw-through fan should run for the same fraction,
+    // so its average power should be 80% of its power while running.
+    state->dataHVACVarRefFlow->VRF(VRFCond).VRFCondCyclingRatio = 0.8;
+    Real64 onOffAirFlowRatio = 1.0;
+    Real64 suppHeatCoilLoad = 0.0;
+    thisVRFTU.CalcVRF_FluidTCtrl(*state, VRFTUNum, FirstHVACIteration, 1.0, SysOutputProvided, onOffAirFlowRatio, suppHeatCoilLoad);
+    auto const *fan = dynamic_cast<Fans::FanSystem *>(thisFan);
+    ASSERT_NE(nullptr, fan);
+    ASSERT_DOUBLE_EQ(0.8, thisDXCoolingCoil.CoolingCoilRuntimeFraction);
+    EXPECT_DOUBLE_EQ(thisDXCoolingCoil.CoolingCoilRuntimeFraction, fan->runtimeFrac);
+    Real64 const flowRatio = fan->inletAirMassFlowRate / fan->maxAirMassFlowRate;
+    Real64 const onCyclePower = fan->designElecPower * Curve::CurveValue(*state, fan->powerModFuncFlowFracCurveNum, flowRatio);
+    EXPECT_NEAR(0.8 * onCyclePower, fan->totalPower, 1.e-8);
 }
 
 // Test for #7648: HREIRFTHeat wrongly used HRCAPFTHeatConst. Occurs only if you have Heat Recovery

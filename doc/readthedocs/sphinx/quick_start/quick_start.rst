@@ -402,9 +402,8 @@ Step-By-Step Instructions
 
       $/energyplus -i /Energy+.idd -w USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw -r 5ZAC_DailyGas.idf
 
-   The “-r” option (synonymous with “--readvars”) will
-   execute the ReadVarsESO program after EnergyPlus
-   runs to generates a CSV file from the ESO.
+   The ``-r`` or ``--readvars`` option runs the Fortran ReadVarsESO executable
+   after the simulation to convert the ESO and MTR output files to CSV.
 
 **Note**—Strictly speaking, making a separate copy of
 the input file before making any changes is not

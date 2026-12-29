@@ -172,19 +172,20 @@ namespace ConstructionAssignments {
         return {.searchDistance = SearchDistanceType::Invalid, .constructionNum = 0};
     }
 
-    ConstructionWithSearchDistance
-    resolveConstructionWithSearchDistance(EnergyPlusData &state, DataSurfaces::SurfaceData const &surface, bool &ErrorsFound)
+    ConstructionWithSearchDistance resolveConstructionWithSearchDistance(EnergyPlusData &state,
+                                                                         DataSurfaces::SurfaceData const &surface,
+                                                                         DataSurfaces::SurfaceData const *otherSurface,
+                                                                         bool &ErrorsFound)
     {
 
         ConstructionWithSearchDistance thisCWSD = constructionWithSearchDistance(state, surface);
 
         // If no adjacent surface, return
-        if (surface.ExtBoundCond <= 0) {
+        if (otherSurface == nullptr) {
             return thisCWSD;
         }
 
-        auto const &otherSurface = state.dataSurface->Surface(surface.ExtBoundCond);
-        ConstructionWithSearchDistance adjacentCWSD = constructionWithSearchDistance(state, otherSurface);
+        ConstructionWithSearchDistance adjacentCWSD = constructionWithSearchDistance(state, *otherSurface);
 
         // This surface is deferring to the adjacent surface's resolved construction: it needs the
         // reverse (outside-to-inside) layer order, not the identical construction number, since
@@ -227,7 +228,8 @@ namespace ConstructionAssignments {
             const auto &thisConstruct = state.dataConstruction->Construct(thisCWSD.constructionNum);
             const auto &adjacentConstruct = state.dataConstruction->Construct(adjacentCWSD.constructionNum);
             bool is_reversed_equal_layers = true;
-            if (thisConstruct.TotLayers != adjacentConstruct.TotLayers) {
+            // Air boundaries have no layers, so two distinct ones would always match: let search distance decide
+            if (thisConstruct.TypeIsAirBoundary || adjacentConstruct.TypeIsAirBoundary || (thisConstruct.TotLayers != adjacentConstruct.TotLayers)) {
                 is_reversed_equal_layers = false;
             } else {
                 int adjacentLayerNum = 0;
@@ -265,7 +267,7 @@ namespace ConstructionAssignments {
             std::format(
                 R"(resolveConstructionWithSearchDistance: Surface="{}" and adjacent surface="{}" have different constructions with the same search distance. Using construction="{}".)",
                 surface.Name,
-                otherSurface.Name,
+                otherSurface->Name,
                 state.dataConstruction->Construct(thisCWSD.constructionNum).Name));
         return thisCWSD;
     }

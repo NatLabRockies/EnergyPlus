@@ -487,15 +487,15 @@ The model assumes that the total conditioning power, \({\dot Q_{Tot}}\), is the 
 The primary air contribution is easily determined using:
 
 \begin{equation}
-{\dot Q_{SA}} = {{\dot m_{SA}}\cdot ({c_{p,SA}} \cdot {T_{SA}} - {c_{p,Z}} \cdot {T_{Z}})}
+{\dot Q_{SA}} = {{\dot M_{SA}}\cdot ({c_{p,SA}} \cdot {T_{SA}} - {c_{p,Z}} \cdot {T_{Z}})}
 \end{equation}
 
-The convector power \({\dot Q_{Beam}}\) is coupled directly to the zone air heat balance (using a source code term called \emph{NonAirSysOutput}) in a way that provides only sensible heat transfer directly to the zone air node. We therefore assume that the air terminal's convector is always dry during cooling. Many of the terms used in the performance calculations are normalized by the total length of beam in zones, \({L}\).
+The convector power \({\dot Q_{Beam}}\) is coupled directly to the zone air heat balance (using a source code term called \emph{NonAirSysOutput}) in a way that provides only sensible heat transfer directly to the zone air node. We therefore assume that the air terminal's convector is always dry during cooling. The water and primary air energy balances use the total mass flow rate, \(\dot M\), in kg/s. The water and air flow modifiers use the mass flow rate per unit beam length, \(\dot m = \dot M/L\), where \(L\) is the total beam length serving the zone.
 
 When the unit is operated in cooling mode, the convector power is determined using the rated normalized cooling capacity that is modified by three separate functions.
 
 \begin{equation}
-{\dot Q_{Beam, cool}} = { \dot q_{cool,rated} \cdot f_{ \Delta T_{cool,mod} }() \cdot f_{\dot m_{SA,cool,mod}}() \cdot f_{\dot m_{CW,mod}}() \cdot L }
+{\dot Q_{Beam, cool}} = -{ \dot q_{cool,rated} \cdot f_{ \Delta T_{cool,mod} }() \cdot f_{\dot m_{SA,cool,mod}}() \cdot f_{\dot m_{CW,mod}}() \cdot L }
 \end{equation}
 
 The modification factor \({f_{ \Delta T_{cool,mod} }() }\) describes how the cooling capacity is adjusted to account for the temperature difference between the zone air and the chilled water entering the convector. This empirical correction factor is intended to account for how heat transfer between the chilled water and induced room air flow depends on the temperature difference, both in terms of surface convection heat transfer and the rate of induced air flow. The function can be described using any of the single-variable curves or a lookup table. The single independent variable is the ratio between the current temperature difference, \({\Delta T_{air-CW}}\), and the temperature difference used to rate beam performance, \({\Delta T_{air-CW,rated}}\).
@@ -578,7 +578,9 @@ where:
 
 \({c_{p,Z}}\) is the specific heat of zone air, in J/kg-K.
 
-\({c_{p,CW}}\) is the specific heat of zone air, in J/kg-K.
+\({c_{p,CW}}\) is the specific heat of the chilled water loop fluid at the beam inlet temperature, in J/kg-K.
+
+\({c_{p,HW}}\) is the specific heat of the hot water loop fluid at the beam inlet temperature, in J/kg-K.
 
 \({f_{\dot m_{CW,mod}}()}\) is the cooling capacity modification factor function of chilled water flow rate
 
@@ -648,18 +650,20 @@ where:
 
 \({\dot v_{HW,rated}}\) is the volume flow rate of hot water per meter length at rating point, in m\(^{3}\)/s-m.
 
-The performance capacity model described above is controlled to modulate water flow through the beam's convector using the non-linear numerical solver in EnergyPlus called Solve root solver. The predicted zone load to setpoint \({\dot Q_{Zone, Required}}\) is adjusted by \({\dot Q_{SA}}\) to determine the required beam load.
+The controller subtracts the sensible heat delivered by the primary air, \(\dot Q_{SA}\), from the remaining zone load to setpoint, \(\dot Q_{Zone, Required}\), to determine the load on the beam convector.
 
 \begin{equation}
 {\dot Q_{Beam, Required}} = {\dot Q_{Zone, Required}} - {\dot Q_{SA}}
 \end{equation}
 
-When \({\dot Q_{Zone, Required}}\) is negative, the beams need to provide cooling and when it is positive the beams need to provide heating. The the solver iterates the water flow rate to find a flow rate that will meet the load.
+Within the small-load tolerance, both water circuits are inactive. Outside that tolerance, a negative \(\dot Q_{Beam, Required}\) selects cooling and a positive value selects heating. If the selected circuit is available, the controller first requests its design water flow. If the resulting capacity exceeds the required beam load in magnitude by more than the tolerance, the controller modulates the flow. In cooling mode, it targets the load remaining at the cooling setpoint after accounting for primary air. In heating mode, it uses the corresponding load at the heating setpoint. With separate heating and cooling setpoints, primary air can exceed the cooling demand while the heating valve remains closed.
 
-When cooling, the result for beam capacity (negative for cooling) is used to calculate the leaving temperature of the chilled water using:
+The beam requests zero flow through an inactive circuit. If the plant maintains flow through that circuit, the water bypasses the convector and leaves at its inlet temperature. The circuit contributes zero sensible heat transfer to the zone.
+
+During cooling, the signed convector power is negative. For a positive total chilled water mass flow rate, the leaving water temperature is
 
 \begin{equation}
-{T_{CW,out}} = {T_{CW,in}} - \frac{{\dot Q_{Beam}}}{{\dot m_{CW}} \cdot {c_{p,CW}} }
+{T_{CW,out}} = {T_{CW,in}} - \frac{{\dot Q_{Beam}}}{{\dot M_{CW}} \cdot {c_{p,CW}} }
 \end{equation}
 
 However, to protect from a non-physical result the leaving chilled water temperature is constrained to be no warmer than a 1.0\(^{\circ}\)C approach temperature compared to the zone air or the primary supply air. If the above result is too warm the leaving temperature and beam cooling capacity are adjusted using the following equations, and a recurring warning is issued to alert the user that there may be a problem with the cooling performance input data.
@@ -669,13 +673,13 @@ However, to protect from a non-physical result the leaving chilled water tempera
 \end{equation}
 
 \begin{equation}
-  {\dot Q_{Beam}} = {\dot m_{CW}} \cdot {c_{p,CW}} \cdot {( {T_{CW,in}} - {T_{CW,out}})}
+  {\dot Q_{Beam}} = {\dot M_{CW}} \cdot {c_{p,CW}} \cdot {( {T_{CW,in}} - {T_{CW,out}})}
 \end{equation}
 
-Similarly when heating, the result for beam capacity (positive for heating) is used the calculate the leaving temperature of the hot water using,
+During heating, the signed convector power is positive. For a positive total hot water mass flow rate, the leaving water temperature is
 
 \begin{equation}
-{T_{HW,out}} = {T_{HW,in}} - \frac{{\dot Q_{Beam}}}{{\dot m_{HW}} \cdot {c_{p,HW}} }
+{T_{HW,out}} = {T_{HW,in}} - \frac{{\dot Q_{Beam}}}{{\dot M_{HW}} \cdot {c_{p,HW}} }
 \end{equation}
 
 To protect from a non-physical result the leaving hot water temperature is constrained to be no cooler than a 1.0\(^{\circ}\)C approach temperature compared to the zone air or the primary supply air. If the above result is too cool the leaving temperature and beam heating capacity are adjusted using the following equations, and a recurring warning is issued to alert the user that there may be a problem with the heating performance input data.
@@ -685,7 +689,7 @@ To protect from a non-physical result the leaving hot water temperature is const
 \end{equation}
 
 \begin{equation}
-  {\dot Q_{Beam}} = {\dot m_{CW}} \cdot {c_{p,CW}} \cdot {( {T_{HW,in}} - {T_{HW,out}}) }
+  {\dot Q_{Beam}} = {\dot M_{HW}} \cdot {c_{p,HW}} \cdot {( {T_{HW,in}} - {T_{HW,out}}) }
 \end{equation}
 
 \subsubsection{Four Pipe Beam Sizing}\label{four-pipe-beam-sizing}
