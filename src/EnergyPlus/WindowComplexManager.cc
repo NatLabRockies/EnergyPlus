@@ -201,10 +201,7 @@ namespace WindowComplexManager {
             // WindowList(  NumComplexWind ).Tilt = DegToRadians * Surface( ISurf ).Tilt;
             state.dataWindowComplexManager->WindowStateList(NumStates, state.dataWindowComplexManager->NumComplexWind).InitInc =
                 state.dataWindowComplexManager->Calculate_Geometry;
-            state.dataWindowComplexManager->WindowStateList(NumStates, state.dataWindowComplexManager->NumComplexWind).InitTrn =
-                state.dataWindowComplexManager->Calculate_Geometry;
             state.dataWindowComplexManager->WindowStateList(NumStates, state.dataWindowComplexManager->NumComplexWind).CopyIncState = 0;
-            state.dataWindowComplexManager->WindowStateList(NumStates, state.dataWindowComplexManager->NumComplexWind).CopyTrnState = 0;
             state.dataWindowComplexManager->WindowStateList(NumStates, state.dataWindowComplexManager->NumComplexWind).Konst = IConst;
             // Simon Check: ThermalConstruction assigned to current construction
             // WindowStateList(NumComplexWind, NumStates)%ThermConst = ThConst
@@ -263,19 +260,13 @@ namespace WindowComplexManager {
                             //  be extended to treat the two bases separately
                             state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).InitInc =
                                 state.dataWindowComplexManager->Copy_Geometry;
-                            state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).InitTrn =
-                                state.dataWindowComplexManager->Copy_Geometry;
                             state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).CopyIncState = J;
-                            state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).CopyTrnState = J;
                         } else if (state.dataWindowComplexManager->InitBSDFWindowsOnce) {
                             state.dataWindowComplexManager->InitBSDFWindowsOnce = false; // First occurrence of a different basis
                             ++NHold;
                             IHold(NHold).State = I;
                             IHold(NHold).Basis = state.dataWindowComplexManager->WindowStateList(I, IWind).IncBasisIndx;
-                            state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).InitTrn =
-                                state.dataWindowComplexManager->Calculate_Geometry;
                             state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).CopyIncState = 0;
-                            state.dataWindowComplexManager->WindowStateList(I, state.dataWindowComplexManager->NumComplexWind).CopyTrnState = 0;
                         }
                     }
                 }
@@ -1289,7 +1280,6 @@ namespace WindowComplexManager {
             // Members
             int KBkSurf;   // Back surface index of the hit surface
             int HitSurf;   // Surface number of the hit surface
-            Vector HitPt;  // coords of hit pt (world syst)
             Real64 HitDsq; // Squared distance to the current hit pt
 
             // Default Constructor
@@ -1598,7 +1588,6 @@ namespace WindowComplexManager {
                     TotHits = 1;
                     BSHit.KBkSurf = KBkSurf;
                     BSHit.HitSurf = JSurf;
-                    BSHit.HitPt = HitPt;
                     V = HitPt - state.dataSurface->Surface(ISurf).Centroid;
                     BSHit.HitDsq = V.length_squared();
                 } else if (BSHit.HitSurf == state.dataSurface->Surface(JSurf).BaseSurf) {
@@ -1608,7 +1597,6 @@ namespace WindowComplexManager {
                     ++TotHits;
                     BSHit.KBkSurf = KBkSurf;
                     BSHit.HitSurf = JSurf;
-                    BSHit.HitPt = HitPt;
                     V = HitPt - state.dataSurface->Surface(ISurf).Centroid;
                     BSHit.HitDsq = V.length_squared();
                 } else {
@@ -1620,7 +1608,6 @@ namespace WindowComplexManager {
                     if (HitDsq < BSHit.HitDsq) {
                         BSHit.KBkSurf = KBkSurf;
                         BSHit.HitSurf = JSurf;
-                        BSHit.HitPt = HitPt;
                         BSHit.HitDsq = HitDsq;
                     }
                 }

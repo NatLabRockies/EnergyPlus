@@ -384,7 +384,6 @@ namespace RefrigeratedCase {
         Real64 ElecDefrostConsumption = 0.0;   // Refrigerated case defrost energy (J)
         Real64 DefEnergyCurveValue = 0.0;      // Refrigerated case defrost capacity modifier
         Real64 LatEnergyCurveValue = 0.0;      // Refrigerated case latent capacity modifier
-        Real64 MaxKgFrost = 0.0;               // Amount of frost formation to initiate defrost for On Demand
         Real64 Rcase = 0.0;                    // Case wall resistance for AS heater calc (h-sqm-C/W)
         Real64 DefrostEnergy = 0.0;            // Refrigerated case defrost energy (J)
         Real64 StockingEnergy = 0.0;           // Refrigerated case product stocking energy (J)
@@ -570,7 +569,6 @@ namespace RefrigeratedCase {
         std::string Name;            // Name of refrigeration system
         std::string RefrigerantName; // Name of refrigerant, must match name in FluidName
         Fluid::RefrigProps *refrig = nullptr;
-        std::string EndUseSubcategory;       // Used for reporting purposes
         bool SystemRejectHeatToZone = false; // Flag to show air-cooled condenser located inside zone
         bool CoilFlag = false;               // Flag to show if coil type load on system (even if below in a secondary)
         Array1D_int CascadeLoadNum;          // absolute index  of condensers placing load (allocated NumCondensers)
@@ -591,7 +589,6 @@ namespace RefrigeratedCase {
         int NumCoils = 0;                                           // Number of cases on this system
         int NumCompressors = 0;                                     // Number of compressors on this system for single-stage systems
         // or number of low-stage compressors on this system for two-stage systems
-        int NumCondensers = 1;                 // Number of condensers on this system
         int NumHiStageCompressors = 0;         // Number of high-stage compressors on this system (two-stage systems only)
         int NumSecondarys = 0;                 // Number of secondary loops on this system
         int NumStages = 1;                     // Number of compressor stages
@@ -606,7 +603,6 @@ namespace RefrigeratedCase {
         Real64 AverageCompressorCOP = 0.0;     // Average COP for compressors on this system (W)
         Real64 CpSatLiqCond = 0.0;             // Spec Heat of sat liquid at condensing pressure  (J/kg-C)
         Real64 CpSatVapEvap = 0.0;             // Spec Heat of saturated vapor exiting evaporator (J/kg-C)
-        Real64 FlowRatioIntercooler = 0.0;     // Refrigerant mass flow ratio through coil-side of shell-and-coil intercooler
         Real64 HCaseIn = 0.0;                  // Case inlet enthalpy (after subcoolers and pipe P drops) (J/kg)
         Real64 HCompIn = 0.0;                  // Compressor inlet enthalpy  (J/kg)
         Real64 HCompOut = 0.0;                 // Compressor outlet enthalpy (J/kg)
@@ -707,7 +703,6 @@ namespace RefrigeratedCase {
         //    (see fluidpropertiesrefdata.idf)
         Fluid::RefrigProps *refrig = nullptr;
 
-        std::string EndUseSubcategory;       // Used for reporting purposes
         bool SystemRejectHeatToZone = false; // Flag to show air-cooled gas cooler located inside zone
         Array1D_int CaseNumMT;               // absolute Index of medium temperature cases (allocated NumCasesMT)
         Array1D_int CaseNumLT;               // absolute Index of low temperature cases (allocated NumCasesLT)
@@ -739,7 +734,6 @@ namespace RefrigeratedCase {
         Real64 HCaseInLT = 0.0;                            // Low temperature case inlet enthalpy (after pipe P drops) (J/kg)
         Real64 HCompInHP = 0.0;                            // High pressure compressor inlet enthalpy  (J/kg)
         Real64 HCompInLP = 0.0;                            // Low pressure compressor inlet enthalpy  (J/kg)
-        Real64 HCompOutHP = 0.0;                           // High pressure compressor outlet enthalpy (J/kg)
         Real64 HCompOutLP = 0.0;                           // Low pressure compressor outlet enthalpy (J/kg)
         Real64 HSatLiqReceiver = 0.0;                      // Enthalpy of sat liquid in receiver (J/kg)
         Real64 HCaseOutMT = 0.0;                           // Enthalpy of refrigerant leaving medium temperature cases, after superheat (J/kg)
@@ -748,7 +742,6 @@ namespace RefrigeratedCase {
         Real64 NetHeatRejectEnergy = 0.0;                  // Portion of TotalCondenser energy due to this system (after heat recovery) J
         Real64 PipeHeatLoadMT = 0.0;                       // Total medium temperature suction pipe heat gains, optional (W)
         Real64 PipeHeatLoadLT = 0.0;                       // Total low temperature suction pipe heat gains, optional (W)
-        Real64 PipeHeatEnergy = 0.0;                       // Total suction pipe heat gains, optional (J)
         Real64 PipeHeatEnergyMT = 0.0;                     // Total medium temperature suction pipe heat gains, optional (J)
         Real64 PipeHeatEnergyLT = 0.0;                     // Total low temperature suction pipe heat gains, optional (J)
         Real64 RefMassFlowtoMTLoads = 0.0;                 // Refrigerant mass flow through medium temperature cases(kg/s)
@@ -786,7 +779,6 @@ namespace RefrigeratedCase {
         Real64 TotCompCapacity = 0.0;        // Sum of HP and LP compressor capacity (W)
         Real64 TotCompCapacityHP = 0.0;      // Total design capacity for high pressure compressors on this system (W)
         Real64 TotCompCapacityLP = 0.0;      // Total design capacity for low pressure compressors on this system (W)
-        Real64 TotCompCoolingEnergy = 0.0;   // Total cooling energy from compressors on this system (J)
         Real64 TotCompCoolingEnergyHP = 0.0; // Total cooling energy from high pressure compressors on this system (J)
         Real64 TotCompCoolingEnergyLP = 0.0; // Total cooling energy from low pressure compressors on this system (J)
         Real64 UnmetEnergy = 0.0;            // Accumulative loads unmet by the LP and HP compressors on this system (J)
@@ -809,7 +801,6 @@ namespace RefrigeratedCase {
             TotCompElecConsump = 0.0;
             TotCompPowerHP = 0.0;
             TotCompPowerLP = 0.0;
-            TotCompCoolingEnergy = 0.0;
         }
 
         void CalcDetailedTransSystem(EnergyPlusData &state, int SysNum);
@@ -910,10 +901,7 @@ namespace RefrigeratedCase {
         Real64 InletTempMin = 0.0;              // Minimum condenser water inlet temperature (C)
         Real64 OutletTempMax = 0.0;             // Maximum condenser water outlet temperature (C)
         Real64 RatedSubcool = 0.0;              // Subcooling included in capacity rating curves (C)
-        Real64 RatedDelT = 0.0;                 // Rated difference between Tcondense and Tdrybulb for air-cooled (C)
-        // Rated difference between Tcondense and Twetbulb for evap-cooled (C)
         Real64 RatedCapacity = 0.0;             // Rated heat rejection capacity (W)
-        Real64 RatedWaterInletT = 0.0;          // Rated water inlet temperature (C)
         Real64 RatedApproachT = 0.0;            // Rated approach temperature difference for water-cooled or cascade condenser(C)
         Real64 MinCapFacEvap = 0.0;             // HRCF equation limit
         Real64 MaxCapFacEvap = 0.0;             // HRCF equation limit
@@ -994,7 +982,6 @@ namespace RefrigeratedCase {
         Real64 HGasCoolerOut = 0.0;                                       // Specific enthalpy at the gas cooler outlet (C)
         Real64 InternalEnergyRecovered = 0.0;                             // InternalHeatRecovered, J
         Real64 InternalHeatRecoveredLoad = 0.0;                           // Sum of all heat recovered for defrost purposes [W]
-        Real64 MinCondLoad = 0.0;                                         // minimum gas cooler load for air-cooled gas cooler (W)
         Real64 MinCondTemp = 1.0e1;                                       // Minimum condensing temperature during subcritical operation (C)
         Real64 PGasCoolerOut = 0.0;                                       // Optimum pressure at the gas cooler outlet (C)
         Real64 RatedApproachT = 3.0;                                      // Rated approach temperature difference(C)
@@ -1006,10 +993,7 @@ namespace RefrigeratedCase {
         Real64 RefPipingInventory = 0.0;                                  // Gas cooler outlet piping refrigerant inventory, kg
         Real64 RefReceiverInventory = 0.0;                                // Gas cooler receiver refrigerant inventory, kg
         Real64 SubcriticalTempDiff = 1.0e1;                               // Temperature difference for subcritical operation (C)
-        Real64 TempSlope = 0.0;                                           // slope for deltaT as function of heat rej for gas cooler (C/W)
         Real64 TGasCoolerOut = 0.0;                                       // Temperature at the gas cooler outlet (C)
-        Real64 TotalHeatRecoveredEnergy = 0.0;                            // All recovered heat for defrost purposes, J
-        Real64 TotalHeatRecoveredLoad = 0.0;                              // All recovered heat for defrost purposes [W]
         Real64 TransitionTemperature = 0.0; // Transition temperature between subcritical and transcritical operation (C)
 
         // Reset Initialization Values to Zeros
@@ -1021,8 +1005,6 @@ namespace RefrigeratedCase {
             FanElecEnergy = 0.0;
             InternalHeatRecoveredLoad = 0.0;
             InternalEnergyRecovered = 0.0;
-            TotalHeatRecoveredLoad = 0.0;
-            TotalHeatRecoveredEnergy = 0.0;
         }
     };
 
@@ -1309,7 +1291,6 @@ namespace RefrigeratedCase {
         int NumSysAttach = 0;                                          // Number of refrigerating systems cooling this coil (error check purpose)
         RatingType ratingType = RatingType::Invalid;                   // Indicates which type of manufacturer's rating is used
         Sched::Schedule *availSched = nullptr;                         // availability schedule
-        int SCIndex = 0;                                               // IDs which of European standard conditions is used for rating
         SHRCorrectionType SHRCorrType = SHRCorrectionType::Invalid;    // Index to type of correction for sensible heat ratio
         int SHRCorrectionCurvePtr = 0;                                 // Index to Sensible heat ratio correction curve
         VerticalLoc VerticalLocation = VerticalLoc::Invalid;           // Index to coil location, floor, ceiling, or middle
@@ -1332,7 +1313,6 @@ namespace RefrigeratedCase {
         Real64 RatedAirVolumeFlow = 0.0;    // Rated air flow through coil (m3/s)
         Real64 RatedCapTotal = 0.0;         // Rated total heat capacity, both latent and sensible [W]
         Real64 RatedFanPower = 0.0;         // Rated power of fans [W]
-        Real64 RatedRH = 0.0;               // Rated RH corresponding to RatedCapacityTotal [decimal 0 to 1]
         Real64 RatedSensibleCap = 0.0;      // Rated total capacity at sensible heat ratio of 1.0 [W]
         Real64 RatedTemperatureDif = 0.0;   // Rated temperature difference DT1, T air in minus evaporating temperature [W]
         Real64 SensHeatRatio = 0.0;         // Sensible heat ratio (sensible/total), dimensionless
@@ -1357,7 +1337,6 @@ namespace RefrigeratedCase {
         Real64 ReportTotalCoolCreditRate = 0.0;   // Coil cooling sens + latent credit to zone[W]
         Real64 ReportTotalCoolCreditEnergy = 0.0; // Coil cooling sens + latent credit to zone[J]
         Real64 SensCreditRate = 0.0;              // Net Sensible heat removed from the zone [W]
-        Real64 SensCreditEnergy = 0.0;            // Net Sensible heat removed from the zone [J]
         Real64 SensCoolingEnergyRate = 0.0;       // Gross Coil sensible cooling rate (W)
         Real64 SensCoolingEnergy = 0.0;           // Gross Coil sensible cooling energy (J)
         Real64 TotalCoolingLoad = 0.0;            // Gross total cooling rate (W)

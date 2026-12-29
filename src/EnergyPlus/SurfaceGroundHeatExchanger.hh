@@ -74,8 +74,6 @@ namespace SurfaceGroundHeatExchanger {
 
         std::string Name;             // name of surface GHE
         std::string ConstructionName; // name of the associated construction
-        std::string InletNode;        // surface GHE inlet fluid node
-        std::string OutletNode;       // surface GHE outlet fluid node
         Real64 DesignMassFlowRate;
         Real64 TubeDiameter;                     // hydronic tube inside diameter
         Real64 TubeSpacing;                      // tube spacing
@@ -83,14 +81,12 @@ namespace SurfaceGroundHeatExchanger {
         Real64 SurfaceWidth;                     // active width of surface GHE
         Real64 TopThermAbs;                      // Thermal absortivity of top layer
         Real64 TopSolarAbs;                      // solar absortivity of top layer
-        Real64 BtmThermAbs;                      // Thermal absortivity of bottom layer
         int LowerSurfCond;                       // Type of lower surf. boundary condition
         int TubeCircuits;                        // number of circuits in total
         int ConstructionNum;                     // construction index number
         int InletNodeNum;                        // inlet node number
         int OutletNodeNum;                       // oulet node number
         Material::SurfaceRoughness TopRoughness; // roughness of top layer
-        Material::SurfaceRoughness BtmRoughness; // roughness of bottom layer
         int FrozenErrIndex1;                     // recurring error index
         int FrozenErrIndex2;                     // recurring error index
         int ConvErrIndex1;                       // recurring error index
@@ -146,7 +142,6 @@ namespace SurfaceGroundHeatExchanger {
         Real64 SurfEnergy;           // cumulative energy, Joules
         Real64 SourceTemp;           // Source temperature
 
-        bool MyFlag;
         bool InitQTF;
         bool MyEnvrnFlag;
         Real64 SurfaceArea; // surface GHE surface area
@@ -155,16 +150,15 @@ namespace SurfaceGroundHeatExchanger {
         // Default Constructor
         SurfaceGroundHeatExchangerData()
             : DesignMassFlowRate(0.0), TubeDiameter(0.0), TubeSpacing(0.0), SurfaceLength(0.0), SurfaceWidth(0.0), TopThermAbs(0.0), TopSolarAbs(0.0),
-              BtmThermAbs(0.0), LowerSurfCond(0), TubeCircuits(0), ConstructionNum(0), InletNodeNum(0), OutletNodeNum(0),
-              TopRoughness(Material::SurfaceRoughness::Invalid), BtmRoughness(Material::SurfaceRoughness::Invalid), FrozenErrIndex1(0),
-              FrozenErrIndex2(0), ConvErrIndex1(0), ConvErrIndex2(0), ConvErrIndex3(0), plantLoc{}, TsrcConstCoef(0.0), TsrcVarCoef(0.0),
-              QbtmConstCoef(0.0), QbtmVarCoef(0.0), QtopConstCoef(0.0), QtopVarCoef(0.0), NumCTFTerms(0), QSrc(0.0), QSrcAvg(0.0), LastQSrc(0.0),
-              LastSysTimeElapsed(0.0), LastTimeStepSys(0.0),
+              LowerSurfCond(0), TubeCircuits(0), ConstructionNum(0), InletNodeNum(0), OutletNodeNum(0),
+              TopRoughness(Material::SurfaceRoughness::Invalid), FrozenErrIndex1(0), FrozenErrIndex2(0), ConvErrIndex1(0), ConvErrIndex2(0),
+              ConvErrIndex3(0), plantLoc{}, TsrcConstCoef(0.0), TsrcVarCoef(0.0), QbtmConstCoef(0.0), QbtmVarCoef(0.0), QtopConstCoef(0.0),
+              QtopVarCoef(0.0), NumCTFTerms(0), QSrc(0.0), QSrcAvg(0.0), LastQSrc(0.0), LastSysTimeElapsed(0.0), LastTimeStepSys(0.0),
 
               InletTemp(0.0), OutletTemp(0.0), MassFlowRate(0.0), TopSurfaceTemp(0.0), BtmSurfaceTemp(0.0), TopSurfaceFlux(0.0), BtmSurfaceFlux(0.0),
               HeatTransferRate(0.0), SurfHeatTransferRate(0.0), Energy(0.0), SurfEnergy(0.0), SourceTemp(0.0),
 
-              MyFlag(true), InitQTF(true), MyEnvrnFlag(true), SurfaceArea(0.0), firstTimeThrough(true)
+              InitQTF(true), MyEnvrnFlag(true), SurfaceArea(0.0), firstTimeThrough(true)
         {
         }
 

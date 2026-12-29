@@ -224,7 +224,6 @@ namespace WaterThermalTanks {
         Real64 OffCycLossCoeff;
         Real64 Temp;
         Real64 SavedTemp;
-        Real64 NewTemp;
         Real64 TempSum;
         Real64 TempAvg; // Average node temperature over the time step (C)
         Real64 CondCoeffUp;
@@ -247,10 +246,10 @@ namespace WaterThermalTanks {
 
         // Default Constructor
         StratifiedNodeData()
-            : Mass(0.0), OnCycLossCoeff(0.0), OffCycLossCoeff(0.0), Temp(0.0), SavedTemp(0.0), NewTemp(0.0), TempSum(0.0), TempAvg(0.0),
-              CondCoeffUp(0.0), CondCoeffDn(0.0), OffCycParaLoad(0.0), OnCycParaLoad(0.0), UseMassFlowRate(0.0), SourceMassFlowRate(0.0),
-              MassFlowFromUpper(0.0), MassFlowFromLower(0.0), MassFlowToUpper(0.0), MassFlowToLower(0.0), Volume(0.0), Height(0.0), MaxCapacity(0.0),
-              Inlets(0), Outlets(0), HPWHWrappedCondenserHeatingFrac(0.0)
+            : Mass(0.0), OnCycLossCoeff(0.0), OffCycLossCoeff(0.0), Temp(0.0), SavedTemp(0.0), TempSum(0.0), TempAvg(0.0), CondCoeffUp(0.0),
+              CondCoeffDn(0.0), OffCycParaLoad(0.0), OnCycParaLoad(0.0), UseMassFlowRate(0.0), SourceMassFlowRate(0.0), MassFlowFromUpper(0.0),
+              MassFlowFromLower(0.0), MassFlowToUpper(0.0), MassFlowToLower(0.0), Volume(0.0), Height(0.0), MaxCapacity(0.0), Inlets(0), Outlets(0),
+              HPWHWrappedCondenserHeatingFrac(0.0)
         {
         }
     };
@@ -275,9 +274,6 @@ namespace WaterThermalTanks {
         Real64 TankCapacityPerCollectorArea;
         Real64 HeightAspectRatio;
         // data from elsewhere in E+
-        Real64 PeakDemand;
-        Real64 PeakNumberOfPeople;
-        Real64 TotalFloorArea;
         Real64 TotalSolarCollectorArea;
 
         // Default Constructor
@@ -285,8 +281,7 @@ namespace WaterThermalTanks {
             : DesignMode(SizingMode::Invalid), TankDrawTime(0.0), RecoveryTime(0.0), NominalVolForSizingDemandSideFlow(0.0), NumberOfBedrooms(0),
               NumberOfBathrooms(0.0), TankCapacityPerPerson(0.0), RecoveryCapacityPerPerson(0.0), TankCapacityPerArea(0.0),
               RecoveryCapacityPerArea(0.0), NumberOfUnits(0.0), TankCapacityPerUnit(0.0), RecoveryCapacityPerUnit(0.0),
-              TankCapacityPerCollectorArea(0.0), HeightAspectRatio(0.0), PeakDemand(0.0), PeakNumberOfPeople(0.0), TotalFloorArea(0.0),
-              TotalSolarCollectorArea(0.0)
+              TankCapacityPerCollectorArea(0.0), HeightAspectRatio(0.0), TotalSolarCollectorArea(0.0)
         {
         }
     };
@@ -316,11 +311,6 @@ namespace WaterThermalTanks {
         Real64 OperatingAirFlowRate;                 // Operating volumetric air flow rate (m3/s)
         Real64 OperatingAirMassFlowRate;             // Operating air mass flow rate (kg/s)
         Real64 OperatingWaterFlowRate;               // Operating volumetric water flow rate (m3/s)
-        Real64 COP;                                  // Heat Pump coefficient of performance (W/W)
-        Real64 SHR;                                  // Heat Pump air-side coil sensible heat ratio
-        Real64 RatedInletDBTemp;                     // Rated evaporator inlet air dry-bulb temperature (C)
-        Real64 RatedInletWBTemp;                     // Rated evaporator inlet air wet-bulb temperature (C)
-        Real64 RatedInletWaterTemp;                  // Rated condenser inlet water temperature (C)
         bool FoundTank;                              // Found storage tank flag associated with HP water heater
         int HeatPumpAirInletNode;                    // HP air inlet node (for zone, zone/outdoor or scheduled)
         int HeatPumpAirOutletNode;                   // HP air outlet node (for zone, zone/outdoor or scheduled)
@@ -330,7 +320,6 @@ namespace WaterThermalTanks {
         int CondWaterOutletNode;                     // Condenser water outlet node
         int WHUseInletNode;                          // Water heater tank use side inlet node
         int WHUseOutletNode;                         // Water heater tank use side outlet node
-        int WHUseSidePlantLoopNum;                   // if not zero, then this water heater is on plant loop #
         std::string DXCoilName;                      // Name of DX coil
         int DXCoilNum;                               // Index of DX coil
         std::string DXCoilType;
@@ -350,22 +339,18 @@ namespace WaterThermalTanks {
         TankOperatingMode Mode = TankOperatingMode::Floating;       // HP mode (0 = float, 1 = heating [-1 = venting na for HP])
         TankOperatingMode SaveMode = TankOperatingMode::Floating;   // HP mode on first iteration
         TankOperatingMode SaveWHMode = TankOperatingMode::Floating; // mode of water heater tank element (backup element)
-        Real64 Power;                                               // HP power used for reporting
-        Real64 Energy;                                              // HP energy used for reporting
         Real64 HeatingPLR;                                          // HP PLR used for reporting
         Real64 SetPointTemp;                                        // set point or cut-out temperature [C]
         Real64 MinAirTempForHPOperation;                            // HP does not operate below this ambient temperature
         Real64 MaxAirTempForHPOperation;                            // HP does not operate above this ambient temperature
         int InletAirMixerNode;                                      // Inlet air mixer node number of HP water heater
         int OutletAirSplitterNode;                                  // Outlet air splitter node number of HP water heater
-        Real64 SourceMassFlowRate;                                  // Maximum mass flow rate on the source side (kg/s)
         WTTAmbientTemp InletAirConfiguration;                       // Identifies source of HPWH inlet air
         Sched::Schedule *ambientTempSched = nullptr;                // Schedule for ambient air temp at HPWH inlet
         Sched::Schedule *ambientRHSched = nullptr;                  // Schedule for ambient air RH at HPWH inlet
         int AmbientTempZone;                                        // Index of ambient zone for ambient air at HPWH inlet
         CrankcaseHeaterControlTemp CrankcaseTempIndicator;          // Indicator for HPWH compressor/crankcase heater location
         Sched::Schedule *crankcaseTempSched = nullptr;              // Schedule for crankcase heater
-        int CrankcaseTempZone;                                      // Index of zone where compressor/crankcase heater is located
         Real64 OffCycParaLoad;                                      // Rate for off-cycle parasitic load (W)
         Real64 OnCycParaLoad;                                       // Rate for on-cycle parasitic load (W)
         WTTAmbientTemp ParasiticTempIndicator;                      // Indicator for HPWH parasitic heat rejection location
@@ -431,21 +416,20 @@ namespace WaterThermalTanks {
             : HPWHType(DataPlant::PlantEquipmentType::Invalid), HPWHTankType(DataPlant::PlantEquipmentType::Invalid), StandAlone(false),
               DeadBandTempDiff(0.0), Capacity(0.0), BackupElementCapacity(0.0), BackupElementEfficiency(0.0), WHOnCycParaLoad(0.0),
               WHOffCycParaLoad(0.0), WHOnCycParaFracToTank(0.0), WHOffCycParaFracToTank(0.0), WHPLFCurve(0), OperatingAirFlowRate(0.0),
-              OperatingAirMassFlowRate(0.0), OperatingWaterFlowRate(0.0), COP(0.0), SHR(0.0), RatedInletDBTemp(0.0), RatedInletWBTemp(0.0),
-              RatedInletWaterTemp(0.0), FoundTank(false), HeatPumpAirInletNode(0), HeatPumpAirOutletNode(0), OutsideAirNode(0), ExhaustAirNode(0),
-              CondWaterInletNode(0), CondWaterOutletNode(0), WHUseInletNode(0), WHUseOutletNode(0), WHUseSidePlantLoopNum(0), DXCoilNum(0),
-              DXCoilAirInletNode(0), DXCoilPLFFPLR(0), fanType(HVAC::FanType::Invalid), FanNum(0), fanPlace(HVAC::FanPlace::Invalid),
-              FanOutletNode(0), WaterHeaterTankNum(0), Power(0.0), Energy(0.0), HeatingPLR(0.0), SetPointTemp(0.0), MinAirTempForHPOperation(5.0),
-              MaxAirTempForHPOperation(48.8888888889), InletAirMixerNode(0), OutletAirSplitterNode(0), SourceMassFlowRate(0.0),
+              OperatingAirMassFlowRate(0.0), OperatingWaterFlowRate(0.0), FoundTank(false), HeatPumpAirInletNode(0), HeatPumpAirOutletNode(0),
+              OutsideAirNode(0), ExhaustAirNode(0), CondWaterInletNode(0), CondWaterOutletNode(0), WHUseInletNode(0), WHUseOutletNode(0),
+              DXCoilNum(0), DXCoilAirInletNode(0), DXCoilPLFFPLR(0), fanType(HVAC::FanType::Invalid), FanNum(0), fanPlace(HVAC::FanPlace::Invalid),
+              FanOutletNode(0), WaterHeaterTankNum(0), HeatingPLR(0.0), SetPointTemp(0.0), MinAirTempForHPOperation(5.0),
+              MaxAirTempForHPOperation(48.8888888889), InletAirMixerNode(0), OutletAirSplitterNode(0),
               InletAirConfiguration(WTTAmbientTemp::OutsideAir), AmbientTempZone(0), CrankcaseTempIndicator(CrankcaseHeaterControlTemp::Schedule),
-              CrankcaseTempZone(0), OffCycParaLoad(0.0), OnCycParaLoad(0.0), ParasiticTempIndicator(WTTAmbientTemp::OutsideAir),
-              OffCycParaFuelRate(0.0), OnCycParaFuelRate(0.0), OffCycParaFuelEnergy(0.0), OnCycParaFuelEnergy(0.0), AirFlowRateAutoSized(false),
-              WaterFlowRateAutoSized(false), HPSetPointError(0), HPSetPointErrIndex1(0), IterLimitErrIndex1(0), IterLimitExceededNum1(0),
-              RegulaFalsiFailedIndex1(0), RegulaFalsiFailedNum1(0), IterLimitErrIndex2(0), IterLimitExceededNum2(0), RegulaFalsiFailedIndex2(0),
-              RegulaFalsiFailedNum2(0), FirstTimeThroughFlag(true), ShowSetPointWarning(true), HPWaterHeaterSensibleCapacity(0.0),
-              HPWaterHeaterLatentCapacity(0.0), WrappedCondenserBottomLocation(0.0), WrappedCondenserTopLocation(0.0), ControlSensor1Height(-1.0),
-              ControlSensor1Node(1), ControlSensor1Weight(1.0), ControlSensor2Height(-1.0), ControlSensor2Node(2), ControlSensor2Weight(0.0),
-              ControlTempAvg(0.0), ControlTempFinal(0.0), AllowHeatingElementAndHeatPumpToRunAtSameTime(true), NumofSpeed(0),
+              OffCycParaLoad(0.0), OnCycParaLoad(0.0), ParasiticTempIndicator(WTTAmbientTemp::OutsideAir), OffCycParaFuelRate(0.0),
+              OnCycParaFuelRate(0.0), OffCycParaFuelEnergy(0.0), OnCycParaFuelEnergy(0.0), AirFlowRateAutoSized(false), WaterFlowRateAutoSized(false),
+              HPSetPointError(0), HPSetPointErrIndex1(0), IterLimitErrIndex1(0), IterLimitExceededNum1(0), RegulaFalsiFailedIndex1(0),
+              RegulaFalsiFailedNum1(0), IterLimitErrIndex2(0), IterLimitExceededNum2(0), RegulaFalsiFailedIndex2(0), RegulaFalsiFailedNum2(0),
+              FirstTimeThroughFlag(true), ShowSetPointWarning(true), HPWaterHeaterSensibleCapacity(0.0), HPWaterHeaterLatentCapacity(0.0),
+              WrappedCondenserBottomLocation(0.0), WrappedCondenserTopLocation(0.0), ControlSensor1Height(-1.0), ControlSensor1Node(1),
+              ControlSensor1Weight(1.0), ControlSensor2Height(-1.0), ControlSensor2Node(2), ControlSensor2Weight(0.0), ControlTempAvg(0.0),
+              ControlTempFinal(0.0), AllowHeatingElementAndHeatPumpToRunAtSameTime(true), NumofSpeed(0),
               HPWHAirVolFlowRate(HVAC::MaxSpeedLevels, 0.0), HPWHAirMassFlowRate(HVAC::MaxSpeedLevels, 0.0),
               HPWHWaterVolFlowRate(HVAC::MaxSpeedLevels, 0.0), HPWHWaterMassFlowRate(HVAC::MaxSpeedLevels, 0.0),
               MSAirSpeedRatio(HVAC::MaxSpeedLevels, 0.0), MSWaterSpeedRatio(HVAC::MaxSpeedLevels, 0.0), bIsIHP(false), MyOneTimeFlagHP(true),
@@ -478,11 +462,9 @@ namespace WaterThermalTanks {
         bool IsChilledWaterTank;                            // logical flag, true if for chilled water, false if for hot water
         bool IsPassiveWaterTank;           // logical flag, true if for passive water tank (no internal heaters), false if for active water tank
         std::string EndUseSubcategoryName; // User-defined end-use subcategory name
-        bool Init;                         // Flag for initialization:  TRUE means do the init
         bool StandAlone;                   // Flag for operation with no plant connections (no source or use)
         Real64 Volume;                     // Tank volume (m3)
         bool VolumeWasAutoSized;           // true if tank volume was autosize on input
-        Real64 Mass;                       // Total mass of fluid in the tank (kg)
         Real64 TimeElapsed;                // Fraction of the current hour that has elapsed (h)
         // Saved in order to identify the beginning of a new system time
         WTTAmbientTemp AmbientTempIndicator;                       // Indicator for ambient tank losses (SCHEDULE, ZONE, EXTERIOR)
@@ -491,7 +473,6 @@ namespace WaterThermalTanks {
         int AmbientTempOutsideAirNode;                             // Number of outside air node
         Real64 AmbientTemp;                                        // Ambient temperature around tank (C)
         Real64 AmbientZoneGain;                                    // Internal gain to zone from tank losses (W)
-        Real64 LossCoeff;                                          // Overall tank heat loss coefficient, UA (W/K)
         Real64 OffCycLossCoeff;                                    // Off-cycle overall tank heat loss coefficient, UA (W/K)
         Real64 OffCycLossFracToZone;                               // Fraction of off-cycle losses added to zone
         Real64 OnCycLossCoeff;                                     // On-cycle overall tank heat loss coefficient, UA (W/K)
@@ -514,7 +495,6 @@ namespace WaterThermalTanks {
         Real64 SetPointTemp;                                       // Setpoint temperature of auxiliary heater 1 (C)
         Real64 DeadBandDeltaTemp;                                  // Deadband temperature difference of auxiliary heater 1 (deltaC)
         Real64 TankTempLimit;                                      // Maximum tank temperature limit before venting (C)
-        Real64 IgnitionDelay;                                      // Time delay before heater is allowed to turn on (s)
         Real64 OffCycParaLoad;                                     // Rate for off-cycle parasitic load (W)
         Constant::eFuel OffCycParaFuelType;                        // Fuel type for off-cycle parasitic load
         Real64 OffCycParaFracToTank;                               // Fraction of off-cycle parasitic energy ending up in tank (W)
@@ -572,12 +552,10 @@ namespace WaterThermalTanks {
         TankShape Shape;         // Tank shape:  VERTICAL CYLINDER, HORIZONTAL CYLINDER, or OTHER
         Real64 HeaterHeight1;
         int HeaterNode1;
-        Real64 TempSensorHeight1;
         bool HeaterOn1;
         bool SavedHeaterOn1;
         Real64 HeaterHeight2;
         int HeaterNode2;
-        Real64 TempSensorHeight2;
         Real64 NeedsHeatOrCoolReport;
         bool HeaterOn2;
         bool SavedHeaterOn2;
@@ -595,19 +573,17 @@ namespace WaterThermalTanks {
         Real64 SkinLossCoeff;
         Real64 SkinLossFracToZone;
         Real64 OffCycFlueLossCoeff;
-        Real64 OffCycFlueLossFracToZone;
-        Real64 UseInletHeight;              // Height of use side inlet (m)
-        Real64 UseOutletHeight;             // Height of use side outlet (m)
-        bool UseOutletHeightWasAutoSized;   // true if use outlet height was autosize on input
-        Real64 SourceInletHeight;           // Height of source side inlet (m)
-        bool SourceInletHeightWasAutoSized; // true if source inlet height was autosize on input
-        Real64 SourceOutletHeight;          // Height of source side outlet (m)
-        int UseInletStratNode;              // Use-side inlet node number
-        int UseOutletStratNode;             // Use-side outlet node number
-        int SourceInletStratNode;           // Source-side inlet node number
-        int SourceOutletStratNode;          // Source-side outlet node number
-        InletPositionMode InletMode;        // Inlet position mode:  1 = FIXED; 2 = SEEKING
-        Real64 InversionMixingRate;
+        Real64 UseInletHeight;               // Height of use side inlet (m)
+        Real64 UseOutletHeight;              // Height of use side outlet (m)
+        bool UseOutletHeightWasAutoSized;    // true if use outlet height was autosize on input
+        Real64 SourceInletHeight;            // Height of source side inlet (m)
+        bool SourceInletHeightWasAutoSized;  // true if source inlet height was autosize on input
+        Real64 SourceOutletHeight;           // Height of source side outlet (m)
+        int UseInletStratNode;               // Use-side inlet node number
+        int UseOutletStratNode;              // Use-side outlet node number
+        int SourceInletStratNode;            // Source-side inlet node number
+        int SourceOutletStratNode;           // Source-side outlet node number
+        InletPositionMode InletMode;         // Inlet position mode:  1 = FIXED; 2 = SEEKING
         Array1D<Real64> AdditionalLossCoeff; // Loss coefficient added to the skin loss coefficient (W/m2-K)
         int Nodes;                           // Number of nodes
         Array1D<StratifiedNodeData> Node;    // Array of node data
@@ -616,7 +592,6 @@ namespace WaterThermalTanks {
         Real64 VolumeConsumed;         // Volume of DHW consumed (m3)
         Real64 UnmetRate;              // Energy demand to heat tank water to setpoint (W)
         Real64 LossRate;               // Energy demand to support heat losses due to ambient temp (W)
-        Real64 FlueLossRate;           // Heat loss rate to flue (W)
         Real64 UseRate;                // Energy demand to heat the Use Side water to tank temp (W)
         Real64 TotalDemandRate;        // Total demand rate (sum of all above rates) (W)
         Real64 SourceRate;             // Energy supplied by the source side to help heat the tank (W)
@@ -624,8 +599,6 @@ namespace WaterThermalTanks {
         Real64 HeaterRate1;            // The energy heater 1 puts into the water (W)
         Real64 HeaterRate2;            // The energy heater 2 puts into the water (W)
         Real64 FuelRate;               // The fuel consumption rate for the water heater burner (W)
-        Real64 FuelRate1;              // The fuel consumption rate for heater 1 (W)
-        Real64 FuelRate2;              // The fuel consumption rate for heater 2 (W)
         Real64 VentRate;               // Heat recovery energy lost due to setpoint temp (W)
         Real64 OffCycParaFuelRate;     // Fuel consumption rate for off-cycle parasitic load (W)
         Real64 OffCycParaRateToTank;   // Heat rate to tank for off-cycle parasitic load (W)
@@ -641,7 +614,6 @@ namespace WaterThermalTanks {
         Real64 PartLoadRatio;          // Part load ratio, fraction of maximum heater capacity
         Real64 UnmetEnergy;            // Energy to heat tank water to setpoint (J)
         Real64 LossEnergy;             // Energy to support heat losses due to ambient temp (J)
-        Real64 FlueLossEnergy;         // Energy to support heat losses to the flue (J)
         Real64 UseEnergy;              // Energy to heat the use side water to tank temp (J)
         Real64 TotalDemandEnergy;      // Total energy demand (sum of all above energies) (J)
         Real64 SourceEnergy;           // Energy supplied by the source side to help heat the tank (J)
@@ -649,8 +621,6 @@ namespace WaterThermalTanks {
         Real64 HeaterEnergy1;          // The energy heater 1 puts into the water (J)
         Real64 HeaterEnergy2;          // The energy heater 2 puts into the water (J)
         Real64 FuelEnergy;             // The fuel consumption energy for the water heater burner (J)
-        Real64 FuelEnergy1;            // The fuel consumption energy for heater 1 (J)
-        Real64 FuelEnergy2;            // The fuel consumption energy for heater 2 (J)
         Real64 VentEnergy;             // Heat recovery energy lost due to setpoint temp (J)
         Real64 OffCycParaFuelEnergy;   // Fuel consumption energy for off-cycle parasitic load (J)
         Real64 OffCycParaEnergyToTank; // Energy to tank for off-cycle parasitic load (J)
@@ -686,27 +656,24 @@ namespace WaterThermalTanks {
         bool myOneTimeInitFlag;
         bool scanPlantLoopsFlag;
 
-        int callerLoopNum;
-        int waterIndex;
-
         General::SolveRootStats solveRootStats{};
 
         ~WaterThermalTankData() = default;
 
         // Default Constructor
         WaterThermalTankData()
-            : WaterThermalTankType(DataPlant::PlantEquipmentType::Invalid), IsChilledWaterTank(false), IsPassiveWaterTank(false), Init(true),
-              StandAlone(false), Volume(0.0), VolumeWasAutoSized(false), Mass(0.0), TimeElapsed(0.0),
-              AmbientTempIndicator(WTTAmbientTemp::OutsideAir), AmbientTempZone(0), AmbientTempOutsideAirNode(0), AmbientTemp(0.0),
-              AmbientZoneGain(0.0), LossCoeff(0.0), OffCycLossCoeff(0.0), OffCycLossFracToZone(0.0), OnCycLossCoeff(0.0), OnCycLossFracToZone(0.0),
-              ControlType(HeaterControlMode::Cycle), StratifiedControlMode(PriorityControlMode::Invalid), MaxCapacity(0.0),
-              MaxCapacityWasAutoSized(false), MinCapacity(0.0), Efficiency(0.0), PLFCurve(0), SetPointTemp(0.0), DeadBandDeltaTemp(0.0),
-              TankTempLimit(0.0), IgnitionDelay(0.0), OffCycParaLoad(0.0), OffCycParaFracToTank(0.0), OnCycParaLoad(0.0), OnCycParaFracToTank(0.0),
-              UseCurrentFlowLock(DataPlant::FlowLock::Unlocked), UseInletNode(0), UseInletTemp(0.0), UseOutletNode(0), UseOutletTemp(0.0),
-              UseMassFlowRate(0.0), UseEffectiveness(0.0), PlantUseMassFlowRateMax(0.0), SavedUseOutletTemp(0.0), UseDesignVolFlowRate(0.0),
-              UseDesignVolFlowRateWasAutoSized(false), UseBranchControlType(DataBranchAirLoopPlant::ControlType::Passive), UseSidePlantSizNum(0),
-              UseSideSeries(true), UseSideLoadRequested(0.0), UseSidePlantLoc{}, SourceInletNode(0), SourceInletTemp(0.0), SourceOutletNode(0),
-              SourceOutletTemp(0.0), SourceMassFlowRate(0.0), SourceEffectiveness(0.0), PlantSourceMassFlowRateMax(0.0), SavedSourceOutletTemp(0.0),
+            : WaterThermalTankType(DataPlant::PlantEquipmentType::Invalid), IsChilledWaterTank(false), IsPassiveWaterTank(false), StandAlone(false),
+              Volume(0.0), VolumeWasAutoSized(false), TimeElapsed(0.0), AmbientTempIndicator(WTTAmbientTemp::OutsideAir), AmbientTempZone(0),
+              AmbientTempOutsideAirNode(0), AmbientTemp(0.0), AmbientZoneGain(0.0), OffCycLossCoeff(0.0), OffCycLossFracToZone(0.0),
+              OnCycLossCoeff(0.0), OnCycLossFracToZone(0.0), ControlType(HeaterControlMode::Cycle),
+              StratifiedControlMode(PriorityControlMode::Invalid), MaxCapacity(0.0), MaxCapacityWasAutoSized(false), MinCapacity(0.0),
+              Efficiency(0.0), PLFCurve(0), SetPointTemp(0.0), DeadBandDeltaTemp(0.0), TankTempLimit(0.0), OffCycParaLoad(0.0),
+              OffCycParaFracToTank(0.0), OnCycParaLoad(0.0), OnCycParaFracToTank(0.0), UseCurrentFlowLock(DataPlant::FlowLock::Unlocked),
+              UseInletNode(0), UseInletTemp(0.0), UseOutletNode(0), UseOutletTemp(0.0), UseMassFlowRate(0.0), UseEffectiveness(0.0),
+              PlantUseMassFlowRateMax(0.0), SavedUseOutletTemp(0.0), UseDesignVolFlowRate(0.0), UseDesignVolFlowRateWasAutoSized(false),
+              UseBranchControlType(DataBranchAirLoopPlant::ControlType::Passive), UseSidePlantSizNum(0), UseSideSeries(true),
+              UseSideLoadRequested(0.0), UseSidePlantLoc{}, SourceInletNode(0), SourceInletTemp(0.0), SourceOutletNode(0), SourceOutletTemp(0.0),
+              SourceMassFlowRate(0.0), SourceEffectiveness(0.0), PlantSourceMassFlowRateMax(0.0), SavedSourceOutletTemp(0.0),
               SourceDesignVolFlowRate(0.0), SourceDesignVolFlowRateWasAutoSized(false),
               SourceBranchControlType(DataBranchAirLoopPlant::ControlType::Passive), SourceSidePlantSizNum(0), SourceSideSeries(true),
               SrcSidePlantLoc{}, SourceSideControlMode(SourceSideControl::IndirectHeatAltSetpoint), SizingRecoveryTime(0.0), VolFlowRateMax(0.0),
@@ -714,20 +681,18 @@ namespace WaterThermalTanks {
               HeightWasAutoSized(false), Perimeter(0.0), Shape(TankShape::VertCylinder), HeaterHeight1(0.0), HeaterNode1(0), HeaterOn1(false),
               SavedHeaterOn1(false), HeaterHeight2(0.0), HeaterNode2(0), HeaterOn2(false), SavedHeaterOn2(false), AdditionalCond(0.0),
               SetPointTemp2(0.0), DeadBandDeltaTemp2(0.0), MaxCapacity2(0.0), OffCycParaHeight(0.0), OnCycParaHeight(0.0), SkinLossCoeff(0.0),
-              SkinLossFracToZone(0.0), OffCycFlueLossCoeff(0.0), OffCycFlueLossFracToZone(0.0), UseInletHeight(0.0), UseOutletHeight(0.0),
-              UseOutletHeightWasAutoSized(false), SourceInletHeight(0.0), SourceInletHeightWasAutoSized(false), SourceOutletHeight(0.0),
-              UseInletStratNode(0), UseOutletStratNode(0), SourceInletStratNode(0), SourceOutletStratNode(0), InletMode(InletPositionMode::Fixed),
-              InversionMixingRate(0.0), Nodes(0), VolFlowRate(0.0), VolumeConsumed(0.0), UnmetRate(0.0), LossRate(0.0), FlueLossRate(0.0),
-              UseRate(0.0), TotalDemandRate(0.0), SourceRate(0.0), HeaterRate(0.0), HeaterRate1(0.0), HeaterRate2(0.0), FuelRate(0.0), FuelRate1(0.0),
-              FuelRate2(0.0), VentRate(0.0), OffCycParaFuelRate(0.0), OffCycParaRateToTank(0.0), OnCycParaFuelRate(0.0), OnCycParaRateToTank(0.0),
+              SkinLossFracToZone(0.0), OffCycFlueLossCoeff(0.0), UseInletHeight(0.0), UseOutletHeight(0.0), UseOutletHeightWasAutoSized(false),
+              SourceInletHeight(0.0), SourceInletHeightWasAutoSized(false), SourceOutletHeight(0.0), UseInletStratNode(0), UseOutletStratNode(0),
+              SourceInletStratNode(0), SourceOutletStratNode(0), InletMode(InletPositionMode::Fixed), Nodes(0), VolFlowRate(0.0), VolumeConsumed(0.0),
+              UnmetRate(0.0), LossRate(0.0), UseRate(0.0), TotalDemandRate(0.0), SourceRate(0.0), HeaterRate(0.0), HeaterRate1(0.0), HeaterRate2(0.0),
+              FuelRate(0.0), VentRate(0.0), OffCycParaFuelRate(0.0), OffCycParaRateToTank(0.0), OnCycParaFuelRate(0.0), OnCycParaRateToTank(0.0),
               NetHeatTransferRate(0.0), CycleOnCount(0), CycleOnCount1(0), CycleOnCount2(0), RuntimeFraction(0.0), RuntimeFraction1(0.0),
-              RuntimeFraction2(0.0), PartLoadRatio(0.0), UnmetEnergy(0.0), LossEnergy(0.0), FlueLossEnergy(0.0), UseEnergy(0.0),
-              TotalDemandEnergy(0.0), SourceEnergy(0.0), HeaterEnergy(0.0), HeaterEnergy1(0.0), HeaterEnergy2(0.0), FuelEnergy(0.0), FuelEnergy1(0.0),
-              FuelEnergy2(0.0), VentEnergy(0.0), OffCycParaFuelEnergy(0.0), OffCycParaEnergyToTank(0.0), OnCycParaFuelEnergy(0.0),
-              OnCycParaEnergyToTank(0.0), NetHeatTransferEnergy(0.0), FirstRecoveryDone(false), FirstRecoveryFuel(0.0), HeatPumpNum(0),
-              DesuperheaterNum(0), ShowSetPointWarning(true), MaxCycleErrorIndex(0), FreezingErrorIndex(0), MyOneTimeFlagWH(true),
-              MyTwoTimeFlagWH(true), MyEnvrnFlag(true), WarmupFlag(false), SetLoopIndexFlag(true), AlreadyReported(false), AlreadyRated(false),
-              MyHPSizeFlag(true), CheckWTTEquipName(true), myOneTimeInitFlag(true), scanPlantLoopsFlag(true), callerLoopNum(0), waterIndex(1)
+              RuntimeFraction2(0.0), PartLoadRatio(0.0), UnmetEnergy(0.0), LossEnergy(0.0), UseEnergy(0.0), TotalDemandEnergy(0.0), SourceEnergy(0.0),
+              HeaterEnergy(0.0), HeaterEnergy1(0.0), HeaterEnergy2(0.0), FuelEnergy(0.0), VentEnergy(0.0), OffCycParaFuelEnergy(0.0),
+              OffCycParaEnergyToTank(0.0), OnCycParaFuelEnergy(0.0), OnCycParaEnergyToTank(0.0), NetHeatTransferEnergy(0.0), FirstRecoveryDone(false),
+              FirstRecoveryFuel(0.0), HeatPumpNum(0), DesuperheaterNum(0), ShowSetPointWarning(true), MaxCycleErrorIndex(0), FreezingErrorIndex(0),
+              MyOneTimeFlagWH(true), MyTwoTimeFlagWH(true), MyEnvrnFlag(true), WarmupFlag(false), SetLoopIndexFlag(true), AlreadyReported(false),
+              AlreadyRated(false), MyHPSizeFlag(true), CheckWTTEquipName(true), myOneTimeInitFlag(true), scanPlantLoopsFlag(true)
         {
         }
 
@@ -900,24 +865,22 @@ namespace WaterThermalTanks {
     struct WaterHeaterDesuperheaterData
     {
         // Members
-        std::string Name;                          // Name of heat pump water heater desuperheater
-        std::string Type;                          // Type of water heater desuperheating coil
-        int InsuffTemperatureWarn;                 // Used for recurring error count on low source temperature
-        Sched::Schedule *availSched = nullptr;     // Availability Schedule
-        Sched::Schedule *setptTempSched = nullptr; // Setpoint Temperature Schedule
-        Real64 DeadBandTempDiff;                   // Dead band temperature difference (cut-in temperature)
-        Real64 HeatReclaimRecoveryEff;             // recovery efficiency of desuperheater (0.3 max)
-        int WaterInletNode;                        // Desuperheater water inlet node
-        int WaterOutletNode;                       // Desuperheater water outlet node
-        Real64 RatedInletWaterTemp;                // Inlet water temp at rated heat reclaim recovery eff (C)
-        Real64 RatedOutdoorAirTemp;                // Outdoor air temp at rated heat reclaim recovery eff (C)
-        Real64 MaxInletWaterTemp;                  // Max water temp for heat reclaim recovery (C)
-        std::string TankType;                      // Type of water heater (MIXED or STRATIFIED)
-        DataPlant::PlantEquipmentType TankTypeNum; // Parameter for tank type (MIXED or STRATIFIED)
-        std::string TankName;                      // Name of tank associated with desuperheater
-        int TankNum;
+        std::string Name;                                           // Name of heat pump water heater desuperheater
+        std::string Type;                                           // Type of water heater desuperheating coil
+        int InsuffTemperatureWarn;                                  // Used for recurring error count on low source temperature
+        Sched::Schedule *availSched = nullptr;                      // Availability Schedule
+        Sched::Schedule *setptTempSched = nullptr;                  // Setpoint Temperature Schedule
+        Real64 DeadBandTempDiff;                                    // Dead band temperature difference (cut-in temperature)
+        Real64 HeatReclaimRecoveryEff;                              // recovery efficiency of desuperheater (0.3 max)
+        int WaterInletNode;                                         // Desuperheater water inlet node
+        int WaterOutletNode;                                        // Desuperheater water outlet node
+        Real64 RatedInletWaterTemp;                                 // Inlet water temp at rated heat reclaim recovery eff (C)
+        Real64 RatedOutdoorAirTemp;                                 // Outdoor air temp at rated heat reclaim recovery eff (C)
+        Real64 MaxInletWaterTemp;                                   // Max water temp for heat reclaim recovery (C)
+        std::string TankType;                                       // Type of water heater (MIXED or STRATIFIED)
+        DataPlant::PlantEquipmentType TankTypeNum;                  // Parameter for tank type (MIXED or STRATIFIED)
+        std::string TankName;                                       // Name of tank associated with desuperheater
         bool StandAlone;                                            // Flag for operation with no plant connections (no use nodes)
-        std::string HeatingSourceType;                              // Type of heating source (DX coil or refrigerated rack)
         std::string HeatingSourceName;                              // Name of heating source
         Real64 HeaterRate;                                          // Report variable for desuperheater heating rate [W]
         Real64 HeaterEnergy;                                        // Report variable for desuperheater heating energy [J]
@@ -964,10 +927,10 @@ namespace WaterThermalTanks {
         WaterHeaterDesuperheaterData()
             : InsuffTemperatureWarn(0), DeadBandTempDiff(0.0), HeatReclaimRecoveryEff(0.0), WaterInletNode(0), WaterOutletNode(0),
               RatedInletWaterTemp(0.0), RatedOutdoorAirTemp(0.0), MaxInletWaterTemp(0.0), TankTypeNum(DataPlant::PlantEquipmentType::Invalid),
-              TankNum(0), StandAlone(false), HeaterRate(0.0), HeaterEnergy(0.0), PumpPower(0.0), PumpEnergy(0.0), PumpElecPower(0.0),
-              PumpFracToWater(0.0), OperatingWaterFlowRate(0.0), HEffFTemp(0), HEffFTempOutput(0.0), SetPointTemp(0.0), WaterHeaterTankNum(0),
-              DesuperheaterPLR(0.0), OnCycParaLoad(0.0), OffCycParaLoad(0.0), OnCycParaFuelEnergy(0.0), OnCycParaFuelRate(0.0),
-              OffCycParaFuelEnergy(0.0), OffCycParaFuelRate(0.0), BackupElementCapacity(0.0), DXSysPLR(0.0), ReclaimHeatingSourceIndexNum(0),
+              StandAlone(false), HeaterRate(0.0), HeaterEnergy(0.0), PumpPower(0.0), PumpEnergy(0.0), PumpElecPower(0.0), PumpFracToWater(0.0),
+              OperatingWaterFlowRate(0.0), HEffFTemp(0), HEffFTempOutput(0.0), SetPointTemp(0.0), WaterHeaterTankNum(0), DesuperheaterPLR(0.0),
+              OnCycParaLoad(0.0), OffCycParaLoad(0.0), OnCycParaFuelEnergy(0.0), OnCycParaFuelRate(0.0), OffCycParaFuelEnergy(0.0),
+              OffCycParaFuelRate(0.0), BackupElementCapacity(0.0), DXSysPLR(0.0), ReclaimHeatingSourceIndexNum(0),
               ReclaimHeatingSource(ReclaimHeatObjectType::DXCooling), SetPointError(0), SetPointErrIndex1(0), IterLimitErrIndex1(0),
               IterLimitExceededNum1(0), RegulaFalsiFailedIndex1(0), RegulaFalsiFailedNum1(0), IterLimitErrIndex2(0), IterLimitExceededNum2(0),
               RegulaFalsiFailedIndex2(0), RegulaFalsiFailedNum2(0), FirstTimeThroughFlag(true), ValidSourceType(false)

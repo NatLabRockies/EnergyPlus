@@ -64,7 +64,6 @@
 #include <EnergyPlus/DataZoneEquipment.hh>
 #include <EnergyPlus/Fans.hh>
 #include <EnergyPlus/FluidProperties.hh>
-#include <EnergyPlus/MixedAir.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/PlantUtilities.hh>
@@ -79,27 +78,21 @@ namespace ReportCoilSelection {
 
     CoilSelectionData::CoilSelectionData( // constructor
         std::string const &coilName)
-        : isCooling(false), isHeating(false), coilNum(-999), airloopNum(-999), oaControllerNum(-999), zoneEqNum(-999), oASysNum(-999),
-          zoneHVACTypeNum(0), zoneHVACIndex(0), typeof_Coil(-999), coilSizingMethodCapacity(-999), coilSizingMethodAirFlow(-999),
-          isCoilSizingForTotalLoad(false), capIsAutosized(false), volFlowIsAutosized(false), coilWaterFlowUser(-999.0), oaPretreated(false),
+        : isCooling(false), isHeating(false), airloopNum(-999), zoneEqNum(-999), oASysNum(-999), coilSizingMethodCapacity(-999),
+          coilSizingMethodAirFlow(-999), isCoilSizingForTotalLoad(false), capIsAutosized(false), volFlowIsAutosized(false), oaPretreated(false),
           isSupplementalHeater(false), coilTotCapFinal(-999.0), coilSensCapFinal(-999.0), coilRefAirVolFlowFinal(-999.0),
           coilRefWaterVolFlowFinal(-999.0), coilTotCapAtPeak(-999.0), coilSensCapAtPeak(-999.0), coilDesMassFlow(-999.0), coilDesVolFlow(-999.0),
           coilDesEntTemp(-999.0), coilDesEntWetBulb(-999.0), coilDesEntHumRat(-999.0), coilDesEntEnth(-999.0), coilDesLvgTemp(-999.0),
           coilDesLvgWetBulb(-999.0), coilDesLvgHumRat(-999.0), coilDesLvgEnth(-999.0), coilDesWaterMassFlow(-999.0), coilDesWaterEntTemp(-999.0),
           coilDesWaterLvgTemp(-999.0), coilDesWaterTempDiff(-999.0), pltSizNum(-999), waterLoopNum(-999), oaPeakTemp(-999.00), oaPeakHumRat(-999.0),
-          oaPeakWetBulb(-999.0), oaPeakVolFlow(-999.0), oaPeakVolFrac(-999.0), oaDoaTemp(-999.0), oaDoaHumRat(-999.0), raPeakTemp(-999.0),
-          raPeakHumRat(-999.0), rmPeakTemp(-999.0), rmPeakHumRat(-999.0), rmPeakRelHum(-999.0), rmSensibleAtPeak(-999.0), rmLatentAtPeak(0.0),
-          coilIdealSizCapOverSimPeakCap(-999.0), coilIdealSizCapUnderSimPeakCap(-999.0), reheatLoadMult(-999.0), minRatio(-999.0), maxRatio(-999.0),
-          cpMoistAir(-999.0), cpDryAir(-999.0), rhoStandAir(-999.0), rhoFluid(-999.0), cpFluid(-999.0), coilCapFTIdealPeak(1.0),
+          oaPeakWetBulb(-999.0), oaPeakVolFlow(-999.0), oaPeakVolFrac(-999.0), raPeakTemp(-999.0), raPeakHumRat(-999.0), rmPeakTemp(-999.0),
+          rmPeakHumRat(-999.0), rmPeakRelHum(-999.0), rmSensibleAtPeak(-999.0), rmLatentAtPeak(0.0), reheatLoadMult(-999.0), minRatio(-999.0),
+          maxRatio(-999.0), cpMoistAir(-999.0), cpDryAir(-999.0), rhoStandAir(-999.0), rhoFluid(-999.0), cpFluid(-999.0), coilCapFTIdealPeak(1.0),
           coilRatedTotCap(-999.0), coilRatedSensCap(-999.0), ratedAirMassFlow(-999.0), ratedCoilInDb(-999.0), ratedCoilInWb(-999.0),
           ratedCoilInHumRat(-999.0), ratedCoilInEnth(-999.0), ratedCoilOutDb(-999.0), ratedCoilOutWb(-999.0), ratedCoilOutHumRat(-999.0),
-          ratedCoilOutEnth(-999.0), ratedCoilEff(-999.0), ratedCoilBpFactor(-999.0), ratedCoilAppDewPt(-999.0), ratedCoilOadbRef(-999.0),
-          ratedCoilOawbRef(-999.0),
-
-          supFanType(HVAC::FanType::Invalid), supFanNum(0), fanSizeMaxAirVolumeFlow(-999.0), fanSizeMaxAirMassFlow(-999.0),
-          fanHeatGainIdealPeak(-999.0), coilAndFanNetTotalCapacityIdealPeak(-999.0), plantDesMaxMassFlowRate(-999.0), plantDesRetTemp(-999.0),
-          plantDesSupTemp(-999.0), plantDesDeltaTemp(-999.0), plantDesCapacity(-999.0), coilCapPrcntPlantCap(-999.0), coilFlowPrcntPlantFlow(-999.0),
-          coilUA(-999.0)
+          ratedCoilOutEnth(-999.0), supFanNum(0), fanSizeMaxAirVolumeFlow(-999.0), fanSizeMaxAirMassFlow(-999.0), fanHeatGainIdealPeak(-999.0),
+          coilAndFanNetTotalCapacityIdealPeak(-999.0), plantDesMaxMassFlowRate(-999.0), plantDesRetTemp(-999.0), plantDesSupTemp(-999.0),
+          plantDesDeltaTemp(-999.0), plantDesCapacity(-999.0), coilCapPrcntPlantCap(-999.0), coilFlowPrcntPlantFlow(-999.0), coilUA(-999.0)
     {
         coilName_ = coilName;
         coilLocation = "unknown";
@@ -575,16 +568,6 @@ namespace ReportCoilSelection {
         // this routine sets up some things for central air systems, needs to follow setting of an airloop num
         auto *c = state.dataRptCoilSelection->coils[coilVecIndex];
         if (c->airloopNum > 0 && c->airloopNum <= int(state.dataAirSystemsData->PrimaryAirSystems.size())) {
-            // see if there is an OA controller
-            if (state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).OASysExists) {
-                // loop over OA controllers and match node num ?
-                for (int loop = 1; loop <= state.dataMixedAir->NumOAControllers; ++loop) {
-                    if (state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).OASysInletNodeNum ==
-                        state.dataMixedAir->OAController(loop).RetNode) {
-                        c->oaControllerNum = loop;
-                    }
-                }
-            }
             // fill list of zones connected to this air loop
             // this could be reworked to use different structure which is available now since std 62.1 changes
             if (allocated(state.dataAirLoop->AirToZoneNodeInfo)) {
@@ -625,24 +608,7 @@ namespace ReportCoilSelection {
         c->zoneName[0] = state.dataHeatBal->Zone(c->zoneNum[0]).Name;
         c->typeHVACname = "Zone Equipment"; // init
 
-        // find the system and get   c->oaControllerNum
-
-        // need to rework for new multiple air handler in zone
-
-        // going to need the zone inlet node index for this now... how to find it??
-
-        // maybe not needed, would be set in other calls   c->airloopNum = DataZoneEquipment::ZoneEquipConfig( c->zoneEqNum  ).AirLoopNum;
-
         if (c->airloopNum > 0) {
-            if (state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).OASysExists) {
-                // loop over OA controllers and match node num ?
-                for (int loop = 1; loop <= state.dataMixedAir->NumOAControllers; ++loop) {
-                    if (state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).OASysInletNodeNum ==
-                        state.dataMixedAir->OAController(loop).RetNode) {
-                        c->oaControllerNum = loop;
-                    }
-                }
-            }
             // fill out supply fan info
             auto *fan = state.dataFans->fans(state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).supFanNum);
             setCoilSupplyFanInfo(state, coilNum, fan->Name, fan->type, state.dataAirSystemsData->PrimaryAirSystems(c->airloopNum).supFanNum);
@@ -983,19 +949,19 @@ namespace ReportCoilSelection {
 
     void setRatedCoilConditions(EnergyPlusData &state,
                                 int const coilNum,
-                                Real64 const RatedCoilTotCap,    // ! rated coil total capacity [W]
-                                Real64 const RatedCoilSensCap,   // rated coil sensible capacity [W]
-                                Real64 const RatedAirMassFlow,   // rated coil design air mass flow rate [m3/s]
-                                Real64 const RatedCoilInDb,      // rated coil inlet air dry bulb at time of peak [C]
-                                Real64 const RatedCoilInHumRat,  // rated coil inlet air humidity ratio [kgWater/kgDryAir]
-                                Real64 const RatedCoilInWb,      // rated coil inlet air wet bulb [C]
-                                Real64 const RatedCoilOutDb,     // rated coil outlet air dry bulb [C]
-                                Real64 const RatedCoilOutHumRat, // rated coil outlet air humidity ratio, [kgWater/kgDryAir]
-                                Real64 const RatedCoilOutWb,     // rated coil outlet air wet bulb [C]
-                                Real64 const RatedCoilOadbRef,   // rated DX coil outside air dry bulb reference [C]
-                                Real64 const RatedCoilOawbRef,   // rated DX coil outside air wet bulb reference [C]
-                                Real64 const RatedCoilBpFactor,  // rated coil bypass factor
-                                Real64 const RatedCoilEff        // rated coil effectiveness
+                                Real64 const RatedCoilTotCap,                    // ! rated coil total capacity [W]
+                                Real64 const RatedCoilSensCap,                   // rated coil sensible capacity [W]
+                                Real64 const RatedAirMassFlow,                   // rated coil design air mass flow rate [m3/s]
+                                Real64 const RatedCoilInDb,                      // rated coil inlet air dry bulb at time of peak [C]
+                                Real64 const RatedCoilInHumRat,                  // rated coil inlet air humidity ratio [kgWater/kgDryAir]
+                                Real64 const RatedCoilInWb,                      // rated coil inlet air wet bulb [C]
+                                Real64 const RatedCoilOutDb,                     // rated coil outlet air dry bulb [C]
+                                Real64 const RatedCoilOutHumRat,                 // rated coil outlet air humidity ratio, [kgWater/kgDryAir]
+                                Real64 const RatedCoilOutWb,                     // rated coil outlet air wet bulb [C]
+                                [[maybe_unused]] Real64 const RatedCoilOadbRef,  // rated DX coil outside air dry bulb reference [C]
+                                [[maybe_unused]] Real64 const RatedCoilOawbRef,  // rated DX coil outside air wet bulb reference [C]
+                                [[maybe_unused]] Real64 const RatedCoilBpFactor, // rated coil bypass factor
+                                [[maybe_unused]] Real64 const RatedCoilEff       // rated coil effectiveness
     )
     {
         assert(coilNum >= 0 && coilNum < (int)state.dataRptCoilSelection->coils.size());
@@ -1020,12 +986,6 @@ namespace ReportCoilSelection {
         } else {
             c->ratedCoilOutEnth = Psychrometrics::PsyHFnTdbW(RatedCoilOutDb, RatedCoilOutHumRat);
         }
-
-        c->ratedCoilEff = RatedCoilEff;
-        c->ratedCoilBpFactor = RatedCoilBpFactor;
-        // TODO    //c->ratedCoilAppDewPt =
-        c->ratedCoilOadbRef = RatedCoilOadbRef;
-        c->ratedCoilOawbRef = RatedCoilOawbRef;
     }
 
     void setCoilAirFlow(EnergyPlusData &state,
@@ -1387,7 +1347,6 @@ namespace ReportCoilSelection {
                 c->oaPeakVolFlow = 0.0;
             }
             // coil entering conditions depend on the type of zone equipment involved
-            // set typeof_Coil integer
             if (state.dataSize->TermUnitIU) { // an unpowered induction terminal unit
                 // should be picked up by CoolingWaterDesAirInletHumRatSizing and CoolingWaterDesWaterInletTempSizing
                 // c->coilDesEntTemp = DataSizing::FinalZoneSizing( curZoneEqNum ).ZoneTempAtCoolPeak;
@@ -1663,7 +1622,6 @@ namespace ReportCoilSelection {
                 c->oaPeakVolFlow = 0.0;
             }
             // coil entering conditions depend on the type of zone equipment involved
-            // set typeof_Coil integer
             if (state.dataSize->TermUnitIU) {      // an unpowered induction terminal unit
                 if (c->coilDesEntTemp == -999.0) { // don't overwrite if already set directly by setCoilEntAirTemp
                     auto const &thisTermUnitFinalZoneSizing = state.dataSize->TermUnitFinalZoneSizing(state.dataSize->CurTermUnitSizingNum);
@@ -1942,7 +1900,8 @@ namespace ReportCoilSelection {
         c->reheatLoadMult = multiplierReheatLoad;
     }
 
-    void setCoilSupplyFanInfo(EnergyPlusData &state, int const coilNum, std::string const &fanName, HVAC::FanType fanType, int fanIndex)
+    void
+    setCoilSupplyFanInfo(EnergyPlusData &state, int const coilNum, std::string const &fanName, [[maybe_unused]] HVAC::FanType fanType, int fanIndex)
     {
         assert(coilNum >= 0 && coilNum < (int)state.dataRptCoilSelection->coils.size());
         if (fanName.empty()) {
@@ -1951,7 +1910,6 @@ namespace ReportCoilSelection {
 
         auto *c = state.dataRptCoilSelection->coils[coilNum];
         c->fanAssociatedWithCoilName = fanName;
-        c->supFanType = fanType;
         c->supFanNum = fanIndex;
         if (c->supFanNum == 0) {
             c->supFanNum = Fans::GetFanIndex(state, fanName);

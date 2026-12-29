@@ -416,7 +416,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
     int constexpr NumWINumberFieldsPerZone(8);          // Used to cycle through zones on input for walk in coolers
     Real64 constexpr CondARI460DelT(16.7);              // Rated sat cond temp - dry bulb air T for air-cooled Condensers, ARI460
     Real64 constexpr CondARI460Tcond(51.7);             // Rated sat cond temp for air-cooled cond, ARI 460
-    Real64 constexpr CondARI490DelT(15.0);              // Rated sat cond temp - wet bulb air T for evap-cooled Cond w R22, ARI490
     Real64 constexpr CondARI490Tcond(40.6);             // Rated sat cond temp for evap-cooled cond with R22, ARI 490
     Real64 constexpr DelEvapTDefault(5.0);              // default difference between case T and evap T (C)
     Real64 constexpr DefaultCascadeCondApproach(3.0);   // Cascade condenser approach temperature difference (deltaC)
@@ -1134,35 +1133,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 ErrorsFound = true;
             }
 
-            //   Note that next section counting number cycles and setting maxkgfrost not used now, but may be in the future.
-            //   count the number of defrost cycles
-
-            // Flag for counting defrost cycles
-            int NumDefCycles = 0;
-
-            if (RefrigCase(CaseNum).defrostSched != nullptr) {
-                bool StartCycle = false;
-                std::vector<Real64> const &dayVals = RefrigCase(CaseNum).defrostSched->getDayVals(state, 1);
-                for (int i = 0; i < Constant::iHoursInDay * state.dataGlobal->TimeStepsInHour; ++i) {
-                    if (dayVals[i] == 0.0) {
-                        StartCycle = false;
-                    } else if (!StartCycle) {
-                        ++NumDefCycles;
-                        StartCycle = true;
-                    }
-                }
-            }
-
-            if (NumDefCycles > 0) {
-                //     calculate maximum frost formation based on defrost schedule, heat of vaporization+fusion for water = 2833.0 kJ/kg
-                RefrigCase(CaseNum).MaxKgFrost =
-                    (RefrigCase(CaseNum).RateTotCapPerLength * RefrigCase(CaseNum).RatedLHR * RefrigCase(CaseNum).RatedRTF * Constant::rSecsInHour *
-                     Constant::rHoursInDay / 1000.0 / 2833.0) / // Parenthesize!!!
-                    (NumDefCycles);
-            } else {
-                RefrigCase(CaseNum).MaxKgFrost = 9999999.9;
-            }
-
             //   some defrost types do not use drip-down schedules, use same defrost schedule pointer in that case
             if (lAlphaBlanks(10)) {
                 RefrigCase(CaseNum).defrostDripDownSched = RefrigCase(CaseNum).defrostSched;
@@ -1876,8 +1846,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 ErrorsFound = true;
             }
 
-            // Here have to do select case with one numeric field with units of W and the second with units of W/deltaC,
-            //  (RatedRH field only used for RatedCapacityTotal type)
+            // The rating type determines whether the input is a unit load factor (W/C) or a capacity (W).
             { // Why is this a new scope
                 switch (WarehouseCoil(CoilID).ratingType) {
                 case RatingType::UnitLoadFactorSens: {
@@ -1901,21 +1870,15 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     NumNum = 2; // advance past rating in W/C to N2 with rating in W
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
-                        // N3
-                        NumNum = 3; // read rated RH only for this type of rating at N3
-                        if (lNumericBlanks(NumNum)) {
-                            WarehouseCoil(CoilID).RatedRH = 0.85;
-                        } else {
-                            if (Numbers(NumNum) <= 0.0 || Numbers(NumNum) >= 100.0) {
-                                ShowSevereError(state,
-                                                std::format("{}{}=\"{}\", {} must be greater than 0% and less than 100%",
-                                                            RoutineName,
-                                                            CurrentModuleObject,
-                                                            WarehouseCoil(CoilID).Name,
-                                                            cNumericFieldNames(NumNum)));
-                                ErrorsFound = true;
-                            }
-                            WarehouseCoil(CoilID).RatedRH = Numbers(NumNum) / 100.0;
+                        NumNum = 3; // Rated relative humidity is validated but does not enter the capacity calculation.
+                        if (!lNumericBlanks(NumNum) && (Numbers(NumNum) <= 0.0 || Numbers(NumNum) >= 100.0)) {
+                            ShowSevereError(state,
+                                            std::format("{}{}=\"{}\", {} must be greater than 0% and less than 100%",
+                                                        RoutineName,
+                                                        CurrentModuleObject,
+                                                        WarehouseCoil(CoilID).Name,
+                                                        cNumericFieldNames(NumNum)));
+                            ErrorsFound = true;
                         }
                     } else {
                         ShowSevereError(state,
@@ -1928,12 +1891,15 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     }
                 } break;
 
-                case RatingType::EuropeanSC1Std: {
+                case RatingType::EuropeanSC1Std:
+                case RatingType::EuropeanSC2Std:
+                case RatingType::EuropeanSC3Std:
+                case RatingType::EuropeanSC4Std:
+                case RatingType::EuropeanSC5Std: {
                     // N2
                     NumNum = 2; // advance past rating in W/C to rating in W at N2
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum);
-                        WarehouseCoil(CoilID).SCIndex = 1;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -1951,24 +1917,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum) / EuropeanWetCoilFactor[0];
-                        WarehouseCoil(CoilID).SCIndex = 1;
-                    } else {
-                        ShowSevereError(state,
-                                        std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
-                                                    RoutineName,
-                                                    CurrentModuleObject,
-                                                    WarehouseCoil(CoilID).Name,
-                                                    cNumericFieldNames(NumNum)));
-                        ErrorsFound = true;
-                    }
-                } break;
-
-                case RatingType::EuropeanSC2Std: {
-                    // N2
-                    NumNum = 2; // advance past rating in W/C to rating in W at N2
-                    if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
-                        WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum);
-                        WarehouseCoil(CoilID).SCIndex = 2;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -1986,24 +1934,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum) / EuropeanWetCoilFactor[1];
-                        WarehouseCoil(CoilID).SCIndex = 2;
-                    } else {
-                        ShowSevereError(state,
-                                        std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
-                                                    RoutineName,
-                                                    CurrentModuleObject,
-                                                    WarehouseCoil(CoilID).Name,
-                                                    cNumericFieldNames(NumNum)));
-                        ErrorsFound = true;
-                    }
-                } break;
-
-                case RatingType::EuropeanSC3Std: {
-                    // N2
-                    NumNum = 2; // advance past rating in W/C to rating in W at N2
-                    if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
-                        WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum);
-                        WarehouseCoil(CoilID).SCIndex = 3;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -2021,24 +1951,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum) / EuropeanWetCoilFactor[2];
-                        WarehouseCoil(CoilID).SCIndex = 3;
-                    } else {
-                        ShowSevereError(state,
-                                        std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
-                                                    RoutineName,
-                                                    CurrentModuleObject,
-                                                    WarehouseCoil(CoilID).Name,
-                                                    cNumericFieldNames(NumNum)));
-                        ErrorsFound = true;
-                    }
-                } break;
-
-                case RatingType::EuropeanSC4Std: {
-                    // N2
-                    NumNum = 2; // advance past rating in W/C to rating in W at N2
-                    if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
-                        WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum);
-                        WarehouseCoil(CoilID).SCIndex = 4;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -2056,24 +1968,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum) / EuropeanWetCoilFactor[3];
-                        WarehouseCoil(CoilID).SCIndex = 4;
-                    } else {
-                        ShowSevereError(state,
-                                        std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
-                                                    RoutineName,
-                                                    CurrentModuleObject,
-                                                    WarehouseCoil(CoilID).Name,
-                                                    cNumericFieldNames(NumNum)));
-                        ErrorsFound = true;
-                    }
-                } break;
-
-                case RatingType::EuropeanSC5Std: {
-                    // N2
-                    NumNum = 2; // advance past rating in W/C to rating in W at N2
-                    if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
-                        WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum);
-                        WarehouseCoil(CoilID).SCIndex = 5;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -2091,7 +1985,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     if (!lNumericBlanks(NumNum) && Numbers(NumNum) > 0.0) {
                         WarehouseCoil(CoilID).RatedCapTotal = Numbers(NumNum);
                         WarehouseCoil(CoilID).RatedSensibleCap = Numbers(NumNum) / EuropeanWetCoilFactor[4];
-                        WarehouseCoil(CoilID).SCIndex = 5;
                     } else {
                         ShowSevereError(state,
                                         std::format("{}{}=\"{}\", {} must be input and be greater than 0 W",
@@ -3256,10 +3149,9 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     Condenser(CondNum).SysNum.allocate(state.dataRefrigCase->NumRefrigSystems);
                 }
 
-                // set CondenserType and rated temperature difference (51.7 - 35)C per ARI 460
+                // Set the rated condensing temperature per ARI 460.
                 Condenser(CondNum).CondenserType = DataHeatBalance::RefrigCondenserType::Air;
                 state.dataHeatBal->HeatReclaimRefrigCondenser(CondNum).SourceType = CurrentModuleObject;
-                Condenser(CondNum).RatedDelT = CondARI460DelT; //= 16.7d0 ,Rated sat cond temp - dry bulb air T for air-cooled Condensers, ARI460
                 Condenser(CondNum).RatedTCondense = CondARI460Tcond;
                 if (Condenser(CondNum).CapCurvePtr > 0) {
                     Condenser(CondNum).RatedCapacity = Curve::CurveValue(state, Condenser(CondNum).CapCurvePtr, CondARI460DelT);
@@ -3411,7 +3303,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 Condenser(CondNum).CondenserType = DataHeatBalance::RefrigCondenserType::Evap;
                 state.dataHeatBal->HeatReclaimRefrigCondenser(CondNum).SourceType = CurrentModuleObject;
                 Condenser(CondNum).RatedTCondense = CondARI490Tcond;
-                Condenser(CondNum).RatedDelT = CondARI490DelT;
 
                 if ((!lNumericBlanks(1)) && (Numbers(1) > 0.0)) {
                     Condenser(CondNum).RatedCapacity = Numbers(1);
@@ -3723,7 +3614,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 }
 
                 if ((!lNumericBlanks(4)) && (Numbers(4) > 0.0)) {
-                    Condenser(CondNum).RatedWaterInletT = Numbers(4);
                     Condenser(CondNum).RatedApproachT = Condenser(CondNum).RatedTCondense - Numbers(4);
                 } else {
                     ShowSevereError(state,
@@ -3984,13 +3874,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 }
                 // elevation capacity correction on air-cooled condensers, Carrier correlation more conservative than Trane
                 GasCooler(GCNum).RatedCapacity *= (1.0 - 7.17e-5 * state.dataEnvrn->Elevation);
-                if (GasCooler(GCNum).RatedCapacity > 0.0) {
-                    Curve::GetCurveMinMaxValues(state, GasCooler(GCNum).CapCurvePtr, DelTempMin, DelTempMax);
-                    Real64 Capmin = Curve::CurveValue(state, GasCooler(GCNum).CapCurvePtr, DelTempMin) * (1.0 - 7.17e-5 * state.dataEnvrn->Elevation);
-                    Real64 Capmax = Curve::CurveValue(state, GasCooler(GCNum).CapCurvePtr, DelTempMax) * (1.0 - 7.17e-5 * state.dataEnvrn->Elevation);
-                    GasCooler(GCNum).TempSlope = (DelTempMax - DelTempMin) / ((Capmax - Capmin));
-                    GasCooler(GCNum).MinCondLoad = Capmax - DelTempMax / GasCooler(GCNum).TempSlope;
-                } else {
+                if (!(GasCooler(GCNum).RatedCapacity > 0.0)) {
                     ShowSevereError(
                         state,
                         std::format(
@@ -5661,11 +5545,10 @@ void GetRefrigerationInput(EnergyPlusData &state)
             // read condenser
             // currently assumes one condenser per refrigeration system and but multiple systems allowed per condenser
             AlphaNum = 4;
-            int NumCondensers = 1;
+            int constexpr NumCondensers = 1;
             if (!allocated(System(RefrigSysNum).CondenserNum)) {
                 System(RefrigSysNum).CondenserNum.allocate(NumCondensers);
             }
-            System(RefrigSysNum).NumCondensers = 1;
             // Find condenser number, note condensers were read in one of four objects, but all read into same list
             int CondNum = Util::FindItemInList(Alphas(AlphaNum), Condenser);
             if (CondNum == 0) {
@@ -5928,11 +5811,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                                 cAlphaFieldNames(AlphaNum),
                                 cNumericFieldNames(2)));
             } // suction piping heat gains
-
-            AlphaNum = 11;
-            if (!lAlphaBlanks(AlphaNum)) {
-                System(RefrigSysNum).EndUseSubcategory = Alphas(AlphaNum);
-            }
 
             // Single-stage or two-stage compression system
             if (!lNumericBlanks(3)) {
@@ -6974,11 +6852,6 @@ void GetRefrigerationInput(EnergyPlusData &state)
                                 cAlphaFieldNames(AlphaNum),
                                 cNumericFieldNames(4)));
             } // Low temperature suction piping heat gains
-
-            AlphaNum = 11;
-            if (!lAlphaBlanks(AlphaNum)) {
-                TransSystem(TransRefrigSysNum).EndUseSubcategory = Alphas(AlphaNum);
-            }
 
             // Compare the rated capacity of compressor, condenser, and cases.
             // Note, rated capacities can be far off from operating capacities, but rough check.
@@ -12430,7 +12303,6 @@ void SimulateDetailedTransRefrigSystems(EnergyPlusData &state)
             } // Reject heat to zone
 
             // Report variables
-            sys.PipeHeatEnergy = (sys.PipeHeatLoadMT + sys.PipeHeatLoadLT) * localTimeStepSec;
             sys.TotalCoolingEnergy = (sys.TotalCoolingLoadMT + sys.TotalCoolingLoadMT) * localTimeStepSec;
         } //(.NOT. UseSysTimeStep).AND. (.not. WarmupFlag)
     } // SysNum = 1,NumTransRefrigSystems
@@ -13089,7 +12961,6 @@ void TransRefrigSystemData::CalcGasCooler(EnergyPlusData &state, int const SysNu
 
     // Calculate Total Heat rejection needed.
     cooler.InternalHeatRecoveredLoad = TotalCondDefrostCreditLocal;
-    cooler.TotalHeatRecoveredLoad = TotalCondDefrostCreditLocal;
     TotalGasCoolerHeat = TotalLoadFromSystems - TotalCondDefrostCreditLocal;
 
     if (TotalGasCoolerHeat < 0.0) {
@@ -13180,7 +13051,6 @@ void TransRefrigSystemData::CalcGasCooler(EnergyPlusData &state, int const SysNu
     cooler.GasCoolerEnergy = TotalGasCoolerHeat * localTimeStepSec;
     cooler.GasCoolerCreditWarnIndex = GasCoolerCreditWarnIndex;
     cooler.InternalEnergyRecovered = cooler.InternalHeatRecoveredLoad * localTimeStepSec;
-    cooler.TotalHeatRecoveredEnergy = cooler.TotalHeatRecoveredLoad * localTimeStepSec;
     this->NetHeatRejectLoad = TotalGasCoolerHeat * TotalLoadFromThisSystem / TotalLoadFromSystems;
     this->NetHeatRejectEnergy = this->NetHeatRejectLoad * localTimeStepSec;
 }
@@ -13472,7 +13342,6 @@ void RefrigSystemData::CalculateCompressors(EnergyPlusData &state)
                     this->TotHiStageCompCapacity += compressor.Capacity;
                     this->RefMassFlowHiStageComps += compressor.MassFlow;
                     this->TotHiStageCompPower += compressor.Power;
-                    this->FlowRatioIntercooler = this->RefMassFlowComps / this->RefMassFlowHiStageComps;
                     compressor.ElecConsumption = compressor.Power * localTimeStepSec;
                     compressor.CoolingEnergy = compressor.Capacity * localTimeStepSec;
                     compressor.LoadFactor = LFLastComp;
@@ -13929,12 +13798,10 @@ void TransRefrigSystemData::CalculateTransCompressors(EnergyPlusData &state)
 
     } // NumCompressorsHP
 
-    this->HCompOutHP = this->HCompInHP + this->TotCompPowerHP / this->RefMassFlowCompsHP;
     this->RefMassFlowComps = this->RefMassFlowCompsLP + this->RefMassFlowCompsHP;
     this->TotCompCapacity = this->TotCompCapacityHP + this->TotCompCapacityLP;
     this->AverageCompressorCOP = (this->TotCompCapacityHP - this->TotCompPowerLP) / (this->TotCompPowerLP + this->TotCompPowerHP);
     this->TotCompElecConsump = (this->TotCompPowerLP + this->TotCompPowerHP) * localTimeStepSec;
-    this->TotCompCoolingEnergy = (this->TotCompCapacityLP + this->TotCompCapacityHP) * localTimeStepSec;
 }
 
 void RefrigSystemData::CalculateSubcoolers(EnergyPlusData &state)
@@ -15779,7 +15646,6 @@ void FinalRateCoils(EnergyPlusData &state,
             warehouse_coil.LatKgPerS_ToZone *= DeRateFactor;
             warehouse_coil.SensCreditRate = warehouse_coil.SensCoolingEnergyRate - warehouse_coil.ElecFanPower - warehouse_coil.ElecHeaterPower -
                                             warehouse_coil.ThermalDefrostPower;
-            warehouse_coil.SensCreditEnergy = warehouse_coil.SensCreditRate * time_step_sec;
 
             FrostReduction = (InitLatCreditEnergy - warehouse_coil.LatCreditEnergy) / IcetoVaporEnthalpy;
             warehouse_coil.KgFrost = max(0.0, warehouse_coil.KgFrost - FrostReduction);
@@ -16204,7 +16070,6 @@ void WarehouseCoilData::CalculateCoil(EnergyPlusData &state, Real64 const QZnReq
     // LatentLoadServed is positive for latent heat removed from zone
     // SensLoadFromZone positive for heat REMOVED from zone, switch when do credit to zone
     this->SensCreditRate = SensLoadFromZone;
-    this->SensCreditEnergy = SensLoadFromZone * state.dataHVACGlobal->TimeStepSysSec;
     this->LatCreditRate = latLoadServed;
     this->LatCreditEnergy = latLoadServed * state.dataHVACGlobal->TimeStepSysSec;
     this->LatKgPerS_ToZone = WaterRemovRate;

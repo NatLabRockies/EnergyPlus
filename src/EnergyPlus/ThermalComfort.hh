@@ -126,14 +126,12 @@ namespace ThermalComfort {
         Real64 totalTimeNotWinter; // sum for simulation for winter
         Real64 totalTimeNotEither; // sum for simulation for either
         bool ZoneIsOccupied;       // flag if zone has people
-        int warningIndex;          // variable to store pointer to the recurring warning
-        int warningIndex2;         // variable to store pointer to the recurring warning
         bool Enable55Warning;      // flag if the warning should be able to be shown if appropriate
 
         // Default Constructor
         ThermalComfortInASH55Type()
             : timeNotSummer(0.0), timeNotWinter(0.0), timeNotEither(0.0), totalTimeNotSummer(0.0), totalTimeNotWinter(0.0), totalTimeNotEither(0.0),
-              ZoneIsOccupied(false), warningIndex(0), warningIndex2(0), Enable55Warning(false)
+              ZoneIsOccupied(false), Enable55Warning(false)
         {
         }
     };
@@ -298,7 +296,6 @@ struct ThermalComfortsData : BaseGlobalStruct
     int IterNum = 0;                        // Number of iteration
     Real64 LatRespHeatLoss = 0.0;           // Latent respiration heat loss
     Real64 OpTemp = 0.0;                    // Operative temperature
-    Real64 EffTemp = 0.0;                   // Effective temperature
     int PeopleNum = 0;                      // People number
     Real64 RadHeatLoss = 0.0;               // Radiant heat loss
     Real64 RadTemp = 0.0;                   // Radiant temperature; C
@@ -369,7 +366,6 @@ struct ThermalComfortsData : BaseGlobalStruct
     bool useStatData = false;
     Real64 avgDryBulbCEN = 0.0;
     Real64 runningAverageCEN = 0.0;
-    bool useEpwDataCEN = false;
     bool firstDaySet = false; // first day is set with initiate -- so do not update
 
     void init_constant_state([[maybe_unused]] EnergyPlusData &state) override

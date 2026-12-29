@@ -111,9 +111,7 @@ namespace WindowComplexManager {
         int InitInc = 0;      // Flag indicating initialization needed on Incoming basis
         int IncBasisIndx = 0; // Index of basis list entry for Incoming basis
         int CopyIncState = 0; // Pointer to state from which geometry can be copied (Incident)
-        int InitTrn = 0;      // Flag indicating initialization needed on Outgoing basis
         int TrnBasisIndx = 0; // Index of basis list entry for Outgoing basis
-        int CopyTrnState = 0; // Pointer to state from which geometry can be copied (Outgoing)
         int Konst = 0;        // Index of state descript in Construct array
         // INTEGER  ::  ThermConst  !Index of state thermal description in Construct array
     };
@@ -255,12 +253,9 @@ struct WindowComplexManagerData : BaseGlobalStruct
 {
 
     Real64 const sigma; // Stefan-Boltzmann constant
-    Real64 const PressureDefault;
 
     int const Calculate_Geometry;
     int const Copy_Geometry;
-
-    int const TmpLen; // Length increment of temporary arrays
 
     int NumComplexWind; // Total number of complex windows
 
@@ -393,9 +388,7 @@ struct WindowComplexManagerData : BaseGlobalStruct
     }
 
     // Default Constructor
-    WindowComplexManagerData()
-        : sigma(5.6697e-8), PressureDefault(101325.0), Calculate_Geometry(1), Copy_Geometry(2), TmpLen(20), NumComplexWind(0), NumBasis(0),
-          MatrixNo(0)
+    WindowComplexManagerData() : sigma(5.6697e-8), Calculate_Geometry(1), Copy_Geometry(2), NumComplexWind(0), NumBasis(0), MatrixNo(0)
     {
     }
 };

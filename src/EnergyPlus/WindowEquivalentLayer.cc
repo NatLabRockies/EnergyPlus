@@ -7572,7 +7572,7 @@ bool IsVBLayer(CFSLAYER const &L)
 
 void BuildGap(EnergyPlusData &state,
               CFSGAP &G,       // returned
-              int const GType, // gap type (gtyOPENin, gtyOPENout or gtySEALED)
+              int const GType, // gap type (open to indoors, open to outdoors or sealed)
               Real64 &TAS      // gap thickness, m
 )
 {

@@ -206,7 +206,6 @@ namespace ThermalChimney {
                 ShowContinueError(state, "...thermal chimney zones must have window(s).");
                 ErrorsFound = true;
             }
-            state.dataThermalChimneys->ThermalChimneySys(Loop).RealZoneName = state.dataIPShortCut->cAlphaArgs(2);
 
             if (state.dataIPShortCut->lAlphaFieldBlanks(3)) {
                 state.dataThermalChimneys->ThermalChimneySys(Loop).availSched = Sched::GetScheduleAlwaysOn(state);

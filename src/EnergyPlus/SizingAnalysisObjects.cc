@@ -275,12 +275,6 @@ ZoneTimestepObject SizingLog::GetLogVariableDataMax(EnergyPlusData &state)
     return tmpztStepStamp;
 }
 
-Real64 SizingLog::GetLogVariableDataAtTimestamp(ZoneTimestepObject tmpztStepStamp)
-{
-    int const index = GetZtStepIndex(tmpztStepStamp);
-    return ztStepObj[index].runningAvgDataValue;
-}
-
 void SizingLog::ReInitLogForIteration()
 {
     ZoneTimestepObject tmpNullztStepObj;

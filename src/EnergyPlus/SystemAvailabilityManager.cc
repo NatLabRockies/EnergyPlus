@@ -606,7 +606,6 @@ namespace Avail {
 
                 // Control zone or zonelist
                 if (!lAlphaFieldBlanks(6)) {
-                    nightCycleMgr.CtrlZoneListName = cAlphaArgs(6);
                     int ZoneNum = Util::FindItemInList(cAlphaArgs(6), state.dataHeatBal->Zone);
                     if (ZoneNum > 0) {
                         nightCycleMgr.NumOfCtrlZones = 1;
@@ -636,7 +635,6 @@ namespace Avail {
 
                 // Cooling zone or zonelist
                 if (!lAlphaFieldBlanks(7)) {
-                    nightCycleMgr.CoolingZoneListName = cAlphaArgs(7);
                     int ZoneNum = Util::FindItemInList(cAlphaArgs(7), state.dataHeatBal->Zone);
                     if (ZoneNum > 0) {
                         nightCycleMgr.NumOfCoolingZones = 1;
@@ -663,7 +661,6 @@ namespace Avail {
 
                 // Heating zone or zonelist
                 if (!lAlphaFieldBlanks(8)) {
-                    nightCycleMgr.HeatingZoneListName = cAlphaArgs(8);
                     int ZoneNum = Util::FindItemInList(cAlphaArgs(8), state.dataHeatBal->Zone);
                     if (ZoneNum > 0) {
                         nightCycleMgr.NumOfHeatingZones = 1;
@@ -690,7 +687,6 @@ namespace Avail {
 
                 // HeatZnFan zone or zonelist
                 if (!lAlphaFieldBlanks(9)) {
-                    nightCycleMgr.HeatZnFanZoneListName = cAlphaArgs(9);
                     int ZoneNum = Util::FindItemInList(cAlphaArgs(9), state.dataHeatBal->Zone);
                     if (ZoneNum > 0) {
                         nightCycleMgr.NumOfHeatZnFanZones = 1;
@@ -781,7 +777,6 @@ namespace Avail {
                 }
 
                 if (optimumStartMgr.optimumStartControlType == OptimumStartControlType::ControlZone) {
-                    optimumStartMgr.CtrlZoneName = cAlphaArgs(5);
                     optimumStartMgr.ZoneNum = Util::FindItemInList(cAlphaArgs(5), state.dataHeatBal->Zone);
                     if (optimumStartMgr.ZoneNum == 0) {
                         ShowSevereItemNotFound(state, eoh, cAlphaFieldNames(5), cAlphaArgs(5));
@@ -1193,7 +1188,6 @@ namespace Avail {
                 nightVentMgr.VentDelT = rNumericArgs(1);
                 nightVentMgr.VentTempLowLim = rNumericArgs(2);
                 nightVentMgr.VentFlowFrac = rNumericArgs(3);
-                nightVentMgr.CtrlZoneName = cAlphaArgs(5);
                 nightVentMgr.ZoneNum = Util::FindItemInList(cAlphaArgs(5), state.dataHeatBal->Zone);
                 if (nightVentMgr.ZoneNum == 0) {
                     ShowSevereItemNotFound(state, eoh, cAlphaFieldNames(5), cAlphaArgs(5));
@@ -1329,8 +1323,6 @@ namespace Avail {
         if (Found != 0) {
             availMgr.NumAvailManagers = state.dataAvail->ListData(Found).NumItems;
             availMgr.availStatus = Status::NoAction;
-            availMgr.StartTime = 0;
-            availMgr.StopTime = 0;
             availMgr.availManagers.allocate(availMgr.NumAvailManagers);
             for (int Num = 1; Num <= availMgr.NumAvailManagers; ++Num) {
                 auto &am = availMgr.availManagers(Num);
@@ -4081,7 +4073,6 @@ namespace Avail {
                 ErrorsFound = true;
             } else {
                 hybridVentMgr.Master = hybridVentMgr.ControlledZoneNum;
-                hybridVentMgr.afnControlStatus = hybridVentMgr.afnControlTypeSched->getCurrentVal(); // this was ANControlTypeSchedPtr!!
             }
 
             if (ipsc->lAlphaFieldBlanks(9)) {

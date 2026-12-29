@@ -1008,29 +1008,6 @@ void GetZoneContaminantSetPoints(EnergyPlusData &state)
     int IOStat;
     bool ErrorsFound(false);
 
-    struct NeededControlTypes
-    {
-        // Members
-        Array1D_bool MustHave; // 4= the four control types
-        Array1D_bool DidHave;
-
-        // Default Constructor
-        NeededControlTypes() : MustHave(4, false), DidHave(4, false)
-        {
-        }
-    };
-
-    struct NeededComfortControlTypes
-    {
-        // Members
-        Array1D_bool MustHave; // 4= the four control types
-        Array1D_bool DidHave;
-
-        // Default Constructor
-        NeededComfortControlTypes() : MustHave(12, false), DidHave(12, false)
-        {
-        }
-    };
     auto &cCurrentModuleObject = state.dataIPShortCut->cCurrentModuleObject;
     cCurrentModuleObject = "ZoneControl:ContaminantController";
     int NumContControlledZones = state.dataInputProcessing->inputProcessor->getNumObjectsFound(state, cCurrentModuleObject);

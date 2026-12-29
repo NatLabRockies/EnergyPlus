@@ -2725,11 +2725,10 @@ void GetZoneSizingInput(EnergyPlusData &state)
         std::string Name;
         int ZoneOrZoneListPtr;
         int NumOfZones;
-        int StartPtr;
         bool ZoneListActive;
 
         // Default Constructor
-        GlobalMiscObject() : ZoneOrZoneListPtr(0), NumOfZones(0), StartPtr(0), ZoneListActive(false)
+        GlobalMiscObject() : ZoneOrZoneListPtr(0), NumOfZones(0), ZoneListActive(false)
         {
         }
     };
@@ -2772,13 +2771,11 @@ void GetZoneSizingInput(EnergyPlusData &state)
             ZLItem = Util::FindItemInList(state.dataIPShortCut->cAlphaArgs(1), ZoneListNames);
         }
         if (Item1 > 0) {
-            SizingZoneObjects(Item).StartPtr = state.dataSize->NumZoneSizingInput + 1;
             ++state.dataSize->NumZoneSizingInput;
             SizingZoneObjects(Item).NumOfZones = 1;
             SizingZoneObjects(Item).ZoneListActive = false;
             SizingZoneObjects(Item).ZoneOrZoneListPtr = Item1;
         } else if (ZLItem > 0) {
-            SizingZoneObjects(Item).StartPtr = state.dataSize->NumZoneSizingInput + 1;
             state.dataSize->NumZoneSizingInput += ZoneListNames(ZLItem).NumOfZones;
             SizingZoneObjects(Item).NumOfZones = ZoneListNames(ZLItem).NumOfZones;
             SizingZoneObjects(Item).ZoneListActive = true;

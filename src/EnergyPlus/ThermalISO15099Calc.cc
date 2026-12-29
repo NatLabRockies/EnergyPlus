@@ -593,7 +593,6 @@ void Calc_ISO15099(EnergyPlusData &state,
             state.dataThermalISO15099Calc->hcouts = hcout;
             state.dataThermalISO15099Calc->hrouts = hrout;
             state.dataThermalISO15099Calc->houts = hout;
-            state.dataThermalISO15099Calc->ufactors = ufactor;
             state.dataThermalISO15099Calc->fluxs = flux;
             for (int i = 1; i <= nlayer; ++i) {
                 state.dataThermalISO15099Calc->thetas(2 * i - 1) = theta(2 * i - 1);
@@ -1063,10 +1062,6 @@ void Calc_ISO15099(EnergyPlusData &state,
         }
 
     } // if (UFactorCalc.ne.0) then
-
-    // bi...  For debugging purposes:
-    state.dataThermalISO15099Calc->qeff = ufactor * std::abs(tout - tind);
-    state.dataThermalISO15099Calc->flux_nonsolar = flux;
 
     if ((SHGCCalc > 0) && (dir > 0.0)) {
         shgc = totsol - (state.dataThermalISO15099Calc->fluxs - flux) / dir;
@@ -2742,7 +2737,6 @@ void filmPillar(EnergyPlusData &state,
     //   1 - have support pillar
 
     for (state.dataThermalISO15099Calc->iFP = 1; state.dataThermalISO15099Calc->iFP <= nlayer - 1; ++state.dataThermalISO15099Calc->iFP) {
-        state.dataThermalISO15099Calc->kFP = 2 * state.dataThermalISO15099Calc->iFP + 1;
         if (SupportPillar(state.dataThermalISO15099Calc->iFP) == YES_SupportPillar) {
 
             // Average glass conductivity is taken as average from both glass surrounding gap

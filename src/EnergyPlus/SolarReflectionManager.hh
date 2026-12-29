@@ -69,12 +69,9 @@ namespace SolarReflectionManager {
     {
         // Members
         int SurfNum;                  // Number of heat transfer surface
-        std::string SurfName;         // Name of heat transfer surface
         int NumRecPts;                // Number of receiving points
         Array1D<Vector3D> RecPt;      // Coordinates of receiving point on receiving surface in global CS (m)
         Vector3D NormVec;             // Unit outward normal to receiving surface
-        Real64 ThetaNormVec;          // Azimuth of surface normal (radians)
-        Real64 PhiNormVec;            // Altitude of surface normal (radians)
         int NumReflRays;              // Number of rays from this receiving surface
         Array1D<Vector3D> RayVec;     // Unit vector in direction of ray from receiving surface
         Array1D<Real64> CosIncAngRay; // Cosine of angle between ray and receiving surface outward normal
@@ -92,7 +89,7 @@ namespace SolarReflectionManager {
         int NumPossibleObs;              // Number of possible obstructions for a receiving surface
 
         // Default Constructor
-        SolReflRecSurfData() : SurfNum(0), NumRecPts(0), NormVec(), ThetaNormVec(0.0), PhiNormVec(0.0), NumReflRays(0), NumPossibleObs(0)
+        SolReflRecSurfData() : SurfNum(0), NumRecPts(0), NormVec(), NumReflRays(0), NumPossibleObs(0)
         {
         }
     };
