@@ -1697,6 +1697,8 @@ An earth tube is a long, underground metal or plastic pipe through which air is 
 EarthTubeFlowRate = \left( {{E_{design}}} \right)\left( {{F_{schedule}}} \right)\left[ {A + B\left| {{T_{zone}} - {T_{odb}}} \right| + C\left( {WindSpeed} \right) + D\left( {WindSpee{d^2}} \right)} \right]
 \end{equation}
 
+Both the Basic and Vertical models use this flow rate for pipe heat transfer, fan power, and the zone air balance. If the schedule value or the expression in brackets is zero or negative, the air flow rate is zero.
+
 For the simulation of the earth tube, a weather data file is required and, therefore, the earth tube cannot run without weather data file. The required input fields to simulate the earth tube include the average soil surface temperature, the amplitude of soil surface temperature, and the phase constant of soil surface temperature. These fields should be calculated in advance by using a separate stand-alone program (CalcSoilSurfTemp) and should be input into earth tube.
 
 \subsubsection{CalcSoilSurfTemp -- Auxiliary Programs Document}\label{calcsoilsurftemp-auxiliary-programs-document}

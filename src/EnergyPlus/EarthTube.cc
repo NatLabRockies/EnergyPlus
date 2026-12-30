@@ -46,6 +46,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 // C++ Headers
+#include <algorithm>
 #include <cmath>
 
 // ObjexxFCL Headers
@@ -724,9 +725,11 @@ void initEarthTubeVertical(EnergyPlusData &state)
             thisEarthTube.depthUpperBound = thisEarthTube.depthNode[0] - 0.5 * thickTop;
             thisEarthTube.depthLowerBound = thisEarthTube.depthNode[thisEarthTube.totNodes - 1] + 0.5 * thickBottom;
 
-            // Calculate constant part of air flow term at earth tube node.  Note that diffusiity/conductivity = 1/(density*specific_heat)
-            thisEarthTube.airFlowCoeff = state.dataGlobal->TimeStepZone * thermDiff / thisEarthTube.SoilThermCond / thickEarthTube /
-                                         thisEarthTubeParams.width / thisEarthTube.PipeLength;
+            // The shared width parameter is a multiple of each tube's inner radius.
+            Real64 const nodeWidth = thisEarthTubeParams.width * thisEarthTube.r1;           // m
+            Real64 const nodeVolume = thickEarthTube * nodeWidth * thisEarthTube.PipeLength; // m3
+            // Diffusivity / conductivity = 1 / (density * specific heat).
+            thisEarthTube.airFlowCoeff = deltat * thermDiff / (thisEarthTube.SoilThermCond * nodeVolume);
 
             // Calculate some initial values in the Thomas algorithm.  This includes c' when effectiveness is zero (entire c').
             // For any other effectiveness, c' will be the same as c' when effectiveness for is zero for the nodes above the earth
@@ -854,11 +857,8 @@ void CalcEarthTube(EnergyPlusData &state)
     Real64 Rs;                   // Thermal Resistance due to Conduction between Pipe Outer Surface and Soil
     Real64 Rt;                   // Total Thermal Resistance between Pipe Air and Soil
     Real64 OverallHeatTransCoef; // Overall Heat Transfer Coefficient of Earth Tube
-    Real64 AverPipeAirVel;       // Average Pipe Air Velocity (m/s)
-    Real64 AirMassFlowRate;      // Actual Mass Flow Rate of Air inside Pipe
     Real64 AirSpecHeat;          // Specific Heat of Air
     Real64 AirDensity;           // Density of Air
-    Real64 EVF;
 
     int numEarthTubes = (int)state.dataEarthTube->EarthTubeSys.size();
     Real64 outTdb = state.dataEnvrn->OutDryBulbTemp;
@@ -883,24 +883,23 @@ void CalcEarthTube(EnergyPlusData &state)
 
         AirDensity = Psychrometrics::PsyRhoAirFnPbTdbW(state, state.dataEnvrn->OutBaroPress, outTdb, state.dataEnvrn->OutHumRat);
         AirSpecHeat = Psychrometrics::PsyCpAirFnW(state.dataEnvrn->OutHumRat);
-        if (tempShutDown) {
-            EVF = 0.0;
-        } else {
-            EVF = thisEarthTube.DesignLevel * thisEarthTube.availSched->getCurrentVal();
+        // Use the same modified flow for the zone balance, fan and pipe heat transfer.
+        Real64 volumeFlowRate = 0.0;
+        if (!tempShutDown) {
+            Real64 const windSpeed = state.dataEnvrn->WindSpeed;
+            Real64 const flowModifier = thisEarthTube.ConstantTermCoef + std::abs(outTdb - thisZoneHB.MAT) * thisEarthTube.TemperatureTermCoef +
+                                        windSpeed * (thisEarthTube.VelocityTermCoef + windSpeed * thisEarthTube.VelocitySQTermCoef);
+            volumeFlowRate = thisEarthTube.DesignLevel * std::max(0.0, thisEarthTube.availSched->getCurrentVal()) * std::max(0.0, flowModifier);
         }
-        thisZoneHB.MCPE =
-            EVF * AirDensity * AirSpecHeat *
-            (thisEarthTube.ConstantTermCoef +
-             std::abs(outTdb - state.dataZoneTempPredictorCorrector->zoneHeatBalance(NZ).MAT) * thisEarthTube.TemperatureTermCoef +
-             state.dataEnvrn->WindSpeed * (thisEarthTube.VelocityTermCoef + state.dataEnvrn->WindSpeed * thisEarthTube.VelocitySQTermCoef));
 
-        thisZoneHB.EAMFL = thisZoneHB.MCPE / AirSpecHeat;
+        Real64 const AirMassFlowRate = volumeFlowRate * AirDensity;
+        thisZoneHB.EAMFL = AirMassFlowRate;
+        thisZoneHB.MCPE = AirMassFlowRate * AirSpecHeat;
         if (thisEarthTube.FanEfficiency > 0.0) {
-            thisEarthTube.FanPower = thisZoneHB.EAMFL * thisEarthTube.FanPressure / (thisEarthTube.FanEfficiency * AirDensity);
+            thisEarthTube.FanPower = volumeFlowRate * thisEarthTube.FanPressure / thisEarthTube.FanEfficiency;
         }
 
-        AverPipeAirVel = EVF / Constant::Pi / pow_2(thisEarthTube.r1);
-        AirMassFlowRate = EVF * AirDensity;
+        Real64 const AverPipeAirVel = volumeFlowRate / Constant::Pi / pow_2(thisEarthTube.r1);
 
         if (thisEarthTube.ModelType == EarthTubeModelType::Basic) {
             // Calculation of Ground Temperature at Depth z at time t for Basic model
