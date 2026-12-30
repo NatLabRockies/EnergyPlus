@@ -13,7 +13,6 @@ This will eventually become a more structured file, but currently it is not clea
     * Multi-speed Discrete speed control: reports the overall runtime across all speeds, limited to 1.0. The existing "Fan Runtime Fraction Speed N" outputs are unchanged.
     * Single-speed Discrete speed control: unchanged, except the value is now limited to 1.0.
 * Known limitations for Continuous speed control. These parents don't yet pass the fan's on-time, so the output is incomplete for them until follow-up pull requests land:
-    * Unit heater, unit ventilator, window air conditioner (cycling fan), fan coil unit (cycling fan), zone evaporative cooler unit (on/off control), and desiccant dehumidifier regeneration fan with an outdoor-air inlet: report 1.0 while running instead of the cycling fraction.
     * VRF terminal unit (system curve model), cycling: reports 1.0 while running instead of the part-load ratio.
     * VRF terminal unit (fluid temperature control model), cycling draw-through fan: reports the coil part-load fraction instead of a runtime.
     * Heat pump water heater: reports 1.0 while running instead of the part-load ratio that sets evaporator airflow.
