@@ -3015,8 +3015,8 @@ TEST_F(EnergyPlusFixture, ScheduleYearRules_SpecificDates)
         "  Yes,                        !- Apply Thursday",
         "  Yes,                        !- Apply Friday",
         "  Yes,                        !- Apply Saturday",
-        "  1,                          !- Start Month",
-        "  1,                          !- Start Day",
+        "   ,                          !- Default start Month",
+        "   ,                          !- Default start Day",
         "  12,                         !- End Month",
         "  31;                         !- End Day",
         " ",
@@ -3487,6 +3487,20 @@ TEST_F(EnergyPlusFixture, ScheduleYearRules_InvalidSpecialDayScheduleFailsCleanl
     state->dataGlobal->TimeStepsInHour = 4;
     state->dataGlobal->MinutesInTimeStep = 15;
     ASSERT_THROW(state->init_state(*state), EnergyPlus::FatalError);
+}
+
+TEST_F(EnergyPlusFixture, ScheduleYearRules_BlankStartMonthInSecondRangeIsRejected)
+{
+    ASSERT_TRUE(process_idf(delimited_string({
+        "ScheduleTypeLimits, Fractional, 0, 1, Continuous;",
+        "Schedule:Day:Interval, Day, Fractional, No, 24:00, 1;",
+        "Schedule:Year:Rules, Year, Fractional, Day;",
+        "Schedule:Week:Rule, Rule, Year, 0, Day, Yes, Yes, Yes, Yes, Yes, Yes, Yes, 1, 1, 1, 2, , 1, 2, 2;",
+    })));
+    state->dataGlobal->TimeStepsInHour = 4;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    EXPECT_THROW(state->init_state(*state), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Start Month 2"));
 }
 
 TEST_F(EnergyPlusFixture, ScheduleYearRules_InvalidCalendarDateIsRejected)
