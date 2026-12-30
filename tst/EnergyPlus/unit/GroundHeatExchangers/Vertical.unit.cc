@@ -52,6 +52,7 @@
 #include <EnergyPlus/GroundHeatExchangers/ResponseFactors.hh>
 #include <EnergyPlus/GroundHeatExchangers/State.hh>
 #include <EnergyPlus/GroundHeatExchangers/Vertical.hh>
+#include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/Plant/PlantManager.hh>
 
 using namespace EnergyPlus;
@@ -91,6 +92,48 @@ TEST_F(EnergyPlusFixture, GroundHeatExchangerTest_System_GetGFunc)
     thisGLHE.myRespFactors->gRefRatio = 2.0;
     thisGFunc = thisGLHE.getGFunc(time);
     EXPECT_NEAR(2.5 + 0.6931, thisGFunc, 0.0001);
+}
+
+TEST_F(EnergyPlusFixture, GroundHeatExchangerTest_System_FullDesignUsesSizedBoreholes)
+{
+    auto const input = std::make_shared<GLHEVertSingle>();
+    input->props = std::make_shared<GLHEVertProps>();
+    input->props->bhLength = 100.0;
+    input->props->bhDiameter = 0.12;
+
+    GLHEVert ghe;
+    ghe.name = "DESIGNED GHE";
+    ghe.gFuncCalcMethod = GFuncCalcMethod::FullDesign;
+    ghe.myRespFactors = BuildAndGetResponseFactorsObjectFromSingleBHs(*state, {input});
+    ghe.bhRadius = input->props->bhDiameter / 2.0;
+    ghe.soil.diffusivity = 1.0e-6;
+    ghe.sizingData.numBoreholes = 200; // Maximum allowed by the sizing object
+    ghe.designFlow = 0.001;
+
+    nlohmann::json const response = {{"log_time", {-8.0, -6.0}}, {"g_values", {1.0, 3.0}}};
+    ghe.applyBoreholeFieldDesign(*state, 101.5, {0.0, 10.0}, {0.0, 5.0}, response);
+
+    auto const &rf = *ghe.myRespFactors;
+    EXPECT_EQ(2u, rf.numBoreholes);
+    ASSERT_EQ(2u, rf.myBorholes.size());
+    EXPECT_DOUBLE_EQ(10.0, rf.myBorholes[1]->xLoc);
+    EXPECT_DOUBLE_EQ(5.0, rf.myBorholes[1]->yLoc);
+    EXPECT_DOUBLE_EQ(101.5, rf.myBorholes[0]->props->bhLength);
+    EXPECT_DOUBLE_EQ(100.0, input->props->bhLength);
+    EXPECT_DOUBLE_EQ(101.5, ghe.bhLength);
+    EXPECT_DOUBLE_EQ(203.0, ghe.totalTubeLength);
+    EXPECT_DOUBLE_EQ(ghe.bhRadius / ghe.bhLength, rf.gRefRatio);
+    EXPECT_TRUE(ghe.fullDesignCompleted);
+    EXPECT_TRUE(ghe.gFunctionsExist);
+    EXPECT_DOUBLE_EQ(2.0, ghe.getGFunc(std::exp(-7.0)));
+    ASSERT_EQ(2u, rf.time.size());
+    EXPECT_DOUBLE_EQ(std::exp(-8.0) * (101.5 * 101.5 / (9 * ghe.soil.diffusivity)), rf.time[0]);
+
+    auto const &orp = *state->dataOutRptPredefined;
+    EXPECT_EQ("2.00", OutputReportPredefined::RetrievePreDefTableEntry(*state, orp.pdchGLHENumHolesTrenches, ghe.name));
+    EXPECT_EQ("101.50", OutputReportPredefined::RetrievePreDefTableEntry(*state, orp.pdchGLHEbhLeng, ghe.name));
+    EXPECT_EQ("203.00", OutputReportPredefined::RetrievePreDefTableEntry(*state, orp.pdchGLHETubeLength, ghe.name));
+    EXPECT_EQ("0.001000", OutputReportPredefined::RetrievePreDefTableEntry(*state, orp.pdchGLHEVolFlow, ghe.name));
 }
 
 TEST_F(EnergyPlusFixture, GHE_InterpTest2)

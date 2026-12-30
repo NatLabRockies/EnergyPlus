@@ -103,7 +103,6 @@ namespace GroundHeatExchangers {
                       bool FirstHVACIteration,
                       Real64 &CurLoad,
                       bool RunFlag) override;
-        bool fullDesignLoadAccrualStarted = false; // for gFuncCalcMethod = GFuncCalcMethod::FullDesign runs, this is false until we start hvac sizing
         bool fullDesignCompleted = false; // for gFuncCalcMethod = GFuncCalcMethod::FullDesign runs, this is false until the GHEDesigner run is done
 
         static std::vector<Real64> distances(MyCartesian const &point_i, MyCartesian const &point_j);
@@ -126,7 +125,12 @@ namespace GroundHeatExchangers {
 
         static fs::path runGHEDesigner(EnergyPlusData &state, nlohmann::json const &inputs);
 
-        void performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData &state, std::vector<Real64> const &hourlyLoads) const;
+        void performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData &state, std::vector<Real64> const &hourlyLoads);
+
+        void applyBoreholeFieldDesign(
+            EnergyPlusData &state, Real64 length, std::vector<Real64> const &x, std::vector<Real64> const &y, nlohmann::json const &gFunctions);
+
+        void finalizeBoreholeField(EnergyPlusData &state);
 
         void calcUniformBHWallTempGFunctionsWithGHEDesigner(EnergyPlusData &state) const;
 
