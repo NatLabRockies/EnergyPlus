@@ -1174,6 +1174,10 @@ namespace RoomAir {
         }
 
         if (SysOutputProvided > 0.0) {
+            // SysOutputProvided is the total dehumidifier output (i.e., for all zones represented by the zone multipliers),
+            // while SysDepZoneLoadsLagged is applied to a single zone's air heat balance, so divide by the zone multipliers.
+            auto const &thisZone = state.dataHeatBal->Zone(zoneNum);
+            SysOutputProvided /= (thisZone.Multiplier * thisZone.ListMultiplier);
             for (auto &afnNode : afnZoneInfo.Node) {
                 for (auto const &afnHVAC : afnNode.HVAC) {
                     if (afnHVAC.zoneEquipType == DataZoneEquipment::ZoneEquipType::DehumidifierDX) {

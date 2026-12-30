@@ -3895,7 +3895,10 @@ void SimZoneEquipment(EnergyPlusData &state, bool const FirstHVACIteration, bool
                                                       LatOutputProvided,
                                                       zoneEquipList.EquipIndex(EquipPtr));
 
-                thisZoneHB.SysDepZoneLoads += SysOutputProvided;
+                // SysOutputProvided is the total dehumidifier output (i.e., for all zones represented by the zone multipliers),
+                // while SysDepZoneLoads is applied to a single zone's air heat balance, so divide by the zone multipliers.
+                auto const &thisZone = state.dataHeatBal->Zone(ControlledZoneNum);
+                thisZoneHB.SysDepZoneLoads += SysOutputProvided / (thisZone.Multiplier * thisZone.ListMultiplier);
 
                 SysOutputProvided = 0.0; // Reset to 0.0 since this equipment is controlled based on zone humidity level (not
                                          // temperature) SysOutputProvided amount was already sent above to
