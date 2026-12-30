@@ -480,7 +480,8 @@ namespace EIRPlantLoopHeatPumps {
         OperatingModeControlMethod operatingModeControlMethod = OperatingModeControlMethod::Load;
         OperatingModeControlOptionMultipleUnit operatingModeControlOptionMultipleUnit = OperatingModeControlOptionMultipleUnit::SingleMode;
         std::string operationModeControlScheName;
-        Sched::Schedule *operationModeControlSche = nullptr; // availability schedule
+        Sched::Schedule *operationModeControlSche = nullptr;
+        Sched::Schedule *availSched = nullptr; // Availability of this mode. A blank field means always available.
         int heatPumpMultiplier = 1;
         Real64 CrankcaseHeaterCapacity = 0.0;      // total crankcase heater capacity [W]
         Real64 MaxOATCrankcaseHeater = 10.0;       // maximum OAT for crankcase heater operation [C]
@@ -541,6 +542,10 @@ namespace EIRPlantLoopHeatPumps {
         void oneTimeInit(EnergyPlusData &state) override;
         void calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 availableCapacity, Real64 currentLoad);
         void calcPowerUsage(EnergyPlusData &state, Real64 availableCapacityBeforeMultiplier);
+        bool isAvailable() const
+        {
+            return this->availSched == nullptr || this->availSched->getCurrentVal() != 0.0;
+        }
         void calcOpMode(EnergyPlusData &state, Real64 currentLoad, OperatingModeControlOptionMultipleUnit modeCalcMethod);
         void reportEquipmentSummary(EnergyPlusData &state) override;
         void report(EnergyPlusData &state) override;
