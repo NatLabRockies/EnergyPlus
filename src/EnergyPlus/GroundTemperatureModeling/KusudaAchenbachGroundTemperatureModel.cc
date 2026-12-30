@@ -221,7 +221,7 @@ namespace GroundTemp {
         simTimeInSeconds = _seconds;
 
         if (simTimeInSeconds > secondsInYear) {
-            simTimeInSeconds = remainder(simTimeInSeconds, secondsInYear);
+            simTimeInSeconds = std::fmod(simTimeInSeconds, secondsInYear);
         }
 
         // Get and return ground temperature
@@ -248,7 +248,7 @@ namespace GroundTemp {
         simTimeInSeconds = aveSecondsInMonth * (_month - 1 + 0.5);
 
         if (simTimeInSeconds > secondsPerYear) {
-            simTimeInSeconds = remainder(simTimeInSeconds, secondsPerYear);
+            simTimeInSeconds = std::fmod(simTimeInSeconds, secondsPerYear);
         }
 
         // Get and return ground temperature

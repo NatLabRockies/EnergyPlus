@@ -203,7 +203,7 @@ namespace GroundTemp {
         simTimeInDays = seconds / Constant::rSecsInDay;
 
         if (simTimeInDays > state.dataWeather->NumDaysInYear) {
-            simTimeInDays = remainder(simTimeInDays, state.dataWeather->NumDaysInYear);
+            simTimeInDays = std::fmod(simTimeInDays, state.dataWeather->NumDaysInYear);
         }
 
         return getGroundTemp(state);
