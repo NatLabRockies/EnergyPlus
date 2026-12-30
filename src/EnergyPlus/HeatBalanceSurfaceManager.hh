@@ -137,6 +137,16 @@ namespace HeatBalanceSurfaceManager {
 
     void UpdateFinalSurfaceHeatBalance(EnergyPlusData &state);
 
+    // Surface Air Coupling = Simultaneous: eligibility and effective zeroth CTF term of an inside surface.
+    bool surfaceAirSimulEligible(EnergyPlusData &state, int SurfNum, Real64 &effCTFInside0);
+
+    // Surface Air Coupling = Simultaneous: per radiant enclosure, solve the linearized inside-face system for the
+    // sensitivities dTsi/dTair of eligible surfaces (stored in SurfAirSimulSens).
+    void SolveSurfaceAirSystem(EnergyPlusData &state);
+
+    // Surface Air Coupling = Simultaneous: move eligible surfaces to the end-of-step zone air temperature.
+    void UpdateSimultaneousSurfaceAirCoupling(EnergyPlusData &state);
+
     void UpdateThermalHistories(EnergyPlusData &state);
 
     void CalculateZoneMRT(EnergyPlusData &state,

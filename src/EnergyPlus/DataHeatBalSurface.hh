@@ -96,6 +96,7 @@ struct HeatBalSurfData : BaseGlobalStruct
     // This group of arrays (soon to be vectors) added to facilitate vectorizable loops in CalcHeatBalanceInsideSurf2CTFOnly
     Array1D<Real64> SurfCTFCross0;       // Construct.CTFCross(0)
     Array1D<Real64> SurfCTFInside0;      // Construct.CTFInside(0)
+    Array1D<Real64> SurfAirSimulSens;    // dTsi/dTair from the simultaneous surface-air solve (0 = lagged coupling)
     Array1D<Real64> SurfCTFSourceIn0;    // Construct.CTFSourceIn(0)
     Array1D<Real64> SurfTempOutHist;     // TH(1,1,SurfNum)
     Array1D<Real64> SurfQSourceSinkHist; // SurfQsrcHist(SurfNum, 1)
