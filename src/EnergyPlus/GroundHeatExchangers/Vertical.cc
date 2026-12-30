@@ -349,7 +349,6 @@ GLHEVert::GLHEVert(EnergyPlusData &state, std::string const &objName, nlohmann::
 
     this->bhDiameter = this->myRespFactors->props->bhDiameter;
     this->bhRadius = this->bhDiameter / 2.0;
-    this->bhLength = this->myRespFactors->props->bhLength;
     this->bhUTubeDist = this->myRespFactors->props->bhUTubeDist;
 
     // pull pipe and grout data up from response factor struct for simplicity
@@ -364,13 +363,8 @@ GLHEVert::GLHEVert(EnergyPlusData &state, std::string const &objName, nlohmann::
     this->grout.k = this->myRespFactors->props->grout.k;
     this->grout.rhoCp = this->myRespFactors->props->grout.rhoCp;
 
-    this->myRespFactors->gRefRatio = this->bhRadius / this->bhLength;
-
     // Number of simulation years from RunPeriod
     this->myRespFactors->maxSimYears = state.dataEnvrn->MaxNumberSimYears;
-
-    // total tube length
-    this->totalTubeLength = this->myRespFactors->numBoreholes * this->myRespFactors->props->bhLength;
 
     // ground thermal diffusivity
     this->soil.diffusivity = this->soil.k / this->soil.rhoCp;
@@ -400,6 +394,18 @@ GLHEVert::GLHEVert(EnergyPlusData &state, std::string const &objName, nlohmann::
     // Initialize ground temperature model and get pointer reference
     this->groundTempModel =
         GroundTemp::GetGroundTempModelAndInit(state, modelType, Util::makeUPPER(j["undisturbed_ground_temperature_model_name"].get<std::string>()));
+
+    // FullDesign starts with a single template borehole. Report the field only once its dimensions are known.
+    if (this->gFuncCalcMethod != GFuncCalcMethod::FullDesign) {
+        this->finalizeBoreholeField(state);
+    }
+}
+
+void GLHEVert::finalizeBoreholeField(EnergyPlusData &state)
+{
+    this->bhLength = this->myRespFactors->props->bhLength;
+    this->totalTubeLength = this->myRespFactors->numBoreholes * this->bhLength;
+    this->myRespFactors->gRefRatio = this->bhRadius / this->bhLength;
 
     OutputReportPredefined::PreDefTableEntry(state,
                                              state.dataOutRptPredefined->pdchGLHEType,
@@ -431,60 +437,41 @@ void GLHEVert::simulate(EnergyPlusData &state,
         return;
     }
 
-    if (this->gFuncCalcMethod == GFuncCalcMethod::FullDesign) {
-        // we need to do some special things for the full design mode
-        this->outletTemp = this->tempGround;
-        this->inletTemp = state.dataLoopNodes->Node(this->inletNodeNum).Temp;
-        if (this->fullDesignCompleted) {
-            // nothing here
-        } else if (!state.dataGlobal->WarmupFlag) {
-            if (this->fullDesignLoadAccrualStarted) {
-                // if load accrual is already started, continue to accrue until hvac sizing is done
-                if (state.dataGlobal->DoingHVACSizingSimulations) {
-                    Real64 const cpFluid =
-                        state.dataPlnt->PlantLoop(this->plantLoc.loopNum).glycol->getSpecificHeat(state, this->inletTemp, "GLHEVert::simulate");
-                    Real64 const q = this->massFlowRate * cpFluid * (this->outletTemp - this->inletTemp);
-                    Real64 const timeStamp = (state.dataGlobal->DayOfSim - 1) * 24 + state.dataGlobal->CurrentTime;
-                    this->loadsDuringSizingForDesign[timeStamp] = q;
-                } else {
-                    this->fullDesignCompleted = true;
-                    if (this->loadsDuringSizingForDesign.size() % 8760 != 0) {
-                        ShowFatalError(state, "Bad number of load values found when trying to accumulate ghe loads for design");
-                    }
-                    std::vector<Real64> timeStepValues;
-                    timeStepValues.reserve(this->loadsDuringSizingForDesign.size());
-                    for (auto const &kv : this->loadsDuringSizingForDesign) {
-                        timeStepValues.push_back(kv.second);
-                    }
-                    std::vector<Real64> hourlyValues;
-                    hourlyValues.reserve(8760);
-                    unsigned int const numPerHour = timeStepValues.size() / 8760;
-                    for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(timeStepValues.size()); i += numPerHour) {
-                        const Real64 sum = std::accumulate(timeStepValues.begin() + i, timeStepValues.begin() + i + numPerHour, 0.0);
-                        hourlyValues.push_back(sum / static_cast<double>(numPerHour));
-                    }
-                    this->performBoreholeFieldDesignAndSizingWithGHEDesigner(state, hourlyValues);
-                }
-            } else {
-                // if load accrual is not started yet, just do nothing until the hvac sizing simulation has begun
-                if (state.dataGlobal->DoingHVACSizingSimulations) {
-                    this->fullDesignLoadAccrualStarted = true;
-                    Real64 const cpFluid =
-                        state.dataPlnt->PlantLoop(this->plantLoc.loopNum).glycol->getSpecificHeat(state, this->inletTemp, "GLHEVert::simulate");
-                    Real64 const q = this->massFlowRate * cpFluid * (this->outletTemp - this->inletTemp);
-                    Real64 const timeStamp = (state.dataGlobal->DayOfSim - 1) * 24 + state.dataGlobal->CurrentTime;
-                    this->loadsDuringSizingForDesign[timeStamp] = q;
-                } else {
-                    // nothing
-                }
+    if (this->gFuncCalcMethod == GFuncCalcMethod::FullDesign && !this->fullDesignCompleted) {
+        if (state.dataGlobal->DoingHVACSizingSimulations || this->loadsDuringSizingForDesign.empty()) {
+            // Until sizing is complete, use the undisturbed ground temperature to collect the design loads.
+            this->outletTemp = this->tempGround;
+            this->inletTemp = state.dataLoopNodes->Node(this->inletNodeNum).Temp;
+            if (state.dataGlobal->DoingHVACSizingSimulations && !state.dataGlobal->WarmupFlag) {
+                Real64 const cpFluid =
+                    state.dataPlnt->PlantLoop(this->plantLoc.loopNum).glycol->getSpecificHeat(state, this->inletTemp, "GLHEVert::simulate");
+                Real64 const timeStamp = (state.dataGlobal->DayOfSim - 1) * 24 + state.dataGlobal->CurrentTime;
+                this->loadsDuringSizingForDesign[timeStamp] = this->massFlowRate * cpFluid * (this->outletTemp - this->inletTemp);
             }
+            this->updateGHX(state);
+            return;
         }
-        if (this->fullDesignCompleted) {
-            this->calcGroundHeatExchanger(state);
+
+        // Use the designed field from the first warmup timestep after HVAC sizing.
+        if (this->loadsDuringSizingForDesign.size() % 8760 != 0) {
+            ShowFatalError(state, "Bad number of load values found when trying to accumulate ghe loads for design");
         }
-    } else {
-        this->calcGroundHeatExchanger(state);
+        std::vector<Real64> hourlyValues;
+        hourlyValues.reserve(8760);
+        std::size_t const numPerHour = this->loadsDuringSizingForDesign.size() / 8760;
+        auto load = this->loadsDuringSizingForDesign.begin();
+        while (load != this->loadsDuringSizingForDesign.end()) {
+            Real64 sum = 0.0;
+            for (std::size_t i = 0; i < numPerHour; ++i, ++load) {
+                sum += load->second;
+            }
+            hourlyValues.push_back(sum / static_cast<Real64>(numPerHour));
+        }
+        this->performBoreholeFieldDesignAndSizingWithGHEDesigner(state, hourlyValues);
+        this->loadsDuringSizingForDesign.clear();
     }
+
+    this->calcGroundHeatExchanger(state);
     this->updateGHX(state);
 }
 
@@ -661,7 +648,7 @@ void GLHEVert::calcLongTimestepGFunctions(EnergyPlusData &state) const
         this->calcUniformBHWallTempGFunctionsWithGHEDesigner(state);
         break;
     case GFuncCalcMethod::FullDesign:
-        // this->performBoreholeFieldDesignAndSizingWithGHEDesigner(state);
+        // GHEDesigner supplies the complete response curve after sizing.
         break;
     default:
         assert(false);
@@ -753,7 +740,7 @@ fs::path GLHEVert::runGHEDesigner(EnergyPlusData &state, nlohmann::json const &i
     return ghe_designer_output_directory;
 }
 
-void GLHEVert::performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData &state, std::vector<Real64> const &hourlyLoads) const
+void GLHEVert::performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData &state, std::vector<Real64> const &hourlyLoads)
 {
     nlohmann::json gheDesignerInputs = this->getCommonGHEDesignerInputs(state);
 
@@ -818,13 +805,15 @@ void GLHEVert::performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData
         ShowFatalError(state, "Although GHEDesigner appeared successful, the output borefield file was not found, aborting ");
     }
 
-    // so it seems on the design run, you only get the long time step g-function, not the full STS + LTS
-    // may be silly, but for now I'm actually going to run ghedesigner again, taking the sized system this time
+    // The design run returns the field layout. Run GHEDesigner again for its combined short- and long-time response.
     Real64 found_length = 0.0;
+    int numBoreholes = 0;
     std::ifstream file(output_json_file);
     try {
-        nlohmann::json data = nlohmann::json::parse(file);
-        found_length = data["ghe_system"]["active_borehole_length"]["value"];
+        auto const data = nlohmann::json::parse(file);
+        auto const &gheSystem = data.at("ghe_system");
+        found_length = gheSystem.at("active_borehole_length").at("value");
+        numBoreholes = gheSystem.at("number_of_boreholes");
     } catch (const nlohmann::json::exception &) {
         ShowFatalError(state, "GHEDesigner completed, and output file found, but could not parse JSON");
     }
@@ -873,6 +862,14 @@ void GLHEVert::performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData
         x.emplace_back(x1);
         y.emplace_back(y1);
     }
+    if (found_length <= 0.0 || numBoreholes <= 0 || x.size() != static_cast<std::size_t>(numBoreholes)) {
+        ShowFatalError(state,
+                       std::format("GroundHeatExchanger:System \"{}\": invalid GHEDesigner field with {} boreholes, {} locations and length {} m.",
+                                   this->name,
+                                   numBoreholes,
+                                   x.size(),
+                                   found_length));
+    }
     nlohmann::json preDesigned = {{"arrangement", "MANUAL"}, {"H", found_length}, {"x", x}, {"y", y}};
     ghe1["pre_designed"] = preDesigned;
     ghe1.erase("geometric_constraints");
@@ -887,22 +884,49 @@ void GLHEVert::performBoreholeFieldDesignAndSizingWithGHEDesigner(EnergyPlusData
 
     std::ifstream file3(output_json_file2);
     try {
-        nlohmann::json data = nlohmann::json::parse(file3);
-        std::vector<double> t = data["log_time"];
-        std::vector<double> g = data["g_values"];
-        this->myRespFactors->time = t;
-        this->myRespFactors->LNTTS = t;
-        this->myRespFactors->GFNC = g;
+        this->applyBoreholeFieldDesign(state, found_length, x, y, nlohmann::json::parse(file3));
     } catch (const nlohmann::json::exception &) {
         ShowFatalError(state, "GHEDesigner completed, and output file found, but could not parse JSON");
     }
 
-    // TODO: Make sure x and y are the same size, although I doubt they ever won't be.
     std::ostringstream oss;
     for (std::size_t i = 0; i < x.size(); ++i) {
         oss << " (" << x[i] << " " << y[i] << ")";
     }
     BaseSizer::reportSizerStrOutput(state, "GroundHeatExchanger:System", this->name, "Borehole Field Locations (x1 y1) (x2 y2) ...", oss.str());
+}
+
+void GLHEVert::applyBoreholeFieldDesign(
+    EnergyPlusData &state, Real64 const length, std::vector<Real64> const &x, std::vector<Real64> const &y, nlohmann::json const &gFunctions)
+{
+    assert(length > 0.0 && !x.empty() && x.size() == y.size());
+    auto &rf = *this->myRespFactors;
+    rf.LNTTS = gFunctions.at("log_time").get<std::vector<Real64>>();
+    rf.GFNC = gFunctions.at("g_values").get<std::vector<Real64>>();
+    if (rf.LNTTS.size() < 2 || rf.LNTTS.size() != rf.GFNC.size()) {
+        ShowFatalError(state, std::format("GroundHeatExchanger:System \"{}\": invalid g-function data from GHEDesigner.", this->name));
+    }
+
+    // The response factors own a copy of the template properties. Leave the input Vertical:Single unchanged.
+    rf.props->bhLength = length;
+    rf.myBorholes.clear();
+    rf.myBorholes.reserve(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        auto &bh = rf.myBorholes.emplace_back(std::make_shared<GLHEVertSingle>());
+        bh->props = rf.props;
+        bh->xLoc = x[i];
+        bh->yLoc = y[i];
+    }
+    rf.numBoreholes = static_cast<unsigned int>(rf.myBorholes.size());
+    this->finalizeBoreholeField(state);
+
+    Real64 const t_s = pow_2(this->bhLength) / (9.0 * this->soil.diffusivity);
+    rf.time.resize(rf.LNTTS.size());
+    std::transform(rf.LNTTS.begin(), rf.LNTTS.end(), rf.time.begin(), [t_s](Real64 t) { return std::exp(t) * t_s; });
+
+    // Prevent the first simulation step from replacing the sized field's response with a new set of g-functions.
+    this->gFunctionsExist = true;
+    this->fullDesignCompleted = true;
 }
 
 void GLHEVert::calcUniformBHWallTempGFunctionsWithGHEDesigner(EnergyPlusData &state) const
