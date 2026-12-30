@@ -16802,11 +16802,6 @@ void ComputePeakDifference(CompLoadTablesType &compLoad)
 }
 
 // apply unit conversions to the load components summary tables
-void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLoadTotal)
-{
-    LoadSummaryUnitConversion(state, compLoadTotal, state.dataOutRptTab->unitsStyle_Tabular);
-}
-
 void LoadSummaryUnitConversion(EnergyPlusData &state, CompLoadTablesType &compLoadTotal, UnitsStyle unitsStyle)
 {
     if (unitsStyle != UnitsStyle::InchPound && unitsStyle != UnitsStyle::InchPoundExceptElectricity) {

@@ -4655,7 +4655,7 @@ TEST_F(EnergyPlusFixture, OutputReportTabularTest_LoadSummaryUnitConversion_test
     Real64 airFlowConversion = getSpecificUnitMultiplier(*state, "m3/s", "ft3/min");
     int tempConvIndx = getSpecificUnitIndex(*state, "C", "F");
 
-    LoadSummaryUnitConversion(*state, compLoad);
+    LoadSummaryUnitConversion(*state, compLoad, state->dataOutRptTab->unitsStyle_Tabular);
 
     EXPECT_EQ(3. * powerConversion, compLoad.cells(LoadCompCol::SensInst, LoadCompRow::Lights));
     EXPECT_EQ(10. * powerConversion, compLoad.cells(LoadCompCol::Latent, LoadCompRow::Lights));
@@ -7035,7 +7035,7 @@ TEST_F(SQLiteFixture, WriteSourceEnergyEndUseSummary_DualUnits)
     }
 }
 
-TEST_F(EnergyPlusFixture, ORT_LoadSummaryUnitConversion_OverLoad_DualUnits)
+TEST_F(EnergyPlusFixture, ORT_LoadSummaryUnitConversion_DualUnits)
 {
     CompLoadTablesType compLoad;
     compLoad.cells.allocate(LoadCompCol::PerArea, LoadCompRow::GrdTot);
@@ -7061,7 +7061,6 @@ TEST_F(EnergyPlusFixture, ORT_LoadSummaryUnitConversion_OverLoad_DualUnits)
     Real64 airFlowConversion = getSpecificUnitMultiplier(*state, "m3/s", "ft3/min");
     int tempConvIndx = getSpecificUnitIndex(*state, "C", "F");
 
-    // LoadSummaryUnitConversion(*state, compLoad);
     LoadSummaryUnitConversion(*state, compLoad, state->dataOutRptTab->unitsStyle_SQLite);
 
     EXPECT_EQ(3. * powerConversion, compLoad.cells(LoadCompCol::SensInst, LoadCompRow::Lights));
