@@ -91,7 +91,7 @@ namespace SwimmingPool {
         Real64 CurCoverConvFac;                            // Current pool cover convective factor
         Real64 CurCoverSWRadFac;                           // Current pool cover short-wavelength radiation factor
         Real64 CurCoverLWRadFac;                           // Current pool cover long-wavelength radiation factor
-        Real64 RadConvertToConvect;                        // LW and SW radiation converted to convective gain by pool cover in W/m2
+        Real64 RadConvertToConvect;                        // LW and SW radiation converted to convective gain by pool cover [W]
         Real64 MiscPowerFactor;                            // Pool miscellaneous power equipment consumption coefficient in W/(kg/s)
         Sched::Schedule *setPtTempSched = nullptr;         // Schedule for water setpoint temperature
         Real64 CurSetPtTemp;                               // Current water setpoint temperature
