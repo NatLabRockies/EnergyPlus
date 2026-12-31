@@ -1030,6 +1030,61 @@ TEST_F(WaterCoilsTest, CoilCoolingWaterDetailedSizing)
     EXPECT_DOUBLE_EQ(DesWaterFlowRate, waterCoil1.MaxWaterVolFlowRate);
 }
 
+TEST_F(WaterCoilsTest, DetailedCoolingCoilOnOffUnitaryAirflow)
+{
+    // #8877: the detailed coil has no design air flow field. Exercise its input defaults.
+    ASSERT_TRUE(process_idf(delimited_string({
+        "Coil:Cooling:Water:DetailedGeometry,",
+        "  Detailed Cooling Coil, ,",
+        "  Autosize, Autosize, Autosize, Autosize, Autosize, Autosize, Autosize,",
+        "  , , , , , , , , Autosize,",
+        "  Water Inlet, Water Outlet, Air Inlet, Air Outlet, , 5.0;",
+    })));
+    state->init_state(*state);
+    state->dataWaterCoils->WaterCoil.deallocate();
+    state->dataWaterCoils->WaterCoilNumericFields.deallocate();
+    GetWaterCoilInput(*state);
+    auto &coil = state->dataWaterCoils->WaterCoil(1);
+
+    auto &loop = state->dataPlnt->PlantLoop(1);
+    loop.Name = "Condenser Loop";
+    loop.TypeOfLoop = DataPlant::LoopType::Condenser;
+    loop.FluidName = "WATER";
+    loop.glycol = Fluid::GetWater(*state);
+    auto &demand = loop.LoopSide(DataPlant::LoopSideLocation::Demand);
+    demand.TotalBranches = 1;
+    demand.Branch.allocate(1);
+    demand.Branch(1).TotalComponents = 1;
+    demand.Branch(1).Comp.allocate(1);
+    demand.Branch(1).Comp(1).NodeNumIn = coil.WaterInletNodeNum;
+    coil.WaterPlantLoc.loopNum = 1;
+    PlantUtilities::SetPlantLocationLinks(*state, coil.WaterPlantLoc);
+
+    auto &sizing = *state->dataSize;
+    sizing.NumPltSizInput = 1;
+    sizing.PlantSizData(1).PlantLoopName = loop.Name;
+    sizing.PlantSizData(1).LoopType = DataSizing::TypeOfPlantLoop::Condenser;
+    sizing.PlantSizData(1).ExitTemp = 9.5;
+    sizing.PlantSizData(1).DeltaT = 8.33;
+    sizing.SysSizingRunDone = true;
+    sizing.CurSysNum = 1;
+    sizing.SysSizInput(1).CoolCapControl = DataSizing::CapacityControl::OnOff;
+    sizing.FinalSysSizing(1).MixTempAtCoolPeak = 24.0;
+    sizing.FinalSysSizing(1).MixHumRatAtCoolPeak = 0.010;
+    sizing.FinalSysSizing(1).CoolSupTemp = 13.8;
+    sizing.FinalSysSizing(1).CoolSupHumRat = 0.008;
+    constexpr Real64 flow = 0.5;
+    sizing.UnitarySysEqSizing(1).CoolingAirFlow = true;
+    sizing.UnitarySysEqSizing(1).CoolingAirVolFlow = flow;
+    state->dataEnvrn->StdRhoAir = 1.2;
+
+    ASSERT_NO_THROW(SizeWaterCoil(*state, 1));
+
+    EXPECT_DOUBLE_EQ(flow, coil.DesAirVolFlowRate);
+    EXPECT_DOUBLE_EQ(flow * state->dataEnvrn->StdRhoAir, coil.InletAirMassFlowRate);
+    EXPECT_DOUBLE_EQ(0.44 * flow * state->dataEnvrn->StdRhoAir, coil.MinAirFlowArea);
+}
+
 TEST_F(WaterCoilsTest, CoilCoolingWaterDetailed_WarningMath)
 {
     state->init_state(*state);
