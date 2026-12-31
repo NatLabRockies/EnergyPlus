@@ -743,6 +743,8 @@ void GetRefrigerationInput(EnergyPlusData &state)
                 ErrorsFound = true;
             } else {
                 state.dataRefrigCase->RefrigPresentInZone(RefrigCase(CaseNum).ActualZoneNum) = true;
+                auto const &caseZone = state.dataHeatBal->Zone(RefrigCase(CaseNum).ActualZoneNum);
+                RefrigCase(CaseNum).ZoneMultiplier = caseZone.Multiplier * caseZone.ListMultiplier;
             }
 
             RefrigCase(CaseNum).ZoneNodeNum = DataZoneEquipment::GetSystemNodeNumberForZone(state, RefrigCase(CaseNum).ActualZoneNum);
@@ -2991,7 +2993,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on rack as used by this system (checking for unused or non-unique cases)
                     ++RefrigCase(caseID).NumSysAttach;
                     // determine total capacity on rack
-                    RefrigRack(RackNum).TotalRackLoad += RefrigCase(caseID).DesignRatedCap;
+                    RefrigRack(RackNum).TotalRackLoad += RefrigCase(caseID).DesignRatedCap * RefrigCase(caseID).ZoneMultiplier;
                 } // CaseIndex=1,NumCases
                 //     check that all refrigerated cases attached to a rack are to the same zone if heat rejection location is "Zone"
                 //     however, won't matter if walk-in specified
@@ -4156,7 +4158,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                         for (int i = 1; i <= NumCases; ++i) {
                             Secondary(SecondaryNum).CaseNum(i) = CaseAndWalkInList(CaseAndWalkInListNum).CaseItemNum(i);
                         }
-                        if (!allocated(Secondary(SecondaryNum).CoilNum)) {
+ {
                             Secondary(SecondaryNum).CoilNum.allocate(NumCoils);
                         }
                         for (int i = 1; i <= NumCoils; ++i) {
@@ -4199,7 +4201,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                         // mark all cases on Secondary as used by this Secondary - checking for unused or non-unique cases
                         int CaseNum = Secondary(SecondaryNum).CaseNum(caseIndex);
                         ++RefrigCase(CaseNum).NumSysAttach;
-                        NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).RatedRTF;
+                        NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).RatedRTF * RefrigCase(CaseNum).ZoneMultiplier;
                         Secondary(SecondaryNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                         if (caseIndex == 1) { // look for lowest case design evap T for Secondary
                             Secondary(SecondaryNum).TMinNeeded = RefrigCase(CaseNum).EvapTempDesign;
@@ -5294,7 +5296,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = System(RefrigSysNum).CaseNum(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCap += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).ZoneMultiplier;
                     System(RefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         System(RefrigSysNum).TEvapDesign = RefrigCase(CaseNum).EvapTempDesign;
@@ -6320,7 +6322,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = TransSystem(TransRefrigSysNum).CaseNumMT(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCapMT += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCapMT += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).ZoneMultiplier;
                     TransSystem(TransRefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         TransSystem(TransRefrigSysNum).TEvapDesignMT = RefrigCase(CaseNum).EvapTempDesign;
@@ -6455,7 +6457,7 @@ void GetRefrigerationInput(EnergyPlusData &state)
                     // mark all cases on system as used by this system - checking for unused or non-unique cases
                     int CaseNum = TransSystem(TransRefrigSysNum).CaseNumLT(caseIndex);
                     ++RefrigCase(CaseNum).NumSysAttach;
-                    NominalTotalCaseCapLT += RefrigCase(CaseNum).DesignRatedCap;
+                    NominalTotalCaseCapLT += RefrigCase(CaseNum).DesignRatedCap * RefrigCase(CaseNum).ZoneMultiplier;
                     TransSystem(TransRefrigSysNum).RefInventory += RefrigCase(CaseNum).DesignRefrigInventory;
                     if (caseIndex == 1) { // look for lowest case design evap T for system
                         TransSystem(TransRefrigSysNum).TEvapDesignLT = RefrigCase(CaseNum).EvapTempDesign;
@@ -7196,6 +7198,8 @@ void SetupReportInput(EnergyPlusData &state)
         for (int caseNum = 1; caseNum <= state.dataRefrigCase->NumSimulationCases; ++caseNum) {
             auto &thisCase = RefrigCase(caseNum);
             if (thisCase.NumSysAttach == 1) {
+                int const zoneMult = state.dataHeatBal->Zone(thisCase.ActualZoneNum).Multiplier;
+                int const zoneListMult = state.dataHeatBal->Zone(thisCase.ActualZoneNum).ListMultiplier;
                 SetupOutputVariable(state,
                                     "Refrigeration Case Evaporator Total Cooling Rate",
                                     Constant::Units::W,
@@ -7214,7 +7218,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "", // End-use sub category
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Evaporator Sensible Cooling Rate",
                                     Constant::Units::W,
@@ -7350,7 +7356,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
                 SetupOutputVariable(state,
                                     "Refrigeration Case Lighting Electricity Rate",
                                     Constant::Units::W,
@@ -7369,7 +7377,9 @@ void SetupReportInput(EnergyPlusData &state)
                                     OutputProcessor::Group::Building,
                                     OutputProcessor::EndUseCat::Refrigeration,
                                     "General",
-                                    thisCase.ZoneName);
+                                    thisCase.ZoneName,
+                                    zoneMult,
+                                    zoneListMult);
 
                 // Report defrost energy curve value only for cases having electric or hot-gas defrost with temperature termination
                 if (thisCase.defrostType == RefCaseDefrostType::ElectricTerm || thisCase.defrostType == RefCaseDefrostType::HotFluidTerm) {
@@ -7410,7 +7420,9 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        zoneMult,
+                                        zoneListMult);
                 }
 
                 // Report only for cases using electric defrost
@@ -7435,7 +7447,9 @@ void SetupReportInput(EnergyPlusData &state)
                                         OutputProcessor::Group::Building,
                                         OutputProcessor::EndUseCat::Refrigeration,
                                         "General",
-                                        thisCase.ZoneName);
+                                        thisCase.ZoneName,
+                                        zoneMult,
+                                        zoneListMult);
                 }
 
                 // register refrigeration case credits as internal gains
@@ -10604,7 +10618,7 @@ void RefrigRackData::CalcRackSystem(EnergyPlusData &state)
             RefrigCase(CaseID).CalculateCase(state);
 
             //   add evaporator load for all cases connected to rack
-            state.dataRefrigCase->TotalRackDeliveredCapacity += RefrigCase(CaseID).TotalCoolingLoad;
+            state.dataRefrigCase->TotalRackDeliveredCapacity += RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).ZoneMultiplier;
 
             //   sensible and latent case credits already calculated in "CalculateCase"
             //   Now need to calculate amount of condenser heat rejection that should be applied to zone
@@ -10613,14 +10627,15 @@ void RefrigRackData::CalcRackSystem(EnergyPlusData &state)
             //   rejection goes to that zone - that is, no heat rejection goes to the HVAC return air
             if (this->HeatRejectionLocation == HeatRejLocation::Zone) {
                 if (this->NumWalkIns == 0) {
-                    TotalHeatRejectedToZone += RefrigCase(CaseID).TotalCoolingLoad * (1.0 - state.dataRefrigCase->CaseRAFactor);
+                    TotalHeatRejectedToZone +=
+                        RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).ZoneMultiplier * (1.0 - state.dataRefrigCase->CaseRAFactor);
                     //  CaseRAFactor is a module variable calculated in CalculateCase
                     //   find zone number of first case on rack (all cases are in the same zone
                     //  if HeatRejectionLocation = LocationZone and no walk-ins)
                     HeatRejectZoneNum = RefrigCase(this->CaseNum(1)).ActualZoneNum;
                     HeatRejectZoneNodeNum = RefrigCase(this->CaseNum(1)).ZoneNodeNum;
                 } else { // have walk ins so no reduction in condenser heat rejection for caseRA factor
-                    TotalHeatRejectedToZone += RefrigCase(CaseID).TotalCoolingLoad;
+                    TotalHeatRejectedToZone += RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).ZoneMultiplier;
                 } // no walk ins
             }
         } // NumCases
@@ -11751,8 +11766,8 @@ void SimulateDetailedRefrigerationSystems(EnergyPlusData &state)
                         }
                     } // floating or constant evap temperature
                     // increment TotalCoolingLoad for Compressors/condenser on each system and defrost condenser credits for heat recovery
-                    thisSys.TotalCoolingLoad += thisCase.TotalCoolingLoad;
-                    thisSys.TotalCondDefrostCredit += thisCase.HotDefrostCondCredit;
+                    thisSys.TotalCoolingLoad += thisCase.TotalCoolingLoad * thisCase.ZoneMultiplier;
+                    thisSys.TotalCondDefrostCredit += thisCase.HotDefrostCondCredit * thisCase.ZoneMultiplier;
                 } // NumCases
             } // Num of cases > 0
 
@@ -12141,8 +12156,8 @@ void SimulateDetailedTransRefrigSystems(EnergyPlusData &state)
                 //  TEvapNeededMT is fixed at this design value.
                 thisSys.TEvapNeededMT = thisSys.TEvapDesignMT;
                 // increment TotalCoolingLoad for Compressors/gas cooler on each system and defrost gas cooler credits for heat recovery
-                thisSys.TotalCoolingLoadMT += RefrigCase(CaseID).TotalCoolingLoad;
-                thisSys.TotalCondDefrostCredit += RefrigCase(CaseID).HotDefrostCondCredit;
+                thisSys.TotalCoolingLoadMT += RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).ZoneMultiplier;
+                thisSys.TotalCondDefrostCredit += RefrigCase(CaseID).HotDefrostCondCredit * RefrigCase(CaseID).ZoneMultiplier;
             } // NumCasesMT
         } // Num of MT cases > 0
 
@@ -12154,8 +12169,8 @@ void SimulateDetailedTransRefrigSystems(EnergyPlusData &state)
                 //  TEvapNeededLT is fixed at this design value.
                 thisSys.TEvapNeededLT = thisSys.TEvapDesignLT;
                 // increment TotalCoolingLoad for Compressors/gas cooler on each system and defrost gas cooler credits for heat recovery
-                thisSys.TotalCoolingLoadLT += RefrigCase(CaseID).TotalCoolingLoad;
-                thisSys.TotalCondDefrostCredit += RefrigCase(CaseID).HotDefrostCondCredit;
+                thisSys.TotalCoolingLoadLT += RefrigCase(CaseID).TotalCoolingLoad * RefrigCase(CaseID).ZoneMultiplier;
+                thisSys.TotalCondDefrostCredit += RefrigCase(CaseID).HotDefrostCondCredit * RefrigCase(CaseID).ZoneMultiplier;
             } // NumCasesLT
         } // Num of LT cases > 0
 
@@ -15178,8 +15193,9 @@ void SecondaryLoopData::CalculateSecondary(EnergyPlusData &state, int const Seco
             int CaseID = this->CaseNum(caseNum);
             state.dataRefrigCase->RefrigCase(CaseID).CalculateCase(state);
             // increment TotalCoolingLoad Hot gas/brine defrost credits for each secondary loop
-            RefrigerationLoad += state.dataRefrigCase->RefrigCase(CaseID).TotalCoolingLoad;
-            TotalHotDefrostCondCredit += state.dataRefrigCase->RefrigCase(CaseID).HotDefrostCondCredit;
+            auto const &thisCase = state.dataRefrigCase->RefrigCase(CaseID);
+            RefrigerationLoad += thisCase.TotalCoolingLoad * thisCase.ZoneMultiplier;
+            TotalHotDefrostCondCredit += thisCase.HotDefrostCondCredit * thisCase.ZoneMultiplier;
         } // CaseNum
     } // NumCases > 0
     if (this->NumWalkIns > 0) {

@@ -86,12 +86,23 @@ int SetupSpaceInternalGain(EnergyPlusData &state,
                            int RetNodeNum = 0 // for return air heat gains
 );
 
-// Tank losses should be distributed across multiplied zones/spaces - these are the internal gains that need adjust for this
-static constexpr std::array<DataHeatBalance::IntGainType, 4> AdjustTankLossMultipliers = {
+// Gains from equipment that represents the total for all copies of a multiplied zone (e.g., one water heater or one
+// refrigeration rack serving the whole building) should be distributed across the multiplied zones/spaces.
+// The space gain fraction is divided by the zone multiplier so the gain is not counted again by the multiplier.
+static constexpr std::array<DataHeatBalance::IntGainType, 13> AdjustTankLossMultipliers = {
     DataHeatBalance::IntGainType::WaterHeaterMixed,
     DataHeatBalance::IntGainType::WaterHeaterStratified,
     DataHeatBalance::IntGainType::ThermalStorageChilledWaterMixed,
-    DataHeatBalance::IntGainType::ThermalStorageChilledWaterStratified};
+    DataHeatBalance::IntGainType::ThermalStorageChilledWaterStratified,
+    DataHeatBalance::IntGainType::RefrigerationCompressorRack,
+    DataHeatBalance::IntGainType::RefrigerationSystemAirCooledCondenser,
+    DataHeatBalance::IntGainType::RefrigerationTransSysAirCooledGasCooler,
+    DataHeatBalance::IntGainType::RefrigerationSystemSuctionPipe,
+    DataHeatBalance::IntGainType::RefrigerationTransSysSuctionPipeMT,
+    DataHeatBalance::IntGainType::RefrigerationTransSysSuctionPipeLT,
+    DataHeatBalance::IntGainType::RefrigerationSecondaryReceiver,
+    DataHeatBalance::IntGainType::RefrigerationSecondaryPipe,
+    DataHeatBalance::IntGainType::RefrigerationWalkIn};
 
 struct HeatBalInternalHeatGainsData : BaseGlobalStruct
 {

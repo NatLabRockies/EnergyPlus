@@ -303,6 +303,7 @@ namespace RefrigeratedCase {
         Sched::Schedule *availSched = nullptr;                        // Availability schedule
         int ZoneNodeNum = 0;                                          // Index to Zone Node
         int ActualZoneNum = 0;                                        // Index to Zone
+        int ZoneMultiplier = 1;                                       // Zone Multiplier * Zone List Multiplier of the case's zone
         int ZoneRANode = 0;                                           // Node number of return node in zone
         Real64 RatedAmbientTemp = 0.0;                                // Rated ambient (zone) temperature
         Real64 RatedAmbientRH = 0.0;                                  // Rated ambient (zone) relative humidity
