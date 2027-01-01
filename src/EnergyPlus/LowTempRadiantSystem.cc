@@ -3370,6 +3370,7 @@ namespace LowTempRadiantSystem {
         MaxWaterFlow = 0.0;
         ActWaterFlow = 0.0;
         this->opMode = OpMode::None;
+        this->CondCausedShutDown = false;
         SysRunning = true;
 
         if (this->availSched->getCurrentVal() <= 0) {
@@ -4039,6 +4040,7 @@ namespace LowTempRadiantSystem {
 
         // initialize local variables
         SysRunning = true; // default to running and turn off only if not running
+        this->CondCausedShutDown = false;
         state.dataLowTempRadSys->VarOffCond = false;
 
         if (this->availSched->getCurrentVal() <= 0) {

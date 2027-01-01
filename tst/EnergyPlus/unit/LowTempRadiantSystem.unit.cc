@@ -2368,6 +2368,39 @@ TEST_F(LowTempRadiantSystemTest, LowTempElecRadSurfaceGroupTest)
     EXPECT_EQ(state->dataLowTempRadSys->ElecRadSys(1).SurfacePtr(2), 2);
 }
 
+TEST_F(LowTempRadiantSystemTest, MoistureCondensationTimeResetsWhenUnavailable)
+{
+    state->dataHeatBal->Zone.allocate(1);
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+    state->dataLowTempRadSys->CflowRadiantSysDesign.allocate(1);
+    state->dataLowTempRadSys->HydronicRadiantSysDesign.allocate(1);
+    auto *availability = Sched::AddScheduleConstant(*state, "Radiant Availability");
+    availability->currentVal = 0.0;
+
+    ConstantFlowRadiantSystemData constantFlow{};
+    constantFlow.ZonePtr = 1;
+    constantFlow.DesignObjectPtr = 1;
+    constantFlow.availSched = availability;
+
+    VariableFlowRadiantSystemData variableFlow{};
+    variableFlow.ZonePtr = 1;
+    variableFlow.DesignObjectPtr = 1;
+    variableFlow.availSched = availability;
+
+    for (auto *system : {static_cast<HydronicSystemBaseData *>(&constantFlow), static_cast<HydronicSystemBaseData *>(&variableFlow)}) {
+        // Start with the condensation result from a preceding active calculation.
+        system->CondCausedShutDown = true;
+        system->reportLowTemperatureRadiantSystem(*state);
+        ASSERT_DOUBLE_EQ(system->CondCausedTimeOff, 60.0);
+
+        Real64 loadMet = 0.0;
+        system->calculateLowTemperatureRadiantSystem(*state, loadMet);
+        system->reportLowTemperatureRadiantSystem(*state);
+        EXPECT_DOUBLE_EQ(system->CoolEnergy, 0.0);
+        EXPECT_DOUBLE_EQ(system->CondCausedTimeOff, 0.0);
+    }
+}
+
 TEST_F(LowTempRadiantSystemTest, CalcLowTempCFloRadiantSystem_OperationMode)
 {
     // # ZoneHVAC:LowTemperatureRadiant:VariableFlow array bounds error #5905
