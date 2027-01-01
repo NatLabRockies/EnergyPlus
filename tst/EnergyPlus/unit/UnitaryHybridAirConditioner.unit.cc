@@ -1602,6 +1602,23 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_RuntimeFraction_Initi
     EXPECT_EQ(Setting0RuntimeFraction, 1); // Standby RTF
     EXPECT_EQ(Setting1Mode, 0);            // Standby Mode
     EXPECT_EQ(Setting1RuntimeFraction, 0); // Standby RTF
+
+    // With no conditioning demand, runtime should deliver the ventilation request in mass units.
+    state->dataEnvrn->StdRhoAir = 0.99;
+    thisUnitary.SecInletTemp = Tosa;
+    thisUnitary.SecInletHumRat = Wosa;
+    constexpr Real64 ventilationRequest = 0.5;
+    thisUnitary.Initialize(1);
+    thisUnitary.InitializeModelParams();
+    thisUnitary.doStep(*state, 0.0, 0.0, 0.0, 0.0, ventilationRequest);
+
+    auto const &ventilationSetting = thisUnitary.CurrentOperatingSettings[0];
+    ASSERT_GT(ventilationSetting.Mode, 0);
+    ASSERT_GT(ventilationSetting.Runtime_Fraction, 0.0);
+    ASSERT_LT(ventilationSetting.Runtime_Fraction, 1.0);
+    EXPECT_NEAR(ventilationSetting.ScaledSupply_Air_Mass_Flow_Rate * ventilationSetting.Outdoor_Air_Fraction * ventilationSetting.Runtime_Fraction,
+                ventilationRequest,
+                1e-9);
 }
 
 } // namespace EnergyPlus

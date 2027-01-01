@@ -1445,9 +1445,10 @@ namespace HybridEvapCoolingModel {
             thisSetting.WaterConsumptionRate =
                 thisSetting.oMode.CalculateCurveVal(state, StepIns.Tosa, Wosa, StepIns.Tra, Wra, UnscaledMsa, OSAF, WATER_USE);
 
-            // Calculate partload fraction required to meet all requirements
+            // Use the setting's outdoor air mass flow directly to calculate the required runtime.
+            Real64 const outdoorAirMassFlow = thisSetting.ScaledSupply_Air_Mass_Flow_Rate * OSAF;
             thisSetting.Runtime_Fraction = CalculatePartRuntimeFraction(MinOA_Msa,
-                                                                        thisSetting.Supply_Air_Ventilation_Volume * state.dataEnvrn->StdRhoAir,
+                                                                        outdoorAirMassFlow,
                                                                         StepIns.RequestedCoolingLoad,
                                                                         StepIns.RequestedHeatingLoad,
                                                                         SensibleRoomORZone,
