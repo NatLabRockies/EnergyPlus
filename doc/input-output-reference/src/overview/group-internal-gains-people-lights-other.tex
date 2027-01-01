@@ -5187,6 +5187,260 @@ This is the current value of the cover short wavelength radiation factor that is
 This is the current value of the cover long wavelength radiation factor that is used as a modifier for the actual long wavelength radiation.  A value of zero means the cover will block all long wavelength radiation while a value of unity means that the cover will not affect long wavelength radiation from the water surface at all.  This value is based on the current cover condition as well as the user input for the cover long wavelength radiation factor.
 
 
+\subsection{IceRink:Indoor}\label{icerinkindoor}
+
+The IceRink:Indoor object describes an indoor ice rink with a cold fluid in pipes in the floor. The ice is part of a zone surface, so the surface heat balance of EnergyPlus includes its convection, radiation and conduction. The object adds the heat exchange with the fluid, resurfacing, freezing and melting, and the deposition of water vapor from the zone air. See the Indoor Ice Rink section of the Engineering Reference for the equations.
+
+An ice rink needs these other objects:
+
+\begin{itemize}
+\item A \hyperref[buildingsurfacedetailed]{BuildingSurface:Detailed} object of the type Floor with the area of the ice. If the rink covers only a part of the floor of the arena, divide the floor into several surfaces.
+\item A \hyperref[construction-000]{Construction} for this surface with the ice as its inside layer. The usual layers, from the outside to the inside, are insulation, concrete below the pipes, concrete above the pipes, and ice.
+\item A \hyperref[constructioninternalsource]{ConstructionProperty:InternalHeatSource} object that puts the heat source of this construction at the depth of the center of the pipes. The tube spacing is the distance between the centers of the pipes. The dimensions for the CTF calculation must be 1, because the rink model adds the two-dimensional conduction around the pipes.
+\item A \hyperref[plantloop]{PlantLoop} with a brine or a glycol that stays liquid at the lowest temperature of the loop. The rink is on the demand side. The chillers and pumps are on the supply side. Section~\ref{fluidpropertiesglycolconcentration} explains how to define a fluid that is not in EnergyPlus, such as calcium chloride brine. The example file IceRinkIndoor.idf has the properties of a calcium chloride brine.
+\end{itemize}
+
+These rules apply:
+
+\begin{itemize}
+\item The surface must use the \hyperref[heatbalancealgorithm]{ConductionTransferFunction} algorithm.
+\item The surface cannot be part of a radiant system, a ventilated slab, a pool or another ice rink. It cannot have movable insulation or a scheduled inside face heat source.
+\item The density and the thickness of the inside layer give the mass of ice that can melt. The model gives a warning if the properties of this layer are not similar to those of ice, which has a conductivity of about 2.2 W/m-K, a density of 917 kg/m\(^{3}\) and a specific heat of about 2080 J/kg-K.
+\item Use 6 to 12 time steps per hour in the \hyperref[timestep]{Timestep} object. The model gives a warning if the time step is too short for the conduction transfer functions of the floor.
+\end{itemize}
+
+These recommendations help to model a real arena:
+
+\begin{itemize}
+\item The convection coefficient of the ice surface sets both the convection and the deposition of water vapor. EnergyPlus calculates it for still air, and it is the largest uncertainty of the heat load. In the example file, 3 W/m\(^2\)-K instead of the calculated 1.8 W/m\(^2\)-K increases the heat extraction by 20\%. If the air moves over the ice or you know the coefficient from measurements, enter it with \hyperref[surfacepropertyconvectioncoefficients]{SurfaceProperty:ConvectionCoefficients}.
+\item The ice removes water vapor from the zone air. Model the dehumidification of the arena with a \hyperref[zonecontrolhumidistat]{ZoneControl:Humidistat} object.
+\item The ice receives long-wave radiation from the ceiling. Enter the emissivity of a low-emissivity ceiling in the thermal absorptance of its inside layer.
+\item Describe the heating below the insulation, which prevents frost in the ground, with the outside boundary condition of the floor, for example with \hyperref[surfacepropertyothersidecoefficients]{SurfaceProperty:OtherSideCoefficients}.
+\item Describe the skaters with a \hyperref[people]{People} object, the hot water for resurfacing with a \hyperref[wateruseequipment]{WaterUse:Equipment} object, and headers that are not in the floor with \hyperref[pipeindoor]{Pipe:Indoor} objects.
+\item If the temperature of the loop changes freely while the pump runs, for example when the chiller is off or too small, set the minimum and the maximum number of plant iterations in the \hyperref[convergencelimits]{ConvergenceLimits} object to 8. With the default values, EnergyPlus does not always balance such a loop.
+\end{itemize}
+
+\subsubsection{Inputs}\label{inputs-icerinkindoor}
+
+\paragraph{Field: Name}\label{field-name-icerinkindoor}
+
+This is a unique name for the ice rink.
+
+\paragraph{Field: Availability Schedule Name}\label{field-availability-schedule-name-icerinkindoor}
+
+This is the name of a schedule that tells when the rink has ice. When the value is zero, the fluid does not flow and there is no resurfacing or vapor deposition. The floor then follows the temperature of the arena. When the value changes from zero to another number, the whole ice layer has to freeze again. If this field is blank, the rink always has ice.
+
+\paragraph{Field: Rink Surface Name}\label{field-rink-surface-name}
+
+This is the name of the floor surface with the ice. The area of this surface is the area of the ice.
+
+\paragraph{Field: Fluid Inlet Node Name}\label{field-fluid-inlet-node-name-icerinkindoor}
+
+This is the name of the node on the demand side of the plant loop where the cold fluid enters the rink.
+
+\paragraph{Field: Fluid Outlet Node Name}\label{field-fluid-outlet-node-name-icerinkindoor}
+
+This is the name of the node on the demand side of the plant loop where the fluid leaves the rink.
+
+\paragraph{Field: Design Fluid Flow Rate}\label{field-design-fluid-flow-rate-icerinkindoor}
+
+This is the largest volume flow rate of the fluid through the rink in m\(^{3}\)/s. If the zone has a multiplier, it is the flow rate for all of the rinks. The default is \emph{autosize}, which requires a \hyperref[sizingplant]{Sizing:Plant} object for the loop. The flow rate is then the one that removes the design heat extraction rate with the loop design temperature difference. This difference is often 1 to 2 K.
+
+\paragraph{Field: Design Heat Extraction Rate per Area}\label{field-design-heat-extraction-rate-per-area}
+
+This is the heat that the fluid removes at design conditions, per unit of ice area, in W/m\(^{2}\). It is only used to autosize the design fluid flow rate. The default is 190 W/m\(^{2}\). The refrigeration plants of indoor hockey rinks usually have a capacity of 170 to 220 W/m\(^{2}\), which is about twice their average load.
+
+\paragraph{Field: Minimum Fluid Flow Fraction}\label{field-minimum-fluid-flow-fraction}
+
+This is the smallest flow rate while the rink has ice, as a fraction of the design fluid flow rate. The default is 0. Set it to the minimum flow of the brine pump if the pump always runs.
+
+\paragraph{Field: Pipe Inside Diameter}\label{field-pipe-inside-diameter-icerinkindoor}
+
+This is the inside diameter of the pipes in the floor in meters. The default is 0.0204 m.
+
+\paragraph{Field: Pipe Outside Diameter}\label{field-pipe-outside-diameter-icerinkindoor}
+
+This is the outside diameter of the pipes in the floor in meters. The default is 0.025 m. The pipes must fit between each other and below the ice surface.
+
+\paragraph{Field: Pipe Thermal Conductivity}\label{field-pipe-thermal-conductivity-icerinkindoor}
+
+This is the conductivity of the pipe wall in W/m-K. The default is 0.33 W/m-K, for polyethylene.
+
+\paragraph{Field: Pipe Circuit Length}\label{field-pipe-circuit-length-icerinkindoor}
+
+This is the length of one pipe between the supply header and the return header in meters. The number of parallel circuits is the area of the ice divided by the tube spacing and by this length. It determines the velocity in the pipes. The default is 120 m, which is about twice the length of a hockey rink.
+
+\paragraph{Field: Temperature Control Type}\label{field-temperature-control-type-icerinkindoor}
+
+This field selects what the flow rate controls. The default is \emph{IceSurfaceTemperature}. The choices are:
+
+\begin{itemize}
+\item ConstantFlow: the fluid always flows at the design flow rate. The setpoint of the loop then controls the ice.
+\item IceSurfaceTemperature: the flow rate keeps the ice surface at the setpoint. The controlled temperature is the one that the ice surface reaches with the present heat fluxes. After resurfacing, the ice surface is warmer than the setpoint until the added heat has passed to the fluid.
+\item SlabTemperature: the flow rate keeps the mean temperature at the depth of the pipes at the setpoint.
+\item FluidOutletTemperature: the flow rate keeps the outlet temperature of the fluid at the setpoint.
+\end{itemize}
+
+\paragraph{Field: Temperature Setpoint Schedule Name}\label{field-temperature-setpoint-schedule-name-icerinkindoor}
+
+This is the name of the schedule with the setpoint in \(^{\circ}\)C. It is required unless the control type is ConstantFlow. Common ice surface temperatures are about -5.5\(^{\circ}\)C for hockey, -5\(^{\circ}\)C for curling and -4\(^{\circ}\)C for figure skating.
+
+\paragraph{Field: Resurfacing Schedule Name}\label{field-resurfacing-schedule-name}
+
+This is the name of a schedule with the number of resurfacings per hour. For one resurfacing that takes 10 minutes, enter a value of 6 for these 10 minutes. If this field is blank, there is no resurfacing.
+
+\paragraph{Field: Resurfacing Water Depth}\label{field-resurfacing-water-depth}
+
+This is the volume of water for one resurfacing divided by the area of the ice, in meters. The default is 0.00025 m, which is about 400 L for a rink of 1600 m\(^{2}\).
+
+\paragraph{Field: Resurfacing Water Temperature}\label{field-resurfacing-water-temperature}
+
+This is the temperature of the water when it reaches the ice, in \(^{\circ}\)C. It is lower than in the tank of the resurfacing machine. The default is 30\(^{\circ}\)C. Kaya (2017) measured an average of 45\(^{\circ}\)C in five rinks when the tank was filled, and about 30\(^{\circ}\)C at the ice.
+
+An example of this object with its construction is:
+
+\begin{lstlisting}
+IceRink:Indoor,
+  Main Rink,                !- Name
+  ,                         !- Availability Schedule Name
+  Rink Floor,               !- Rink Surface Name
+  Rink Brine Inlet Node,    !- Fluid Inlet Node Name
+  Rink Brine Outlet Node,   !- Fluid Outlet Node Name
+  autosize,                 !- Design Fluid Flow Rate {m3/s}
+  190,                      !- Design Heat Extraction Rate per Area {W/m2}
+  0.2,                      !- Minimum Fluid Flow Fraction
+  0.0204,                   !- Pipe Inside Diameter {m}
+  0.025,                    !- Pipe Outside Diameter {m}
+  0.33,                     !- Pipe Thermal Conductivity {W/m-K}
+  120,                      !- Pipe Circuit Length {m}
+  IceSurfaceTemperature,    !- Temperature Control Type
+  Ice Temperature Setpoint, !- Temperature Setpoint Schedule Name
+  Resurfacings per Hour,    !- Resurfacing Schedule Name
+  0.00025,                  !- Resurfacing Water Depth {m}
+  30;                       !- Resurfacing Water Temperature {C}
+
+Construction,
+  Ice Rink Floor,           !- Name
+  Floor Insulation,         !- Outside Layer
+  Concrete below Pipes,     !- Layer 2
+  Concrete above Pipes,     !- Layer 3
+  Ice;                      !- Layer 4
+
+ConstructionProperty:InternalHeatSource,
+  Rink Pipes,               !- Name
+  Ice Rink Floor,           !- Construction Name
+  2,                        !- Thermal Source Present After Layer Number
+  2,                        !- Temperature Calculation Requested After Layer Number
+  1,                        !- Dimensions for the CTF Calculation
+  0.1;                      !- Tube Spacing {m}
+\end{lstlisting}
+
+\subsubsection{Outputs}\label{outputs-icerinkindoor}
+
+\begin{itemize}
+\tightlist
+\item
+  HVAC, Average, Ice Rink Fluid Inlet Temperature {[}C{]}
+\item
+  HVAC, Average, Ice Rink Fluid Outlet Temperature {[}C{]}
+\item
+  HVAC, Average, Ice Rink Fluid Mass Flow Rate {[}kg/s{]}
+\item
+  HVAC, Average, Ice Rink Pipe Reynolds Number {[]}
+\item
+  HVAC, Average, Ice Rink Heat Extraction Rate {[}W{]}
+\item
+  HVAC, Sum, Ice Rink Heat Extraction Energy {[}J{]}
+\item
+  Zone, Average, Ice Rink Ice Surface Temperature {[}C{]}
+\item
+  Zone, Average, Ice Rink Slab Temperature {[}C{]}
+\item
+  Zone, Average, Ice Rink Vapor Deposition Rate {[}kg/s{]}
+\item
+  Zone, Sum, Ice Rink Vapor Deposition Mass {[}kg{]}
+\item
+  Zone, Average, Ice Rink Vapor Deposition Heat Transfer Rate {[}W{]}
+\item
+  Zone, Sum, Ice Rink Vapor Deposition Heat Transfer Energy {[}J{]}
+\item
+  Zone, Sum, Ice Rink Resurfacing Water Volume {[}m3{]}
+\item
+  Zone, Average, Ice Rink Surface Water Heat Transfer Rate {[}W{]}
+\item
+  Zone, Sum, Ice Rink Surface Water Heat Transfer Energy {[}J{]}
+\item
+  Zone, Average, Ice Rink Surface Water Mass {[}kg{]}
+\item
+  Zone, Sum, Ice Rink Unfrozen Time {[}hr{]}
+\end{itemize}
+
+The outputs of the fluid include the zone multipliers. The other outputs are for one rink.
+
+\paragraph{Ice Rink Fluid Inlet Temperature {[}C{]}}\label{ice-rink-fluid-inlet-temperature-c}
+
+This is the temperature of the fluid that enters the pipes of the rink.
+
+\paragraph{Ice Rink Fluid Outlet Temperature {[}C{]}}\label{ice-rink-fluid-outlet-temperature-c}
+
+This is the temperature of the fluid that leaves the pipes of the rink.
+
+\paragraph{Ice Rink Fluid Mass Flow Rate {[}kg/s{]}}\label{ice-rink-fluid-mass-flow-rate-kgs}
+
+This is the mass flow rate of the fluid through the rink.
+
+\paragraph{Ice Rink Pipe Reynolds Number {[]}}\label{ice-rink-pipe-reynolds-number}
+
+This is the Reynolds number of the fluid in the pipes. The flow is laminar below 2300 and turbulent above 4000.
+
+\paragraph{Ice Rink Heat Extraction Rate {[}W{]}}\label{ice-rink-heat-extraction-rate-w}
+
+\paragraph{Ice Rink Heat Extraction Energy {[}J{]}}\label{ice-rink-heat-extraction-energy-j}
+
+These are the heat that the fluid removes from the rink floor, as a rate and as an energy. The energy is metered on the PlantLoopCoolingDemand meter.
+
+\paragraph{Ice Rink Ice Surface Temperature {[}C{]}}\label{ice-rink-ice-surface-temperature-c}
+
+This is the temperature of the ice surface at the end of the zone time step.
+
+\paragraph{Ice Rink Slab Temperature {[}C{]}}\label{ice-rink-slab-temperature-c}
+
+This is the mean temperature of the floor at the depth of the center of the pipes.
+
+\paragraph{Ice Rink Vapor Deposition Rate {[}kg/s{]}}\label{ice-rink-vapor-deposition-rate-kgs}
+
+\paragraph{Ice Rink Vapor Deposition Mass {[}kg{]}}\label{ice-rink-vapor-deposition-mass-kg}
+
+These are the water vapor that the ice removes from the zone air, as a rate and as a mass. The values are negative when ice sublimates into dry air.
+
+\paragraph{Ice Rink Vapor Deposition Heat Transfer Rate {[}W{]}}\label{ice-rink-vapor-deposition-heat-transfer-rate-w}
+
+\paragraph{Ice Rink Vapor Deposition Heat Transfer Energy {[}J{]}}\label{ice-rink-vapor-deposition-heat-transfer-energy-j}
+
+These are the heat that the vapor deposition adds to the ice, as a rate and as an energy.
+
+\paragraph{Ice Rink Resurfacing Water Volume {[}m3{]}}\label{ice-rink-resurfacing-water-volume-m3}
+
+This is the volume of water that the resurfacing machine spreads on the ice. It is not on a water meter. Use a \hyperref[wateruseequipment]{WaterUse:Equipment} object to include the water and its heating in the building.
+
+\paragraph{Ice Rink Surface Water Heat Transfer Rate {[}W{]}}\label{ice-rink-surface-water-heat-transfer-rate-w}
+
+\paragraph{Ice Rink Surface Water Heat Transfer Energy {[}J{]}}\label{ice-rink-surface-water-heat-transfer-energy-j}
+
+These are the heat that resurfacing water adds to the ice when it cools and freezes, as a rate and as an energy. The values are negative when ice melts.
+
+\paragraph{Ice Rink Surface Water Mass {[}kg{]}}\label{ice-rink-surface-water-mass-kg}
+
+This is the mass of liquid water on the ice at the end of the zone time step.
+
+\paragraph{Ice Rink Unfrozen Time {[}hr{]}}\label{ice-rink-unfrozen-time-hr}
+
+This is the time with liquid water on the ice at the end of the zone time step. It should be zero, or close to it, if the refrigeration plant is large enough.
+
+\subsubsection{References}\label{references-icerinkindoor}
+
+Kaya, R. 2017. Energy Usage in Ice Rink Resurfacing. Master of Science Thesis EGI\_2017-005 MSC. KTH Royal Institute of Technology, Stockholm.
+
 \subsection{ZoneContaminantSourceAndSink:CarbonDioxide}\label{zonecontaminantsourceandsinkcarbondioxide}
 
 The ZoneContaminantSourceAndSink:CarbonDioxide object allows users to input carbon dioxide sources or sinks in a zone. Note that carbon dioxide generation within a zone can also be specified using \hyperref[people]{People} and \hyperref[gasequipment]{GasEquipment} objects. Multiple ZoneContaminantSourceAndSink:CarbonDioxide~ objects can be specified for the same zone.

@@ -1,0 +1,286 @@
+\section{Indoor Ice Rink }\label{indoor-ice-rink}
+
+The IceRink:Indoor object models an ice rink with a brine or a glycol that flows through pipes in the floor. The rink floor is a zone surface. EnergyPlus calculates its convection, its long-wave radiation, the radiation that it absorbs from lights and the sun, and its transient conduction as it does for any other surface. The rink model adds the processes that EnergyPlus does not have for this surface (Figure~\ref{fig:heat-flows-in-the-floor-of-an-ice-rink}):
+
+\begin{itemize}
+\tightlist
+\item
+  the heat exchange between the fluid and the floor at the depth of the pipes,
+\item
+  the water of the resurfacing machine, and freezing and melting at the ice surface,
+\item
+  the deposition of water vapor from the zone air on the ice, and
+\item
+  the control of the fluid flow rate.
+\end{itemize}
+
+\begin{figure}[hbtp]
+\centering
+\includegraphics[width=0.9\textwidth, height=0.9\textheight, keepaspectratio=true]{media/indoor-ice-rink-floor.png}
+\caption{Heat flows in the floor of an ice rink and how the model calculates them \protect \label{fig:heat-flows-in-the-floor-of-an-ice-rink}}
+\end{figure}
+
+The rink is a component on the demand side of a plant loop. The refrigeration plant, the pumps and the heat recovery are other objects of the plant loop.
+
+\subsection{Floor and Ice}\label{indoor-ice-rink-floor-and-ice}
+
+The ice is the inside layer of the construction, and the construction has an internal heat source at the depth of the pipes. Conduction transfer functions with a heat source (see Section~\ref{extension-of-time-series-solutions-to-include-heat-sources-and-obtain-internal-temperatures}) give the heat fluxes at both faces and the mean temperature at the depth of the pipes, with the heat storage of all layers. In one time step, the heat balances of the two faces are linear in the two heat fluxes that the rink model calculates:
+
+\begin{equation}
+T_p = a_p + b_p \, q''_s + c_p \, q''_w
+\label{eq:IceRinkPipeLevel}
+\end{equation}
+
+\begin{equation}
+T_i = a_i + b_i \, q''_s + c_i \, q''_w
+\label{eq:IceRinkSurface}
+\end{equation}
+
+where:
+
+\(T_p\) is the mean temperature at the depth of the pipes (\(^{\circ}\)C)
+
+\(T_i\) is the ice surface temperature (\(^{\circ}\)C)
+
+\(q''_s\) is the heat flux from the fluid to the floor at the depth of the pipes, which is negative when the fluid cools the floor (W/m\(^2\))
+
+\(q''_w\) is the heat flux to the ice surface from water and water vapor (W/m\(^2\))
+
+\(a\), \(b\), \(c\) are coefficients of the time step.
+
+The coefficients contain the histories of the conduction transfer functions, convection, radiation, and the conditions on the outside of the floor. They come from the same surface heat balance coefficients as in the low temperature radiant system model (see Section~\ref{low-temperature-radiant-system-model}).
+
+\subsection{Pipes and Fluid}\label{indoor-ice-rink-pipes-and-fluid}
+
+The model uses the resistance method for thermally active slabs (Koschenz and Lehmann, 2000), which TRNSYS also uses (Solar Energy Laboratory et al., 2005). It adds a term for the pipes of ice rinks, which are large compared to their spacing. The resistances of the fluid film, the pipe wall, and the floor around the pipes per unit of pipe length are:
+
+\begin{equation}
+R_f = \frac{1}{\pi \, k_f \, Nu}
+\end{equation}
+
+\begin{equation}
+R_w = \frac{\ln \left( d_o / d_i \right)}{2 \pi \, k_w}
+\end{equation}
+
+\begin{equation}
+R_x = \frac{1}{2 \pi \, k_c} \left[ \ln \left( \frac{s}{\pi \, d_o} \right) - \frac{\chi X}{1 + \chi X / 3} \right]
+\label{eq:IceRinkPipeRow}
+\end{equation}
+
+with:
+
+\begin{equation}
+X = \left( \frac{\pi \, d_o}{2 \, s} \right)^2 , \quad \chi = \frac{1 - \beta}{1 + \beta} , \quad \beta = 2 \pi \, k_c \left( R_f + R_w \right)
+\end{equation}
+
+where:
+
+\(d_o\), \(d_i\) are the outside and inside diameters of the pipe (m)
+
+\(s\) is the distance between the centers of the pipes (m)
+
+\(k_f\), \(k_w\), \(k_c\) are the conductivities of the fluid, the pipe, and the floor around the pipes (W/m-K)
+
+\(Nu\) is the Nusselt number (-).
+
+The logarithm in Equation~\ref{eq:IceRinkPipeRow} is the resistance between a row of line sinks and the mean temperature in their plane. The TRNSYS manual limits it to outside diameters below 0.2 times the spacing. In rink floors this ratio is usually between 0.25 and 0.33. The second term was derived for this model. It is the first-order (dipole) term of the multipole method (Claesson and Hellström, 2011) for a row of pipes that take heat from one side. For 72 floors with ratios from 0.1 to 0.4, the largest difference in the heat flow to a two-dimensional finite element solution is 0.3\% with this term and 8.6\% without it.
+
+The fluid warms up along each circuit, so it takes less heat near the end. The difference between the fluid temperature and the ice surface temperature decreases exponentially along the pipe, which gives the effectiveness \(\varepsilon\) and the conductance \(U_p\) between the fluid at the inlet and the depth of the pipes:
+
+\begin{equation}
+\varepsilon = 1 - \exp \left( - \frac{1}{C'' \left( R_e + R_c \right)} \right) , \quad R_e = s \left( R_f + R_w + R_x \right) , \quad C'' = \frac{\dot m \, c_{p,f}}{A}
+\end{equation}
+
+\begin{equation}
+U_p = \left( \frac{1}{\varepsilon \, C''} - R_c \right)^{-1}
+\end{equation}
+
+\begin{equation}
+q''_s = U_p \left( T_{f,in} - T_p \right)
+\label{eq:IceRinkSource}
+\end{equation}
+
+where:
+
+\(R_c\) is the resistance of the layers between the depth of the pipes and the ice surface (m\(^2\)-K/W)
+
+\(\dot m\) is the fluid mass flow rate (kg/s)
+
+\(c_{p,f}\) is the specific heat of the fluid (J/kg-K)
+
+\(A\) is the area of the ice (m\(^2\))
+
+\(T_{f,in}\) is the inlet temperature of the fluid (\(^{\circ}\)C).
+
+Without flow, \(U_p\) is zero and the ice, the floor and the water on the ice store or release heat.
+
+The Nusselt number is the mean for a circuit of length \(L\). It uses the properties of the loop fluid at the inlet temperature. The equations are from Hausen (1943) for laminar flow with a developing temperature profile and from Gnielinski (1976) for turbulent flow. Between them, the model interpolates linearly in the Reynolds number, as Gnielinski (2013) proposes:
+
+\begin{equation}
+Nu_{lam} = 3.66 + \frac{0.0668 \, Gz}{1 + 0.04 \, Gz^{2/3}} , \quad Gz = Re \, Pr \, \frac{d_i}{L} , \quad Re \leq 2300
+\end{equation}
+
+\begin{equation}
+Nu_{turb} = \frac{\left( f/8 \right) \left( Re - 1000 \right) Pr}{1 + 12.7 \sqrt{f/8} \left( Pr^{2/3} - 1 \right)} , \quad f = \left( 0.79 \ln Re - 1.64 \right)^{-2} , \quad Re \geq 4000
+\end{equation}
+
+\begin{equation}
+Nu = \left( 1 - \gamma \right) Nu_{lam} \left( 2300 \right) + \gamma \, Nu_{turb} \left( 4000 \right) , \quad \gamma = \frac{Re - 2300}{1700} , \quad 2300 < Re < 4000
+\end{equation}
+
+\begin{equation}
+Re = \frac{4 \, \dot m}{N \, \pi \, d_i \, \mu} , \quad N = \frac{A}{s \, L}
+\end{equation}
+
+where \(N\) is the number of circuits, \(\mu\) is the viscosity of the fluid (Pa-s), and \(Pr\) is its Prandtl number. The flow is often laminar or in the transition region because brines have a high viscosity at low temperatures.
+
+\subsection{Water on the Ice}\label{indoor-ice-rink-water-on-the-ice}
+
+The heat flux \(q''_w\) comes from three processes: the resurfacing machine spreads warm water, liquid water freezes or ice melts, and water vapor from the zone air deposits on the ice. Enthalpies are relative to liquid water at 0\(^{\circ}\)C:
+
+\begin{equation}
+h_l = c_l \, T , \quad h_s = -L_f + c_s \, T
+\end{equation}
+
+where \(h_l\) and \(h_s\) are the enthalpies of liquid water and ice, \(L_f\) = 333,430 J/kg is the heat of fusion, \(c_l\) = 4190 J/kg-K, and \(c_s\) = 2080 J/kg-K (Feistel and Wagner, 2006).
+
+The mass fluxes of the resurfacing water, \(\dot m''_r\), and of the vapor, \(\dot m''_v\), are:
+
+\begin{equation}
+\dot m''_r = \frac{n_r \, \delta_r \, \rho_l}{3600}
+\end{equation}
+
+\begin{equation}
+\dot m''_v = h_m \left( W_z - W_s \left( T_i \right) \right) , \quad h_m = \frac{h_c}{c_{p,a} \, Le^{2/3}} , \quad Le^{2/3} = 0.90
+\label{eq:IceRinkVapor}
+\end{equation}
+
+where:
+
+\(n_r\) is the present value of the resurfacing schedule (1/h)
+
+\(\delta_r\) is the depth of water of one resurfacing (m)
+
+\(\rho_l\) is the density of the water at its temperature \(T_r\) (kg/m\(^3\))
+
+\(h_m\) is the mass transfer coefficient (kg/m\(^2\)-s)
+
+\(h_c\) is the convection coefficient of the surface heat balance (W/m\(^2\)-K)
+
+\(c_{p,a}\) is the specific heat of the zone air (J/kg-K)
+
+\(W_z\) is the humidity ratio of the zone air (kg/kg)
+
+\(W_s\) is the humidity ratio of saturated air at the ice surface temperature (kg/kg).
+
+The vapor flux is negative (sublimation) when the zone air is drier than saturated air at the ice surface temperature.
+
+The ice surface has one of three states at the end of a time step \(\Delta t\). \(M''_0\) is the mass of liquid water per unit of area at the start of the time step, and \(M''\) is this mass at the end.
+
+\emph{Frozen, \(T_i \leq 0^{\circ}\)C.} All of the water freezes and cools to the ice surface temperature, and the vapor becomes ice:
+
+\begin{equation}
+q''_w = \dot m''_r \left( h_l \left( T_r \right) - h_s \left( T_i \right) \right) - \frac{M''_0}{\Delta t} h_s \left( T_i \right) + \dot m''_v \left( h_v - h_s \left( T_i \right) \right) , \quad M'' = 0
+\end{equation}
+
+\emph{Wet ice, \(T_i = 0^{\circ}\)C.} The ice surface temperature gives the heat flux \(q''_w\) through Equation~\ref{eq:IceRinkSurface}. The heat that the resurfacing water and the vapor do not supply comes from freezing water at the rate \(\dot m''_f\), which is negative when ice melts:
+
+\begin{equation}
+\dot m''_f = \frac{q''_w - \dot m''_r \, h_l \left( T_r \right) - \dot m''_v \, h_v}{L_f} , \quad M'' = M''_0 + \Delta t \left( \dot m''_r + \dot m''_v - \dot m''_f \right)
+\end{equation}
+
+\emph{Melted, \(T_i > 0^{\circ}\)C.} The mass \(M''\) reaches the mass of the ice layer of the construction, \(M''_{ice}\). Water that does not fit on the rink runs off at the ice surface temperature:
+
+\begin{equation}
+q''_w = \dot m''_r \left( h_l \left( T_r \right) - h_l \left( T_i \right) \right) - L_f \frac{M''_{ice} - M''_0}{\Delta t} + \dot m''_v \left( h_v - h_l \left( T_i \right) \right) , \quad M'' = M''_{ice}
+\end{equation}
+
+In these equations, \(h_v\) is the enthalpy of water vapor at the temperature of the zone air (J/kg).
+
+Equations~\ref{eq:IceRinkPipeLevel} and \ref{eq:IceRinkSource} eliminate \(q''_s\) and \(T_p\). The model then assumes that the ice is frozen, and changes to the next state if the solution does not fit the present one. In the frozen and melted states, Newton's method finds \(T_i\).
+
+The vapor flux also enters the moisture balance of the zone air (see Section~\ref{moisture-predictor-corrector}) as an implicit term, so the latent load that a humidistat controls includes the vapor that the ice removes.
+
+When the availability schedule is zero, there is no ice: \(q''_w\) and the flow rate are zero. At the start of the next season, the whole ice layer is liquid water that has to freeze.
+
+\subsection{Flow Rate}\label{indoor-ice-rink-flow-rate}
+
+The rink requests the flow rate that brings the controlled temperature to its setpoint, between the minimum flow rate and the design flow rate. The model finds this flow rate iteratively, because it changes the Nusselt number, the effectiveness and the floor. Table~\ref{table:controlled-temperature-of-the-ice-rink} gives the controlled temperatures.
+
+\begin{longtable}[c]{p{1.9in}p{4.1in}}
+\caption{Controlled temperature of the ice rink \label{table:controlled-temperature-of-the-ice-rink}} \tabularnewline
+\toprule
+Temperature Control Type & Controlled Temperature \tabularnewline
+\midrule
+\endfirsthead
+
+\toprule
+Temperature Control Type & Controlled Temperature \tabularnewline
+\midrule
+\endhead
+
+ConstantFlow & None. The rink always requests the design flow rate. \tabularnewline
+IceSurfaceTemperature & \(T_p + q''_i R_c\), where \(q''_i\) is the heat flux that the ice surface conducts into the ice \tabularnewline
+SlabTemperature & \(T_p\) \tabularnewline
+FluidOutletTemperature & \(T_{f,out} = T_{f,in} - q''_s A / \left( \dot m \, c_{p,f} \right)\) \tabularnewline
+\bottomrule
+\end{longtable}
+
+With the control type IceSurfaceTemperature, the controlled temperature is the one that the present heat fluxes lead to. It is equal to \(T_i\) in steady state. The ice surface temperature itself reacts to the fluid only after the heat has passed the concrete, so a control of its value at the end of the time step would switch between no flow and full flow.
+
+If the design flow rate is autosized, it is the flow rate for the design heat extraction rate per area, \(q''_{des}\), and the loop design temperature difference of the Sizing:Plant object, \(\Delta T_{loop}\):
+
+\begin{equation}
+\dot V_{des} = \frac{q''_{des} \, A}{\rho_f \, c_{p,f} \, \Delta T_{loop}}
+\end{equation}
+
+\subsection{Solution in a Time Step}\label{indoor-ice-rink-solution-in-a-time-step}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  At the start of a zone time step, the model solves the floor with the zone air conditions and with the coefficients and the conductance \(U_p\) of the last time step. The prediction of the zone loads then includes the ice.
+\item
+  In each system time step, the model updates the coefficients of the floor, finds the flow rate, solves the floor again, and sets the outlet temperature.
+\item
+  At the end of the zone time step, the model averages \(q''_s\) over the system time steps and applies it to the floor. It then solves the water on the ice with the average conditions of the zone air and saves the liquid water for the next time step. The floor therefore receives exactly the heat that the plant loop removes.
+\end{enumerate}
+
+Zone sizing runs without a plant. The model then uses the heat source that keeps the ice at the setpoint of the control type IceSurfaceTemperature, or at -4\(^{\circ}\)C with the other control types. The heating and dehumidification loads of the zone thus include the cold ice.
+
+\subsection{Assumptions}\label{indoor-ice-rink-assumptions}
+
+\begin{itemize}
+\tightlist
+\item
+  The ice, the floor and the zone air have the same conditions over the whole rink. The rink model adds the two-dimensional conduction around the pipes and the change of the fluid temperature along the circuits.
+\item
+  The heat flow around the pipes is in steady state within a time step. The conduction transfer functions contain the transient heat storage of the floor.
+\item
+  The ice layer keeps the thickness and the properties of the construction. Water from resurfacing and vapor changes the heat balance but not the thickness, because rink operators shave the ice to a constant thickness.
+\item
+  When ice melts, the layer keeps the conductivity and the heat capacity of ice.
+\item
+  The convection coefficient is the one of the zone surface. The same coefficient determines the deposition of vapor.
+\item
+  The fluid in the pipes does not evaporate or condense.
+\end{itemize}
+
+\subsection{References}\label{indoor-ice-rink-references}
+
+Claesson, J. and G. Hellström. 2011. Multipole Method to Calculate Borehole Thermal Resistances in a Borehole Heat Exchanger. HVAC\&R Research 17(6), pp. 895-911.
+
+Feistel, R. and W. Wagner. 2006. A New Equation of State for H\(_2\)O Ice Ih. Journal of Physical and Chemical Reference Data 35(2), pp. 1021-1047.
+
+Gnielinski, V. 1976. New Equations for Heat and Mass Transfer in Turbulent Pipe and Channel Flow. International Chemical Engineering 16, pp. 359-368.
+
+Gnielinski, V. 2013. On Heat Transfer in Tubes. International Journal of Heat and Mass Transfer 63, pp. 134-140.
+
+Hausen, H. 1943. Darstellung des Wärmeüberganges in Rohren durch verallgemeinerte Potenzbeziehungen. Zeitschrift des Vereines Deutscher Ingenieure, Beiheft Verfahrenstechnik 4, pp. 91-98.
+
+Koschenz, M. and B. Lehmann. 2000. Thermoaktive Bauteilsysteme tabs. EMPA, Dübendorf, Switzerland.
+
+Mun, J. and M. Krarti. 2011. An Ice Rink Floor Thermal Model Suitable for Whole-Building Energy Simulation Analysis. Building and Environment 46(5), pp. 1087-1093.
+
+Solar Energy Laboratory et al. 2005. TRNSYS 16, Volume 6: Multizone Building Modeling with Type 56 and TRNBuild. University of Wisconsin-Madison.

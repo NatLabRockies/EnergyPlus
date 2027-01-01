@@ -185,6 +185,7 @@ struct ICEngineElectricGeneratorData;
 struct IPShortCutsData;
 struct IceThermalStorageData;
 struct IndoorGreenData;
+struct IndoorIceRinkData;
 struct IntegratedHeatPumpGlobalData;
 struct InternalHeatGainsData;
 struct LiquidCooledITEColdPlatesData;
@@ -444,6 +445,7 @@ struct EnergyPlusData : BaseGlobalStruct
     std::unique_ptr<IPShortCutsData> dataIPShortCut;
     std::unique_ptr<IceThermalStorageData> dataIceThermalStorage;
     std::unique_ptr<IndoorGreenData> dataIndoorGreen;
+    std::unique_ptr<IndoorIceRinkData> dataIndoorIceRink;
     std::unique_ptr<IntegratedHeatPumpGlobalData> dataIntegratedHP;
     std::unique_ptr<InternalHeatGainsData> dataInternalHeatGains;
     std::unique_ptr<LiquidCooledITEColdPlatesData> dataLiquidCooledITE;
