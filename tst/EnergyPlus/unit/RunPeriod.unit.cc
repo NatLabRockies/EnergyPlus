@@ -87,6 +87,27 @@ TEST_F(EnergyPlusFixture, RunPeriod_Defaults)
     }
 }
 
+TEST_F(EnergyPlusFixture, RunPeriod_WeekendHolidayRule)
+{
+    std::string const idf_objects = delimited_string({
+        "RunPeriod, Omitted, 1, 1, 2017, 1, 2, 2017;",
+        "RunPeriod, Blank, 1, 1, 2017, 1, 2, 2017, , Yes, Yes, , Yes;",
+        "RunPeriod, Explicit No, 1, 1, 2017, 1, 2, 2017, , Yes, Yes, No;",
+        "RunPeriod, Explicit Yes, 1, 1, 2017, 1, 2, 2017, , Yes, Yes, Yes;",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    bool errorsFound = false;
+    int numPeriods = 4;
+    Weather::GetRunPeriodData(*state, numPeriods, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    auto const &periods = state->dataWeather->RunPeriodInput;
+    ASSERT_EQ(4u, periods.size());
+    EXPECT_FALSE(periods[0].applyWeekendRule);
+    EXPECT_FALSE(periods[1].applyWeekendRule);
+    EXPECT_FALSE(periods[2].applyWeekendRule);
+    EXPECT_TRUE(periods[3].applyWeekendRule);
+}
+
 TEST_F(EnergyPlusFixture, RunPeriod_YearTests)
 {
     std::string const idf_objects = delimited_string({

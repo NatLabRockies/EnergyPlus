@@ -5317,7 +5317,7 @@ namespace Weather {
 
             // A5,  \field Apply Weekend Holiday Rule
             if (ipsc->lAlphaFieldBlanks(5)) {
-                runPeriodInput.applyWeekendRule = true;
+                runPeriodInput.applyWeekendRule = false;
             } else if ((b = getYesNoValue(Util::makeUPPER(ipsc->cAlphaArgs(5)))) != BooleanSwitch::Invalid) {
                 runPeriodInput.applyWeekendRule = static_cast<bool>(b);
             } else {
