@@ -82,6 +82,7 @@
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
 #include <cmath>
+#include <limits>
 
 using namespace EnergyPlus;
 using namespace OutputReportPredefined;
@@ -7061,4 +7062,162 @@ TEST_F(EnergyPlusFixture, thermalStorageTankInputReading_Autosize)
                                      false));
     EXPECT_TRUE(
         compare_err_stream_substring("   **  Fatal  ** GetWaterThermalTankInput: Errors found in processing Water Thermal Tank input.", true));
+}
+
+namespace {
+constexpr Real64 coilHeatRate = 800.0;
+constexpr Real64 topStartTemp = 60.0;
+constexpr Real64 bottomStartTemp = 40.0;
+
+WaterThermalTanks::WaterThermalTankData makePumpedRecirculationTank(EnergyPlus::EnergyPlusData &state, int nodes = 2)
+{
+    state.init_state(state);
+
+    state.dataWaterThermalTanks->HPWaterHeater.allocate(1);
+    auto &heatPump = state.dataWaterThermalTanks->HPWaterHeater(1);
+    heatPump.HPWHType = DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped;
+    heatPump.DXCoilNum = 1;
+    heatPump.CondWaterInletNode = 1;
+    heatPump.CondWaterOutletNode = 2;
+    state.dataLoopNodes->Node.allocate(2);
+    state.dataLoopNodes->Node(1).Temp = 40.0;
+    state.dataLoopNodes->Node(2).Temp = 41.0;
+    state.dataDXCoils->DXCoil.allocate(1);
+    state.dataDXCoils->DXCoil(1).TotalHeatingEnergyRate = coilHeatRate;
+
+    WaterThermalTanks::WaterThermalTankData tank;
+    tank.WaterThermalTankType = DataPlant::PlantEquipmentType::WtrHeaterStratified;
+    tank.HeatPumpNum = 1;
+    tank.water = Fluid::GetWater(state);
+    tank.IsPassiveWaterTank = true;
+    tank.FirstRecoveryDone = true;
+    tank.HeaterNode1 = 1;
+    tank.HeaterNode2 = 2;
+    tank.TankTemp = 50.0;
+    tank.TankTempLimit = 100.0;
+    tank.Nodes = nodes;
+    tank.Node.allocate(nodes);
+    tank.SourceInletStratNode = 1;
+    tank.SourceOutletStratNode = 2;
+    tank.SourceEffectiveness = 1.0;
+    tank.SourceMassFlowRate = 0.2;
+    for (auto &node : tank.Node) {
+        node.Mass = 30.0;
+        node.OffCycLossCoeff = 1.0;
+    }
+    tank.AmbientTemp = 50.0;
+    tank.Node(1).Temp = tank.Node(1).SavedTemp = topStartTemp;
+    tank.Node(2).Temp = tank.Node(2).SavedTemp = bottomStartTemp;
+    tank.Name = "PUMPED TANK";
+    return tank;
+}
+} // namespace
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedCondenserRecirculationConservesEnergy)
+{
+    auto tank = makePumpedRecirculationTank(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 10.0;
+    const Real64 cp = tank.water->getSpecificHeat(*state, tank.TankTemp, "StratifiedTankPumpedCondenserRecirculationConservesEnergy");
+
+    tank.CalcWaterThermalTankStratified(*state);
+
+    EXPECT_GT(tank.Node(1).Temp, tank.Node(2).Temp);
+    EXPECT_LT(tank.Node(1).Temp, topStartTemp);
+    EXPECT_GT(tank.Node(2).Temp, bottomStartTemp);
+    EXPECT_DOUBLE_EQ(tank.SourceRate, coilHeatRate);
+    const Real64 inventory =
+        cp * (tank.Node(1).Mass * (tank.Node(1).Temp - topStartTemp) + tank.Node(2).Mass * (tank.Node(2).Temp - bottomStartTemp));
+    EXPECT_NEAR(inventory, tank.NetHeatTransferRate * state->dataHVACGlobal->TimeStepSysSec, 1.0);
+
+    // With both ports in the same layer, source recirculation cancels exactly.
+    tank.SourceOutletStratNode = tank.SourceInletStratNode;
+    tank.SourceMassFlowRate = 3.0;
+    tank.TankTemp = 50.0;
+    tank.CalcWaterThermalTankStratified(*state);
+
+    EXPECT_GT(tank.Node(1).Temp, topStartTemp);
+    EXPECT_GT(tank.Node(2).Temp, bottomStartTemp);
+    EXPECT_DOUBLE_EQ(tank.SourceRate, coilHeatRate);
+    const Real64 coincidentPortInventory =
+        cp * (tank.Node(1).Mass * (tank.Node(1).Temp - topStartTemp) + tank.Node(2).Mass * (tank.Node(2).Temp - bottomStartTemp));
+    EXPECT_NEAR(coincidentPortInventory, tank.NetHeatTransferRate * state->dataHVACGlobal->TimeStepSysSec, 1.0);
+
+    // A long system timestep still has to resolve the circulation of water between layers.
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    tank.SourceOutletStratNode = 2;
+    tank.SourceMassFlowRate = 1.15;
+    tank.TankTemp = 50.0;
+    tank.CalcWaterThermalTankStratified(*state);
+
+    EXPECT_GT(tank.Node(1).Temp, tank.Node(2).Temp);
+    EXPECT_DOUBLE_EQ(tank.SourceRate, coilHeatRate);
+    const Real64 longStepInventory =
+        cp * (tank.Node(1).Mass * (tank.Node(1).Temp - topStartTemp) + tank.Node(2).Mass * (tank.Node(2).Temp - bottomStartTemp));
+    EXPECT_NEAR(longStepInventory, tank.NetHeatTransferRate * state->dataHVACGlobal->TimeStepSysSec, 100.0);
+}
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedRecirculationUsesShortSystemTimestep)
+{
+    auto tank = makePumpedRecirculationTank(*state, 3);
+    state->dataHVACGlobal->TimeStepSysSec = 2.0;
+    // This isolated layer has a finite response even when exp(A * dt) would round to 1.
+    tank.Node(3).Temp = tank.Node(3).SavedTemp = 30.0;
+    tank.Node(3).OffCycLossCoeff = 1.0e-25;
+    const Real64 cp = tank.water->getSpecificHeat(*state, tank.TankTemp, "StratifiedTankPumpedRecirculationUsesShortSystemTimestep");
+
+    tank.CalcWaterThermalTankStratified(*state);
+
+    EXPECT_GT(tank.Node(1).Temp, tank.Node(2).Temp);
+    EXPECT_DOUBLE_EQ(tank.Node(3).Temp, 30.0);
+    EXPECT_DOUBLE_EQ(tank.Node(3).TempAvg, 30.0);
+    EXPECT_DOUBLE_EQ(tank.SourceRate, coilHeatRate);
+    const Real64 inventory =
+        cp * (tank.Node(1).Mass * (tank.Node(1).Temp - topStartTemp) + tank.Node(2).Mass * (tank.Node(2).Temp - bottomStartTemp));
+    EXPECT_NEAR(inventory, tank.NetHeatTransferRate * state->dataHVACGlobal->TimeStepSysSec, 1.0);
+}
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedRecirculationRejectsSubstepWithoutProgress)
+{
+    auto tank = makePumpedRecirculationTank(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    tank.Node(1).Mass = 1.0e-20;
+
+    EXPECT_THROW(tank.CalcWaterThermalTankStratified(*state), EnergyPlus::FatalError);
+    EXPECT_TRUE(
+        compare_err_stream_substring("Tank 'PUMPED TANK' pumped condenser recirculation: could not advance time with a stable internal substep."));
+}
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedRecirculationRejectsExcessiveSubsteps)
+{
+    auto tank = makePumpedRecirculationTank(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    state->dataDXCoils->DXCoil(1).TotalHeatingEnergyRate = 0.0;
+    for (auto &node : tank.Node) {
+        node.Mass = 0.01;
+        node.Temp = node.SavedTemp = tank.AmbientTemp;
+    }
+
+    EXPECT_THROW(tank.CalcWaterThermalTankStratified(*state), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Tank 'PUMPED TANK' pumped condenser recirculation: exceeded the internal substep limit."));
+}
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedRecirculationRejectsNonfiniteTemperature)
+{
+    auto tank = makePumpedRecirculationTank(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    state->dataDXCoils->DXCoil(1).TotalHeatingEnergyRate = std::numeric_limits<Real64>::infinity();
+
+    EXPECT_THROW(tank.CalcWaterThermalTankStratified(*state), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Tank 'PUMPED TANK' pumped condenser recirculation: could not resolve finite layer temperatures."));
+}
+
+TEST_F(EnergyPlusFixture, StratifiedTankPumpedRecirculationRejectsNonconvergence)
+{
+    auto tank = makePumpedRecirculationTank(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 1.0;
+    tank.SourceMassFlowRate = 15.0;
+    tank.Node(1).Temp = tank.Node(1).SavedTemp = 1.0e20;
+
+    EXPECT_THROW(tank.CalcWaterThermalTankStratified(*state), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Tank 'PUMPED TANK' pumped condenser recirculation: layer temperatures did not converge."));
 }

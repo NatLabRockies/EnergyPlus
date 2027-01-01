@@ -7947,7 +7947,12 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
     constexpr Real64 TemperatureConvergenceCriteria = 0.0001;
     constexpr Real64 SubTimestepMax = 60.0 * 10.0; // seconds
     constexpr Real64 SubTimestepMin = 10.0;        // seconds
+    constexpr int MaxPumpedRecirculationSubsteps = 600;
     Real64 dt;
+
+    auto pumpedRecirculationError = [&](std::string_view reason) {
+        ShowFatalError(state, std::format("{}: Tank '{}' pumped condenser recirculation: {}", RoutineName, this->Name, reason));
+    };
 
     // Tank object reference
     const Real64 &nTankNodes = this->Nodes;
@@ -7988,6 +7993,8 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
     // Condenser configuration of heat pump water heater
     const DataPlant::PlantEquipmentType HPWHCondenserConfig =
         this->HeatPumpNum > 0 ? state.dataWaterThermalTanks->HPWaterHeater(this->HeatPumpNum).HPWHType : DataPlant::PlantEquipmentType::Invalid;
+
+    const bool pumpedCondenser = HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped;
 
     // Heat rate from the heat pump (W)
     const Real64 Qheatpump = [&, this] { // BLB
@@ -8100,7 +8107,11 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
     std::vector<Real64> ExpAdt;
     ExpAdt.resize(nTankNodes);
 
+    std::vector<Real64> finalTemperatureResponse(nTankNodes);
+    std::vector<Real64> averageTemperatureResponse(nTankNodes);
+
     int SubTimestepCount = 0;
+    int pumpedRecirculationSubsteps = 0;
 
     while (TimeRemaining > 0.0) {
 
@@ -8282,6 +8293,30 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             dt = std::min({dt, TimeRemaining, SubTimestepMax});
         }
 
+        // Limit the strength of the temperature coupling within a substep when source recirculation forms a loop.
+        const bool sourceRecirculationCouplesLayers = pumpedCondenser && this->SourceMassFlowRate * this->SourceEffectiveness > 0.0 &&
+                                                      this->Node(this->SourceOutletStratNode).SourceMassFlowRate == 0.0;
+        if (sourceRecirculationCouplesLayers) {
+            if (++pumpedRecirculationSubsteps > MaxPumpedRecirculationSubsteps) {
+                pumpedRecirculationError("exceeded the internal substep limit.");
+            }
+            dt = min(dt, TimeRemaining);
+            constexpr Real64 MaxCoupledExchangeFraction = 0.5;
+            for (auto const &node : this->Node) {
+                const Real64 coupledMassFlow =
+                    node.SourceMassFlowRate + node.MassFlowFromUpper + node.MassFlowFromLower + (node.CondCoeffUp + node.CondCoeffDn) / Cp;
+                if (!std::isfinite(coupledMassFlow)) {
+                    pumpedRecirculationError("could not resolve a finite coupled layer mass flow.");
+                }
+                if (coupledMassFlow > 0.0) {
+                    dt = min(dt, MaxCoupledExchangeFraction * (node.Mass / coupledMassFlow));
+                }
+            }
+            if (!std::isfinite(dt) || dt <= 0.0 || TimeRemaining - dt >= TimeRemaining) {
+                pumpedRecirculationError("could not advance time with a stable internal substep.");
+            }
+        }
+
         // Make initial guess that average and final temperatures over the DataGlobals::TimeStep are equal to the starting temperatures
         for (int i = 0; i < nTankNodes; i++) {
             const auto &NodeTemp = this->Node[i].Temp;
@@ -8308,8 +8343,8 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             // Use side plant connection
             a += -(tank_node.UseMassFlowRate * Cp);
 
-            // Source side plant connection (constant temperature)
-            if (!((this->HeatPumpNum > 0) && (HPWHCondenserConfig == DataPlant::PlantEquipmentType::HeatPumpWtrHeaterPumped))) {
+            // For a pumped condenser, return to the outlet layer only adds heat.
+            if (!pumpedCondenser || i + 1 != this->SourceOutletStratNode) {
                 a += -(tank_node.SourceMassFlowRate * Cp);
             }
 
@@ -8318,10 +8353,26 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
 
             // Divide by mass and specific heat
             A[i] = a / (tank_node.Mass * Cp);
-            ExpAdt[i] = exp(A[i] * dt);
+            const Real64 exponent = A[i] * dt;
+            if (sourceRecirculationCouplesLayers) {
+                if (!std::isfinite(exponent)) {
+                    pumpedRecirculationError("could not resolve a finite layer response.");
+                }
+                // A layer responds to a constant rate with expm1(x) / x at the end of the substep.
+                // The average response is (expm1(x) / x - 1) / x. Use its series near x = 0.
+                finalTemperatureResponse[i] = exponent == 0.0 ? 1.0 : std::expm1(exponent) / exponent;
+                averageTemperatureResponse[i] = std::abs(exponent) < 0.0001
+                                                    ? 0.5 + exponent * (1.0 / 6.0 + exponent * (1.0 / 24.0 + exponent / 120.0))
+                                                    : (finalTemperatureResponse[i] - 1.0) / exponent;
+            } else {
+                ExpAdt[i] = exp(exponent);
+            }
         }
 
-        for (int ConvergenceCounter = 1; ConvergenceCounter <= 10; ConvergenceCounter++) {
+        // Shorter source substeps require a tighter tolerance to limit accumulated error.
+        const Real64 convergenceTolerance = sourceRecirculationCouplesLayers ? TemperatureConvergenceCriteria * 0.1 : TemperatureConvergenceCriteria;
+        const int maxConvergenceIterations = sourceRecirculationCouplesLayers ? 20 : 10;
+        for (int ConvergenceCounter = 1; ConvergenceCounter <= maxConvergenceIterations; ConvergenceCounter++) {
 
             std::fill(B.begin(), B.end(), 0.0);
 
@@ -8364,6 +8415,10 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
                     // Pumped Condenser Heat Pump Water Heater
                     if (tank_node.SourceMassFlowRate > 0.0) {
                         b += Qheatpump;
+                        if (NodeNum != this->SourceOutletStratNode) {
+                            // Return water withdrawn at the tank's source outlet.
+                            b += tank_node.SourceMassFlowRate * Cp * Tavg[this->SourceOutletStratNode - 1];
+                        }
                     }
                 } else {
                     // Source side plant connection (constant temperature)
@@ -8390,19 +8445,33 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             } // end for each node
 
             // Calculate the average and final temperatures over the interval
-            Real64 TfinalDiff = 0.0;
+            Real64 maxTemperatureChange = 0.0;
             for (int i = 0; i < nTankNodes; ++i) {
                 const Real64 Tstart = this->Node[i].Temp;
-                const Real64 b_a = B[i] / A[i];
-                const Real64 e_a_dt = ExpAdt[i];
-                Tavg[i] = (Tstart + b_a) * (e_a_dt - 1.0) / (A[i] * dt) - b_a;
                 const Real64 Tfinal_old = Tfinal[i];
-                Tfinal[i] = (Tstart + b_a) * e_a_dt - b_a;
-                TfinalDiff = max(fabs(Tfinal[i] - Tfinal_old), TfinalDiff);
+                if (sourceRecirculationCouplesLayers) {
+                    const Real64 Tavg_old = Tavg[i];
+                    const Real64 temperatureChange = (A[i] * Tstart + B[i]) * dt;
+                    Tavg[i] = Tstart + temperatureChange * averageTemperatureResponse[i];
+                    Tfinal[i] = Tstart + temperatureChange * finalTemperatureResponse[i];
+                    if (!std::isfinite(Tavg[i]) || !std::isfinite(Tfinal[i])) {
+                        pumpedRecirculationError("could not resolve finite layer temperatures.");
+                    }
+                    maxTemperatureChange = max(fabs(Tavg[i] - Tavg_old), maxTemperatureChange);
+                } else {
+                    const Real64 b_a = B[i] / A[i];
+                    const Real64 e_a_dt = ExpAdt[i];
+                    Tavg[i] = (Tstart + b_a) * (e_a_dt - 1.0) / (A[i] * dt) - b_a;
+                    Tfinal[i] = (Tstart + b_a) * e_a_dt - b_a;
+                }
+                maxTemperatureChange = max(fabs(Tfinal[i] - Tfinal_old), maxTemperatureChange);
             }
 
-            if (TfinalDiff < TemperatureConvergenceCriteria) {
+            if (maxTemperatureChange < convergenceTolerance) {
                 break;
+            }
+            if (sourceRecirculationCouplesLayers && ConvergenceCounter == maxConvergenceIterations) {
+                pumpedRecirculationError("layer temperatures did not converge.");
             }
 
             if (this->DesuperheaterNum > 0) {
@@ -8421,6 +8490,7 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
 
         // Inversion mixing
         bool HasInversion;
+        int inversionCount = 0;
         do {
             HasInversion = false;
             // Starting from the top of the tank check if the node below has a temperature inversion.
@@ -8444,12 +8514,23 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
                         }
                     }
                     Tmixed /= MassMixed;
+                    if (sourceRecirculationCouplesLayers && (!std::isfinite(Tmixed) || ++inversionCount > nTankNodes * nTankNodes)) {
+                        pumpedRecirculationError("could not resolve inversion mixing.");
+                    }
 
                     // Now we have a range of nodes (j = top, m = bottom) that are mixed
                     // and the mixed temperature (Tmixed).
                     // Move through the mixed nodes and set the final temperature to the mixed temperature.
                     // Also calculate a corrected average temperature for each node.
                     for (int k = j; k <= m; ++k) {
+                        if (sourceRecirculationCouplesLayers) {
+                            Tavg[k] += (Tmixed - Tfinal[k]) * (averageTemperatureResponse[k] / finalTemperatureResponse[k]);
+                            Tfinal[k] = Tmixed;
+                            if (!std::isfinite(Tavg[k])) {
+                                pumpedRecirculationError("could not resolve a finite mixed layer temperature.");
+                            }
+                            continue;
+                        }
                         Real64 FinalFactorMixing;
                         Real64 AvgFactorMixing;
                         const Real64 NodeCapacitance = this->Node[k].Mass * Cp;
@@ -8490,6 +8571,9 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
             auto &node = this->Node[i];
             node.Temp = Tfinal[i];
             node.TempSum += Tavg[i] * dt;
+            if (sourceRecirculationCouplesLayers && !std::isfinite(node.TempSum)) {
+                pumpedRecirculationError("could not accumulate a finite layer temperature.");
+            }
 
             // Bookkeeping for reporting variables, mostly for Qunmet.
             Real64 Qloss_node = (this->AmbientTemp - Tavg[i]);
@@ -8553,6 +8637,10 @@ void WaterThermalTankData::CalcWaterThermalTankStratified(EnergyPlusData &state)
         }
         Eheater1 += Qheater1 * dt;
         Eheater2 += Qheater2 * dt;
+        if (sourceRecirculationCouplesLayers && !(std::isfinite(Eloss) && std::isfinite(Euse) && std::isfinite(Esource) && std::isfinite(Eheater1) &&
+                                                  std::isfinite(Eheater2) && std::isfinite(Eunmet) && std::isfinite(Event))) {
+            pumpedRecirculationError("could not resolve finite tank energy transfers.");
+        }
 
         // Calculation for standard ratings
         if (!this->FirstRecoveryDone) {
