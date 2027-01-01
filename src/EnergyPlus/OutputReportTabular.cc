@@ -8028,8 +8028,12 @@ void WriteBEPSTable(EnergyPlusData &state)
         int resourcePrimaryHeating = 0;
         Real64 heatingMaximum = 0.0;
         for (int iResource = 1; iResource <= 13; ++iResource) { // don't do water
-            if (collapsedEndUse(iResource, static_cast<int>(Constant::EndUse::Heating) + 1) > heatingMaximum) {
-                heatingMaximum = collapsedEndUse(iResource, static_cast<int>(Constant::EndUse::Heating) + 1); // +1 because enum is 0-based
+            // electricity is in kWh for InchPoundExceptElectricity, so convert it to kBtu like the other fuels
+            Real64 const elecDivisor = (iResource == colElectricity) ? ipElectricityConversionFactor : 1.0;
+            Real64 const heatingEnergy =
+                collapsedEndUse(iResource, static_cast<int>(Constant::EndUse::Heating) + 1) / elecDivisor; // +1 because enum is 0-based
+            if (heatingEnergy > heatingMaximum) {
+                heatingMaximum = heatingEnergy;
                 resourcePrimaryHeating = iResource;
             }
         }
@@ -8809,13 +8813,15 @@ void WriteBEPSTable(EnergyPlusData &state)
         state.dataOutRptTab->leedSiteRecept = 0.0;
         state.dataOutRptTab->leedSiteTotal = 0.0;
         for (int iResource = 1; iResource <= 13; ++iResource) { // don't bother with water
-            state.dataOutRptTab->leedSiteIntLite += useVal(iResource, 3);
-            state.dataOutRptTab->leedSiteSpHeat += useVal(iResource, 1);
-            state.dataOutRptTab->leedSiteSpCool += useVal(iResource, 2);
-            state.dataOutRptTab->leedSiteFanInt += useVal(iResource, 7);
-            state.dataOutRptTab->leedSiteSrvWatr += useVal(iResource, 12);
-            state.dataOutRptTab->leedSiteRecept += useVal(iResource, 5);
-            state.dataOutRptTab->leedSiteTotal += useVal(iResource, 15);
+            // electricity is in kWh for InchPoundExceptElectricity, so convert it to kBtu like the other fuels
+            Real64 const elecDivisor = (iResource == colElectricity) ? ipElectricityConversionFactor : 1.0;
+            state.dataOutRptTab->leedSiteIntLite += useVal(iResource, 3) / elecDivisor;
+            state.dataOutRptTab->leedSiteSpHeat += useVal(iResource, 1) / elecDivisor;
+            state.dataOutRptTab->leedSiteSpCool += useVal(iResource, 2) / elecDivisor;
+            state.dataOutRptTab->leedSiteFanInt += useVal(iResource, 7) / elecDivisor;
+            state.dataOutRptTab->leedSiteSrvWatr += useVal(iResource, 12) / elecDivisor;
+            state.dataOutRptTab->leedSiteRecept += useVal(iResource, 5) / elecDivisor;
+            state.dataOutRptTab->leedSiteTotal += useVal(iResource, 15) / elecDivisor;
         }
         if (state.dataOutRptTab->leedSiteTotal != 0) {
             if (currentStyle.produceTabular) {
