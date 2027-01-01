@@ -48,6 +48,8 @@
 #ifndef IntegratedHeatPump_hh_INCLUDED
 #define IntegratedHeatPump_hh_INCLUDED
 
+#include <optional>
+
 // ObjexxFCL Headers
 #include <ObjexxFCL/Array1D.fwd.hh>
 #include <ObjexxFCL/Optional.hh>
@@ -81,6 +83,20 @@ namespace IntegratedHeatPump {
         SHDWHElecHeatOff,
         SHDWHElecHeatOn,
         Num
+    };
+
+    struct AirLoopWaterHeatingTimestep
+    {
+        AirLoopWaterHeatingTimestep(EnergyPlusData const &state, IHPOperationMode mode);
+        bool operator==(AirLoopWaterHeatingTimestep const &) const = default;
+
+        IHPOperationMode mode;
+        int environment;
+        int day;
+        bool warmup;
+        Real64 zoneTime;
+        Real64 elapsedSystemTime;
+        Real64 systemStepSeconds;
     };
 
     struct IntegratedHeatPumpData // variable speed coil
@@ -185,6 +201,9 @@ namespace IntegratedHeatPump {
         int ODAirInletNodeNum;  // oudoor coil inlet Nod
         int ODAirOutletNodeNum; // oudoor coil outlet Nod
         Real64 TankSourceWaterMassFlowRate;
+        Real64 AirLoopWaterHeatingRate = 0.0;  // [W], updated only by the air-loop condenser simulation
+        Real64 AirLoopWaterMassFlowRate = 0.0; // [kg/s]
+        std::optional<AirLoopWaterHeatingTimestep> AirLoopWaterHeatingTime;
         // tank source water flow rate
         Real64 AirFlowSavInWaterLoop; // air flow saving for SCWH mode
         Real64 AirFlowSavInAirLoop;   // air flow saving for SCWH mode

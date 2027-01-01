@@ -7048,7 +7048,7 @@ void WaterThermalTankData::initialize(EnergyPlusData &state, bool const FirstHVA
     }
 }
 
-void WaterThermalTankData::CalcWaterThermalTankMixed(EnergyPlusData &state) // Water Heater being simulated
+void WaterThermalTankData::CalcWaterThermalTankMixed(EnergyPlusData &state, Real64 const AirLoopCondenserRate)
 {
 
     // SUBROUTINE INFORMATION:
@@ -7153,7 +7153,9 @@ void WaterThermalTankData::CalcWaterThermalTankMixed(EnergyPlusData &state) // W
     // Calculate the heating rate from the heat pump.
     Real64 HPWHCondenserDeltaT = 0.0;
 
-    if (this->HeatPumpNum > 0) {
+    if (AirLoopCondenserRate > 0.0 && this->SourceMassFlowRate > 0.0) {
+        HPWHCondenserDeltaT = AirLoopCondenserRate / (this->SourceMassFlowRate * Cp);
+    } else if (this->HeatPumpNum > 0) {
         HeatPumpWaterHeaterData const &HeatPump = state.dataWaterThermalTanks->HPWaterHeater(this->HeatPumpNum);
         Node::NodeData const &HPWHCondWaterInletNode = state.dataLoopNodes->Node(HeatPump.CondWaterInletNode);
         Node::NodeData const &HPWHCondWaterOutletNode = state.dataLoopNodes->Node(HeatPump.CondWaterOutletNode);
@@ -10569,7 +10571,29 @@ void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool c
     }
     // Call the tank one more time with the final PLR
     if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterMixed) {
-        this->CalcWaterThermalTankMixed(state);
+        Real64 AirLoopCondenserRate = 0.0;
+        if (HeatPump.bIsIHP) {
+            auto const &ihp = state.dataIntegratedHP->IntegratedHeatPumps(HeatPump.DXCoilNum);
+            bool const coolingControlsCondenser = ihp.CurMode == IntegratedHeatPump::IHPOperationMode::SCWHMatchSC ||
+                                                  ihp.CurMode == IntegratedHeatPump::IHPOperationMode::SpaceClgDedicatedWaterHtg;
+            if (coolingControlsCondenser && !ihp.CheckWHCall) {
+                // The water-side control trials reset the shared nodes. Use the condenser output
+                // from the air loop for this timestep.
+                IntegratedHeatPump::AirLoopWaterHeatingTimestep const time(state, ihp.CurMode);
+                this->SourceMassFlowRate = 0.0;
+                if (ihp.AirLoopWaterHeatingTime == time && ihp.AirLoopWaterHeatingRate > 0.0) {
+                    AirLoopCondenserRate = ihp.AirLoopWaterHeatingRate;
+                    this->SourceMassFlowRate = ihp.AirLoopWaterMassFlowRate;
+                }
+            }
+        }
+        this->CalcWaterThermalTankMixed(state, AirLoopCondenserRate);
+        if (AirLoopCondenserRate > 0.0 && this->SourceMassFlowRate > 0.0) {
+            auto &condenserOutlet = state.dataLoopNodes->Node(HPWaterOutletNode);
+            condenserOutlet.Temp = this->SourceInletTemp;
+            condenserOutlet.MassFlowRate = this->SourceMassFlowRate;
+            state.dataLoopNodes->Node(HPWaterInletNode).MassFlowRate = this->SourceMassFlowRate;
+        }
     } else if (HeatPump.HPWHTankType == DataPlant::PlantEquipmentType::WtrHeaterStratified) {
         this->CalcWaterThermalTankStratified(state);
     } else {

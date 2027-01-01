@@ -65,6 +65,7 @@
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/HeatBalanceSurfaceManager.hh>
 #include <EnergyPlus/IOFiles.hh>
+#include <EnergyPlus/IntegratedHeatPump.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
 #include <EnergyPlus/PhotovoltaicThermalCollectors.hh>
@@ -119,6 +120,90 @@ TEST_F(EnergyPlusFixture, HeatPumpWaterHeaterTests_TestQsourceCalcs)
     EXPECT_DOUBLE_EQ(SourceMassFlowRateOrig * Cp * DeltaT, Qheatpump);
     // SourceMassFlowRate is zero
     EXPECT_DOUBLE_EQ(SourceMassFlowRate, 0.0);
+}
+
+TEST_F(EnergyPlusFixture, HeatPumpWaterHeaterTests_MixedTankReceivesAirLoopCondenserHeat)
+{
+    using namespace WaterThermalTanks;
+    using IntegratedHeatPump::IHPOperationMode;
+
+    state->init_state(*state);
+    state->dataLoopNodes->Node.allocate(3);
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->TimeStepZone = 1.0 / 60.0;
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+    state->dataHVACGlobal->HPWHInletDBTemp = 24.0;
+
+    state->dataWaterThermalTanks->HPWaterHeater.allocate(1);
+    auto &hp = state->dataWaterThermalTanks->HPWaterHeater(1);
+    hp.bIsIHP = true;
+    hp.DXCoilNum = 1;
+    hp.CondWaterInletNode = 1;
+    hp.CondWaterOutletNode = 2;
+    hp.HeatPumpAirInletNode = 3;
+    hp.SetPointTemp = 40.0;
+    hp.DeadBandTempDiff = 2.0;
+    hp.HPWHTankType = DataPlant::PlantEquipmentType::WtrHeaterMixed;
+    hp.availSched = Sched::GetScheduleAlwaysOn(*state);
+    // There is no water-loop coil simulation in this fixture. Its condenser result comes from the air loop.
+    hp.dxCoilAvailSched = Sched::GetScheduleAlwaysOff(*state);
+
+    state->dataIntegratedHP->IntegratedHeatPumps.emplace_back();
+    auto &ihp = state->dataIntegratedHP->IntegratedHeatPumps(1);
+    ihp.CurMode = IHPOperationMode::SCWHMatchSC;
+    ihp.AirLoopWaterHeatingRate = 800.0;
+    ihp.AirLoopWaterMassFlowRate = 0.05;
+    ihp.AirLoopWaterHeatingTime.emplace(*state, ihp.CurMode);
+
+    WaterThermalTankData tank;
+    tank.water = Fluid::GetWater(*state);
+    tank.HeatPumpNum = 1;
+    tank.WaterThermalTankType = DataPlant::PlantEquipmentType::WtrHeaterMixed;
+    tank.Volume = 0.2;
+    tank.SourceEffectiveness = 0.95;
+    tank.TankTemp = 42.0;
+    tank.AmbientTemp = 42.0;
+    tank.SetPointTemp = 35.0;
+    tank.TankTempLimit = 82.0;
+
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_NEAR(760.0, tank.SourceRate, 1e-9);
+    EXPECT_GT(tank.TankTemp, 42.0);
+    EXPECT_DOUBLE_EQ(tank.SourceInletTemp, state->dataLoopNodes->Node(2).Temp);
+    EXPECT_DOUBLE_EQ(ihp.AirLoopWaterMassFlowRate, state->dataLoopNodes->Node(1).MassFlowRate);
+    EXPECT_DOUBLE_EQ(ihp.AirLoopWaterMassFlowRate, state->dataLoopNodes->Node(2).MassFlowRate);
+
+    ihp.CurMode = IHPOperationMode::SpaceClgDedicatedWaterHtg;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
+    ihp.AirLoopWaterHeatingTime.emplace(*state, ihp.CurMode);
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_NEAR(760.0, tank.SourceRate, 1e-9);
+
+    // An earlier air-loop result must not heat the tank in another system timestep.
+    state->dataHVACGlobal->TimeStepSysSec = 30.0;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+
+    state->dataHVACGlobal->SysTimeElapsed = state->dataGlobal->TimeStepZone;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
+    state->dataHVACGlobal->SysTimeElapsed = 0.0;
+
+    ++state->dataGlobal->DayOfSim;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
+    --state->dataGlobal->DayOfSim;
+
+    ++state->dataEnvrn->CurEnvirNum;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
+
+    ihp.AirLoopWaterHeatingTime.emplace(*state, ihp.CurMode);
+    ihp.AirLoopWaterHeatingRate = 0.0;
+    tank.CalcHeatPumpWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, tank.SourceRate);
 }
 
 TEST_F(EnergyPlusFixture, WaterThermalTankData_GetDeadBandTemp)

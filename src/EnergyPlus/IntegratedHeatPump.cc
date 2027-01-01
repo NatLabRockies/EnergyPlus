@@ -73,6 +73,13 @@ namespace EnergyPlus::IntegratedHeatPump {
 
 Real64 constexpr WaterDensity(986.0); // standard water density at 60 C
 
+AirLoopWaterHeatingTimestep::AirLoopWaterHeatingTimestep(EnergyPlusData const &state, IHPOperationMode const mode)
+    : mode(mode), environment(state.dataEnvrn->CurEnvirNum), day(state.dataGlobal->DayOfSim), warmup(state.dataGlobal->WarmupFlag),
+      zoneTime(state.dataGlobal->CurrentTime), elapsedSystemTime(state.dataHVACGlobal->SysTimeElapsed),
+      systemStepSeconds(state.dataHVACGlobal->TimeStepSysSec)
+{
+}
+
 void SimIHP(EnergyPlusData &state,
             std::string_view CompName,             // Coil Name
             int &CompIndex,                        // Index for Component name
@@ -384,6 +391,12 @@ void SimIHP(EnergyPlusData &state,
     }
 
     UpdateIHP(state, DXCoilNum);
+
+    if (!IsCallbyWH && (ihp.CurMode == IHPOperationMode::SCWHMatchSC || ihp.CurMode == IHPOperationMode::SpaceClgDedicatedWaterHtg)) {
+        ihp.AirLoopWaterHeatingRate = ihp.TotalWaterHeatingRate;
+        ihp.AirLoopWaterMassFlowRate = state.dataLoopNodes->Node(ihp.WaterOutletNodeNum).MassFlowRate;
+        ihp.AirLoopWaterHeatingTime.emplace(state, ihp.CurMode);
+    }
 }
 
 void GetIHPInput(EnergyPlusData &state)
@@ -1546,6 +1559,7 @@ void DecideWorkMode(EnergyPlusData &state,
         }
     }
     ihp.CheckWHCall = false; // clear checking flag
+    ihp.AirLoopWaterHeatingTime.reset();
 
     // keep the water heating time and volume history
     WHHeatTimeSav = ihp.SHDWHRunTime;

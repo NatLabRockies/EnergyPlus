@@ -778,7 +778,7 @@ namespace WaterThermalTanks {
 
         void CalcWaterThermalTankStratified(EnergyPlusData &state); // Water Heater being simulated
 
-        void CalcWaterThermalTankMixed(EnergyPlusData &state); // Water Heater being simulated
+        void CalcWaterThermalTankMixed(EnergyPlusData &state, Real64 AirLoopCondenserRate = 0.0);
 
         void CalcStandardRatings(EnergyPlusData &state);
 
