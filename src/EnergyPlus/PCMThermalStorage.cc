@@ -260,6 +260,8 @@ namespace PCMStorage {
             useOutlet.MassFlowRate = 0.0;
             plantInlet.MassFlowRate = 0.0;
             plantOutlet.MassFlowRate = 0.0;
+            this->useheatTransfer = 0.0;
+            this->plantheatTransfer = 0.0;
             return;
         }
 

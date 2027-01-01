@@ -54,7 +54,9 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataLoopNode.hh>
+#include <EnergyPlus/FluidProperties.hh>
 #include <EnergyPlus/PCMThermalStorage.hh>
+#include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
 using namespace EnergyPlus;
@@ -143,4 +145,36 @@ TEST_F(EnergyPlusFixture, PCMThermalTankUseEnergy)
 
     // Stop here — WH minimal tests end after input parsing & sanity asserts.
     // (No Init/Calculate: that would require plant context and is outside this simple parse test.)
+}
+
+TEST_F(EnergyPlusFixture, PCMThermalStorage_ClearsPortHeatTransferWhenUnavailable)
+{
+    state->dataLoopNodes->Node.allocate(4);
+    state->dataPlnt->PlantLoop.allocate(2);
+    for (auto &loop : state->dataPlnt->PlantLoop) {
+        loop.glycol = Fluid::GetWater(*state);
+    }
+    PCMStorageData tank;
+    tank.UseSideInletNode = 1;
+    tank.UseSideOutletNode = 2;
+    tank.PlantSideInletNode = 3;
+    tank.PlantSideOutletNode = 4;
+    tank.usePlantLoc.loop = &state->dataPlnt->PlantLoop(1);
+    tank.sourcePlantLoc.loop = &state->dataPlnt->PlantLoop(2);
+    Sched::ScheduleConstant unavailable;
+    tank.AvailabilitySchedule = &unavailable;
+    tank.useheatTransfer = -200.0;
+    tank.plantheatTransfer = 150.0;
+    for (auto &node : state->dataLoopNodes->Node) {
+        node.Temp = 30.0;
+        node.MassFlowRate = 0.1;
+    }
+
+    tank.Calculate(*state, tank.usePlantLoc);
+
+    EXPECT_DOUBLE_EQ(0.0, tank.useheatTransfer);
+    EXPECT_DOUBLE_EQ(0.0, tank.plantheatTransfer);
+    for (auto const &node : state->dataLoopNodes->Node) {
+        EXPECT_DOUBLE_EQ(0.0, node.MassFlowRate);
+    }
 }
