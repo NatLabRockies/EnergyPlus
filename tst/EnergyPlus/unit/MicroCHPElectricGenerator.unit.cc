@@ -59,6 +59,7 @@
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataGenerators.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
+#include <EnergyPlus/GeneratorFuelSupply.hh>
 #include <EnergyPlus/MicroCHPElectricGenerator.hh>
 #include <EnergyPlus/Plant/PlantManager.hh>
 
@@ -313,4 +314,35 @@ TEST_F(EnergyPlusFixture, MicroCHPTest_InitGeneratorDynamics)
     MicroCHP2.simulate(*state, FirstHVACIteration);
     EXPECT_EQ(state->dataGenerator->GeneratorDynamics(1).Name, MicroCHP1.Name);
     EXPECT_EQ(state->dataGenerator->GeneratorDynamics(2).Name, MicroCHP2.Name);
+}
+
+TEST_F(EnergyPlusFixture, MicroCHPLiquidFuelSupplyConversions)
+{
+    auto const idf = delimited_string({
+        "Generator:FuelSupply,",
+        "  Liquid Fuel,",
+        "  TemperatureFromAirNode,",
+        "  Fuel Inlet Node,",
+        "  ,",
+        "  No Compressor,",
+        "  1.0,",
+        "  LiquidGeneric,",
+        "  42500,",
+        "  45000,",
+        "  110,",
+        "  ,",
+        "  0;",
+        "Curve:Cubic, No Compressor, 0, 0, 0, 0, 0, 1;",
+    });
+
+    ASSERT_TRUE(process_idf(idf));
+    state->init_state(*state);
+    GeneratorFuelSupply::GetGeneratorFuelSupplyInput(*state);
+
+    auto const &fuelSupply = state->dataGenerator->FuelSupply(1);
+    ASSERT_EQ(DataGenerators::FuelMode::GenericLiquid, fuelSupply.FuelTypeMode);
+    EXPECT_DOUBLE_EQ(110.0, fuelSupply.KmolPerSecToKgPerSec);
+    EXPECT_DOUBLE_EQ(42500000.0, fuelSupply.LHVJperkg);
+    EXPECT_DOUBLE_EQ(4675.0, fuelSupply.LHV);
+    EXPECT_DOUBLE_EQ(45000000.0, fuelSupply.HHV);
 }

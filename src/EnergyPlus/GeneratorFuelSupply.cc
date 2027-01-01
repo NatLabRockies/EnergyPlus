@@ -653,9 +653,10 @@ namespace GeneratorFuelSupply {
                 state.dataGenerator->FuelSupply(FuelSupplyNum).LHV * 1000000.0 / state.dataGenerator->FuelSupply(FuelSupplyNum).MW;
 
         } else if (state.dataGenerator->FuelSupply(FuelSupplyNum).FuelTypeMode == DataGenerators::FuelMode::GenericLiquid) {
-            state.dataGenerator->FuelSupply(FuelSupplyNum).LHV = state.dataGenerator->FuelSupply(FuelSupplyNum).LHVliquid *
-                                                                 state.dataGenerator->FuelSupply(FuelSupplyNum).MW /
-                                                                 1000000.0; // J/kg * g/mol (k/1000) (k/10000)
+            auto &fuelSupply = state.dataGenerator->FuelSupply(FuelSupplyNum);
+            fuelSupply.KmolPerSecToKgPerSec = fuelSupply.MW; // g/mol has the same numerical value as kg/kmol
+            fuelSupply.LHVJperkg = fuelSupply.LHVliquid;
+            fuelSupply.LHV = fuelSupply.LHVJperkg * fuelSupply.KmolPerSecToKgPerSec / 1000000.0; // J/kg * kg/kmol to kJ/mol
 
         } else {
         }
