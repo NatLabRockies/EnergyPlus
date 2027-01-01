@@ -213,6 +213,7 @@ set(test_src
     OutputReports.unit.cc
     OutsideEnergySources.unit.cc
     PVWatts.unit.cc
+    PackagedThermalStorageCoilEvaporativeModes.unit.cc
     PackagedTerminalHeatPump.unit.cc
     PCMThermalTank.unit.cc
     Photovoltaics.unit.cc

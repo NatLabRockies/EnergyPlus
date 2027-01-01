@@ -3411,6 +3411,8 @@ void CalcTESCoilCoolingAndDischargeMode(EnergyPlusData &state,
 
         // determine condenser leaving conditions
         Real64 const QdotCond = EvapTotCap * EvapRuntimeFraction + EvapElecCoolingPower;
+        // Only the direct cooling circuit rejects heat at the condenser.
+        thisTESCoil.CondenserRuntimeFraction = QdotCond > 0.0 ? EvapRuntimeFraction : 0.0;
         state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).MassFlowRate = thisTESCoil.CondenserAirMassFlow;
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).MassFlowRate = thisTESCoil.CondenserAirMassFlow;
         Real64 const CondInletEnthalpy = PsyHFnTdbW(CondInletTemp, CondInletHumRat);
@@ -3462,6 +3464,7 @@ void CalcTESCoilCoolingAndDischargeMode(EnergyPlusData &state,
             state.dataLoopNodes->Node(thisTESCoil.EvapAirInletNodeNum).MassFlowRateMaxAvail;
         state.dataLoopNodes->Node(thisTESCoil.EvapAirOutletNodeNum).Enthalpy = PsyHFnTdbW(
             state.dataLoopNodes->Node(thisTESCoil.EvapAirOutletNodeNum).Temp, state.dataLoopNodes->Node(thisTESCoil.EvapAirOutletNodeNum).HumRat);
+        thisTESCoil.CondenserRuntimeFraction = 0.0;
         // nothing happens at condenser
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).Temp = state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).Temp;
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).HumRat = state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).HumRat;
@@ -3599,6 +3602,7 @@ void CalcTESCoilChargeOnlyMode(EnergyPlusData &state, int const TESCoilNum)
         Real64 const ElecCoolingPower = TotCap * EIR;
         // condenser total heat rejection rate [W]
         Real64 const &QdotCond = TotCap + ElecCoolingPower;
+        thisTESCoil.CondenserRuntimeFraction = QdotCond > 0.0 ? thisTESCoil.RuntimeFraction : 0.0;
         state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).MassFlowRate = thisTESCoil.CondenserAirMassFlow;
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).MassFlowRate = thisTESCoil.CondenserAirMassFlow;
         // condenser inlet enthalpy [J/kg]
@@ -3617,6 +3621,7 @@ void CalcTESCoilChargeOnlyMode(EnergyPlusData &state, int const TESCoilNum)
         thisTESCoil.ElecCoolingPower = thisTESCoil.AncillaryControlsPower;
         thisTESCoil.ElecCoolingEnergy = thisTESCoil.ElecCoolingPower * TimeStepSysSec;
         thisTESCoil.RuntimeFraction = 0.0;
+        thisTESCoil.CondenserRuntimeFraction = 0.0;
         thisTESCoil.QdotTES = 0.0;
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).Temp = state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).Temp;
         state.dataLoopNodes->Node(thisTESCoil.CondAirOutletNodeNum).HumRat = state.dataLoopNodes->Node(thisTESCoil.CondAirInletNodeNum).HumRat;
