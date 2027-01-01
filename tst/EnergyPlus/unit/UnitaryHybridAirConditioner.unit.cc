@@ -401,8 +401,11 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_Unittest)
     thisUnitary.InitializeModelParams();
     thisUnitary.InletTemp = Tra;
     thisUnitary.SecInletTemp = Tosa;
-    thisUnitary.SecInletMassFlowRate = DesignMinVR;
     thisUnitary.doStep(*state, RequestedCooling, RequestedHeating, Requested_Humidification, Requested_Dehumidification, DesignMinVR);
+    EXPECT_EQ(0.0, thisUnitary.SecInletMassFlowRate); // Still forced off from scenario 6.
+
+    // Supply a known flow to test the report-to-zone path after the simulation has updated the inlet.
+    thisUnitary.SecInletMassFlowRate = DesignMinVR;
     ReportZoneHybridUnitaryAirConditioners(*state, 1);
 
     SystemReports::ReportVentilationLoads(*state);
@@ -1602,6 +1605,39 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_RuntimeFraction_Initi
     EXPECT_EQ(Setting0RuntimeFraction, 1); // Standby RTF
     EXPECT_EQ(Setting1Mode, 0);            // Standby Mode
     EXPECT_EQ(Setting1RuntimeFraction, 0); // Standby RTF
+
+    // Scenario 3: Mixed-air ventilation at a site with standard density below 1 kg/m3.
+    state->dataEnvrn->StdRhoAir = 0.99;
+    for (auto &mode : thisUnitary.OperatingModes) {
+        if (mode.ModeID != 0) {
+            mode.sol.OutdoorAirFraction.assign(1, 0.5);
+        }
+    }
+    thisUnitary.SecInletTemp = Tosa;
+    thisUnitary.SecInletHumRat = Wosa;
+    thisUnitary.InitializeModelParams();
+    Real64 constexpr requestedVentilationMassFlow = 0.5;
+    thisUnitary.doStep(
+        *state, RequestedCooling, RequestedHeating, Requested_Humidification, Requested_Dehumidification, requestedVentilationMassFlow);
+    ReportZoneHybridUnitaryAirConditioners(*state, 1);
+
+    ASSERT_GT(thisUnitary.OutletMassFlowRate, 0.0);
+    EXPECT_NEAR(thisUnitary.SupplyVentilationAir, 0.5 * thisUnitary.OutletMassFlowRate, 1e-9);
+    EXPECT_NEAR(thisUnitary.averageOSAF, 0.5, 1e-9);
+    EXPECT_NEAR(thisUnitary.SupplyVentilationVolume, 0.5 * thisUnitary.OutletVolumetricFlowRate, 1e-9);
+    EXPECT_DOUBLE_EQ(secondaryInletNode.MassFlowRate, thisUnitary.SupplyVentilationAir);
+
+    // Mode 0 in this input has zero supply flow. Verify that no active outdoor flow or fraction survives shutdown.
+    thisUnitary.availStatus = Avail::Status::ForceOff;
+    thisUnitary.InitializeModelParams();
+    thisUnitary.doStep(
+        *state, RequestedCooling, RequestedHeating, Requested_Humidification, Requested_Dehumidification, requestedVentilationMassFlow);
+    ReportZoneHybridUnitaryAirConditioners(*state, 1);
+
+    EXPECT_EQ(thisUnitary.OutletMassFlowRate, 0.0);
+    EXPECT_EQ(thisUnitary.SupplyVentilationAir, 0.0);
+    EXPECT_EQ(thisUnitary.averageOSAF, 0.0);
+    EXPECT_EQ(secondaryInletNode.MassFlowRate, 0.0);
 }
 
 } // namespace EnergyPlus

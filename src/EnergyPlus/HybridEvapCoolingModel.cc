@@ -900,7 +900,8 @@ namespace HybridEvapCoolingModel {
 
             oStandBy.ScaledSupply_Air_Mass_Flow_Rate = MsaRatio * ScaledSystemMaximumSupplyAirMassFlowRate;
             oStandBy.Unscaled_Supply_Air_Mass_Flow_Rate = oStandBy.ScaledSupply_Air_Mass_Flow_Rate / ScalingFactor;
-            oStandBy.ScaledSupply_Air_Ventilation_Volume = MsaRatio * ScaledSystemMaximumSupplyAirMassFlowRate / state.dataEnvrn->StdRhoAir;
+            Real64 const density = state.dataEnvrn->StdRhoAir > 1 ? state.dataEnvrn->StdRhoAir : 1.225;
+            oStandBy.ScaledSupply_Air_Ventilation_Volume = oStandBy.ScaledSupply_Air_Mass_Flow_Rate * OSAF / density;
             oStandBy.Supply_Air_Mass_Flow_Rate_Ratio = MsaRatio;
             oStandBy.ElectricalPower =
                 Mode0.CalculateCurveVal(state, Tosa, Wosa, Tra, Wra, oStandBy.Unscaled_Supply_Air_Mass_Flow_Rate, OSAF, POWER_CURVE);
@@ -1330,8 +1331,8 @@ namespace HybridEvapCoolingModel {
                                     Tsa = StepIns.Tosa + FanHeatTemp;
                                 }
 
-                                CandidateSetting.ScaledSupply_Air_Ventilation_Volume =
-                                    CandidateSetting.ScaledSupply_Air_Mass_Flow_Rate / state.dataEnvrn->StdRhoAir;
+                                // Mvent already includes the scaled supply mass flow and this setting's outdoor fraction.
+                                CandidateSetting.ScaledSupply_Air_Ventilation_Volume = Supply_Air_Ventilation_Volume;
                                 CandidateSetting.oMode = Mode;
                                 CandidateSetting.SupplyAirTemperature = Tsa;
                                 CandidateSetting.SupplyAirW = CheckVal_W(state, Wsa, Tsa, OutletPressure);
@@ -1875,18 +1876,15 @@ namespace HybridEvapCoolingModel {
             OutletVolumetricFlowRate = OutletMassFlowRate / 1.225;
         }
 
+        SecInletMassFlowRate = SupplyVentilationAir;
+        averageOSAF = OutletMassFlowRate > 0 ? SupplyVentilationAir / OutletMassFlowRate : 0.0;
+
         if (!StandBy) {
-            if (OutletMassFlowRate > 0) {
-                averageOSAF = SupplyVentilationAir / OutletMassFlowRate;
-            } else {
-                if (CoolingRequested || HeatingRequested) {
-                    ShowSevereError(
-                        state,
-                        std::format(
-                            "Outlet air mass flow rate of zero during period with conditioning need, check mode definition. Called in object {}",
-                            Name));
-                }
-                averageOSAF = 1;
+            if (OutletMassFlowRate <= 0 && (CoolingRequested || HeatingRequested)) {
+                ShowSevereError(
+                    state,
+                    std::format("Outlet air mass flow rate of zero during period with conditioning need, check mode definition. Called in object {}",
+                                Name));
             }
             // Calculate timestep average unit and system
             PrimaryMode = CurrentPrimaryMode();
