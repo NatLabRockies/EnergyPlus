@@ -171,6 +171,40 @@ TEST_F(EnergyPlusFixture, PV_TRNSYSDynamicTimeStepIndependentOfPVOrder)
 
 // Demonstrates that a material change in an integrated PV heat sink is published
 // to the coupled thermal model and requests the appropriate resimulation passes.
+TEST_F(EnergyPlusFixture, PV_SurfaceCouplingPreservesReportedProduction)
+{
+    state->dataPhotovoltaic->PVarray.allocate(1);
+    state->dataPhotovoltaic->NumPVs = 1;
+    state->dataHeatBal->SurfQRadSWOutIncident.allocate(1);
+    state->dataHeatBal->SurfQRadSWOutIncident(1) = 500.0;
+    state->dataHeatBalFanSys->QPVSysSource.allocate(1);
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+
+    auto &pv = state->dataPhotovoltaic->PVarray(1);
+    pv.PVModelType = DataPhotovoltaics::PVModel::Simple;
+    pv.CellIntegrationMode = DataPhotovoltaics::CellIntegration::SurfaceOutsideFace;
+    pv.SurfacePtr = 1;
+    pv.SimplePVModule.AreaCol = 1.0;
+    pv.SimplePVModule.EfficencyInputMode = DataPhotovoltaics::Efficiency::Fixed;
+    pv.SimplePVModule.PVEfficiency = 0.2;
+    Photovoltaics::CalcSimplePV(*state, 1);
+    EXPECT_DOUBLE_EQ(pv.Report.DCPower, 100.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCEnergy, 90000.0);
+
+    // The thermal pass needs a new sink without replacing the last electrical report.
+    state->dataHeatBal->SurfQRadSWOutIncident(1) = 600.0;
+    Photovoltaics::SimSurfaceCoupledPV(*state, 1);
+    EXPECT_DOUBLE_EQ(pv.SurfaceSink, 120.0);
+    EXPECT_DOUBLE_EQ(state->dataHeatBalFanSys->QPVSysSource(1), -120.0);
+    EXPECT_TRUE(state->dataHVACGlobal->PVSurfaceHeatBalanceResimFlag);
+    EXPECT_DOUBLE_EQ(pv.Report.DCPower, 100.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCEnergy, 90000.0);
+
+    Photovoltaics::CalcSimplePV(*state, 1);
+    EXPECT_DOUBLE_EQ(pv.Report.DCPower, 120.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCEnergy, 108000.0);
+}
+
 TEST_F(EnergyPlusFixture, PV_IntegrationSourceRequestsResimulation)
 {
     // Start with a PV array coupled directly to a surface outside face. The PV

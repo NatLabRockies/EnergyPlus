@@ -883,7 +883,7 @@ namespace Photovoltaics {
     void SimSurfaceCoupledPV(EnergyPlusData &state, int const PVnum)
     {
         // Recalculate PV that depends on a surface or collector temperature before the heat balance uses its current sink.
-        auto const &pv = state.dataPhotovoltaic->PVarray(PVnum);
+        auto &pv = state.dataPhotovoltaic->PVarray(PVnum);
         switch (pv.CellIntegrationMode) {
         case CellIntegration::SurfaceOutsideFace:
         case CellIntegration::TranspiredCollector:
@@ -894,6 +894,10 @@ namespace Photovoltaics {
             return;
         }
 
+        // The surface pass can run after electrical reporting. Keep the last electrical
+        // production values for monthly tables while recalculating the thermal sink.
+        Real64 const reportedPower = pv.Report.DCPower;
+        Real64 const reportedEnergy = pv.Report.DCEnergy;
         switch (pv.PVModelType) {
         case PVModel::Simple:
             CalcSimplePV(state, PVnum);
@@ -909,6 +913,8 @@ namespace Photovoltaics {
             break;
         }
 
+        pv.Report.DCPower = reportedPower;
+        pv.Report.DCEnergy = reportedEnergy;
         UpdatePVIntegrationSource(state, PVnum);
     }
 
