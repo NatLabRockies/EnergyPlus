@@ -378,3 +378,51 @@ TEST_F(EnergyPlusFixture, WaterManager_MainsWater_Meter_Test)
     EXPECT_EQ(state->dataOutputProcessor->meters[3]->EndUseSub, "General");
     EXPECT_ENUM_EQ(state->dataOutputProcessor->meters[3]->group, OutputProcessor::Group::Invalid);
 }
+
+TEST_F(EnergyPlusFixture, WaterManager_MainsRefillPreservesTankNetFlow)
+{
+    using DataWater::ControlSupplyType;
+    state->dataHVACGlobal->TimeStepSysSec = 120.0;
+    state->dataWaterData->WaterStorage.allocate(2);
+    state->dataWaterData->GroundwaterWell.allocate(1);
+    auto &tank = state->dataWaterData->WaterStorage(1);
+    tank.MaxCapacity = 0.020;
+    tank.MaxInFlowRate = 1.0;
+    tank.MaxOutFlowRate = 1.0;
+    tank.ValveOnCapacity = 0.010;
+    tank.ValveOffCapacity = 0.019;
+    tank.BackupMainsCapacity = 0.0095;
+    tank.GroundWellID = 1;
+    tank.SupplyTankID = 2;
+    tank.SupplyTankDemandARRID = 1;
+    state->dataWaterData->WaterStorage(2).VdotRequestDemand.allocate(1);
+    tank.NumWaterSupplies = 1;
+    tank.VdotAvailSupply.allocate(1);
+    tank.NumWaterDemands = 1;
+    tank.VdotRequestDemand.allocate(1);
+    tank.VdotAvailDemand.allocate(1);
+    tank.LastTimeStepVolume = 0.010;
+
+    constexpr Real64 outletVolume = 0.002;
+    tank.VdotRequestDemand(1) = outletVolume / state->dataHVACGlobal->TimeStepSysSec;
+
+    for (auto controlSupply : {ControlSupplyType::MainsFloatValve, ControlSupplyType::WellFloatMainsBackup, ControlSupplyType::TankMainsBackup}) {
+        SCOPED_TRACE(static_cast<int>(controlSupply));
+        tank.ControlSupply = controlSupply;
+        for (Real64 inletVolume : {0.0, 0.001}) {
+            SCOPED_TRACE(inletVolume);
+            tank.LastTimeStepFilling = false;
+            tank.VdotAvailSupply(1) = inletVolume / state->dataHVACGlobal->TimeStepSysSec;
+
+            WaterManager::CalcWaterStorageTank(*state, 1);
+
+            Real64 const expectedNetVolume = tank.ValveOffCapacity - tank.LastTimeStepVolume;
+            EXPECT_NEAR(tank.MainsDrawVol, expectedNetVolume - inletVolume + outletVolume, 1.0e-12);
+            EXPECT_NEAR(tank.VdotToTank * state->dataHVACGlobal->TimeStepSysSec, inletVolume, 1.0e-12);
+            EXPECT_NEAR(tank.VdotFromTank * state->dataHVACGlobal->TimeStepSysSec, outletVolume, 1.0e-12);
+            EXPECT_DOUBLE_EQ(tank.VolOverflow, 0.0);
+            EXPECT_NEAR(tank.NetVdot * state->dataHVACGlobal->TimeStepSysSec, expectedNetVolume, 1.0e-12);
+            EXPECT_NEAR(tank.ThisTimeStepVolume, tank.ValveOffCapacity, 1.0e-12);
+        }
+    }
+}
