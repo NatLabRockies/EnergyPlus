@@ -4181,8 +4181,10 @@ void UpdateEvaporativeCondenserWaterUse(EnergyPlusData &state, int const TESCoil
     // update and calculate water consumption for evaporatively cooled condensers
 
     Real64 const RhoWater = RhoH2O(state.dataLoopNodes->Node(InletNodeNum).Temp);
+    // Near saturation, the reconstructed air humidity ratio can be slightly below the inlet humidity ratio.
+    Real64 const humidityRatioGain = max(0.0, HumRatAfterEvap - state.dataLoopNodes->Node(InletNodeNum).HumRat);
     state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate =
-        (HumRatAfterEvap - state.dataLoopNodes->Node(InletNodeNum).HumRat) * state.dataLoopNodes->Node(InletNodeNum).MassFlowRate / RhoWater *
+        humidityRatioGain * state.dataLoopNodes->Node(InletNodeNum).MassFlowRate / RhoWater *
         state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).CondenserRuntimeFraction;
 
     // Set the demand request for supply water from water storage tank (if needed)
