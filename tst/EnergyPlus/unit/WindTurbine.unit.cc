@@ -51,14 +51,13 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/WindTurbine.hh>
 
 using namespace EnergyPlus;
 
 TEST_F(EnergyPlusFixture, WindTurbineTest)
 {
-    // this unit test runs the window air conditioner with a Coil:Cooling:DX:VariableSpeed coil
-    // set up minimal zone, zone equipment, and ZoneHVAC:WindowAirConditioner, check input processing, check sizing, check simulation results
     std::string const idf_objects = delimited_string({"Generator:WindTurbine,",
                                                       "    WT1,                     !- Name",
                                                       "    ,               !- Availability Schedule Name",
@@ -91,15 +90,29 @@ TEST_F(EnergyPlusFixture, WindTurbineTest)
     state->init_state(*state);
     WindTurbine::GetWindTurbineInput(*state);
     int index = 0;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
 
     // With the wind speed initialized to zero, the wind turbine will not produce any power
-    WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, false, 0.0);
+    WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, true, 0.0);
     auto &thisTurbine = state->dataWindTurbine->WindTurbineSys[0];
     EXPECT_EQ(thisTurbine.Name, "WT1");
     EXPECT_EQ(thisTurbine.Power, 0);
 
     // Adding wind speed should turn it on
     state->dataEnvrn->WindSpeed = 10;
+    WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, true, 0.0);
+    ASSERT_GT(thisTurbine.Power, 0.0);
+    ASSERT_GT(thisTurbine.Energy, 0.0);
+    Real64 const enabledPower = thisTurbine.Power;
+    Real64 const enabledEnergy = thisTurbine.Energy;
+
+    // A load center stop must clear production even with wind and the turbine schedule on.
     WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, false, 0.0);
-    EXPECT_GT(thisTurbine.Power, 0);
+    EXPECT_DOUBLE_EQ(thisTurbine.Power, 0.0);
+    EXPECT_DOUBLE_EQ(thisTurbine.Energy, 0.0);
+    EXPECT_GT(thisTurbine.LocalWindSpeed, 0.0);
+
+    WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, true, 0.0);
+    EXPECT_DOUBLE_EQ(thisTurbine.Power, enabledPower);
+    EXPECT_DOUBLE_EQ(thisTurbine.Energy, enabledEnergy);
 }

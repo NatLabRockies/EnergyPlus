@@ -882,8 +882,8 @@ namespace WindTurbine {
     }
 
     void CalcWindTurbine(EnergyPlusData &state,
-                         int const WindTurbineNum,           // System is on
-                         [[maybe_unused]] bool const RunFlag // System is on
+                         int const WindTurbineNum, // System is on
+                         bool const RunFlag        // System is on
     )
     {
 
@@ -960,7 +960,8 @@ namespace WindTurbine {
         LocalWindSpeed /= windTurbine.WSFactor;
 
         // Check wind conditions for system operation
-        if (windTurbine.availSched->getCurrentVal() > 0 && LocalWindSpeed > windTurbine.CutInSpeed && LocalWindSpeed < windTurbine.CutOutSpeed) {
+        if (RunFlag && windTurbine.availSched->getCurrentVal() > 0 && LocalWindSpeed > windTurbine.CutInSpeed &&
+            LocalWindSpeed < windTurbine.CutOutSpeed) {
 
             // System is on
             Period = 2.0 * Constant::Pi;
