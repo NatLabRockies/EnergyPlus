@@ -1330,6 +1330,8 @@ namespace WaterUse {
         this->SensibleEnergy = 0.0;
         this->LatentRate = 0.0;
         this->LatentEnergy = 0.0;
+        this->MoistureRate = 0.0;
+        this->MoistureMass = 0.0;
 
         if ((this->Zone == 0) || (this->TotalMassFlowRate == 0.0)) {
             this->DrainTemp = this->MixedTemp;

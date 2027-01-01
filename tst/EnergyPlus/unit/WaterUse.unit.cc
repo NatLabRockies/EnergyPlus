@@ -2730,6 +2730,43 @@ TEST_F(EnergyPlusFixture, WaterUse_EquipmentInstance_SpaceHeatBalance)
     }
 }
 
+TEST_F(EnergyPlusFixture, WaterUse_EquipmentMoistureGainResetsAtZeroFlow)
+{
+    state->init_state(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataHeatBal->Zone.allocate(1);
+    state->dataHeatBal->Zone(1).Volume = 100.0;
+    state->dataHeatBal->Zone(1).Multiplier = 1;
+    state->dataHeatBal->Zone(1).ListMultiplier = 1;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    auto &zoneHB = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    zoneHB.MAT = 25.0;
+    zoneHB.airHumRat = 0.008;
+
+    WaterEquipmentType equipment;
+    equipment.Zone = 1;
+    equipment.MixedTemp = 40.0;
+    equipment.TotalMassFlowRate = 0.1;
+    equipment.latentFracSched = Sched::AddScheduleConstant(*state, "LATENT FRACTION", 0.1);
+
+    equipment.CalcEquipmentDrainTemp(*state);
+
+    ASSERT_GT(equipment.MoistureRate, 0.0);
+    ASSERT_GT(equipment.MoistureMass, 0.0);
+    ASSERT_GT(equipment.LatentRate, 0.0);
+    ASSERT_GT(equipment.LatentEnergy, 0.0);
+
+    equipment.TotalMassFlowRate = 0.0;
+    equipment.CalcEquipmentDrainTemp(*state);
+
+    EXPECT_EQ(equipment.DrainMassFlowRate, 0.0);
+    EXPECT_EQ(equipment.LatentRate, 0.0);
+    EXPECT_EQ(equipment.LatentEnergy, 0.0);
+    EXPECT_EQ(equipment.MoistureRate, 0.0);
+    EXPECT_EQ(equipment.MoistureMass, 0.0);
+}
+
 TEST_F(EnergyPlusFixture, WaterUse_Default_Target_Temperature_StandAloneHotSchedule)
 {
     // #9777 - Stand-alone, blank target temp schedule, hot water temp schedule present: target defaults to the hot water temperature
