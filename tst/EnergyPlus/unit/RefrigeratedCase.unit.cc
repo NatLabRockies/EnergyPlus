@@ -2787,6 +2787,40 @@ TEST_F(EnergyPlusFixture, DesuperheaterRefrigeration)
     }
 }
 
+TEST_F(EnergyPlusFixture, RefrigerationAirChillerZoneSensibleHeatingAndCoolingReports)
+{
+    state->dataGlobal->NumOfZones = 1;
+    state->dataRefrigCase->UseSysTimeStep = true;
+    auto &credits = state->dataRefrigCase->CoilSysCredit;
+    credits.allocate(1);
+    auto &credit = credits(1);
+
+    // Signed zone credits are positive for heating and negative for cooling.
+    credit.SenCreditToZoneRate = 250.0;
+    credit.SenCreditToZoneEnergy = 45000.0;
+    RefrigeratedCase::SumZoneImpacts(*state);
+    EXPECT_DOUBLE_EQ(250.0, credit.ReportHeatingToZoneRate);
+    EXPECT_DOUBLE_EQ(45000.0, credit.ReportHeatingToZoneEnergy);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportSenCoolingToZoneRate);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportSenCoolingToZoneEnergy);
+
+    credit.SenCreditToZoneRate = -350.0;
+    credit.SenCreditToZoneEnergy = -63000.0;
+    RefrigeratedCase::SumZoneImpacts(*state);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportHeatingToZoneRate);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportHeatingToZoneEnergy);
+    EXPECT_DOUBLE_EQ(350.0, credit.ReportSenCoolingToZoneRate);
+    EXPECT_DOUBLE_EQ(63000.0, credit.ReportSenCoolingToZoneEnergy);
+
+    credit.SenCreditToZoneRate = 0.0;
+    credit.SenCreditToZoneEnergy = 0.0;
+    RefrigeratedCase::SumZoneImpacts(*state);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportHeatingToZoneRate);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportHeatingToZoneEnergy);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportSenCoolingToZoneRate);
+    EXPECT_DOUBLE_EQ(0.0, credit.ReportSenCoolingToZoneEnergy);
+}
+
 TEST_F(EnergyPlusFixture, TranscriticalSystem_CapacityCorrectionUsesPostSubcoolerEnthalpy)
 {
     constexpr Real64 hCompInHP = 460000.0;

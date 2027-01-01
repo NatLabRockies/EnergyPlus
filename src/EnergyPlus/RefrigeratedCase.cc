@@ -15508,7 +15508,7 @@ void SumZoneImpacts(EnergyPlusData &state)
                 credit.ReportSenCoolingToZoneRate = 0.0;
                 credit.ReportSenCoolingToZoneEnergy = 0.0;
                 credit.ReportHeatingToZoneRate = credit.SenCreditToZoneRate;
-                credit.ReportHeatingToZoneEnergy = -credit.SenCreditToZoneEnergy;
+                credit.ReportHeatingToZoneEnergy = credit.SenCreditToZoneEnergy;
             }
             credit.ReportTotCoolingToZoneRate = credit.ReportLatCreditToZoneRate + credit.ReportSenCoolingToZoneRate;
             credit.ReportTotCoolingToZoneEnergy = credit.ReportLatCreditToZoneEnergy + credit.ReportSenCoolingToZoneEnergy;
