@@ -1870,9 +1870,13 @@ void ExhaustAbsorberSpecs::calcHeater(EnergyPlusData &state, Real64 &MyLoad, boo
     Real64 lHeatPartLoadRatio(0.0);        // operating part load ratio (load/capacity for heating)
     Real64 lAvailableHeatingCapacity(0.0); // current heating capacity
     Real64 lFractionOfPeriodRunning(0.0);
-    Real64 lExhaustInTemp(0.0);           // Exhaust inlet temperature
-    Real64 lExhaustInFlow(0.0);           // Exhaust inlet flow rate
     Real64 lExhHeatRecPotentialHeat(0.0); // Exhaust heat recovery potential
+
+    // The source inlet conditions apply to both plant loops, even when heating is off.
+    auto const &nodes = state.dataLoopNodes->Node;
+    auto const *exhaustInlet = nodes.contains(this->ExhaustAirInletNodeNum) ? &nodes(this->ExhaustAirInletNodeNum) : nullptr;
+    Real64 const lExhaustInTemp = exhaustInlet != nullptr ? exhaustInlet->Temp : 0.0;
+    Real64 const lExhaustInFlow = exhaustInlet != nullptr ? exhaustInlet->MassFlowRate : 0.0;
 
     // initialize entering conditions
     auto &hwPlantLoop = state.dataPlnt->PlantLoop(this->HWPlantLoc.loopNum);
@@ -1970,9 +1974,7 @@ void ExhaustAbsorberSpecs::calcHeater(EnergyPlusData &state, Real64 &MyLoad, boo
         // If heating electric is greater, leave cooling electric and subtract if off of heating elec
         // If cooling electric is greater, set heating electric to zero
 
-        lExhaustInTemp = state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).Temp;
-        lExhaustInFlow = state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).MassFlowRate;
-        Real64 const lExhaustAirHumRat = state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).HumRat;
+        Real64 const lExhaustAirHumRat = exhaustInlet != nullptr ? exhaustInlet->HumRat : 0.0;
         Real64 const CpAir = Psychrometrics::PsyCpAirFnW(lExhaustAirHumRat);
         lExhHeatRecPotentialHeat = lExhaustInFlow * CpAir * (lExhaustInTemp - AbsLeavingTemp);
         if (lExhHeatRecPotentialHeat < lHeatThermalEnergyUseRate) {
@@ -2039,15 +2041,11 @@ void ExhaustAbsorberSpecs::updateCoolRecords(EnergyPlusData &state, Real64 MyLoa
         if (this->isWaterCooled) {
             state.dataLoopNodes->Node(this->CondSupplyNodeNum).Temp = state.dataLoopNodes->Node(this->CondReturnNodeNum).Temp;
         }
-        state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).Temp = state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).Temp;
-        state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).MassFlowRate = this->ExhaustInFlow;
     } else {
         state.dataLoopNodes->Node(this->ChillSupplyNodeNum).Temp = this->ChillSupplyTemp;
         if (this->isWaterCooled) {
             state.dataLoopNodes->Node(this->CondSupplyNodeNum).Temp = this->CondSupplyTemp;
         }
-        state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).Temp = this->ExhaustInTemp;
-        state.dataLoopNodes->Node(this->ExhaustAirInletNodeNum).MassFlowRate = this->ExhaustInFlow;
     }
 
     // convert power to energy and instantaneous use to use over the time step
