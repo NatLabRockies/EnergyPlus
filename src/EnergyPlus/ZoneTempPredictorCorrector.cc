@@ -6876,6 +6876,32 @@ void ZoneSpaceHeatBalanceData::updateTemperatures(EnergyPlusData &state,
     }
 }
 
+Real64 ZoneSpaceHeatBalanceData::calcLoadToSetPoint(EnergyPlusData const &state, Real64 const setPoint) const
+{
+    // Calculate the sensible load the system must provide to bring the zone (or space) air temperature to setPoint
+    // by the end of the time step, using the zone air heat balance form of the active solution algorithm.
+
+    switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
+    case DataHeatBalance::SolutionAlgo::ThirdOrder: {
+        return this->tempDepLoad * setPoint - this->tempIndLoad;
+    }
+    case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
+        if (this->tempDepLoad == 0.0) { // B=0
+            return this->AirPowerCap * (setPoint - this->T1) - this->tempIndLoad;
+        }
+        Real64 const exp_700_TA = std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap));
+        return this->tempDepLoad * (setPoint - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
+    }
+    case DataHeatBalance::SolutionAlgo::EulerMethod: {
+        return this->AirPowerCap * (setPoint - this->T1) + this->tempDepLoad * setPoint - this->tempIndLoad;
+    }
+    default: {
+        assert(false);
+        return 0.0;
+    }
+    }
+}
+
 void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Real64 const RAFNFrac, int const zoneNum, int const spaceNum)
 {
     // Calculate the predicted system load for a time step.
@@ -6897,6 +6923,18 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
         zoneNodeNum = state.dataHeatBal->space(spaceNum).SystemZoneNodeNumber;
     }
 
+    // Load to a thermostat setpoint, scaled up by the RoomAirflowNetwork HVAC supply fraction when that model is active
+    auto calcLoad = [&](Real64 const setPoint) {
+        Real64 const load = this->calcLoadToSetPoint(state, setPoint);
+        return (RAFNFrac > 0.0) ? load / RAFNFrac : load;
+    };
+    // An ElectricEquipment:ITE:AirCooled object using FlowControlWithApproachTemperatures replaces the cooling setpoint with its
+    // adjusted return air temperature
+    bool const useITEReturnTemp = thisZone.HasAdjustedReturnTempByITE && !state.dataGlobal->BeginSimFlag;
+    auto calcCoolingLoad = [&](Real64 const setPoint) {
+        return useITEReturnTemp ? this->calcLoadToSetPoint(state, thisZone.AdjustedReturnTempByITE) : calcLoad(setPoint);
+    };
+
     switch (state.dataHeatBalFanSys->TempControlType(zoneNum)) {
     case HVAC::SetptType::Uncontrolled: {
         // Uncontrolled Zone
@@ -6906,33 +6944,7 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
     } break;
 
     case HVAC::SetptType::SingleHeat: {
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            LoadToHeatingSetPoint = (this->tempDepLoad * zoneTstatSetpt.setpt - this->tempIndLoad);
-            break;
-        }
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->tempDepLoad == 0.0) { // B=0
-                LoadToHeatingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) - this->tempIndLoad;
-            } else {
-                Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                LoadToHeatingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setpt - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-            }
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            LoadToHeatingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) + this->tempDepLoad * (zoneTstatSetpt.setpt) - this->tempIndLoad;
-        } break;
-
-        default: {
-            assert(false);
-        } break;
-        } // switch (Algo)
-
-        if (RAFNFrac > 0.0) {
-            LoadToHeatingSetPoint = LoadToHeatingSetPoint / RAFNFrac;
-        }
+        LoadToHeatingSetPoint = calcLoad(zoneTstatSetpt.setpt);
         totalLoad = LoadToHeatingSetPoint;
         ZoneSetPoint = zoneTstatSetpt.setpt;
         LoadToCoolingSetPoint = LoadToHeatingSetPoint;
@@ -6944,35 +6956,7 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
     } break;
 
     case HVAC::SetptType::SingleCool: {
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            LoadToCoolingSetPoint = this->tempDepLoad * zoneTstatSetpt.setpt - this->tempIndLoad;
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->tempDepLoad == 0.0) { // B=0
-                LoadToCoolingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) - this->tempIndLoad;
-            } else {
-                Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                LoadToCoolingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setpt - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-            }
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            LoadToCoolingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) + this->tempDepLoad * zoneTstatSetpt.setpt - this->tempIndLoad;
-        } break;
-        default: {
-            assert(false);
-        } break;
-        } // switch (Algo)
-
-        if (RAFNFrac > 0.0) {
-            LoadToHeatingSetPoint = LoadToHeatingSetPoint / RAFNFrac;
-        }
-        if (thisZone.HasAdjustedReturnTempByITE && !(state.dataGlobal->BeginSimFlag)) {
-            LoadToCoolingSetPoint = this->tempDepLoad * thisZone.AdjustedReturnTempByITE - this->tempIndLoad;
-        }
+        LoadToCoolingSetPoint = calcCoolingLoad(zoneTstatSetpt.setpt);
         totalLoad = LoadToCoolingSetPoint;
         ZoneSetPoint = zoneTstatSetpt.setpt;
         LoadToHeatingSetPoint = LoadToCoolingSetPoint;
@@ -6984,43 +6968,9 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
     } break;
 
     case HVAC::SetptType::SingleHeatCool: {
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            LoadToHeatingSetPoint = (this->tempDepLoad * (zoneTstatSetpt.setpt) - this->tempIndLoad);
-            LoadToCoolingSetPoint = (this->tempDepLoad * (zoneTstatSetpt.setpt) - this->tempIndLoad);
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->tempDepLoad == 0.0) { // B=0
-                LoadToHeatingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) - this->tempIndLoad;
-                LoadToCoolingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) - this->tempIndLoad;
-            } else {
-                Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                LoadToHeatingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setpt - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-                LoadToCoolingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setpt - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-            }
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            LoadToHeatingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) + this->tempDepLoad * zoneTstatSetpt.setpt - this->tempIndLoad;
-            LoadToCoolingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setpt - this->T1) + this->tempDepLoad * zoneTstatSetpt.setpt - this->tempIndLoad;
-        } break;
-        default: {
-            assert(false);
-        } break;
-        } // switch (Algo)
-
+        LoadToHeatingSetPoint = calcLoad(zoneTstatSetpt.setpt);
+        LoadToCoolingSetPoint = calcCoolingLoad(zoneTstatSetpt.setpt);
         ZoneSetPoint = zoneTstatSetpt.setpt;
-        if (RAFNFrac > 0.0) {
-            LoadToHeatingSetPoint = LoadToHeatingSetPoint / RAFNFrac;
-            LoadToCoolingSetPoint = LoadToCoolingSetPoint / RAFNFrac;
-        }
-
-        if (thisZone.HasAdjustedReturnTempByITE && !(state.dataGlobal->BeginSimFlag)) {
-            LoadToCoolingSetPoint = this->tempDepLoad * thisZone.AdjustedReturnTempByITE - this->tempIndLoad;
-        }
 
         // Note that LoadToHeatingSetPoint is generally not equal to LoadToCoolingSetPoint
         // when the heating and cooling set-points are equal if the zone is unmixed,
@@ -7072,43 +7022,8 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
     } break;
 
     case HVAC::SetptType::DualHeatCool: {
-        switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-        case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-            LoadToHeatingSetPoint = (this->tempDepLoad * (zoneTstatSetpt.setptLo) - this->tempIndLoad);
-            LoadToCoolingSetPoint = (this->tempDepLoad * (zoneTstatSetpt.setptHi) - this->tempIndLoad);
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-            if (this->tempDepLoad == 0.0) { // B=0
-                LoadToHeatingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setptLo - this->T1) - this->tempIndLoad;
-                LoadToCoolingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setptHi - this->T1) - this->tempIndLoad;
-            } else {
-                Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                LoadToHeatingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setptLo - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-                LoadToCoolingSetPoint = this->tempDepLoad * (zoneTstatSetpt.setptHi - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-            }
-        } break;
-
-        case DataHeatBalance::SolutionAlgo::EulerMethod: {
-            LoadToHeatingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setptLo - this->T1) + this->tempDepLoad * zoneTstatSetpt.setptLo - this->tempIndLoad;
-            LoadToCoolingSetPoint =
-                this->AirPowerCap * (zoneTstatSetpt.setptHi - this->T1) + this->tempDepLoad * zoneTstatSetpt.setptHi - this->tempIndLoad;
-        } break;
-        default: {
-            assert(false);
-
-        } break;
-        } // switch (Algo)
-
-        if (RAFNFrac > 0.0) {
-            LoadToHeatingSetPoint = LoadToHeatingSetPoint / RAFNFrac;
-            LoadToCoolingSetPoint = LoadToCoolingSetPoint / RAFNFrac;
-        }
-
-        if (thisZone.HasAdjustedReturnTempByITE && !(state.dataGlobal->BeginSimFlag)) {
-            LoadToCoolingSetPoint = this->tempDepLoad * thisZone.AdjustedReturnTempByITE - this->tempIndLoad;
-        }
+        LoadToHeatingSetPoint = calcLoad(zoneTstatSetpt.setptLo);
+        LoadToCoolingSetPoint = calcCoolingLoad(zoneTstatSetpt.setptHi);
 
         // Possible combinations:
         // 1/  LoadToHeatingSetPoint > 0 & LoadToCoolingSetPoint > 0 -->  Heating required
@@ -7191,30 +7106,7 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
                 thisDeadBandOrSetBack = true;
 
             } else if (stageNum < 0) { // Cooling load
-                switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-                case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-                    LoadToCoolingSetPoint = (this->tempDepLoad * (zoneTstatSetpt.setptHi) - this->tempIndLoad);
-                } break;
-
-                case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-                    if (this->tempDepLoad == 0.0) { // B=0
-                        LoadToCoolingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setptHi - this->T1) - this->tempIndLoad;
-                    } else {
-                        Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                        LoadToCoolingSetPoint =
-                            this->tempDepLoad * (zoneTstatSetpt.setptHi - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-                    }
-                } break;
-
-                case DataHeatBalance::SolutionAlgo::EulerMethod: {
-                    LoadToCoolingSetPoint =
-                        this->AirPowerCap * (zoneTstatSetpt.setptHi - this->T1) + this->tempDepLoad * zoneTstatSetpt.setptHi - this->tempIndLoad;
-                } break;
-                default: {
-                    assert(false);
-                } break;
-                } // switch (Algo)
-
+                LoadToCoolingSetPoint = this->calcLoadToSetPoint(state, zoneTstatSetpt.setptHi);
                 totalLoad = LoadToCoolingSetPoint;
                 ZoneSetPoint = zoneTstatSetpt.setptHi;
                 LoadToHeatingSetPoint = LoadToCoolingSetPoint;
@@ -7222,30 +7114,7 @@ void ZoneSpaceHeatBalanceData::calcPredictedSystemLoad(EnergyPlusData &state, Re
                     thisDeadBandOrSetBack = true;
                 }
             } else { // Heating load
-                switch (state.dataHeatBal->ZoneAirSolutionAlgo) {
-                case DataHeatBalance::SolutionAlgo::ThirdOrder: {
-                    LoadToHeatingSetPoint = (this->tempDepLoad * zoneTstatSetpt.setptLo - this->tempIndLoad);
-                } break;
-
-                case DataHeatBalance::SolutionAlgo::AnalyticalSolution: {
-                    if (this->tempDepLoad == 0.0) { // B=0
-                        LoadToHeatingSetPoint = this->AirPowerCap * (zoneTstatSetpt.setptLo - this->T1) - this->tempIndLoad;
-                    } else {
-                        Real64 const exp_700_TA(std::exp(min(700.0, -this->tempDepLoad / this->AirPowerCap)));
-                        LoadToHeatingSetPoint =
-                            this->tempDepLoad * (zoneTstatSetpt.setptLo - this->T1 * exp_700_TA) / (1.0 - exp_700_TA) - this->tempIndLoad;
-                    }
-                } break;
-
-                case DataHeatBalance::SolutionAlgo::EulerMethod: {
-                    LoadToHeatingSetPoint =
-                        this->AirPowerCap * (zoneTstatSetpt.setptLo - this->T1) + this->tempDepLoad * (zoneTstatSetpt.setptLo) - this->tempIndLoad;
-                } break;
-                default: {
-                    assert(false);
-                } break;
-                } // switch (Algo)
-
+                LoadToHeatingSetPoint = this->calcLoadToSetPoint(state, zoneTstatSetpt.setptLo);
                 totalLoad = LoadToHeatingSetPoint;
                 ZoneSetPoint = zoneTstatSetpt.setptLo;
                 LoadToCoolingSetPoint = LoadToHeatingSetPoint;
