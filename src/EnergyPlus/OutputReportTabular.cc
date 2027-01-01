@@ -845,14 +845,13 @@ void InitializeTabularMonthly(EnergyPlusData &state)
                 //    CALL GetVariableKeys(state, curVariMeter,TypeVar,NamesOfKeys,IndexesForKeyVar)
                 // #endif
 
-                if (KeyCount == 1) { // first test if KeyCount is one to avoid referencing a zero element array
-                    if (Util::SameString(ort->MonthlyFieldSetInput(FirstColumn + colNum - 1).NamesOfKeys(1), "ENVIRONMENT")) {
-                        environmentKeyFound = true;
-                    }
-                }
-                // if this is an environment variable - don't bother searching
+                auto const &keyNames = ort->MonthlyFieldSetInput(FirstColumn + colNum - 1).NamesOfKeys;
+                // A single Environment source can have one registration per reporting request.
+                environmentKeyFound = KeyCount > 0 && std::all_of(keyNames.begin(), keyNames.end(), [](auto const &key) {
+                                          return Util::SameString(key, "ENVIRONMENT");
+                                      });
                 if (environmentKeyFound) {
-                    found = 1; // only one instance of environment variables so use it.
+                    found = 1;
                 } else {
                     // search through the keys for the currently active key "UniqueKeyNames(kUniqueKey)"
                     found = 0;

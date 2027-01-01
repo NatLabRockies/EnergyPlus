@@ -3529,6 +3529,61 @@ TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_ResetMonthlyGathering)
     EXPECT_EQ(extLitUse * 1, state->dataOutRptTab->MonthlyColumns(1).reslt(12));
 }
 
+TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_EnvironmentVariableWithMultipleReportingFrequencies)
+{
+    std::string const idf_objects = delimited_string({
+        "Output:Variable,Environment,Site Outdoor Air Drybulb Temperature,Timestep;",
+        "Output:Variable,Environment,Site Outdoor Air Drybulb Temperature,Hourly;",
+        "Output:Table:Monthly,Outdoor Drybulb,3,Site Outdoor Air Drybulb Temperature,Maximum;",
+    });
+
+    ASSERT_TRUE(process_idf(idf_objects));
+
+    Real64 drybulb = 10.0;
+    SetupOutputVariable(
+        *state, "Site Outdoor Air Drybulb Temperature", Constant::Units::C, drybulb, TimeStepType::Zone, StoreType::Average, "Environment");
+
+    auto const &variables = state->dataOutputProcessor->outVars;
+    ASSERT_EQ(2u, variables.size());
+    EXPECT_ENUM_EQ(ReportFreq::TimeStep, variables[0]->freq);
+    EXPECT_ENUM_EQ(ReportFreq::Hour, variables[1]->freq);
+
+    state->dataGlobal->DoWeathSim = true;
+    state->dataGlobal->TimeStep = 1;
+    state->dataGlobal->MinutesInTimeStep = 15;
+    state->dataGlobal->TimeStepZone = 0.25;
+    state->dataGlobal->TimeStepZoneSec = state->dataGlobal->TimeStepZone * Constant::rSecsInHour;
+    state->dataEnvrn->Month = 7;
+    state->dataEnvrn->DayOfMonth = 2;
+    state->dataGlobal->HourOfDay = 1;
+    state->dataGlobal->CurrentTime = 0.25;
+
+    GetInputTabularMonthly(*state);
+    InitializeTabularMonthly(*state);
+
+    auto const &ort = state->dataOutRptTab;
+    ASSERT_EQ(1, ort->MonthlyTablesCount);
+    EXPECT_EQ("Environment", ort->MonthlyTables(1).keyValue);
+    ASSERT_EQ(1, ort->MonthlyColumnsCount);
+    auto const &column = ort->MonthlyColumns(1);
+    ASSERT_ENUM_EQ(AggType::Maximum, column.aggType);
+    EXPECT_ENUM_EQ(Constant::Units::C, column.units);
+
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    state->dataGlobal->HourOfDay = 2;
+    state->dataGlobal->CurrentTime = 1.25;
+    drybulb = 28.0;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    EXPECT_EQ("02-JUL-01:15", DateToString(column.timeStamp(7)));
+
+    state->dataGlobal->HourOfDay = 3;
+    state->dataGlobal->CurrentTime = 2.25;
+    drybulb = 20.0;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    EXPECT_DOUBLE_EQ(28.0, column.reslt(7));
+    EXPECT_EQ("02-JUL-01:15", DateToString(column.timeStamp(7)));
+}
+
 TEST_F(EnergyPlusFixture, OutputReportTabular_ConfirmResetBEPSGathering)
 {
 
