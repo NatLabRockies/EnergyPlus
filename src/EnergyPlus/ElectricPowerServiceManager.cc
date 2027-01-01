@@ -66,6 +66,7 @@
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataIPShortCuts.hh>
+#include <EnergyPlus/DataPhotovoltaics.hh>
 #include <EnergyPlus/DataPrecisionGlobals.hh>
 #include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
@@ -2339,6 +2340,12 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
                                        electricPowerOutput,
                                        electricPowerOutput);
         electricPowerOutput = 0.0;
+        if (generatorType == GeneratorType::PV) {
+            // The photovoltaic production meter reads these report variables directly.
+            auto &pvReport = state.dataPhotovoltaic->PVarray(generatorIndex).Report;
+            pvReport.DCPower = dCElectProdRate = 0.0;
+            pvReport.DCEnergy = dCElectricityProd = 0.0;
+        }
     }
 }
 

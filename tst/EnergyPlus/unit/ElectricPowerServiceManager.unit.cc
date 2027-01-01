@@ -60,14 +60,58 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
+#include <EnergyPlus/DataPhotovoltaics.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/OutputProcessor.hh>
+#include <EnergyPlus/Photovoltaics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
 
 using namespace EnergyPlus;
+
+TEST_F(EnergyPlusFixture, ElectricLoadCenter_PVRejectsNegativeMeteredProduction)
+{
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    state->dataHeatBal->SurfQRadSWOutIncident.allocate(1);
+    state->dataHeatBal->SurfQRadSWOutIncident(1) = 100.0;
+    state->dataPhotovoltaicState->GetInputFlag = false;
+    state->dataPhotovoltaicState->CheckEquipName.allocate(1);
+    state->dataPhotovoltaicState->CheckEquipName(1) = true;
+    state->dataPhotovoltaic->NumPVs = 1;
+    state->dataPhotovoltaic->PVarray.allocate(1);
+    auto &pv = state->dataPhotovoltaic->PVarray(1);
+    pv.Name = "TEST PV";
+    pv.SurfacePtr = 1;
+    pv.PVModelType = DataPhotovoltaics::PVModel::Simple;
+    pv.CellIntegrationMode = DataPhotovoltaics::CellIntegration::Decoupled;
+    pv.SimplePVModule.AreaCol = 1.0;
+    pv.SimplePVModule.EfficencyInputMode = DataPhotovoltaics::Efficiency::Fixed;
+    GeneratorController generator(*state, pv.Name, "Generator:Photovoltaic", 1000.0, "", 0.0);
+
+    // Inject negative component power without depending on a particular Sandia operating point.
+    pv.SimplePVModule.PVEfficiency = -0.25;
+    generator.simGeneratorGetPowerOutput(*state, true, 0.0, true, generator.electProdRate, generator.thermProdRate);
+    compare_err_stream_substring("The power will be set to zero");
+    EXPECT_DOUBLE_EQ(generator.electProdRate, 0.0);
+    EXPECT_DOUBLE_EQ(generator.dCElectProdRate, 0.0);
+    EXPECT_DOUBLE_EQ(generator.dCElectricityProd, 0.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCPower, 0.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCEnergy, 0.0);
+    EXPECT_DOUBLE_EQ(pv.SurfaceSink, -25.0);
+
+    pv.SimplePVModule.PVEfficiency = 0.25;
+    generator.simGeneratorGetPowerOutput(*state, true, 0.0, true, generator.electProdRate, generator.thermProdRate);
+    EXPECT_FALSE(has_err_output());
+    EXPECT_DOUBLE_EQ(generator.electProdRate, 25.0);
+    EXPECT_DOUBLE_EQ(generator.dCElectProdRate, 25.0);
+    EXPECT_DOUBLE_EQ(generator.dCElectricityProd, 22500.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCPower, 25.0);
+    EXPECT_DOUBLE_EQ(pv.Report.DCEnergy, 22500.0);
+    EXPECT_DOUBLE_EQ(pv.SurfaceSink, 25.0);
+}
 
 TEST_F(EnergyPlusFixture, InverterFunctionOfPower_MinimumAndMaximumPowerOutput)
 {
