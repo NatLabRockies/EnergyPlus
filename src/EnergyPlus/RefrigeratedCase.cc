@@ -12657,9 +12657,7 @@ void RefrigSystemData::CalculateCondensers(EnergyPlusData &state, int const SysN
     Real64 TCondCalc;                   // Calculated Condensing temperature
     Real64 TotalCondDefrostCreditLocal; // total cond credit from hot gas/brine defr for cases etc. served
     //     directly by all systems served by this condenser [W]
-    Real64 TotalCondDefCredfromSysID;    // cond credit for single system [W]
-    Real64 TotalLoadFromThisSystem(0.0); // total heat rejection load from the detailed system id'd in subroutine call [W]
-    Real64 TotalLoadFromSystems;         // total heat rejection load from all systems served by this condenser [W]
+    Real64 TotalLoadFromSystems; // total heat rejection load from all systems served by this condenser [W]
 
     Real64 localTimeStep = (state.dataRefrigCase->UseSysTimeStep) ? state.dataHVACGlobal->TimeStepSys : state.dataGlobal->TimeStepZone;
     Real64 localTimeStepSec = localTimeStep * Constant::rSecsInHour;
@@ -12690,19 +12688,14 @@ void RefrigSystemData::CalculateCondensers(EnergyPlusData &state, int const SysN
     //  The system values will match the last time that system was solved, so some of the values may be
     //  from the previous overall solution iteration.  However, solution goes through 3 iterations if
     //  there are any shared condensers, so that's ok.
+    auto const grossHeatRejection = [](RefrigSystemData const &system) {
+        return system.TotalSystemLoad + system.TotCompPower + system.TotHiStageCompPower + system.PipeHeatLoad;
+    };
     for (int Sysloop = 1; Sysloop <= condenser.NumSysAttach; ++Sysloop) {
-        // System number rejecting heat to this condenser
-        int SystemID = condenser.SysNum(Sysloop);
-        TotalCondDefCredfromSysID = System(SystemID).TotalCondDefrostCredit + System(SystemID).SumCascadeCondCredit;
-        TotalCondDefrostCreditLocal += TotalCondDefCredfromSysID;
-        // total heat rejection load from a single detailed system [W]
-        Real64 TotalLoadFromSysID =
-            System(SystemID).TotalSystemLoad + System(SystemID).TotCompPower + System(SystemID).TotHiStageCompPower + System(SystemID).PipeHeatLoad;
-        TotalLoadFromSystems += TotalLoadFromSysID;
-        if (SystemID == SysNum) {
-            TotalLoadFromThisSystem = TotalLoadFromSysID;
-        }
-    } // Sysloop over every system connected to this condenser
+        auto const &system = System(condenser.SysNum(Sysloop));
+        TotalCondDefrostCreditLocal += system.TotalCondDefrostCredit + system.SumCascadeCondCredit;
+        TotalLoadFromSystems += grossHeatRejection(system);
+    }
 
     // for cascade condensers, condenser defrost credit gets passed on to the primary system condenser
     if (condenser.CondenserType == DataHeatBalance::RefrigCondenserType::Cascade) {
@@ -12997,8 +12990,15 @@ void RefrigSystemData::CalculateCondensers(EnergyPlusData &state, int const SysN
     condenser.ExternalEnergyRecovered = condenser.ExternalHeatRecoveredLoad * localTimeStepSec;
     condenser.InternalEnergyRecovered = condenser.InternalHeatRecoveredLoad * localTimeStepSec;
     condenser.TotalHeatRecoveredEnergy = condenser.TotalHeatRecoveredLoad * localTimeStepSec;
-    this->NetHeatRejectLoad = state.dataRefrigCase->TotalCondenserHeat * TotalLoadFromThisSystem / TotalLoadFromSystems;
-    this->NetHeatRejectEnergy = this->NetHeatRejectLoad * localTimeStepSec;
+    // Keep all shares on this simulation clock consistent with the latest condenser calculation.
+    bool const useSysTimeStep = System(SysNum).CoilFlag;
+    for (int Sysloop = 1; Sysloop <= condenser.NumSysAttach; ++Sysloop) {
+        auto &system = System(condenser.SysNum(Sysloop));
+        if (system.CoilFlag == useSysTimeStep) {
+            system.NetHeatRejectLoad = TotalLoadFromSystems != 0.0 ? condenser.CondLoad * grossHeatRejection(system) / TotalLoadFromSystems : 0.0;
+            system.NetHeatRejectEnergy = system.NetHeatRejectLoad * localTimeStepSec;
+        }
+    }
 
     // set water system demand request (if needed)
     if (condenser.EvapWaterSupplyMode == WaterSupply::FromTank) {

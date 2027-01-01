@@ -55,7 +55,9 @@
 // I should not have to import these, but I do, the headers don't declare them
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/HeatBalanceInternalHeatGains.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
@@ -2807,4 +2809,82 @@ TEST_F(EnergyPlusFixture, TranscriticalSystem_CapacityCorrectionUsesPostSubcoole
 
     // Expected direction: adding subcooler term reduces capacity correction
     EXPECT_LT(capCorrWithSubcooler, capCorrNoSubcooler);
+}
+
+TEST_F(EnergyPlusFixture, RefrigerationSharedCondenserUsesOneHeatRejectionSnapshot)
+{
+    auto &refrigeration = *state->dataRefrigCase;
+    refrigeration.System.allocate(2);
+    refrigeration.Condenser.allocate(1);
+    state->dataGlobal->TimeStepZone = 0.25;
+    state->dataLoopNodes->Node.allocate(1);
+    state->dataLoopNodes->Node(1).Temp = 30.0;
+
+    auto &condenser = refrigeration.Condenser(1);
+    condenser.CondenserType = DataHeatBalance::RefrigCondenserType::Water;
+    condenser.InletNode = 1;
+    condenser.RatedApproachT = 5.0;
+    condenser.NumSysAttach = 2;
+    condenser.SysNum.allocate(2);
+    condenser.SysNum = {1, 2};
+    condenser.LaggedUsedWaterHeater = 55.0;
+
+    auto &first = refrigeration.System(1);
+    auto &second = refrigeration.System(2);
+    first.CondenserNum.allocate(1);
+    second.CondenserNum.allocate(1);
+    first.CondenserNum(1) = 1;
+    second.CondenserNum(1) = 1;
+    first.TotalSystemLoad = 80.0;
+    first.TotCompPower = 20.0;
+    first.TotalCondDefrostCredit = 20.0;
+    second.TotalSystemLoad = 100.0;
+
+    // The later solve observes a changed gross load on the second system.
+    first.CalculateCondensers(*state, 1);
+    second.TotalSystemLoad = 150.0;
+    second.CalculateCondensers(*state, 2);
+
+    EXPECT_DOUBLE_EQ(175.0, condenser.CondLoad);
+    EXPECT_DOUBLE_EQ(55.0, condenser.ExternalHeatRecoveredLoad);
+    EXPECT_DOUBLE_EQ(20.0, condenser.InternalHeatRecoveredLoad);
+    EXPECT_DOUBLE_EQ(70.0, first.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(105.0, second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(condenser.CondLoad, first.NetHeatRejectLoad + second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(63000.0, first.NetHeatRejectEnergy);
+    EXPECT_DOUBLE_EQ(94500.0, second.NetHeatRejectEnergy);
+    EXPECT_DOUBLE_EQ(condenser.CondEnergy, first.NetHeatRejectEnergy + second.NetHeatRejectEnergy);
+    EXPECT_DOUBLE_EQ(35.0, first.TCondense);
+    EXPECT_DOUBLE_EQ(35.0, second.TCondense);
+
+    // A member whose gross load falls to zero must not retain its previous share.
+    first.TotalSystemLoad = 0.0;
+    first.TotCompPower = 0.0;
+    first.TotalCondDefrostCredit = 0.0;
+    first.CalculateCondensers(*state, 1);
+    EXPECT_DOUBLE_EQ(0.0, first.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(95.0, second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(condenser.CondEnergy, second.NetHeatRejectEnergy);
+
+    // Do not overwrite a member reported on the other simulation clock.
+    second.CoilFlag = true;
+    first.TotalSystemLoad = 50.0;
+    first.CalculateCondensers(*state, 1);
+    EXPECT_DOUBLE_EQ(95.0, second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(85500.0, second.NetHeatRejectEnergy);
+    second.CoilFlag = false;
+
+    // Leave the second system as the single owner and then reduce its load to zero.
+    condenser.NumSysAttach = 1;
+    condenser.SysNum(1) = 2;
+    second.CalculateCondensers(*state, 2);
+    EXPECT_DOUBLE_EQ(condenser.CondLoad, second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(condenser.CondEnergy, second.NetHeatRejectEnergy);
+
+    condenser.LaggedUsedWaterHeater = 0.0;
+    second.TotalSystemLoad = 0.0;
+    second.CalculateCondensers(*state, 2);
+    EXPECT_DOUBLE_EQ(0.0, condenser.CondLoad);
+    EXPECT_DOUBLE_EQ(0.0, second.NetHeatRejectLoad);
+    EXPECT_DOUBLE_EQ(0.0, second.NetHeatRejectEnergy);
 }
