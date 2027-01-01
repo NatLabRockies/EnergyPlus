@@ -3716,6 +3716,90 @@ namespace OutputProcessor {
         }
     }
 
+    TEST_F(SQLiteFixture, OutputProcessor_MeterFileOnlySQLiteTimeLinks)
+    {
+        auto &op = state->dataOutputProcessor;
+        ASSERT_TRUE(process_idf(delimited_string({
+            "Output:Variable,*,Site Outdoor Air Drybulb Temperature,Timestep;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,Timestep;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,Hourly;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,Daily;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,Monthly;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,RunPeriod;",
+            "Output:Meter:MeterFileOnly,Electricity:Facility,Annual;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,Timestep;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,Hourly;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,Daily;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,Monthly;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,RunPeriod;",
+            "Output:Meter:Cumulative:MeterFileOnly,Electricity:Facility,Annual;",
+        })));
+        state->init_state(*state);
+
+        state->dataGlobal->DayOfSim = 365;
+        state->dataGlobal->DayOfSimChr = "365";
+        state->dataGlobal->CalendarYear = 2017;
+        state->dataGlobal->CalendarYearChr = "2017";
+        state->dataGlobal->HourOfDay = 24;
+        state->dataGlobal->MinutesInTimeStep = 10;
+        state->dataGlobal->EndHourFlag = true;
+        state->dataGlobal->EndDayFlag = true;
+        state->dataGlobal->EndEnvrnFlag = true;
+        state->dataEnvrn->Month = 12;
+        state->dataEnvrn->DayOfMonth = 31;
+        state->dataEnvrn->DSTIndicator = 0;
+        state->dataEnvrn->DayOfWeek = 1;
+        state->dataEnvrn->EndMonthFlag = true;
+        state->dataEnvrn->EndYearFlag = true;
+
+        Real64 timeStep = 1.0 / 6;
+        SetupTimePointers(*state, TimeStepType::Zone, timeStep);
+        SetupTimePointers(*state, TimeStepType::System, timeStep);
+        op->TimeValue[(int)TimeStepType::Zone].CurMinute = 50.0;
+        op->TimeValue[(int)TimeStepType::System].CurMinute = 50.0;
+
+        GetReportVariableInput(*state);
+        SetupOutputVariable(*state,
+                            "Site Outdoor Air Drybulb Temperature",
+                            Constant::Units::C,
+                            state->dataEnvrn->OutDryBulbTemp,
+                            TimeStepType::Zone,
+                            StoreType::Average,
+                            "Environment");
+        Real64 lightEnergy = 999.0;
+        SetupOutputVariable(*state,
+                            "Lights Electricity Energy",
+                            Constant::Units::J,
+                            lightEnergy,
+                            TimeStepType::Zone,
+                            StoreType::Sum,
+                            "SPACE1-1 LIGHTS 1",
+                            Constant::eResource::Electricity,
+                            Group::Building,
+                            EndUseCat::InteriorLights,
+                            "GeneralLights",
+                            "SPACE1-1",
+                            1,
+                            1);
+        UpdateMeterReporting(*state);
+        UpdateDataandReport(*state, TimeStepType::Zone);
+
+        // The two meter records at each frequency share one Time row, including
+        // the timestep row already created for the output variable.
+        EXPECT_EQ(6.0, execAndReturnFirstDouble("SELECT COUNT(*) FROM Time"));
+        EXPECT_EQ(13.0, execAndReturnFirstDouble("SELECT COUNT(*) FROM ReportData"));
+        for (auto const &[frequency, intervalType] :
+             std::map<std::string_view, int>{{"Zone Timestep", -1}, {"Hourly", 1}, {"Daily", 2}, {"Monthly", 3}, {"Run Period", 4}, {"Annual", 5}}) {
+            SCOPED_TRACE(frequency);
+            EXPECT_EQ(2.0,
+                      execAndReturnFirstDouble(std::format("SELECT COUNT(*) FROM ReportData r JOIN Time t USING (TimeIndex) "
+                                                           "JOIN ReportDataDictionary d USING (ReportDataDictionaryIndex) "
+                                                           "WHERE d.IsMeter = 1 AND d.ReportingFrequency = '{}' AND t.IntervalType = {}",
+                                                           frequency,
+                                                           intervalType)));
+        }
+    }
+
     TEST_F(SQLiteFixture, OutputProcessor_updateDataandReport_ZoneTSReporting)
     {
         auto &op = state->dataOutputProcessor;

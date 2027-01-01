@@ -3626,6 +3626,8 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
 
     } // TimeStep Block
 
+    // For each aggregate frequency, the meter timestamp must create the SQLite Time row
+    // only if the ESO timestamp did not already create it for that frequency.
     // Hour Block
     if (state.dataGlobal->EndHourFlag) {
         if (op->freqTrackingVariables[(int)ReportFreq::Hour]) {
@@ -3646,7 +3648,6 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
                                      -1, // startMinute
                                      state.dataEnvrn->DSTIndicator,
                                      Sched::dayTypeNames[CurDayType]);
-            TimePrint = false;
         }
 
         if (rf->timeSeriesEnabled()) {
@@ -3693,7 +3694,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             var->Value = 0.0;
         } // for (var)
 
-        ReportMeters(state, ReportFreq::Hour, TimePrint);
+        ReportMeters(state, ReportFreq::Hour, !op->freqTrackingVariables[(int)ReportFreq::Hour]);
     } // Hour Block
 
     if (!state.dataGlobal->EndHourFlag) {
@@ -3720,7 +3721,6 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
                                      -1, // StartMinute
                                      state.dataEnvrn->DSTIndicator,
                                      Sched::dayTypeNames[CurDayType]);
-            TimePrint = false;
         }
         if (rf->timeSeriesEnabled()) {
             if (!rf->freqTSData[(int)ReportFreq::Day].variablesScanned()) {
@@ -3738,7 +3738,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             var->writeOutput(state, ReportFreq::Day);
         }
 
-        ReportMeters(state, ReportFreq::Day, TimePrint);
+        ReportMeters(state, ReportFreq::Day, !op->freqTrackingVariables[(int)ReportFreq::Day]);
 
     } // Day Block
 
@@ -3757,7 +3757,6 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
                                      state.dataGlobal->DayOfSimChr,
                                      true,
                                      state.dataEnvrn->Month);
-            TimePrint = false;
         }
 
         if (rf->timeSeriesEnabled()) {
@@ -3777,7 +3776,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             var->writeOutput(state, ReportFreq::Month);
         }
 
-        ReportMeters(state, ReportFreq::Month, TimePrint);
+        ReportMeters(state, ReportFreq::Month, !op->freqTrackingVariables[(int)ReportFreq::Month]);
 
         op->NumHoursInMonth = 0;
     } // Month Block
@@ -3791,7 +3790,6 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
                                      op->freqStampReportNums[(int)ReportFreq::Simulation],
                                      state.dataGlobal->DayOfSimChr,
                                      true);
-            TimePrint = false;
         }
 
         if (rf->timeSeriesEnabled()) {
@@ -3809,7 +3807,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             var->writeOutput(state, ReportFreq::Simulation);
         }
 
-        ReportMeters(state, ReportFreq::Simulation, TimePrint);
+        ReportMeters(state, ReportFreq::Simulation, !op->freqTrackingVariables[(int)ReportFreq::Simulation]);
 
         op->NumHoursInSim = 0;
     }
@@ -3818,7 +3816,6 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
     if (state.dataEnvrn->EndYearFlag) {
         if (op->freqTrackingVariables[(int)ReportFreq::Year]) {
             WriteYearlyTimeStamp(state, state.files.eso, op->freqStampReportNums[(int)ReportFreq::Year], state.dataGlobal->CalendarYearChr, true);
-            TimePrint = false;
         }
         if (rf->timeSeriesEnabled()) {
             if (!rf->freqTSData[(int)ReportFreq::Year].variablesScanned()) {
@@ -3835,7 +3832,7 @@ void UpdateDataandReport(EnergyPlusData &state, OutputProcessor::TimeStepType co
             var->writeOutput(state, ReportFreq::Year);
         }
 
-        ReportMeters(state, ReportFreq::Year, TimePrint);
+        ReportMeters(state, ReportFreq::Year, !op->freqTrackingVariables[(int)ReportFreq::Year]);
 
         state.dataGlobal->CalendarYear += 1;
         state.dataGlobal->CalendarYearChr = std::to_string(state.dataGlobal->CalendarYear);
