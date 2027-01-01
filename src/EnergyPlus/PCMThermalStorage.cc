@@ -205,6 +205,7 @@ namespace PCMStorage {
 
             // Reset state variables for the start of the new environment.
             this->EnergyStored = this->TankCapacity * this->LatentHeat;
+            this->TimeElapsed = -1.0;
             this->PercentCapacity = 100.0;
 
             // Flag that the initialization for this environment is complete.
@@ -236,6 +237,12 @@ namespace PCMStorage {
 
         // Real64 avail = this->AvailabilitySchedule->getCurrentVal();
         Real64 dt_seconds = state.dataHVACGlobal->TimeStepSys * 3600.0;
+        Real64 const timeElapsed =
+            state.dataGlobal->HourOfDay + state.dataGlobal->TimeStep * state.dataGlobal->TimeStepZone + state.dataHVACGlobal->SysTimeElapsed;
+        if (this->TimeElapsed != timeElapsed) {
+            this->EnergyStoredAtStartOfTimestep = this->EnergyStored;
+            this->TimeElapsed = timeElapsed;
+        }
 
         Real64 temp = state.dataLoopNodes->Node(this->UseSideInletNode).Temp;
 
@@ -268,7 +275,7 @@ namespace PCMStorage {
 
         // Calculate tank temperature from stored energy
         if (this->PCMmat != nullptr) {
-            Real64 targetEnthalpy = EnergyStored / TankCapacity;
+            Real64 targetEnthalpy = EnergyStoredAtStartOfTimestep / TankCapacity;
             Real64 Tlow = this->PCMmat->peakTempMelting - 30.0;
             Real64 Thigh = this->PCMmat->peakTempMelting + 30.0;
             Real64 approxTemp = this->PCMmat->peakTempMelting;
@@ -297,7 +304,7 @@ namespace PCMStorage {
         // side flow to be ignored even when the PCM should have been storing energy.  Here we rely solely
         // on the direction of heat transfer to set the mode.
         // SOC as fraction 0–1
-        Real64 soc = EnergyStored / (TankCapacity * LatentHeat);
+        Real64 soc = EnergyStoredAtStartOfTimestep / (TankCapacity * LatentHeat);
         soc = std::clamp(soc, 0.0, 1.0);
 
         // Hysteresis thresholds (tune as needed)
@@ -343,15 +350,14 @@ namespace PCMStorage {
         // Only one side should contribute per timestep by construction; but compute net formally:
         Real64 netPowerW = plantheatTransfer_req + useheatTransfer_req - HeatLossRate;
 
-        // Update stored energy (J)
-        EnergyStored += netPowerW * dt_seconds;
-
         // Persist rates for reporting
         this->useheatTransfer = useheatTransfer_req;
         this->plantheatTransfer = plantheatTransfer_req;
 
         // Enforce bounds and update percent capacity (0–100)
-        EnergyStored = std::clamp(EnergyStored, 0.0, TankCapacity * LatentHeat);
+        // Recompute from the same starting energy on each HVAC and plant iteration,
+        // including when the system timestep is shortened and retried.
+        EnergyStored = std::clamp(EnergyStoredAtStartOfTimestep + netPowerW * dt_seconds, 0.0, TankCapacity * LatentHeat);
         PercentCapacity = 100.0 * EnergyStored / (TankCapacity * LatentHeat);
     }
 

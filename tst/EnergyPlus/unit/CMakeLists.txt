@@ -186,6 +186,7 @@ set(test_src
     ICEngineElectricGenerator.unit.cc
     ICSCollector.unit.cc
     IceThermalStorage.unit.cc
+    PCMThermalStorage.unit.cc
     IdfParser.unit.cc
     IndoorGreen.unit.cc
     InputProcessor.unit.cc
