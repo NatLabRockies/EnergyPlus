@@ -2908,6 +2908,85 @@ TEST_F(EnergyPlusFixture, DesuperheaterTimeAdvanceCheck)
     EXPECT_GT(Tank.TankTemp, 50);
 }
 
+TEST_F(EnergyPlusFixture, WaterHeatingDesuperheaterClearsOnlyItsHeatReclaim)
+{
+    using WaterThermalTanks::ReclaimHeatObjectType;
+    using WaterThermalTanks::TankOperatingMode;
+
+    state->init_state(*state);
+    state->dataGlobal->TimeStepZone = 1.0 / 6.0;
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    state->dataLoopNodes->Node.allocate(2);
+    state->dataWaterThermalTanks->WaterHeaterDesuperheater.allocate(2);
+    state->dataHeatBal->HeatReclaimRefrigCondenser.allocate(1);
+    auto &reclaim = state->dataHeatBal->HeatReclaimRefrigCondenser(1);
+    reclaim.AvailCapacity = 2000.0;
+    reclaim.AvailTemperature = 80.0;
+    reclaim.HVACDesuperheaterReclaimedHeatTotal = 200.0;
+    // The other water coil and the air-side coil have already published their claims.
+    reclaim.WaterHeatingDesuperheaterReclaimedHeat.allocate(2);
+    reclaim.WaterHeatingDesuperheaterReclaimedHeat(1) = 0.0;
+    reclaim.WaterHeatingDesuperheaterReclaimedHeat(2) = 100.0;
+    reclaim.WaterHeatingDesuperheaterReclaimedHeatTotal = 100.0;
+
+    Sched::ScheduleConstant availability;
+    availability.currentVal = 1.0;
+    auto &coil = state->dataWaterThermalTanks->WaterHeaterDesuperheater(1);
+    coil.availSched = &availability;
+    coil.ValidSourceType = true;
+    coil.ReclaimHeatingSource = ReclaimHeatObjectType::CondenserRefrigeration;
+    coil.ReclaimHeatingSourceIndexNum = 1;
+    coil.WaterInletNode = 1;
+    coil.WaterOutletNode = 2;
+    coil.SetPointTemp = 60.0;
+    coil.DeadBandTempDiff = 5.0;
+    coil.MaxInletWaterTemp = 65.0;
+    coil.OperatingWaterFlowRate = 0.0001;
+    coil.HeatReclaimRecoveryEff = 0.5;
+    coil.TankTypeNum = DataPlant::PlantEquipmentType::WtrHeaterMixed;
+    coil.Mode = TankOperatingMode::Heating;
+
+    WaterThermalTanks::WaterThermalTankData tank;
+    tank.DesuperheaterNum = 1;
+    tank.WaterThermalTankType = coil.TankTypeNum;
+    tank.water = Fluid::GetWater(*state);
+    tank.Volume = 0.3;
+    tank.TankTemp = 50.0;
+    tank.SourceOutletTemp = 50.0;
+    tank.SetPointTemp = 50.0;
+    tank.AmbientTemp = 50.0;
+    tank.DeadBandDeltaTemp = 2.0;
+    tank.TankTempLimit = 90.0;
+    tank.Efficiency = 1.0;
+    tank.SourceEffectiveness = 1.0;
+    tank.Mode = TankOperatingMode::Floating;
+
+    tank.CalcDesuperheaterWaterHeater(*state, true);
+    ASSERT_GT(coil.HeaterRate, 0.0);
+    EXPECT_DOUBLE_EQ(coil.HeaterRate, reclaim.WaterHeatingDesuperheaterReclaimedHeat(1));
+    EXPECT_DOUBLE_EQ(coil.HeaterRate + 100.0, reclaim.WaterHeatingDesuperheaterReclaimedHeatTotal);
+
+    availability.currentVal = 0.0;
+    tank.CalcDesuperheaterWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, coil.HeaterRate);
+    EXPECT_DOUBLE_EQ(0.0, reclaim.WaterHeatingDesuperheaterReclaimedHeat(1));
+    EXPECT_DOUBLE_EQ(100.0, reclaim.WaterHeatingDesuperheaterReclaimedHeat(2));
+    EXPECT_DOUBLE_EQ(100.0, reclaim.WaterHeatingDesuperheaterReclaimedHeatTotal);
+    EXPECT_DOUBLE_EQ(200.0, reclaim.HVACDesuperheaterReclaimedHeatTotal);
+
+    availability.currentVal = 1.0;
+    coil.Mode = TankOperatingMode::Heating;
+    tank.CalcDesuperheaterWaterHeater(*state, true);
+    ASSERT_GT(coil.HeaterRate, 0.0);
+    EXPECT_DOUBLE_EQ(coil.HeaterRate + 100.0, reclaim.WaterHeatingDesuperheaterReclaimedHeatTotal);
+
+    reclaim.AvailTemperature = 40.0;
+    tank.CalcDesuperheaterWaterHeater(*state, false);
+    EXPECT_DOUBLE_EQ(0.0, coil.HeaterRate);
+    EXPECT_DOUBLE_EQ(0.0, reclaim.WaterHeatingDesuperheaterReclaimedHeat(1));
+    EXPECT_DOUBLE_EQ(100.0, reclaim.WaterHeatingDesuperheaterReclaimedHeatTotal);
+}
+
 TEST_F(EnergyPlusFixture, StratifiedTank_GSHP_DesuperheaterSourceHeat)
 {
     std::string const idf_objects = delimited_string({

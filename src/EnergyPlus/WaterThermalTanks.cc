@@ -9015,11 +9015,55 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
     DesupHtr.PumpPower = 0.0;
     DesupHtr.PumpEnergy = 0.0;
 
+    auto const updateReclaimedHeat = [&](Real64 const rate) {
+        if (!DesupHtr.ValidSourceType) {
+            return;
+        }
+
+        int const sourceID = DesupHtr.ReclaimHeatingSourceIndexNum;
+        DataHeatBalance::HeatReclaimDataBase *reclaim = nullptr;
+        switch (DesupHtr.ReclaimHeatingSource) {
+        case ReclaimHeatObjectType::CompressorRackRefrigeratedCase:
+            reclaim = &state.dataHeatBal->HeatReclaimRefrigeratedRack(sourceID);
+            break;
+        case ReclaimHeatObjectType::CondenserRefrigeration:
+            reclaim = &state.dataHeatBal->HeatReclaimRefrigCondenser(sourceID);
+            break;
+        case ReclaimHeatObjectType::DXCooling:
+        case ReclaimHeatObjectType::DXMultiSpeed:
+        case ReclaimHeatObjectType::DXMultiMode:
+            reclaim = &state.dataHeatBal->HeatReclaimDXCoil(sourceID);
+            break;
+        case ReclaimHeatObjectType::DXVariableCooling:
+        case ReclaimHeatObjectType::AirWaterHeatPumpVSEQ:
+            reclaim = &state.dataHeatBal->HeatReclaimVS_Coil(sourceID);
+            break;
+        case ReclaimHeatObjectType::AirWaterHeatPumpEQ:
+            reclaim = &state.dataHeatBal->HeatReclaimSimple_WAHPCoil(sourceID);
+            break;
+        case ReclaimHeatObjectType::CoilCoolingDX:
+            reclaim = &state.dataCoilCoolingDX->coilCoolingDXs[sourceID].reclaimHeat;
+            break;
+        default:
+            return;
+        }
+
+        // Replace only this coil's claim. The source can still supply other water and HVAC coils.
+        auto &claims = reclaim->WaterHeatingDesuperheaterReclaimedHeat;
+        claims(DesuperheaterNum) = rate;
+        reclaim->WaterHeatingDesuperheaterReclaimedHeatTotal = std::accumulate(claims.begin(), claims.end(), 0.0);
+    };
+
+    auto const simulateTankWithoutReclaim = [&]() {
+        this->CalcWaterThermalTank(state);
+        updateReclaimedHeat(0.0);
+    };
+
     // simulate only the water heater tank if the desuperheater coil is scheduled off
     Real64 AvailSchedule = DesupHtr.availSched->getCurrentVal();
     if (AvailSchedule == 0.0) {
         DesupHtr.Mode = TankOperatingMode::Floating;
-        this->CalcWaterThermalTank(state);
+        simulateTankWithoutReclaim();
         return;
     }
 
@@ -9030,7 +9074,7 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
         if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::CondenserRefrigeration) {
             if (state.dataHeatBal->HeatReclaimRefrigCondenser(SourceID).AvailTemperature <= this->SourceInletTemp) {
                 DesupHtr.Mode = TankOperatingMode::Floating;
-                this->CalcWaterThermalTank(state);
+                simulateTankWithoutReclaim();
                 ShowRecurringWarningErrorAtEnd(state,
                                                "WaterHeating:Desuperheater " + DesupHtr.Name +
                                                    " - Waste heat source temperature was too low to be useful.",
@@ -9070,7 +9114,7 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
         }
 
         //   Simulate tank if desuperheater unavailable for water heating
-        this->CalcWaterThermalTank(state);
+        simulateTankWithoutReclaim();
         return;
     }
 
@@ -9138,7 +9182,7 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
 
     // simulate only water heater tank if reclaim heating source is off
     if (DesupHtr.DXSysPLR == 0.0) {
-        this->CalcWaterThermalTank(state);
+        simulateTankWithoutReclaim();
         return;
     }
 
@@ -9448,54 +9492,7 @@ void WaterThermalTankData::CalcDesuperheaterWaterHeater(EnergyPlusData &state, b
     DesupHtr.PumpPower = DesupHtr.PumpElecPower * (partLoadRatio);
     DesupHtr.PumpEnergy = DesupHtr.PumpPower * state.dataHVACGlobal->TimeStepSysSec;
 
-    // Update used waste heat (just in case multiple users of waste heat use same source)
-    if (DesupHtr.ValidSourceType) {
-        int SourceID = DesupHtr.ReclaimHeatingSourceIndexNum;
-        if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::CompressorRackRefrigeratedCase) {
-            state.dataHeatBal->HeatReclaimRefrigeratedRack(SourceID).WaterHeatingDesuperheaterReclaimedHeat(DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataHeatBal->HeatReclaimRefrigeratedRack(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal = 0.0;
-            for (auto const &num : state.dataHeatBal->HeatReclaimRefrigeratedRack(SourceID).WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataHeatBal->HeatReclaimRefrigeratedRack(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        } else if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::CondenserRefrigeration) {
-            state.dataHeatBal->HeatReclaimRefrigCondenser(SourceID).WaterHeatingDesuperheaterReclaimedHeat(DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataHeatBal->HeatReclaimRefrigCondenser(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal = 0.0;
-            for (auto const &num : state.dataHeatBal->HeatReclaimRefrigCondenser(SourceID).WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataHeatBal->HeatReclaimRefrigCondenser(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        } else if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::DXCooling ||
-                   DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::DXMultiSpeed ||
-                   DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::DXMultiMode) {
-            state.dataHeatBal->HeatReclaimDXCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeat(DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataHeatBal->HeatReclaimDXCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal = 0.0;
-            for (auto const &num : state.dataHeatBal->HeatReclaimDXCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataHeatBal->HeatReclaimDXCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        } else if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::DXVariableCooling ||
-                   DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::AirWaterHeatPumpVSEQ) {
-            state.dataHeatBal->HeatReclaimVS_Coil(SourceID).WaterHeatingDesuperheaterReclaimedHeat(DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataHeatBal->HeatReclaimVS_Coil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal = 0.0;
-            for (auto const &num : state.dataHeatBal->HeatReclaimVS_Coil(SourceID).WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataHeatBal->HeatReclaimVS_Coil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        } else if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::AirWaterHeatPumpEQ) {
-            state.dataHeatBal->HeatReclaimSimple_WAHPCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeat(DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataHeatBal->HeatReclaimSimple_WAHPCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal = 0.0;
-            for (auto const &num : state.dataHeatBal->HeatReclaimSimple_WAHPCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataHeatBal->HeatReclaimSimple_WAHPCoil(SourceID).WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        } else if (DesupHtr.ReclaimHeatingSource == ReclaimHeatObjectType::CoilCoolingDX) {
-            state.dataCoilCoolingDX->coilCoolingDXs[DesupHtr.ReclaimHeatingSourceIndexNum].reclaimHeat.WaterHeatingDesuperheaterReclaimedHeat(
-                DesuperheaterNum) = DesupHtr.HeaterRate;
-            state.dataCoilCoolingDX->coilCoolingDXs[DesupHtr.ReclaimHeatingSourceIndexNum].reclaimHeat.WaterHeatingDesuperheaterReclaimedHeatTotal =
-                0.0;
-            for (auto const &num :
-                 state.dataCoilCoolingDX->coilCoolingDXs[DesupHtr.ReclaimHeatingSourceIndexNum].reclaimHeat.WaterHeatingDesuperheaterReclaimedHeat) {
-                state.dataCoilCoolingDX->coilCoolingDXs[DesupHtr.ReclaimHeatingSourceIndexNum]
-                    .reclaimHeat.WaterHeatingDesuperheaterReclaimedHeatTotal += num;
-            }
-        }
-    }
+    updateReclaimedHeat(DesupHtr.HeaterRate);
 }
 
 void WaterThermalTankData::CalcHeatPumpWaterHeater(EnergyPlusData &state, bool const FirstHVACIteration)
