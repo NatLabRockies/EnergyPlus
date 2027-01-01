@@ -4308,6 +4308,66 @@ TEST_F(SQLiteFixture, WriteVeriSumTable_TestNotPartOfTotal)
     }
 }
 
+TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_ExtremaUseSampleIntervalEnd)
+{
+    ASSERT_TRUE(process_idf("Output:Table:Monthly, Test, 3, Zone Sample, Maximum, System Sample, Minimum;"));
+
+    Real64 zoneSample = 10.0;
+    Real64 systemSample = 1.0;
+    SetupOutputVariable(*state, "Zone Sample", Constant::Units::C, zoneSample, TimeStepType::Zone, StoreType::Average, "Test");
+    SetupOutputVariable(*state, "System Sample", Constant::Units::C, systemSample, TimeStepType::System, StoreType::Average, "Test");
+
+    auto &global = *state->dataGlobal;
+    auto &environment = *state->dataEnvrn;
+    auto &hvac = *state->dataHVACGlobal;
+    auto &systemMinute = state->dataOutputProcessor->TimeValue[(int)TimeStepType::System].CurMinute;
+    auto const &columns = state->dataOutRptTab->MonthlyColumns;
+
+    global.DoWeathSim = true;
+    global.MinutesInTimeStep = 10;
+    global.TimeStepZone = 10.0 / 60.0;
+    global.TimeStepZoneSec = 600.0;
+    GetInputTabularMonthly(*state);
+    InitializeTabularMonthly(*state);
+    ASSERT_EQ(2u, columns.size());
+
+    environment.Month = 6;
+    environment.DayOfMonth = 30;
+    global.HourOfDay = 24;
+    global.TimeStep = 6;
+    global.CurrentTime = 24.0;
+
+    // The first system substep ends five minutes before the zone timestep ends.
+    hvac.TimeStepSys = 5.0 / 60.0;
+    hvac.SysTimeElapsed = 0.0;
+    systemMinute = 55.0 - 1.0e-10;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::System);
+    EXPECT_EQ(1.0, columns(2).reslt(6));
+    EXPECT_EQ("30-JUN-23:55", DateToString(columns(2).timeStamp(6)));
+
+    // Hourly output has reset the output clocks before monthly zone gathering.
+    hvac.SysTimeElapsed = global.TimeStepZone;
+    systemMinute = 0.0;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    EXPECT_EQ(10.0, columns(1).reslt(6));
+    EXPECT_EQ("30-JUN-24:00", DateToString(columns(1).timeStamp(6)));
+
+    environment.Month = 7;
+    environment.DayOfMonth = 1;
+    global.HourOfDay = 1;
+    global.TimeStep = 1;
+    global.CurrentTime = global.TimeStepZone;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    EXPECT_EQ(10.0, columns(1).reslt(7));
+    EXPECT_EQ("01-JUL-00:10", DateToString(columns(1).timeStamp(7)));
+
+    // An equal maximum preserves the first observation in July.
+    global.TimeStep = 2;
+    global.CurrentTime = 2.0 * global.TimeStepZone;
+    GatherMonthlyResultsForTimestep(*state, TimeStepType::Zone);
+    EXPECT_EQ("01-JUL-00:10", DateToString(columns(1).timeStamp(7)));
+}
+
 TEST_F(EnergyPlusFixture, OutputReportTabularMonthly_invalidAggregationOrder)
 {
     std::string const idf_objects = delimited_string({

@@ -3572,6 +3572,14 @@ void GatherMonthlyResultsForTimestep(EnergyPlusData &state, OutputProcessor::Tim
     Real64 const elapsedTime =
         (t_timeStepType == OutputProcessor::TimeStepType::System) ? state.dataHVACGlobal->TimeStepSys : state.dataGlobal->TimeStepZone;
 
+    // System reporting advances its clock before gathering. Zone reporting may already have
+    // reset both output clocks at the end of the hour, so derive its endpoint from the zone step.
+    int const endMinute = t_timeStepType == OutputProcessor::TimeStepType::System
+                              ? static_cast<int>(std::lround(state.dataOutputProcessor->TimeValue[(int)t_timeStepType].CurMinute))
+                              : state.dataGlobal->TimeStep * state.dataGlobal->MinutesInTimeStep;
+    int timestepTimeStamp;
+    EncodeMonDayHrMin(timestepTimeStamp, state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, state.dataGlobal->HourOfDay, endMinute);
+
     ort->IsMonthGathered(state.dataEnvrn->Month) = true;
     for (int iTable = 1; iTable <= ort->MonthlyTablesCount; ++iTable) {
         bool activeMinMax = false;     // at the beginning of the new timestep
@@ -3596,14 +3604,6 @@ void GatherMonthlyResultsForTimestep(EnergyPlusData &state, OutputProcessor::Tim
                 int newTimeStamp = 0;
                 Real64 newDuration = 0.0;
                 bool activeNewValue = false;
-                // the current timestamp
-                int const minuteCalculated = OutputProcessor::DetermineMinuteForReporting(state);
-                //      minuteCalculated = (CurrentTime - INT(CurrentTime))*60
-                //      IF (t_timeStepType .EQ. OutputProcessor::TimeStepType::TimeStepSystem) minuteCalculated = minuteCalculated +
-                //      SysTimeElapsed * 60 minuteCalculated = INT((TimeStep-1) * TimeStepZone * 60) + INT((SysTimeElapsed + TimeStepSys) * 60)
-                int timestepTimeStamp;
-                EncodeMonDayHrMin(
-                    timestepTimeStamp, state.dataEnvrn->Month, state.dataEnvrn->DayOfMonth, state.dataGlobal->HourOfDay, minuteCalculated);
                 // perform the selected aggregation type
                 // use next lines since it is faster was: SELECT CASE (MonthlyColumns(curCol)%aggType)
                 switch (state.dataOutRptTab->MonthlyColumnsAggType(curCol)) {
