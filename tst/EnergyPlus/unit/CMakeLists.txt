@@ -232,6 +232,7 @@ set(test_src
     PlantPipingSystemsManager.unit.cc
     PlantUtilities.unit.cc
     PollutionModule.unit.cc
+    PondGroundHeatExchanger.unit.cc
     PoweredInductionUnits.unit.cc
     Psychrometrics.unit.cc
     Pumps.unit.cc
