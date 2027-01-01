@@ -603,7 +603,7 @@ Real64 PondGroundHeatExchangerData::CalcTotalFLux(EnergyPlusData &state, Real64 
     Real64 LatentHeatAir = Psychrometrics::PsyHfgAirFnWTdb(HumRatioAir, OutDryBulb);
 
     // evaporative heat flux
-    Real64 FluxEvap = pow_2(PrandtlAir / SchmidtAir) / 3.0 * ConvCoef / SpecHeatAir * (HumRatioFilm - HumRatioAir) * LatentHeatAir;
+    Real64 FluxEvap = std::pow(PrandtlAir / SchmidtAir, 2.0 / 3.0) * ConvCoef / SpecHeatAir * (HumRatioFilm - HumRatioAir) * LatentHeatAir;
 
     // ground heat transfer flux
     Real64 Perimeter = 4.0 * std::sqrt(this->Area); // pond perimeter -- square assumption
