@@ -136,10 +136,11 @@ namespace VentilatedSlab {
         Real64 CoreNumbers;              // tube length embedded in radiant surface
         ControlType controlType;         // Control type for the system
         // (MAT, MRT, Op temp, ODB, OWB, DPTZ, Surf Temp.)
-        int ReturnAirNode; // inlet air node number
-        int RadInNode;     // outlet air node number
-        int ZoneAirInNode; // outlet air node number
-        int FanOutletNode; // outlet node number for fan exit
+        int ReturnAirNode;             // inlet air node number
+        int RadInNode;                 // outlet air node number
+        int ZoneAirInNode;             // outlet air node number
+        int FanOutletNode;             // outlet node number for fan exit
+        int CoilInterstageAirNode = 0; // Cooling coil outlet when both coils are present
         // (assumes fan is upstream of heating coil)
         int MSlabInNode;
         int MSlabOutNode;

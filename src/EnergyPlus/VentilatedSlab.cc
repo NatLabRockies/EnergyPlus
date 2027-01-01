@@ -1174,6 +1174,16 @@ namespace VentilatedSlab {
 
             switch (ventSlab.coilsUsed) {
             case CoilsUsed::Both: { // 'HeatingAndCooling'
+                if (ventSlab.SysConfg == VentilatedSlabConfig::SeriesSlabs && ventSlab.coolingCoilPresent) {
+                    if (ventSlab.coolCoilType == HVAC::CoilType::CoolingWaterHXAssisted) {
+                        ventSlab.CoilInterstageAirNode =
+                            HVACHXAssistedCoolingCoil::GetCoilOutletNode(state, ventSlab.coolingCoilTypeCh, ventSlab.coolingCoilName, ErrorsFound);
+                    } else if (ventSlab.coolCoilType == HVAC::CoilType::CoolingWater ||
+                               ventSlab.coolCoilType == HVAC::CoilType::CoolingWaterDetailed) {
+                        ventSlab.CoilInterstageAirNode =
+                            WaterCoils::GetCoilOutletNode(state, ventSlab.coolingCoilTypeCh, ventSlab.coolingCoilName, ErrorsFound);
+                    }
+                }
                 // Add cooling coil to component sets array when present
                 Node::SetUpCompSets(state,
                                     CurrentModuleObject,
@@ -3964,6 +3974,11 @@ namespace VentilatedSlab {
                             }
                         }
                     }
+                }
+
+                // The late cutoffs stop the series air path after the coils have been simulated.
+                if (AirMassFlow == 0.0 && ventSlab.CoilInterstageAirNode > 0) {
+                    state.dataLoopNodes->Node(ventSlab.CoilInterstageAirNode).MassFlowRate = 0.0;
                 }
 
                 // Total Radiant Power

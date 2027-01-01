@@ -50,18 +50,24 @@
 // Google Test Headers
 #include <gtest/gtest.h>
 
+#include <vector>
+
 // EnergyPlus Headers
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/DataSurfaceLists.hh>
+#include <EnergyPlus/EMSManager.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/IOFiles.hh>
 #include <EnergyPlus/Material.hh>
+#include <EnergyPlus/PluginManager.hh>
+#include <EnergyPlus/SimulationManager.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/SystemAvailabilityManager.hh>
 #include <EnergyPlus/VentilatedSlab.hh>
+#include <EnergyPlus/WaterCoils.hh>
 
 #include "Fixtures/EnergyPlusFixture.hh"
 
@@ -141,16 +147,10 @@ TEST_F(EnergyPlusFixture, VentilatedSlab_CalcVentilatedSlabCoilOutputTest)
     EXPECT_TRUE(PowerMet < 0.0);
 }
 
-TEST_F(EnergyPlusFixture, VentilatedSlab_InitVentilatedSlabTest)
+namespace {
+std::vector<std::string> seriesSlabInput()
 {
-
-    state->dataGlobal->BeginEnvrnFlag = false;
-    bool ErrorsFound(false);       // function returns true on error
-    int Item(1);                   // index for the current ventilated slab
-    int VentSlabZoneNum(1);        // number of zone being served
-    bool FirstHVACIteration(true); // TRUE if 1st HVAC simulation of system timestep
-
-    std::string const idf_objects = delimited_string({
+    return {
         "  SimulationControl,",
         "    No,                      !- Do Zone Sizing Calculation",
         "    No,                      !- Do System Sizing Calculation",
@@ -2341,7 +2341,20 @@ TEST_F(EnergyPlusFixture, VentilatedSlab_InitVentilatedSlabTest)
         "    Temperature,             !- Control Variable",
         "    HW Loop Temp Schedule,   !- Schedule Name",
         "    Hot Water Loop Setpoint Node List;  !- Setpoint Node or NodeList Name",
-    });
+    };
+}
+} // namespace
+
+TEST_F(EnergyPlusFixture, VentilatedSlab_InitVentilatedSlabTest)
+{
+
+    state->dataGlobal->BeginEnvrnFlag = false;
+    bool ErrorsFound(false);       // function returns true on error
+    int Item(1);                   // index for the current ventilated slab
+    int VentSlabZoneNum(1);        // number of zone being served
+    bool FirstHVACIteration(true); // TRUE if 1st HVAC simulation of system timestep
+
+    std::string const idf_objects = delimited_string(seriesSlabInput());
     ASSERT_TRUE(process_idf(idf_objects));
     state->dataGlobal->TimeStepsInHour = 1;    // must initialize this to get schedules initialized
     state->dataGlobal->MinutesInTimeStep = 60; // must initialize this to get schedules initialized
@@ -2382,4 +2395,45 @@ TEST_F(EnergyPlusFixture, VentilatedSlab_InitVentilatedSlabTest)
     InitVentilatedSlab(*state, Item, VentSlabZoneNum, FirstHVACIteration);
     EXPECT_DOUBLE_EQ(324.38499999999999, state->dataVentilatedSlab->VentSlab(1).TotalSurfaceArea);
     EXPECT_DOUBLE_EQ(139.21499999999997, state->dataVentilatedSlab->VentSlab(2).TotalSurfaceArea);
+}
+
+TEST_F(EnergyPlusFixture, VentilatedSlab_SeriesSlabsCutoffClearsCoilInterstageMassFlow)
+{
+    ASSERT_TRUE(process_idf(delimited_string(seriesSlabInput())));
+    state->init_state(*state);
+
+    int shutdownSteps = 0;
+    int runningSteps = 0;
+    int inconsistentSteps = 0;
+    int coilOutletNode = 0;
+    PluginManagement::registerNewCallback(*state, EMSManager::EMSCallFrom::EndSystemTimestepBeforeHVACReporting, [&](void *) {
+        if (state->dataGlobal->WarmupFlag) {
+            return;
+        }
+        auto const &slab = state->dataVentilatedSlab->VentSlab(1);
+        if (coilOutletNode == 0) {
+            bool errorsFound = false;
+            coilOutletNode = WaterCoils::GetCoilOutletNode(*state, "Coil:Cooling:Water", "ZONE1VENTSLABCOOLINGCOIL", errorsFound);
+            ASSERT_FALSE(errorsFound);
+            ASSERT_GT(coilOutletNode, 0);
+        }
+        auto const &nodes = state->dataLoopNodes->Node;
+        Real64 const fanFlow = nodes(slab.FanOutletNode).MassFlowRate;
+        Real64 const slabFlow = nodes(slab.RadInNode).MassFlowRate;
+        Real64 const interstageFlow = nodes(coilOutletNode).MassFlowRate;
+        if (fanFlow == 0.0 && slabFlow == 0.0) {
+            ++shutdownSteps;
+            if (interstageFlow != 0.0) {
+                ++inconsistentSteps;
+            }
+        }
+        if (fanFlow > 0.0 && interstageFlow == fanFlow && slabFlow == fanFlow) {
+            ++runningSteps;
+        }
+    });
+
+    SimulationManager::ManageSimulation(*state);
+    EXPECT_GT(shutdownSteps, 0);
+    EXPECT_GT(runningSteps, 0);
+    EXPECT_EQ(inconsistentSteps, 0);
 }
