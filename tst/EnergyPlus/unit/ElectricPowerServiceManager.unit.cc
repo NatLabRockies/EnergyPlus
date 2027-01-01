@@ -60,8 +60,10 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataHeatBalance.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/General.hh>
+#include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
@@ -106,6 +108,44 @@ TEST_F(EnergyPlusFixture, InverterFunctionOfPower_MinimumAndMaximumPowerOutput)
 
     inverter.simulate(*state, 1000.0);
     EXPECT_DOUBLE_EQ(400.0, inverter.aCPowerOut());
+}
+
+TEST_F(EnergyPlusFixture, KineticBatteryZoneGainsUseBankLossOnce)
+{
+    std::string const idf_objects = delimited_string({
+        "Zone, Battery Room;",
+        "ElectricLoadCenter:Storage:Battery,",
+        "    Bank, , Battery Room, 0.25,",
+        "    2, 3, 86.1, 0.7, 0.37, 0.5874, 12.6, 12.4,",
+        "    Charging, Discharging, 0.054, 100, 10, 1, No;",
+        "Curve:RectangularHyperbola2, Charging, -0.2765, -93.27, 0.0068, 0, 1, -100, 100;",
+        "Curve:RectangularHyperbola2, Discharging, 0.0899, -98.24, -0.0082, 0, 1, -100, 100;",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    bool errorsFound = false;
+    HeatBalanceManager::GetZoneData(*state, errorsFound);
+    ASSERT_FALSE(errorsFound);
+    DataHeatBalance::AllocateIntGains(*state);
+    state->dataHVACGlobal->TimeStepSys = 0.25;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+
+    ElectricStorage battery(*state, "BANK");
+    battery.reinitAtBeginEnvironment();
+    auto const &gains = state->dataHeatBal->spaceIntGainDevices(1);
+    ASSERT_EQ(1, gains.numberOfDevices);
+    auto const &device = gains.device(1);
+    for (bool charge : {false, true}) {
+        bool charging = charge;
+        bool discharging = !charge;
+        Real64 powerCharge = charge ? 120.0 : 0.0;
+        Real64 powerDischarge = charge ? 0.0 : 120.0;
+        battery.simulate(*state, powerCharge, powerDischarge, charging, discharging, 1.0, 0.0);
+        Real64 const loss = battery.thermalLossRate();
+        ASSERT_GT(loss, 0.0);
+        EXPECT_DOUBLE_EQ(0.75 * loss, *device.PtrConvectGainRate);
+        EXPECT_DOUBLE_EQ(0.25 * loss, *device.PtrRadiantGainRate);
+    }
 }
 
 TEST_F(EnergyPlusFixture, ManageElectricPowerTest_BatteryDischargeTest)

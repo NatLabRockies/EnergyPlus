@@ -4100,8 +4100,9 @@ void ElectricStorage::simulateKineticBatteryModel(EnergyPlusData &state,
     thermLossEnergy_ = internalR_ * pow_2(I0) * state.dataHVACGlobal->TimeStepSysSec * numBattery_;
 
     if (zoneNum_ > 0) { // set values for zone heat gains
-        qdotConvZone_ = ((1.0 - zoneRadFract_) * thermLossRate_) * numBattery_;
-        qdotRadZone_ = ((zoneRadFract_)*thermLossRate_) * numBattery_;
+        // thermLossRate_ already includes every module in the bank.
+        qdotConvZone_ = (1.0 - zoneRadFract_) * thermLossRate_;
+        qdotRadZone_ = zoneRadFract_ * thermLossRate_;
     }
 
     powerCharge = storedPower_;
