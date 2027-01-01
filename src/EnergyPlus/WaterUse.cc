@@ -1600,10 +1600,10 @@ namespace WaterUse {
             this->DrainTemp = this->HotTemp;
         }
 
-        this->DrainVolFlowRate = this->DrainMassFlowRate * calcH2ODensity(state);
+        this->DrainVolFlowRate = this->DrainMassFlowRate / calcH2ODensity(state);
     }
 
-    void WaterConnectionsType::CalcConnectionsHeatRecovery(EnergyPlusData &state)
+    void WaterConnectionsType::CalcConnectionsHeatRecovery([[maybe_unused]] EnergyPlusData &state)
     {
 
         // SUBROUTINE INFORMATION:
@@ -1684,11 +1684,6 @@ namespace WaterUse {
                 this->WasteTemp = this->DrainTemp - this->RecoveryRate / DrainCapacityRate;
             }
 
-            if (this->RecoveryTankNum > 0) {
-                state.dataWaterData->WaterStorage(this->RecoveryTankNum).VdotAvailSupply(this->TankSupplyID) = this->DrainVolFlowRate;
-                state.dataWaterData->WaterStorage(this->RecoveryTankNum).TwaterSupply(this->TankSupplyID) = this->WasteTemp;
-            }
-
             switch (this->HeatRecoveryConfig) {
             case HeatRecovConfig::Plant: {
                 this->TempError = 0.0; // No feedback back to the cold supply
@@ -1708,6 +1703,20 @@ namespace WaterUse {
             } break;
             default:
                 break;
+            }
+        }
+
+        this->TankSupplyPending = this->RecoveryTankNum > 0;
+    }
+
+    void PublishReclamationTankSupply(EnergyPlusData &state)
+    {
+        for (auto &connection : state.dataWaterUse->WaterConnections) {
+            if (connection.TankSupplyPending) {
+                auto &tank = state.dataWaterData->WaterStorage(connection.RecoveryTankNum);
+                tank.VdotAvailSupply(connection.TankSupplyID) = connection.DrainVolFlowRate;
+                tank.TwaterSupply(connection.TankSupplyID) = connection.WasteTemp;
+                connection.TankSupplyPending = false;
             }
         }
     }

@@ -178,6 +178,7 @@ namespace WaterUse {
         int RecoveryTankNum = 0;
         int TankDemandID = 0; // array to request flow from supply tank
         int TankSupplyID = 0; // array to send flow to recovery tank
+        bool TankSupplyPending = false;
         bool HeatRecovery = false;
         HeatRecovHX HeatRecoveryHX = HeatRecovHX::Ideal;
         HeatRecovConfig HeatRecoveryConfig = HeatRecovConfig::Plant;
@@ -251,6 +252,8 @@ namespace WaterUse {
     };
 
     void SimulateWaterUse(EnergyPlusData &state);
+
+    void PublishReclamationTankSupply(EnergyPlusData &state);
 
     void GetWaterUseInput(EnergyPlusData &state);
 

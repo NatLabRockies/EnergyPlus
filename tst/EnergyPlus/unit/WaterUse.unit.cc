@@ -55,6 +55,7 @@
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataHeatBalance.hh>
+#include <EnergyPlus/DataWater.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/InternalHeatGains.hh>
@@ -63,6 +64,7 @@
 #include <EnergyPlus/PlantUtilities.hh>
 #include <EnergyPlus/Psychrometrics.hh>
 #include <EnergyPlus/ScheduleManager.hh>
+#include <EnergyPlus/WaterManager.hh>
 #include <EnergyPlus/WaterUse.hh>
 #include <EnergyPlus/ZoneTempPredictorCorrector.hh>
 
@@ -2038,6 +2040,77 @@ TEST_F(EnergyPlusFixture, WaterUse_ConnectionsHeatRecoveryResetsAtZeroFlow)
     // With no flow there is nothing to iterate on, so the stale error must not trigger a non-convergence warning
     EXPECT_EQ(waterConnections.TempError, 0.0);
     EXPECT_EQ(waterConnections.MaxIterationsErrorIndex, 0);
+}
+
+TEST_F(EnergyPlusFixture, WaterUse_ConnectionsReclaimDrainWaterAfterTankInitialization)
+{
+    setupLockedLoopWaterConnection(*state, {40.0});
+    state->dataGlobal->BeginEnvrnFlag = false;
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    state->dataWaterManager->GetInputFlag = false;
+
+    auto &waterData = *state->dataWaterData;
+    waterData.AnyWaterSystemsInModel = true;
+    waterData.NumWaterStorageTanks = 1;
+    waterData.WaterStorage.allocate(1);
+    auto &tank = waterData.WaterStorage(1);
+    tank.MaxCapacity = 10.0;
+    tank.MaxInFlowRate = 2.0 * lockedLoopPeakVolFlowRate;
+    tank.NumWaterSupplies = 1;
+    tank.VdotAvailSupply.allocate(1);
+    tank.VdotAvailSupply(1) = 0.0;
+    tank.TwaterSupply.allocate(1);
+    tank.TwaterSupply(1) = 0.0;
+
+    auto &equipment = state->dataWaterUse->WaterEquipment(1);
+    auto &connection = state->dataWaterUse->WaterConnections(1);
+    connection.RecoveryTankNum = 1;
+    connection.TankSupplyID = 1;
+
+    auto &inlet = state->dataLoopNodes->Node(1);
+    inlet.MassFlowRate = 0.05;
+    auto advance = [&]() {
+        Real64 load = 0.0;
+        connection.simulate(*state, connection.plantLoc, false, load, true);
+        WaterManager::ManageWaterInits(*state);
+        WaterManager::ManageWater(*state);
+    };
+
+    // Reclaim the drain with the heat exchanger off.
+    advance();
+    ASSERT_GT(connection.DrainMassFlowRate, 0.0);
+    EXPECT_NEAR(tank.VdotToTank, lockedLoopPeakVolFlowRate, 1.0e-12);
+    EXPECT_NEAR(tank.ThisTimeStepVolume, lockedLoopPeakVolFlowRate * state->dataHVACGlobal->TimeStepSysSec, 1.0e-12);
+    EXPECT_DOUBLE_EQ(tank.TwaterSupply(1), connection.DrainTemp);
+    EXPECT_DOUBLE_EQ(tank.VdotOverflow, 0.0);
+
+    // The exchanger changes the supply temperature but not the reclaimed flow.
+    connection.HeatRecovery = true;
+    connection.HeatRecoveryHX = HeatRecovHX::Ideal;
+    connection.HeatRecoveryConfig = HeatRecovConfig::Plant;
+    advance();
+    EXPECT_GT(connection.RecoveryRate, 0.0);
+    EXPECT_LT(connection.WasteTemp, connection.DrainTemp);
+    EXPECT_DOUBLE_EQ(tank.TwaterSupply(1), connection.WasteTemp);
+    EXPECT_NEAR(tank.VdotToTank, lockedLoopPeakVolFlowRate, 1.0e-12);
+    EXPECT_DOUBLE_EQ(tank.VdotOverflow, 0.0);
+
+    // Keep the source offer and let the receiving tank apply its own inlet cap.
+    tank.MaxInFlowRate = 0.5 * lockedLoopPeakVolFlowRate;
+    advance();
+    EXPECT_NEAR(tank.VdotAvailSupply(1), lockedLoopPeakVolFlowRate, 1.0e-12);
+    EXPECT_DOUBLE_EQ(tank.VdotToTank, tank.MaxInFlowRate);
+    EXPECT_NEAR(tank.VdotOverflow, lockedLoopPeakVolFlowRate - tank.MaxInFlowRate, 1.0e-12);
+
+    // Turn the fixture off after a wet step.
+    equipment.PeakVolFlowRate = 0.0;
+    inlet.MassFlowRate = 0.0;
+    Real64 const previousVolume = tank.ThisTimeStepVolume;
+    advance();
+    EXPECT_DOUBLE_EQ(tank.VdotAvailSupply(1), 0.0);
+    EXPECT_DOUBLE_EQ(tank.VdotToTank, 0.0);
+    EXPECT_DOUBLE_EQ(tank.VdotOverflow, 0.0);
+    EXPECT_DOUBLE_EQ(tank.ThisTimeStepVolume, previousVolume);
 }
 
 // The recovered heat raises only the stream that passes through the heat exchanger (hot makeup for Plant, cold supply for Equipment, both

@@ -71,6 +71,7 @@
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
 #include <EnergyPlus/WaterManager.hh>
+#include <EnergyPlus/WaterUse.hh>
 #include <EnergyPlus/WeatherManager.hh>
 
 namespace EnergyPlus {
@@ -179,6 +180,8 @@ namespace WaterManager {
         }
 
         UpdateWaterManager(state);
+        // HVAC has calculated the drain conditions. Publish after the tank supply slots are reset.
+        WaterUse::PublishReclamationTankSupply(state);
         UpdateIrrigation(state);
     }
 
