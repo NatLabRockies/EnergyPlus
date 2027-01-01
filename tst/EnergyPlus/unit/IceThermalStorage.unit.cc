@@ -54,6 +54,7 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/General.hh>
 #include <EnergyPlus/IceThermalStorage.hh>
 
@@ -144,4 +145,34 @@ TEST_F(EnergyPlusFixture, IceThermalStorage_CalcQstarTest)
     CurveAnswer = IceThermalStorage::CalcQstar(*state, curve4->Num, IceStorageCurveType, 0.4, 1.2, 0.25);
     ExpectedValue = 1.951;
     EXPECT_NEAR(ExpectedValue, CurveAnswer, Tolerance);
+}
+
+TEST_F(EnergyPlusFixture, IceThermalStorage_DetailedAncillaryElectricity)
+{
+    DetailedIceStorageData storage;
+    storage.NomCapacity = 2048.0;
+    storage.ChargeParaElecLoad = 0.0625;
+    storage.DischargeParaElecLoad = 0.125;
+    state->dataHVACGlobal->TimeStepSys = 0.25;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+
+    storage.CompLoad = 64.0;
+    storage.InletTemp = -5.0;
+    storage.OutletTemp = -2.0;
+    storage.ReportDetailedIceStorage(*state);
+    EXPECT_DOUBLE_EQ(4.0, storage.ParasiticElecRate);
+    EXPECT_DOUBLE_EQ(3600.0, storage.ParasiticElecEnergy);
+
+    storage.InletTemp = 8.0;
+    storage.OutletTemp = 4.0;
+    storage.ReportDetailedIceStorage(*state);
+    EXPECT_DOUBLE_EQ(0.0, storage.ChargingEnergy);
+    EXPECT_DOUBLE_EQ(57600.0, storage.DischargingEnergy);
+    EXPECT_DOUBLE_EQ(8.0, storage.ParasiticElecRate);
+    EXPECT_DOUBLE_EQ(7200.0, storage.ParasiticElecEnergy);
+
+    storage.CompLoad = 0.0;
+    storage.ReportDetailedIceStorage(*state);
+    EXPECT_DOUBLE_EQ(0.0, storage.ParasiticElecRate);
+    EXPECT_DOUBLE_EQ(0.0, storage.ParasiticElecEnergy);
 }

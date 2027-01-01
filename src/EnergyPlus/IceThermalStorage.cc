@@ -2237,7 +2237,7 @@ namespace IceThermalStorage {
                 this->ChargingRate = 0.0;
                 this->ChargingEnergy = 0.0;
                 this->ParasiticElecRate = this->DischargeParaElecLoad * this->CompLoad;
-                this->ParasiticElecEnergy = this->DischargeParaElecLoad * this->ChargingEnergy;
+                this->ParasiticElecEnergy = this->DischargeParaElecLoad * this->DischargingEnergy;
             }
         }
     }
