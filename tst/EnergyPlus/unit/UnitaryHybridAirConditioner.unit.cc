@@ -53,6 +53,7 @@
 
 // EnergyPlus Headers
 #include "Fixtures/EnergyPlusFixture.hh"
+#include <EnergyPlus/BranchNodeConnections.hh>
 #include <EnergyPlus/ConfiguredFunctions.hh>
 #include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
@@ -599,6 +600,15 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateFieldsParsing
     // check if names for HybridUnitaryAC are converted to upper case
     EXPECT_EQ(hybridUnit1.Name, "HYBRID UNIT 1");
     EXPECT_EQ(hybridUnit2.Name, "HYBRID UNIT 2");
+    ASSERT_GT(hybridUnit1.SecondaryOutletNode, 0);
+    EPVector<Node::ConnectionType> reliefConnections;
+    Node::GetNodeConnectionType(*state, hybridUnit1.SecondaryOutletNode, reliefConnections, ErrorsFound);
+    ASSERT_EQ(reliefConnections.size(), 1);
+    EXPECT_EQ(reliefConnections(1), Node::ConnectionType::ReliefAir);
+    EXPECT_FALSE(ErrorsFound);
+    hybridUnit1.SecOutletMassFlowRate = 0.125;
+    ReportZoneHybridUnitaryAirConditioners(*state, 1);
+    EXPECT_EQ(state->dataLoopNodes->Node(hybridUnit1.SecondaryOutletNode).MassFlowRate, 0.125);
     // check that objective function was set or defaulted correctly
     EXPECT_EQ(hybridUnit1.ObjectiveFunction, HybridEvapCoolingModel::ObjectiveFunctionType::ElectricityUse);
     EXPECT_EQ(hybridUnit2.ObjectiveFunction, HybridEvapCoolingModel::ObjectiveFunctionType::WaterUse);
@@ -643,7 +653,7 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateMinimumIdfInp
         "Main Return Air Node Name,  !- Return Air Node Name",
         "Outside Air Inlet Node,  !- Outside Air Node Name",
         "Main Zone Inlet Node,    !- Supply Air Node Name",
-        "Main Relief Node,        !- Relief Node Name",
+        ",                        !- Relief Node Name",
         "2.51,                    !- System Maximum Supply AirFlow Rate {m3/s}",
         ",                        !- External Static Pressure at System Maximum Supply Air Flow Rate {Pa}",
         "Yes,                     !- Fan Heat Included in Lookup Tables",
@@ -663,9 +673,13 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateMinimumIdfInp
     ASSERT_TRUE(process_idf(idf_objects));
     bool ErrorsFound = false;
     GetInputZoneHybridUnitaryAirConditioners(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
+    Node::TestCompSetInletOutletNodes(*state, ErrorsFound);
+    ASSERT_FALSE(ErrorsFound);
 
     // Avoid a crash in Psychrometrics function because nodes aren't initialized
     auto &thisUnitary = state->dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(1);
+    EXPECT_EQ(thisUnitary.SecondaryOutletNode, 0);
 
     auto &inletNode = state->dataLoopNodes->Node(thisUnitary.InletNode);
     inletNode.Temp = 17.57;
@@ -687,6 +701,7 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateMinimumIdfInp
     thisUnitary.InitializeModelParams();
     constexpr unsigned long expectedOperatingModesSize = 1;
     EXPECT_EQ(thisUnitary.OperatingModes.size(), expectedOperatingModesSize);
+    ReportZoneHybridUnitaryAirConditioners(*state, 1);
 }
 
 TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_CalculateCurveVal)

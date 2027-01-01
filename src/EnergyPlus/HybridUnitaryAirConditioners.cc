@@ -414,14 +414,14 @@ void ReportZoneHybridUnitaryAirConditioners(EnergyPlusData &state, int const Uni
     state.dataLoopNodes->Node(state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecondaryInletNode).MassFlowRate =
         state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecInletMassFlowRate;
 
-    state.dataLoopNodes->Node(state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecondaryOutletNode).Temp =
-        state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecOutletTemp;
-    state.dataLoopNodes->Node(state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecondaryOutletNode).HumRat =
-        state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecOutletHumRat;
-    state.dataLoopNodes->Node(state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecondaryOutletNode).Enthalpy =
-        state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecOutletEnthalpy;
-    state.dataLoopNodes->Node(state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecondaryOutletNode).MassFlowRate =
-        state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum).SecOutletMassFlowRate;
+    auto const &unit = state.dataHybridUnitaryAC->ZoneHybridUnitaryAirConditioner(UnitNum);
+    if (unit.SecondaryOutletNode > 0) {
+        auto &reliefNode = state.dataLoopNodes->Node(unit.SecondaryOutletNode);
+        reliefNode.Temp = unit.SecOutletTemp;
+        reliefNode.HumRat = unit.SecOutletHumRat;
+        reliefNode.Enthalpy = unit.SecOutletEnthalpy;
+        reliefNode.MassFlowRate = unit.SecOutletMassFlowRate;
+    }
 }
 
 void GetInputZoneHybridUnitaryAirConditioners(EnergyPlusData &state, bool &Errors)
@@ -571,7 +571,9 @@ void GetInputZoneHybridUnitaryAirConditioners(EnergyPlusData &state, bool &Error
                                                                     Node::CompFluidStream::Primary,
                                                                     Node::ObjectIsNotParent);
             TestCompSet(state, cCurrentModuleObject, Alphas(1), Alphas(9), Alphas(11), "Hybrid Evap Air Zone Nodes");
-            TestCompSet(state, cCurrentModuleObject, Alphas(1), Alphas(10), Alphas(12), "Hybrid Evap Air Zone Secondary Nodes");
+            if (hybridUnitaryAC.SecondaryOutletNode > 0) {
+                TestCompSet(state, cCurrentModuleObject, Alphas(1), Alphas(10), Alphas(12), "Hybrid Evap Air Zone Secondary Nodes");
+            }
 
             // N2, \field External Static Pressure at System Maximum Supply Air Flow Rate
 
@@ -694,13 +696,15 @@ void GetInputZoneHybridUnitaryAirConditioners(EnergyPlusData &state, bool &Error
                       state.dataLoopNodes->NodeID(hybridUnitaryAC.InletNode),
                       state.dataLoopNodes->NodeID(hybridUnitaryAC.OutletNode));
 
-        SetUpCompSets(state,
-                      cCurrentModuleObject,
-                      hybridUnitaryAC.Name,
-                      cCurrentModuleObject,
-                      hybridUnitaryAC.Name,
-                      state.dataLoopNodes->NodeID(hybridUnitaryAC.SecondaryInletNode),
-                      state.dataLoopNodes->NodeID(hybridUnitaryAC.SecondaryOutletNode));
+        if (hybridUnitaryAC.SecondaryOutletNode > 0) {
+            SetUpCompSets(state,
+                          cCurrentModuleObject,
+                          hybridUnitaryAC.Name,
+                          cCurrentModuleObject,
+                          hybridUnitaryAC.Name,
+                          state.dataLoopNodes->NodeID(hybridUnitaryAC.SecondaryInletNode),
+                          state.dataLoopNodes->NodeID(hybridUnitaryAC.SecondaryOutletNode));
+        }
 
         SetupOutputVariable(state,
                             "Zone Hybrid Unitary HVAC System Total Cooling Rate",
