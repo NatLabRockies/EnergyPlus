@@ -62,6 +62,7 @@
 #include <EnergyPlus/ScheduleManager.hh>
 
 #include <EnergyPlus/InternalHeatGains.hh>
+#include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/RefrigeratedCase.hh>
 
 // Standard headers
@@ -746,6 +747,49 @@ Schedule:Compact,
     // ZoneAirLoopEquipmentManager::GetZoneAirLoopEquipment(*state);
     InternalHeatGains::ManageInternalHeatGains(*state, true);
     RefrigeratedCase::ManageRefrigeratedCaseRacks(*state);
+}
+
+TEST_F(EnergyPlusFixture, RefrigerationMechanicalSubcoolerOutputsUseProducerTimestep)
+{
+    ASSERT_TRUE(process_idf("Output:VariableDictionary,Regular;"));
+    state->init_state(*state);
+
+    auto &refrig = *state->dataRefrigCase;
+    refrig.NumRefrigSystems = 1;
+    refrig.System.allocate(1);
+    refrig.System(1).Name = "Test Refrigeration System";
+    refrig.NumSimulationSubcoolers = 2;
+    refrig.Subcooler.allocate(2);
+
+    auto &caseSubcooler = refrig.Subcooler(1);
+    caseSubcooler.Name = "Case Subcooler";
+    caseSubcooler.subcoolerType = RefrigeratedCase::SubcoolerType::Mechanical;
+
+    auto &airChillerSubcooler = refrig.Subcooler(2);
+    airChillerSubcooler.Name = "Air Chiller Subcooler";
+    airChillerSubcooler.subcoolerType = RefrigeratedCase::SubcoolerType::Mechanical;
+    airChillerSubcooler.CoilFlag = true;
+
+    RefrigeratedCase::SetupReportInput(*state);
+
+    using OutputProcessor::StoreType;
+    using OutputProcessor::TimeStepType;
+    auto const &op = *state->dataOutputProcessor;
+    auto expectOutput = [&op](std::string const &name, TimeStepType step, StoreType store, Constant::Units units) {
+        auto const found = op.ddOutVarMap.find(name);
+        ASSERT_NE(found, op.ddOutVarMap.end()) << name;
+        auto const &variable = *op.ddOutVars[found->second];
+        EXPECT_EQ(step, variable.timeStepType) << name;
+        EXPECT_EQ(store, variable.storeType) << name;
+        EXPECT_EQ(units, variable.units) << name;
+    };
+
+    expectOutput("REFRIGERATION SYSTEM MECHANICAL SUBCOOLER HEAT TRANSFER RATE", TimeStepType::Zone, StoreType::Average, Constant::Units::W);
+    expectOutput("REFRIGERATION SYSTEM MECHANICAL SUBCOOLER HEAT TRANSFER ENERGY", TimeStepType::Zone, StoreType::Sum, Constant::Units::J);
+    expectOutput(
+        "REFRIGERATION AIR CHILLER SYSTEM MECHANICAL SUBCOOLER HEAT TRANSFER RATE", TimeStepType::System, StoreType::Average, Constant::Units::W);
+    expectOutput(
+        "REFRIGERATION AIR CHILLER SYSTEM MECHANICAL SUBCOOLER HEAT TRANSFER ENERGY", TimeStepType::System, StoreType::Sum, Constant::Units::J);
 }
 
 TEST_F(EnergyPlusFixture, DesuperheaterRefrigeration)

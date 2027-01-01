@@ -9699,14 +9699,14 @@ void SetupReportInput(EnergyPlusData &state)
                                             "Refrigeration Air Chiller System Mechanical Subcooler Heat Transfer Rate",
                                             Constant::Units::W,
                                             cooler.MechSCTransLoad,
-                                            OutputProcessor::TimeStepType::Zone,
+                                            OutputProcessor::TimeStepType::System,
                                             OutputProcessor::StoreType::Average,
                                             cooler.Name);
                         SetupOutputVariable(state,
                                             "Refrigeration Air Chiller System Mechanical Subcooler Heat Transfer Energy",
                                             Constant::Units::J,
                                             cooler.MechSCTransEnergy,
-                                            OutputProcessor::TimeStepType::Zone,
+                                            OutputProcessor::TimeStepType::System,
                                             OutputProcessor::StoreType::Sum,
                                             cooler.Name);
                     }
@@ -9716,14 +9716,14 @@ void SetupReportInput(EnergyPlusData &state)
                                             "Refrigeration System Mechanical Subcooler Heat Transfer Rate",
                                             Constant::Units::W,
                                             cooler.MechSCTransLoad,
-                                            OutputProcessor::TimeStepType::System,
+                                            OutputProcessor::TimeStepType::Zone,
                                             OutputProcessor::StoreType::Average,
                                             cooler.Name);
                         SetupOutputVariable(state,
                                             "Refrigeration System Mechanical Subcooler Heat Transfer Energy",
                                             Constant::Units::J,
                                             cooler.MechSCTransEnergy,
-                                            OutputProcessor::TimeStepType::System,
+                                            OutputProcessor::TimeStepType::Zone,
                                             OutputProcessor::StoreType::Sum,
                                             cooler.Name);
                     }
