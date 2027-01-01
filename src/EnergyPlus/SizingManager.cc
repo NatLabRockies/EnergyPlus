@@ -1202,7 +1202,8 @@ void ManageSystemSizingAdjustments(EnergyPlusData &state)
                     OutputReportPredefined::PreDefTableEntry(
                         state, state.dataOutRptPredefined->pdchSysSizCalcHeatFlowRatio, curName, calcSysAirMinFlowRat, 4);
 
-                    if (calcSysAirMinFlowRat > finalSysSizing.SysAirMinFlowRat && vavTUFound &&
+                    // Ignore one representable step of roundoff in the warning only.
+                    if (std::nextafter(calcSysAirMinFlowRat, 0.0) > finalSysSizing.SysAirMinFlowRat && vavTUFound &&
                         state.dataAirSystemsData->PrimaryAirSystems(AirLoopNum).CentralHeatCoilExists) {
                         ShowWarningError(
                             state,
@@ -1217,14 +1218,10 @@ void ManageSystemSizingAdjustments(EnergyPlusData &state)
                                           "The central heating coil may undersize if autosized. Consider increasing the Central Heating Maximum "
                                           "System Air Flow Ratio.");
                         ShowContinueError(state,
-                                          std::format("System heating volumetric air flow rate = {:5f} [m3/s].",
-                                                      state.dataSize->CalcSysSizing(AirLoopNum).DesHeatVolFlow));
+                                          std::format("System heating volumetric air flow rate = {:5f} [m3/s].", finalSysSizing.DesHeatVolFlow));
                         ShowContinueError(state,
-                                          std::format("System cooling volumetric air flow rate = {:5f} [m3/s].",
-                                                      state.dataSize->CalcSysSizing(AirLoopNum).DesCoolVolFlow));
-                        ShowContinueError(state,
-                                          std::format("System main volumetric air flow rate = {:5f} [m3/s].",
-                                                      state.dataSize->CalcSysSizing(AirLoopNum).DesMainVolFlow));
+                                          std::format("System cooling volumetric air flow rate = {:5f} [m3/s].", finalSysSizing.DesCoolVolFlow));
+                        ShowContinueError(state, std::format("System main volumetric air flow rate = {:5f} [m3/s].", finalSysSizing.DesMainVolFlow));
                     }
                 }
             }

@@ -48,6 +48,8 @@
 // EnergyPlus::Standalone ERV Unit Tests
 
 #include <algorithm>
+#include <cmath>
+#include <format>
 #include <fstream>
 
 // Google Test Headers
@@ -74,6 +76,7 @@
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/SimulationManager.hh>
 #include <EnergyPlus/SingleDuct.hh>
+#include <EnergyPlus/SizingManager.hh>
 #include <EnergyPlus/ZoneAirLoopEquipmentManager.hh>
 
 using namespace EnergyPlus;
@@ -1342,6 +1345,23 @@ TEST_F(EnergyPlusFixture, SingleDuct_ZeroFloorAreaTest)
     EXPECT_NEAR(0.3, state->dataSize->FinalSysSizing(1).SysAirMinFlowRat, 0.0001);
     std::string error_string = delimited_string(
         {"The central heating coil may undersize if autosized. Consider increasing the Central Heating Maximum System Air Flow Ratio."});
+    auto &finalSizing = state->dataSize->FinalSysSizing(1);
+    EXPECT_TRUE(
+        compare_err_stream_substring(std::format("System heating volumetric air flow rate = {:5f} [m3/s].", finalSizing.DesHeatVolFlow), false));
+    EXPECT_TRUE(
+        compare_err_stream_substring(std::format("System cooling volumetric air flow rate = {:5f} [m3/s].", finalSizing.DesCoolVolFlow), false));
+    EXPECT_TRUE(compare_err_stream_substring(std::format("System main volumetric air flow rate = {:5f} [m3/s].", finalSizing.DesMainVolFlow), false));
+    EXPECT_TRUE(compare_err_stream_substring(error_string));
+
+    // One representable step below the adjusted ratio is roundoff. Two steps still trigger the diagnostic.
+    ASSERT_GT(finalSizing.DesMainVolFlow, 0.0);
+    Real64 const ratio = finalSizing.DesHeatVolFlow / finalSizing.DesMainVolFlow;
+    finalSizing.SysAirMinFlowRat = std::nextafter(ratio, 0.0);
+    SizingManager::ManageSystemSizingAdjustments(*state);
+    EXPECT_EQ(ratio, finalSizing.DesHeatVolFlow / finalSizing.DesMainVolFlow);
+    EXPECT_FALSE(compare_err_stream_substring(error_string, true, false));
+    finalSizing.SysAirMinFlowRat = std::nextafter(finalSizing.SysAirMinFlowRat, 0.0);
+    SizingManager::ManageSystemSizingAdjustments(*state);
     EXPECT_TRUE(compare_err_stream_substring(error_string));
 }
 
