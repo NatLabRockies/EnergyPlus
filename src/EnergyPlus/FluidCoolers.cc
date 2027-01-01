@@ -387,6 +387,16 @@ void GetFluidCoolerInput(EnergyPlusData &state)
             fluidCooler.LowSpeedFanPowerWasAutoSized = true;
         }
         fluidCooler.LowSpeedFanPowerSizingFactor = NumArray(16);
+        if (fluidCooler.LowSpeedFanPowerWasAutoSized &&
+            (fluidCooler.LowSpeedFanPowerSizingFactor <= 0.0 || fluidCooler.LowSpeedFanPowerSizingFactor >= 1.0)) {
+            ShowSevereError(state,
+                            std::format("{} = \"{}\", {} must be greater than 0 and less than 1 when {} is Autocalculate.",
+                                        s_ipsc->cCurrentModuleObject,
+                                        AlphArray(1),
+                                        s_ipsc->cNumericFieldNames(16),
+                                        s_ipsc->cNumericFieldNames(15)));
+            ErrorsFound = true;
+        }
 
         //   outdoor air inlet node
         if (AlphArray(5).empty()) {

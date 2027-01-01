@@ -645,4 +645,33 @@ TEST_F(EnergyPlusFixture, EvapFluidCooler_TwoSpeed_UserSpecifiedDesignCapacity_L
     EXPECT_EQ(87921.0, ptr->HighSpeedUserSpecifiedDesignCapacity);
     EXPECT_EQ(87921.0 * 0.25, ptr->LowSpeedUserSpecifiedDesignCapacity);
 }
+
+TEST_F(EnergyPlusFixture, EvapFluidCoolerTwoSpeed_RejectsInvalidFanPowerFactor)
+{
+    std::string const idf = delimited_string({
+        "EvaporativeFluidCooler:TwoSpeed, Cooler, Inlet, Outlet,",
+        "Autosize, Autosize, Autocalculate, , Autocalculate, 1,",
+        "0.002208, UFactorTimesAreaAndDesignWaterFlowRate,",
+        ", , , , , Autosize, Autocalculate, , Autosize, , , ;",
+    });
+    ASSERT_TRUE(process_idf(idf));
+    state->init_state(*state);
+    EXPECT_THROW(EvapFluidCoolerSpecs::factory(*state, DataPlant::PlantEquipmentType::EvapFluidCooler_TwoSpd, "COOLER"), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Low Fan Speed Fan Power Sizing Factor"));
+}
+
+TEST_F(EnergyPlusFixture, EvapFluidCoolerTwoSpeed_IgnoresUnusedFanPowerFactor)
+{
+    std::string const idf = delimited_string({
+        "EvaporativeFluidCooler:TwoSpeed, Cooler, Inlet, Outlet,",
+        "Autosize, Autosize, Autocalculate, , 10, -0.16,",
+        "0.002208, UFactorTimesAreaAndDesignWaterFlowRate,",
+        ", , , , , Autosize, Autocalculate, , Autosize, , , ;",
+    });
+    ASSERT_TRUE(process_idf(idf));
+    state->init_state(*state);
+    auto const *cooler = EvapFluidCoolerSpecs::factory(*state, DataPlant::PlantEquipmentType::EvapFluidCooler_TwoSpd, "COOLER");
+    ASSERT_NE(nullptr, cooler);
+    EXPECT_EQ(10.0, cooler->LowSpeedFanPower);
+}
 } // namespace EnergyPlus

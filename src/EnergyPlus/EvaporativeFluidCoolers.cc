@@ -577,6 +577,16 @@ namespace EvaporativeFluidCoolers {
                 thisEFC.LowSpeedFanPowerWasAutoSized = true;
             }
             thisEFC.LowSpeedFanPowerSizingFactor = NumArray(6);
+            if (thisEFC.LowSpeedFanPowerWasAutoSized &&
+                (thisEFC.LowSpeedFanPowerSizingFactor <= 0.0 || thisEFC.LowSpeedFanPowerSizingFactor >= 1.0)) {
+                ShowSevereError(state,
+                                std::format("{} = \"{}\", {} must be greater than 0 and less than 1 when {} is Autocalculate.",
+                                            state.dataIPShortCut->cCurrentModuleObject,
+                                            AlphArray(1),
+                                            state.dataIPShortCut->cNumericFieldNames(6),
+                                            state.dataIPShortCut->cNumericFieldNames(5)));
+                ErrorsFound = true;
+            }
             thisEFC.DesignSprayWaterFlowRate = NumArray(7);
             thisEFC.HeatRejectCapNomCapSizingRatio = NumArray(8);
             thisEFC.HighSpeedStandardDesignCapacity = NumArray(9);

@@ -573,3 +573,30 @@ TEST_F(EnergyPlusFixture, FluidCooler_SizeWhenPlantSizingIndexIsZeroAndAutosized
 
     thisFluidCooler.size(*state);
 }
+
+TEST_F(EnergyPlusFixture, FluidCoolerTwoSpeed_RejectsInvalidFanPowerFactor)
+{
+    std::string const idf = delimited_string({
+        "FluidCooler:TwoSpeed, Cooler, Inlet, Outlet, NominalCapacity,",
+        ", , , 58601, 28601, , 51.67, 35, 25.6,",
+        "Autosize, Autosize, Autosize, Autocalculate, , Autocalculate, 0;",
+    });
+    ASSERT_TRUE(process_idf(idf));
+    state->init_state(*state);
+    EXPECT_THROW(FluidCoolerspecs::factory(*state, DataPlant::PlantEquipmentType::FluidCooler_TwoSpd, "COOLER"), EnergyPlus::FatalError);
+    EXPECT_TRUE(compare_err_stream_substring("Low Fan Speed Fan Power Sizing Factor"));
+}
+
+TEST_F(EnergyPlusFixture, FluidCoolerTwoSpeed_IgnoresUnusedFanPowerFactor)
+{
+    std::string const idf = delimited_string({
+        "FluidCooler:TwoSpeed, Cooler, Inlet, Outlet, NominalCapacity,",
+        ", , , 58601, 28601, , 51.67, 35, 25.6,",
+        "Autosize, Autosize, Autosize, Autocalculate, , 10, -0.16;",
+    });
+    ASSERT_TRUE(process_idf(idf));
+    state->init_state(*state);
+    auto const *cooler = FluidCoolerspecs::factory(*state, DataPlant::PlantEquipmentType::FluidCooler_TwoSpd, "COOLER");
+    ASSERT_NE(nullptr, cooler);
+    EXPECT_EQ(10.0, cooler->LowSpeedFanPower);
+}
