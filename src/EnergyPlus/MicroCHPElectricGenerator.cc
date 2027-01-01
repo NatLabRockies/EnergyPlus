@@ -788,7 +788,13 @@ void MicroCHPDataStruct::InitMicroCHPNoNormalizeGenerators(EnergyPlusData &state
         state.dataGenerator->GeneratorDynamics(DynaCntrlNum).FuelMdotLastTimestep = 0.0;
         state.dataGenerator->GeneratorDynamics(DynaCntrlNum).PelLastTimeStep = 0.0;
 
-        state.dataGenerator->FuelSupply(this->FuelSupplyID).QskinLoss = 0.0;
+        this->A42Model.FuelCompressPower = 0.0;
+        this->A42Model.FuelCompressEnergy = 0.0;
+        this->A42Model.FuelCompressSkinLoss = 0.0;
+        auto &fuelSupply = state.dataGenerator->FuelSupply(this->FuelSupplyID);
+        if (fuelSupply.FuelTypeMode != DataGenerators::FuelMode::GaseousConstituents) {
+            fuelSupply.QskinLoss = 0.0;
+        }
 
         PlantUtilities::InitComponentNodes(state, 0.0, this->PlantMassFlowRateMax, this->PlantInletNodeID, this->PlantOutletNodeID);
     }
@@ -1335,11 +1341,14 @@ void FigureMicroCHPZoneGains(EnergyPlusData &state)
     }
 
     if (state.dataGlobal->BeginEnvrnFlag && state.dataCHPElectGen->MyEnvrnFlag) {
-        for (auto &e : state.dataGenerator->FuelSupply) {
-            e.QskinLoss = 0.0;
+        for (auto &fuelSupply : state.dataGenerator->FuelSupply) {
+            if (fuelSupply.FuelTypeMode != DataGenerators::FuelMode::GaseousConstituents) {
+                fuelSupply.QskinLoss = 0.0;
+            }
         }
         for (auto &e : state.dataCHPElectGen->MicroCHP) {
             e.A42Model.QdotSkin = 0.0;
+            e.A42Model.FuelCompressSkinLoss = 0.0;
             e.A42Model.SkinLossConvect = 0.0;
             e.A42Model.SkinLossRadiat = 0.0;
         }
@@ -1351,8 +1360,11 @@ void FigureMicroCHPZoneGains(EnergyPlusData &state)
     }
 
     for (int CHPnum = 1; CHPnum <= state.dataCHPElectGen->NumMicroCHPs; ++CHPnum) {
-        Real64 TotalZoneHeatGain = state.dataGenerator->FuelSupply(state.dataCHPElectGen->MicroCHP(CHPnum).FuelSupplyID).QskinLoss +
-                                   state.dataCHPElectGen->MicroCHP(CHPnum).A42Model.QdotSkin;
+        auto const &generator = state.dataCHPElectGen->MicroCHP(CHPnum);
+        auto const &fuelSupply = state.dataGenerator->FuelSupply(generator.FuelSupplyID);
+        Real64 compressorSkinLoss =
+            fuelSupply.FuelTypeMode == DataGenerators::FuelMode::GaseousConstituents ? generator.A42Model.FuelCompressSkinLoss : fuelSupply.QskinLoss;
+        Real64 TotalZoneHeatGain = compressorSkinLoss + generator.A42Model.QdotSkin;
 
         state.dataCHPElectGen->MicroCHP(CHPnum).A42Model.QdotConvZone =
             TotalZoneHeatGain * (1 - state.dataCHPElectGen->MicroCHP(CHPnum).A42Model.RadiativeFraction);
@@ -1420,12 +1432,20 @@ void MicroCHPDataStruct::UpdateMicroCHPGeneratorRecords(EnergyPlusData &state) /
     this->A42Model.HeatRecInletTemp = this->A42Model.TcwIn;   // Heat Recovery Loop Inlet Temperature (C)
     this->A42Model.HeatRecOutletTemp = this->A42Model.TcwOut; // Heat Recovery Loop Outlet Temperature (C)
 
-    this->A42Model.FuelCompressPower = state.dataGenerator->FuelSupply(this->FuelSupplyID).PfuelCompEl;
-    // electrical power used by fuel supply compressor [W]
-    this->A42Model.FuelCompressEnergy =
-        state.dataGenerator->FuelSupply(this->FuelSupplyID).PfuelCompEl * state.dataHVACGlobal->TimeStepSys * Constant::rSecsInHour; // elect energy
-    this->A42Model.FuelCompressSkinLoss = state.dataGenerator->FuelSupply(this->FuelSupplyID).QskinLoss;
-    // heat rate of losses.by fuel supply compressor [W]
+    auto const &fuelSupply = state.dataGenerator->FuelSupply(this->FuelSupplyID);
+    if (fuelSupply.FuelTypeMode == DataGenerators::FuelMode::GaseousConstituents) {
+        // Evaluate the shared curve for this generator's own molar fuel flow (kmol/s).
+        this->A42Model.FuelCompressPower = 0.0;
+        if (this->A42Model.NdotFuel > 0.0) {
+            this->A42Model.FuelCompressPower = Curve::CurveValue(state, fuelSupply.CompPowerCurveID, this->A42Model.NdotFuel);
+        }
+        this->A42Model.FuelCompressEnergy = this->A42Model.FuelCompressPower * state.dataHVACGlobal->TimeStepSysSec;
+        this->A42Model.FuelCompressSkinLoss = this->A42Model.FuelCompressPower * fuelSupply.CompPowerLossFactor;
+    } else {
+        this->A42Model.FuelCompressPower = fuelSupply.PfuelCompEl;
+        this->A42Model.FuelCompressEnergy = fuelSupply.PfuelCompEl * state.dataHVACGlobal->TimeStepSys * Constant::rSecsInHour;
+        this->A42Model.FuelCompressSkinLoss = fuelSupply.QskinLoss;
+    }
     this->A42Model.FuelEnergyHHV = this->A42Model.NdotFuel * state.dataGenerator->FuelSupply(this->FuelSupplyID).HHV *
                                    state.dataGenerator->FuelSupply(this->FuelSupplyID).KmolPerSecToKgPerSec * state.dataHVACGlobal->TimeStepSys *
                                    Constant::rSecsInHour;

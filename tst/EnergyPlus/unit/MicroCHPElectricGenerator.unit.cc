@@ -56,8 +56,11 @@
 
 // EnergyPlus Headers
 #include "Fixtures/EnergyPlusFixture.hh"
+#include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataGenerators.hh>
+#include <EnergyPlus/DataGlobals.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/MicroCHPElectricGenerator.hh>
 #include <EnergyPlus/Plant/PlantManager.hh>
@@ -313,4 +316,83 @@ TEST_F(EnergyPlusFixture, MicroCHPTest_InitGeneratorDynamics)
     MicroCHP2.simulate(*state, FirstHVACIteration);
     EXPECT_EQ(state->dataGenerator->GeneratorDynamics(1).Name, MicroCHP1.Name);
     EXPECT_EQ(state->dataGenerator->GeneratorDynamics(2).Name, MicroCHP2.Name);
+}
+
+TEST_F(EnergyPlusFixture, MicroCHPTest_FuelCompressorUsesEachGeneratorsMolarFlow)
+{
+    std::string const idfObjects = delimited_string({
+        "Curve:Cubic,",
+        "  Fuel Compressor Power,",
+        "  25,",
+        "  1000000,",
+        "  0,",
+        "  0,",
+        "  0,",
+        "  0.001;",
+    });
+    ASSERT_TRUE(process_idf(idfObjects));
+    state->init_state(*state);
+    state->dataGlobal->BeginEnvrnFlag = false;
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+    state->dataHVACGlobal->TimeStepSys = 1.0 / 60.0;
+
+    state->dataGenerator->FuelSupply.allocate(1);
+    auto &fuel = state->dataGenerator->FuelSupply(1);
+    fuel.CompPowerCurveID = Curve::GetCurveIndex(*state, "FUEL COMPRESSOR POWER");
+    ASSERT_GT(fuel.CompPowerCurveID, 0);
+    fuel.FuelTypeMode = DataGenerators::FuelMode::GaseousConstituents;
+    fuel.CompPowerLossFactor = 0.5;
+    // A fuel cell using the same input can have its own compressor state.
+    fuel.PfuelCompEl = 500.0;
+    fuel.QskinLoss = 250.0;
+
+    DataPlant::PlantLoopData loop;
+    loop.glycol = Fluid::GetWater(*state);
+    state->dataCHPElectGen->NumMicroCHPs = 2;
+    state->dataCHPElectGen->MicroCHP.allocate(2);
+    auto &first = state->dataCHPElectGen->MicroCHP(1);
+    auto &second = state->dataCHPElectGen->MicroCHP(2);
+    for (auto &generator : state->dataCHPElectGen->MicroCHP) {
+        generator.CWPlantLoc.loop = &loop;
+        generator.FuelSupplyID = 1;
+        generator.A42Model.Pnet = 1000.0;
+        generator.A42Model.RadiativeFraction = 0.25;
+    }
+    first.A42Model.NdotFuel = 0.0001;
+    second.A42Model.NdotFuel = 0.0002;
+
+    first.UpdateMicroCHPGeneratorRecords(*state);
+    second.UpdateMicroCHPGeneratorRecords(*state);
+    MicroCHPElectricGenerator::FigureMicroCHPZoneGains(*state);
+
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressPower, 125.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressEnergy, 7500.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressSkinLoss, 62.5);
+    EXPECT_DOUBLE_EQ(first.A42Model.SkinLossConvect, 46.875);
+    EXPECT_DOUBLE_EQ(first.A42Model.SkinLossRadiat, 15.625);
+    EXPECT_DOUBLE_EQ(first.A42Model.ACPowerGen, 1000.0);
+    EXPECT_DOUBLE_EQ(second.A42Model.FuelCompressPower, 225.0);
+    EXPECT_DOUBLE_EQ(second.A42Model.FuelCompressEnergy, 13500.0);
+    EXPECT_DOUBLE_EQ(second.A42Model.FuelCompressSkinLoss, 112.5);
+
+    first.A42Model.NdotFuel = 0.0;
+    first.UpdateMicroCHPGeneratorRecords(*state);
+    MicroCHPElectricGenerator::FigureMicroCHPZoneGains(*state);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressPower, 0.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressEnergy, 0.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressSkinLoss, 0.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.SkinLossConvect, 0.0);
+    EXPECT_DOUBLE_EQ(second.A42Model.FuelCompressPower, 225.0);
+    EXPECT_DOUBLE_EQ(fuel.PfuelCompEl, 500.0);
+    EXPECT_DOUBLE_EQ(fuel.QskinLoss, 250.0);
+
+    // Liquid fuel keeps its existing report path.
+    fuel.FuelTypeMode = DataGenerators::FuelMode::GenericLiquid;
+    first.A42Model.NdotFuel = 0.0001;
+    first.UpdateMicroCHPGeneratorRecords(*state);
+    MicroCHPElectricGenerator::FigureMicroCHPZoneGains(*state);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressPower, 500.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressEnergy, 30000.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.FuelCompressSkinLoss, 250.0);
+    EXPECT_DOUBLE_EQ(first.A42Model.SkinLossConvect, 187.5);
 }
