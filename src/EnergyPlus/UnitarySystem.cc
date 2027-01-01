@@ -12710,6 +12710,13 @@ namespace UnitarySystems {
         if ((this->m_sysAvailSched->getCurrentVal() > 0.0) && this->m_coolingCoilAvailSched->getCurrentVal() > 0.0 &&
             (state.dataLoopNodes->Node(InletNode).MassFlowRate > HVAC::SmallAirVolFlow)) {
 
+            if (this->m_coolCoilType == HVAC::CoilType::CoolingDX) {
+                // Setpoint control uses the current coil inlet flow at both speeds.
+                Real64 const inletMassFlowRate = state.dataLoopNodes->Node(InletNode).MassFlowRate;
+                state.dataHVACGlobal->MSHPMassFlowRateLow = inletMassFlowRate;
+                state.dataHVACGlobal->MSHPMassFlowRateHigh = inletMassFlowRate;
+            }
+
             bool SensibleLoad = false;
             bool LatentLoad = false;
             bool unitSys = false;
@@ -12939,10 +12946,6 @@ namespace UnitarySystems {
                         state, CompName, HVAC::CompressorOp::On, FirstHVACIteration, PartLoadFrac, DehumidMode, this->m_CoolingCoilIndex, fanOp);
                     this->m_CompPartLoadRatio = PartLoadFrac;
                 } else if (this->m_coolCoilType == HVAC::CoilType::CoolingDX) { // CoilCoolingDX
-                    // SP control (tentatively) operates at constant air flow regardless of speed
-                    // speed n uses MSHPMassFlowRateHigh and speed n-1 uses MSHPMassFlowRateLow
-                    state.dataHVACGlobal->MSHPMassFlowRateLow = this->m_DesignMassFlowRate;
-                    state.dataHVACGlobal->MSHPMassFlowRateHigh = this->m_DesignMassFlowRate;
                     HVAC::CoilMode coilMode = HVAC::CoilMode::Normal;
                     if (state.dataCoilCoolingDX->coilCoolingDXs[this->m_CoolingCoilIndex].subcoolReheatFlag) {
                         coilMode = HVAC::CoilMode::SubcoolReheat;

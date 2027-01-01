@@ -53,6 +53,8 @@
 // EnergyPlus Headers
 #include <EnergyPlus/Coils/CoilCoolingDX.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
+#include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/Psychrometrics.hh>
 
 #include "../Coils/CoilCoolingDXFixture.hh"
@@ -65,6 +67,7 @@
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataSizing.hh>
 #include <EnergyPlus/General.hh>
+#include <EnergyPlus/UnitarySystem.hh>
 
 using namespace EnergyPlus;
 
@@ -78,6 +81,67 @@ TEST_F(CoilCoolingDXTest, CoilCoolingDXInput)
     EXPECT_EQ("COOLINGCOIL", thisCoil.name);
     EXPECT_EQ("PERFORMANCEOBJECTNAME", thisCoil.performance->name);
     EXPECT_EQ("Coil:Cooling:DX", thisCoil.reclaimHeat.SourceType);
+}
+
+TEST_F(CoilCoolingDXTest, SetpointControlUsesActualCoilAirflowAtBothSpeeds)
+{
+    std::string const idf = R"IDF(
+Coil:Cooling:DX, Coil, Inlet, Outlet, , , Condenser Inlet, Condenser Outlet, Performance;
+Coil:Cooling:DX:CurveFit:Performance, Performance, , , , , , Continuous, , , , Electricity, Mode;
+Coil:Cooling:DX:CurveFit:OperatingMode, Mode, 26000, 1.3, , , , , , No, No, AirCooled, , 2, Low Speed, High Speed;
+Coil:Cooling:DX:CurveFit:Speed, Low Speed, 0.5, 0.5, 0.5, 0.7, 3.5, 1.0;
+Coil:Cooling:DX:CurveFit:Speed, High Speed, 1.0, 1.0, 1.0, 0.7, 3.5, 1.0;
+)IDF";
+    ASSERT_TRUE(process_idf(idf, false));
+    state->init_state(*state);
+    state->dataEnvrn->StdRhoAir = 1.2;
+    state->dataEnvrn->OutDryBulbTemp = 25.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataGlobal->WarmupFlag = true;
+
+    int const coilIndex = CoilCoolingDX::factory(*state, "Coil");
+    auto &coil = state->dataCoilCoolingDX->coilCoolingDXs[coilIndex];
+    coil.size(*state);
+
+    auto &inlet = state->dataLoopNodes->Node(coil.evapInletNodeIndex);
+    auto const &outlet = state->dataLoopNodes->Node(coil.evapOutletNodeIndex);
+    auto &condenser = state->dataLoopNodes->Node(coil.condInletNodeIndex);
+    inlet.Temp = 22.0;
+    inlet.HumRat = 0.013;
+    inlet.Press = condenser.Press = state->dataEnvrn->OutBaroPress;
+    inlet.Enthalpy = Psychrometrics::PsyHFnTdbW(inlet.Temp, inlet.HumRat);
+    inlet.MassFlowRate = 1.0;
+    condenser.Temp = state->dataEnvrn->OutDryBulbTemp;
+
+    UnitarySystems::UnitarySys unitary;
+    unitary.m_ControlType = UnitarySystems::UnitarySys::UnitarySysCtrlType::Setpoint;
+    unitary.m_coolCoilType = HVAC::CoilType::CoolingDX;
+    unitary.m_CoolingCoilIndex = coilIndex;
+    unitary.m_CoolingCoilName = coil.name;
+    unitary.m_NumOfSpeedCooling = 2;
+    unitary.m_sysAvailSched = coil.availSched;
+    unitary.m_coolingCoilAvailSched = coil.availSched;
+    unitary.CoolCoilInletNodeNum = coil.evapInletNodeIndex;
+    unitary.CoolCoilOutletNodeNum = coil.evapOutletNodeIndex;
+    unitary.m_FanOpMode = HVAC::FanOp::Continuous;
+    unitary.m_DesignMassFlowRate = 1.56;
+    unitary.m_RunOnSensibleLoad = true;
+    unitary.m_DesiredOutletTemp = 13.0;
+    unitary.m_DesiredOutletHumRat = 0.02;
+
+    bool hxOn = false;
+    auto compressor = HVAC::CompressorOp::On;
+    unitary.controlCoolingSystemToSP(*state, 0, false, hxOn, compressor);
+    EXPECT_DOUBLE_EQ(inlet.MassFlowRate, state->dataHVACGlobal->MSHPMassFlowRateLow);
+    EXPECT_DOUBLE_EQ(inlet.MassFlowRate, state->dataHVACGlobal->MSHPMassFlowRateHigh);
+
+    // Exercise the upper end of speed blending at this reduced air flow.
+    unitary.m_CoolingSpeedNum = 2;
+    unitary.m_CoolingSpeedRatio = 0.999;
+    unitary.calcUnitaryCoolingSystem(*state, 0, false, 1.0, HVAC::CompressorOp::On, 1.0, 1.0, hxOn);
+    EXPECT_GT(coil.totalCoolingEnergyRate, 0.0);
+    EXPECT_LE(outlet.HumRat, inlet.HumRat);
+    EXPECT_LT(outlet.Enthalpy, inlet.Enthalpy);
 }
 
 TEST_F(CoilCoolingDXTest, CoilCoolingDXAlternateModePerformance)
