@@ -3537,6 +3537,39 @@ TEST_F(EnergyPlusFixture, VariableSpeedCoils_RatedSource_Temp_AWHP)
 
     VariableSpeedCoils::GetVarSpeedCoilInput(*state);
     EXPECT_EQ(VariableSpeedCoils::GetVSCoilRatedSourceTemp(*state, 1.0), 55.72);
+
+    // An explicit evaporator node does not set the compressor ambient temperature.
+    auto &coil = state->dataVariableSpeedCoils->VarSpeedCoil(1);
+    auto &airInlet = state->dataLoopNodes->Node(coil.AirInletNodeNum);
+    auto &waterInlet = state->dataLoopNodes->Node(coil.WaterInletNodeNum);
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataEnvrn->OutDryBulbTemp = 24.0;
+    state->dataHVACGlobal->HPWHInletWBTemp = 18.0;
+    state->dataHVACGlobal->HPWHCrankcaseDBTemp = 0.0;
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    airInlet.Temp = 24.0;
+    airInlet.HumRat = 0.008;
+    airInlet.Press = state->dataEnvrn->OutBaroPress;
+    airInlet.Enthalpy = Psychrometrics::PsyHFnTdbW(airInlet.Temp, airInlet.HumRat);
+    airInlet.MassFlowRate = 0.1;
+    waterInlet.Temp = 55.0;
+    waterInlet.MassFlowRate = 0.1;
+    coil.DesignAirMassFlowRate = airInlet.MassFlowRate;
+    coil.DesignWaterMassFlowRate = waterInlet.MassFlowRate;
+    coil.MSRatedAirMassFlowRate(1) = airInlet.MassFlowRate;
+    coil.MSRatedCBF(1) = 0.1;
+
+    VariableSpeedCoils::CalcVarSpeedHPWH(*state, 1, 0.5, 1.0, 1, HVAC::FanOp::Continuous);
+    ASSERT_TRUE(coil.SimFlag);
+    ASSERT_GT(coil.RunFrac, 0.0);
+    ASSERT_LT(coil.RunFrac, 1.0);
+    EXPECT_GT(coil.CrankcaseHeaterPower, 0.0);
+    EXPECT_GT(coil.CrankcaseHeaterConsumption, 0.0);
+
+    state->dataHVACGlobal->HPWHCrankcaseDBTemp = coil.MaxOATCrankcaseHeater;
+    VariableSpeedCoils::CalcVarSpeedHPWH(*state, 1, 0.5, 1.0, 1, HVAC::FanOp::Continuous);
+    EXPECT_DOUBLE_EQ(0.0, coil.CrankcaseHeaterPower);
+    EXPECT_DOUBLE_EQ(0.0, coil.CrankcaseHeaterConsumption);
 }
 
 TEST_F(EnergyPlusFixture, VariableSpeedCoils_RatedSource_Temp_WSHP_Cooling)

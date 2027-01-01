@@ -5993,7 +5993,6 @@ namespace VariableSpeedCoils {
         }
 
         // check if indoor evaporator or outdoor evaporator
-        Real64 CrankcaseHeatingPower = 0.0;
         if (EvapInletNode != 0) {
             state.dataVariableSpeedCoils->LoadSideInletDBTemp = state.dataLoopNodes->Node(EvapInletNode).Temp;
             state.dataVariableSpeedCoils->LoadSideInletHumRat = state.dataLoopNodes->Node(EvapInletNode).HumRat;
@@ -6011,15 +6010,16 @@ namespace VariableSpeedCoils {
             LoadPressure = state.dataEnvrn->OutBaroPress;
             state.dataVariableSpeedCoils->LoadSideInletWBTemp = state.dataEnvrn->OutWetBulbTemp;
             state.dataVariableSpeedCoils->LoadSideInletEnth = state.dataEnvrn->OutEnthalpy;
+        }
 
-            // Initialize crankcase heater, operates below OAT defined in input deck for HP DX heating coil
-            if (state.dataEnvrn->OutDryBulbTemp < varSpeedCoil.MaxOATCrankcaseHeater) {
-                CrankcaseHeatingPower = varSpeedCoil.CrankcaseHeaterCapacity;
-                if (varSpeedCoil.CrankcaseHeaterCapacityCurveIndex > 0) {
-                    CrankcaseHeatingPower *=
-                        Curve::CurveValue(state, varSpeedCoil.CrankcaseHeaterCapacityCurveIndex, state.dataEnvrn->OutDryBulbTemp);
-                }
-            };
+        // The compressor location is set by the parent water heater independently of the evaporator inlet.
+        Real64 CrankcaseHeatingPower = 0.0;
+        Real64 const compressorAmbient = state.dataHVACGlobal->HPWHCrankcaseDBTemp;
+        if (compressorAmbient < varSpeedCoil.MaxOATCrankcaseHeater) {
+            CrankcaseHeatingPower = varSpeedCoil.CrankcaseHeaterCapacity;
+            if (varSpeedCoil.CrankcaseHeaterCapacityCurveIndex > 0) {
+                CrankcaseHeatingPower *= Curve::CurveValue(state, varSpeedCoil.CrankcaseHeaterCapacityCurveIndex, compressorAmbient);
+            }
         }
 
         state.dataVariableSpeedCoils->LoadSideMassFlowRate = EvapInletMassFlowRate;
