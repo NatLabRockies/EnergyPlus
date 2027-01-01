@@ -7110,6 +7110,15 @@ void InitVRF(EnergyPlusData &state, int const VRFTUNum, int const ZoneNum, bool 
         }
     }
 
+    auto const &condenser = state.dataHVACVarRefFlow->VRF(VRFCond);
+    if (condenser.VRFAlgorithmType == AlgorithmType::FluidTCtrl && condenser.availSched->getCurrentVal() == 0.0) {
+        // Continuous-fan and EMS logic above can set an operating request after the initial schedule check.
+        state.dataHVACVarRefFlow->HeatingLoad(VRFCond) = false;
+        state.dataHVACVarRefFlow->CoolingLoad(VRFCond) = false;
+        state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HRHeatRequest = false;
+        state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HRCoolRequest = false;
+    }
+
     // set the TU flow rate. Check for heat recovery operation first, these will be FALSE if HR is not used.
     if (state.dataHVACVarRefFlow->TerminalUnitList(TUListIndex).HRCoolRequest(IndexToTUInTUList)) {
         state.dataHVACVarRefFlow->CompOnMassFlow = vrfTU1.MaxCoolAirMassFlow;
@@ -12166,8 +12175,8 @@ void VRFTerminalUnitEquipment::ControlVRF_FluidTCtrl(EnergyPlusData &state,
 
     // The RETURNS here will jump back to SimVRF where the CalcVRF routine will simulate with latest PLR
 
-    // do nothing else if TU is scheduled off
-    if (this->availSched->getCurrentVal() == 0.0) {
+    // Do not request capacity when the terminal or its outdoor unit is scheduled off.
+    if (this->availSched->getCurrentVal() == 0.0 || thisVRFCond.availSched->getCurrentVal() == 0.0) {
         return;
     }
 
@@ -12489,8 +12498,15 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
     CondTemp = state.dataHVACVarRefFlow->VRF(VRFCond).IUCondensingTemp;
     ZoneNode = this->ZoneAirNode;
 
+    bool const outdoorAvailable = state.dataHVACVarRefFlow->VRF(VRFCond).availSched->getCurrentVal() != 0.0;
+
     // Set inlet air mass flow rate based on PLR and compressor on/off air flow rates
-    if (PartLoadRatio == 0) {
+    if (!outdoorAvailable) {
+        state.dataHVACVarRefFlow->CompOnMassFlow = 0.0;
+        state.dataHVACVarRefFlow->CompOffMassFlow = 0.0;
+        state.dataHVACVarRefFlow->OACompOnMassFlow = 0.0;
+        state.dataHVACVarRefFlow->OACompOffMassFlow = 0.0;
+    } else if (PartLoadRatio == 0) {
         // only provide required OA when coil is off
         state.dataHVACVarRefFlow->CompOnMassFlow = state.dataHVACVarRefFlow->OACompOnMassFlow;
         state.dataHVACVarRefFlow->CompOffMassFlow = state.dataHVACVarRefFlow->OACompOffMassFlow;
@@ -12559,9 +12575,9 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
     }
     if (this->CoolingCoilPresent) {
         // above condition for heat pump mode, below condition for heat recovery mode
-        if ((!state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed && state.dataHVACVarRefFlow->CoolingLoad(VRFCond)) ||
-            (state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed &&
-             state.dataHVACVarRefFlow->TerminalUnitList(tuListIndex).HRCoolRequest(indexToTUInTUList))) {
+        if (outdoorAvailable && ((!state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed && state.dataHVACVarRefFlow->CoolingLoad(VRFCond)) ||
+                                 (state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed &&
+                                  state.dataHVACVarRefFlow->TerminalUnitList(tuListIndex).HRCoolRequest(indexToTUInTUList)))) {
             SimDXCoil(state,
                       "",
                       HVAC::CompressorOp::On,
@@ -12583,9 +12599,9 @@ void VRFTerminalUnitEquipment::CalcVRF_FluidTCtrl(EnergyPlusData &state,
 
     if (this->HeatingCoilPresent) {
         // above condition for heat pump mode, below condition for heat recovery mode
-        if ((!state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed && state.dataHVACVarRefFlow->HeatingLoad(VRFCond)) ||
-            (state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed &&
-             state.dataHVACVarRefFlow->TerminalUnitList(tuListIndex).HRHeatRequest(indexToTUInTUList))) {
+        if (outdoorAvailable && ((!state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed && state.dataHVACVarRefFlow->HeatingLoad(VRFCond)) ||
+                                 (state.dataHVACVarRefFlow->VRF(VRFCond).HeatRecoveryUsed &&
+                                  state.dataHVACVarRefFlow->TerminalUnitList(tuListIndex).HRHeatRequest(indexToTUInTUList)))) {
             SimDXCoil(state,
                       "",
                       HVAC::CompressorOp::On,

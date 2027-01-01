@@ -13563,6 +13563,33 @@ TEST_F(EnergyPlusFixture, VRF_FluidTCtrl_ReportOutputVerificationTest)
     Real64 const flowRatio = fan->inletAirMassFlowRate / fan->maxAirMassFlowRate;
     Real64 const onCyclePower = fan->designElecPower * Curve::CurveValue(*state, fan->powerModFuncFlowFracCurveNum, flowRatio);
     EXPECT_NEAR(0.8 * onCyclePower, fan->totalPower, 1.e-8);
+
+    // Keep terminal demand and availability while disabling only the outdoor unit.
+    auto &condenser = state->dataHVACVarRefFlow->VRF(VRFCond);
+    condenser.availSched = Sched::GetScheduleAlwaysOff(*state);
+    condenser.EMSOverrideHPOperatingMode = true;
+    condenser.EMSValueForHPOperatingMode = 1.0; // Try to reinstate cooling after the outdoor availability check.
+    SimulateVRF(*state,
+                thisVRFTU.Name,
+                FirstHVACIteration,
+                CurZoneNum,
+                state->dataZoneEquip->ZoneEquipList(state->dataSize->CurZoneEqNum).EquipIndex(EquipPtr),
+                HeatingActive,
+                CoolingActive,
+                OAUnitNum,
+                OAUCoilOutTemp,
+                ZoneEquipment,
+                SysOutputProvided,
+                LatOutputProvided);
+    EXPECT_DOUBLE_EQ(0.0, thisDXCoolingCoil.TotalCoolingEnergyRate);
+    EXPECT_DOUBLE_EQ(0.0, thisDXHeatingCoil.TotalHeatingEnergyRate);
+    EXPECT_DOUBLE_EQ(0.0, thisVRFTU.TotalCoolingRate);
+    EXPECT_DOUBLE_EQ(0.0, thisVRFTU.TotalHeatingRate);
+    EXPECT_DOUBLE_EQ(0.0, thisFan->totalPower);
+    EXPECT_DOUBLE_EQ(0.0, condenser.OperatingMode);
+    EXPECT_FALSE(state->dataHVACVarRefFlow->CoolingLoad(VRFCond));
+    EXPECT_DOUBLE_EQ(0.0, condenser.ElecCoolingPower);
+    EXPECT_DOUBLE_EQ(0.0, condenser.ElecHeatingPower);
 }
 
 // Test for #7648: HREIRFTHeat wrongly used HRCAPFTHeatConst. Occurs only if you have Heat Recovery
