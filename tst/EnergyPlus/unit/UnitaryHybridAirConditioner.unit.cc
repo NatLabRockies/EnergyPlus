@@ -495,8 +495,8 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateFieldsParsing
         ",                        !- Mode0 System Second Fuel Consumption Lookup Table Name",
         ",                        !- Mode0 System Third Fuel Consumption Lookup Table Name",
         ",                        !- Mode0 System Water Use Lookup Table Name",
-        "0,                       !- Mode0 Outside Air Fraction",
-        "0,                       !- Mode0 Supply Air Mass Flow Rate Ratio",
+        "0.15,                    !- Mode0 Outside Air Fraction",
+        "0.22,                    !- Mode0 Supply Air Mass Flow Rate Ratio",
         "Mode1_IEC,               !- Mode1 Name",
         ",                        !- Mode1 Supply Air Temperature Lookup Table Name",
         ",                        !- Mode1 Supply Air Humidity Ratio Lookup Table Name",
@@ -557,8 +557,8 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateFieldsParsing
         ",                        !- Mode0 System Second Fuel Consumption Lookup Table Name",
         ",                        !- Mode0 System Third Fuel Consumption Lookup Table Name",
         ",                        !- Mode0 System Water Use Lookup Table Name",
-        "0,                       !- Mode0 Outside Air Fraction",
-        "0,                       !- Mode0 Supply Air Mass Flow Rate Ratio",
+        ",                        !- Mode0 Outside Air Fraction",
+        ",                        !- Mode0 Supply Air Mass Flow Rate Ratio",
         "Mode1_IEC,               !- Mode1 Name",
         ",                        !- Mode1 Supply Air Temperature Lookup Table Name",
         ",                        !- Mode1 Supply Air Humidity Ratio Lookup Table Name",
@@ -588,6 +588,7 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateFieldsParsing
     });
 
     ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
     bool ErrorsFound = false;
     GetInputZoneHybridUnitaryAirConditioners(*state, ErrorsFound);
     unsigned long expectedOperatingModesSize = 2;
@@ -626,6 +627,36 @@ TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateFieldsParsing
     EXPECT_EQ(mode1.Maximum_Return_Air_Temperature, 0);
     EXPECT_EQ(mode1.MeetsConstraints(120, 0.01, 30, 120, 0.01, 30), true);
     EXPECT_EQ(mode1.MeetsConstraints(20, 0.01, 30, 20, 0.01, 30), true);
+
+    // Mode 0 uses fixed inputs when the unit is available without any demand.
+    state->dataEnvrn->StdRhoAir = 0.99;
+    state->dataEnvrn->OutBaroPress = 84000.0;
+    for (auto *unit : {&hybridUnit1, &hybridUnit2}) {
+        unit->availSched = Sched::GetScheduleAlwaysOn(*state);
+        unit->InletTemp = 20.0;
+        unit->SecInletTemp = 20.0;
+        unit->InletPressure = state->dataEnvrn->OutBaroPress;
+        unit->OutletPressure = state->dataEnvrn->OutBaroPress;
+        unit->Initialize(1);
+        unit->doStep(*state, 0.0, 0.0, 0.0, 0.0, 0.0);
+        ASSERT_EQ(unit->CurrentOperatingSettings[0].Mode, 0);
+        EXPECT_EQ(unit->CurrentOperatingSettings[0].Runtime_Fraction, 1.0);
+    }
+
+    Real64 const standbySupply = 0.22 * hybridUnit1.ScaledSystemMaximumSupplyAirMassFlowRate;
+    ASSERT_GT(standbySupply, 0.0);
+    EXPECT_DOUBLE_EQ(hybridUnit1.OutletMassFlowRate, standbySupply);
+    EXPECT_DOUBLE_EQ(hybridUnit1.SupplyVentilationAir, 0.15 * standbySupply);
+    EXPECT_DOUBLE_EQ(hybridUnit1.averageOSAF, 0.15);
+    EXPECT_EQ(hybridUnit2.OutletMassFlowRate, 0.0);
+    EXPECT_EQ(hybridUnit2.SupplyVentilationAir, 0.0);
+
+    hybridUnit1.availStatus = Avail::Status::ForceOff;
+    hybridUnit1.doStep(*state, 0.0, 0.0, 0.0, 0.0, 0.0);
+    EXPECT_EQ(hybridUnit1.UnitOn, 0);
+    EXPECT_EQ(hybridUnit1.OutletMassFlowRate, 0.0);
+    EXPECT_EQ(hybridUnit1.SupplyVentilationAir, 0.0);
+    EXPECT_EQ(hybridUnit1.averageOSAF, 0.0);
 }
 
 TEST_F(EnergyPlusFixture, Test_UnitaryHybridAirConditioner_ValidateMinimumIdfInput)

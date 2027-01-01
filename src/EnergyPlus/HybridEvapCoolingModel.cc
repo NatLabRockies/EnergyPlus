@@ -586,6 +586,11 @@ namespace HybridEvapCoolingModel {
             }
         }
         if (ModeID == 0) {
+            // The two numeric fields immediately before Mode 1 specify fixed standby airflow.
+            Real64 const outdoorAirFraction = Numbers(inter_Number - 2);
+            Real64 const supplyAirMassFlowRateRatio = Numbers(inter_Number - 1);
+            InitializeOSAFConstraints(outdoorAirFraction, outdoorAirFraction);
+            InitializeMsaRatioConstraints(supplyAirMassFlowRateRatio, supplyAirMassFlowRateRatio);
             (*OperatingModes).push_back(*this);
             return ErrorsFound;
         }
@@ -895,12 +900,13 @@ namespace HybridEvapCoolingModel {
         // if the map of the solution space looks valid then populate the class member oStandBy (CSetting) with the settings data (what OSAF it runs
         // at, and how much power it uses etc.
         if (!Mode0.sol.MassFlowRatio.empty()) {
-            Real64 MsaRatio = Mode0.sol.MassFlowRatio[0];
-            Real64 OSAF = Mode0.sol.OutdoorAirFraction[0];
+            Real64 const MsaRatio = UnitOn ? Mode0.sol.MassFlowRatio[0] : 0.0;
+            Real64 const OSAF = UnitOn ? Mode0.sol.OutdoorAirFraction[0] : 0.0;
 
             oStandBy.ScaledSupply_Air_Mass_Flow_Rate = MsaRatio * ScaledSystemMaximumSupplyAirMassFlowRate;
             oStandBy.Unscaled_Supply_Air_Mass_Flow_Rate = oStandBy.ScaledSupply_Air_Mass_Flow_Rate / ScalingFactor;
-            oStandBy.ScaledSupply_Air_Ventilation_Volume = MsaRatio * ScaledSystemMaximumSupplyAirMassFlowRate / state.dataEnvrn->StdRhoAir;
+            Real64 const density = state.dataEnvrn->StdRhoAir > 1 ? state.dataEnvrn->StdRhoAir : 1.225;
+            oStandBy.ScaledSupply_Air_Ventilation_Volume = oStandBy.ScaledSupply_Air_Mass_Flow_Rate * OSAF / density;
             oStandBy.Supply_Air_Mass_Flow_Rate_Ratio = MsaRatio;
             oStandBy.ElectricalPower =
                 Mode0.CalculateCurveVal(state, Tosa, Wosa, Tra, Wra, oStandBy.Unscaled_Supply_Air_Mass_Flow_Rate, OSAF, POWER_CURVE);
@@ -1802,6 +1808,10 @@ namespace HybridEvapCoolingModel {
         // Sets boolean values for each potential conditioning requirement;  CoolingRequested, HeatingRequested, VentilationRequested,
         // DehumidificationRequested, HumidificationRequested
         DetermineCoolingVentilationOrHumidificationNeeds(StepIns);
+        bool const ForceOff = availSched->getCurrentVal() <= 0 || availStatus == Avail::Status::ForceOff;
+        UnitOn = !ForceOff;
+        StandBy = false;
+
         // Take the first operating mode which is always standby and calculate the curve values
         // to determine performance metrics for the standby mode including energy use and other outputs
 
@@ -1814,15 +1824,6 @@ namespace HybridEvapCoolingModel {
                             "fractions and supply air mass flow rate, called in object {}",
                             ObjectID));
         }
-        // Test system availability status
-        UnitOn = 1;
-        bool ForceOff = false;
-        StandBy = false;
-        if (availSched->getCurrentVal() <= 0 || availStatus == Avail::Status::ForceOff) {
-            UnitOn = 0;
-            ForceOff = true;
-        }
-
         // Initialize all settings for all operating modes
         int size = CurrentOperatingSettings.size();
         CSetting empty_setting;
@@ -1975,6 +1976,7 @@ namespace HybridEvapCoolingModel {
             }
         } else // unit is in standby so reset conditioning outputs
         {
+            averageOSAF = OutletMassFlowRate > 0 ? SupplyVentilationAir / OutletMassFlowRate : 0.0;
             QTotZoneOut = 0;
             QSensZoneOut = 0;
             QLatentZoneOutMass = 0;
