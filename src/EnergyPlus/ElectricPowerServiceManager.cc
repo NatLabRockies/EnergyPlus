@@ -3906,7 +3906,7 @@ void ElectricStorage::simulateKineticBatteryModel(EnergyPlusData &state,
     Real64 T0 = 0.0;
     Real64 qmaxf = 0.0;
     Real64 Ef = 0.0;
-    Real64 q0 = 0.0;
+    Real64 const q0 = lastTimeStepAvailable_ + lastTimeStepBound_;
 
     Real64 qmax = maxAhCapacity_;
     Real64 E0c = chargedOCV_;
@@ -3914,26 +3914,18 @@ void ElectricStorage::simulateKineticBatteryModel(EnergyPlusData &state,
     Real64 k = chargeConversionRate_;
     Real64 c = availableFrac_;
 
+    // Use the idle path at a controller limit so every report is updated for this system timestep.
+    if ((charging && q0 > qmax * controlSOCMaxFracLimit) || (discharging && q0 < qmax * controlSOCMinFracLimit)) {
+        charging = false;
+        discharging = false;
+    }
+
     if (charging) {
 
         //*************************************************
         // The sign of power and current is negative in charging
         //*************************************************
         Real64 Pw = -powerCharge / numBattery_;
-        q0 = lastTimeStepAvailable_ + lastTimeStepBound_;
-        if (q0 > qmax * controlSOCMaxFracLimit) {
-            // stop charging with controller signal for max state of charge
-            Pw = 0.0;
-            powerCharge = 0.0;
-            charging = false;
-            storageMode_ = 0;
-            storedPower_ = 0.0;
-            storedEnergy_ = 0.0;
-            decrementedEnergyStored_ = 0.0;
-            drawnPower_ = 0.0;
-            drawnEnergy_ = 0.0;
-            return;
-        }
 
         I0 = 1.0;                                                                                       // Initial assumption
         T0 = std::abs(qmax / I0);                                                                       // Initial Assumption
@@ -3994,21 +3986,6 @@ void ElectricStorage::simulateKineticBatteryModel(EnergyPlusData &state,
         //**********************************************
 
         Real64 Pw = powerDischarge / numBattery_;
-        q0 = lastTimeStepAvailable_ + lastTimeStepBound_;
-
-        if (q0 < qmax * controlSOCMinFracLimit) {
-            // stop discharging with controller signal for min state of charge
-            Pw = 0.0;
-            discharging = false;
-            powerDischarge = 0.0;
-            storageMode_ = 0;
-            storedPower_ = 0.0;
-            storedEnergy_ = 0.0;
-            decrementedEnergyStored_ = 0.0;
-            drawnPower_ = 0.0;
-            drawnEnergy_ = 0.0;
-            return;
-        }
 
         bool const ok = determineCurrentForBatteryDischarge(state, I0, T0, Volt, Pw, q0, dischargeCurve_, k, c, qmax, E0c, internalR_);
         if (!ok) {
@@ -4051,7 +4028,6 @@ void ElectricStorage::simulateKineticBatteryModel(EnergyPlusData &state,
         thisTimeStepBound_ = lastTimeStepBound_;
         I0 = 0.0;
         Volt = 0.0;
-        q0 = lastTimeStepAvailable_ + lastTimeStepBound_;
     } else {
         Real64 newAvailable = lastTimeStepAvailable_ * std::exp(-k * state.dataHVACGlobal->TimeStepSys) +
                               (q0 * k * c - I0) * (1.0 - std::exp(-k * state.dataHVACGlobal->TimeStepSys)) / k -

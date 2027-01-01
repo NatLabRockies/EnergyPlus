@@ -255,6 +255,48 @@ TEST_F(EnergyPlusFixture, ManageElectricPowerTest_BatteryDischargeTest)
         *state, I0, T0, Volt, Pw, q0, curve1, k, c, qmax, E0c, InternalR));
 }
 
+TEST_F(EnergyPlusFixture, KineticBatteryClearsLossAtChargeAndDischargeLimits)
+{
+    std::string const idf_objects = delimited_string({
+        "ElectricLoadCenter:Storage:Battery,",
+        "    Bank, , , 0.0,",
+        "    1, 1, 86.1, 0.7, 0.37, 0.5874, 12.6, 12.4,",
+        "    Charging, Discharging, 0.054, 100, 10, 1, No;",
+        "Curve:RectangularHyperbola2, Charging, -0.2765, -93.27, 0.0068, 0, 1, -100, 100;",
+        "Curve:RectangularHyperbola2, Discharging, 0.0899, -98.24, -0.0082, 0, 1, -100, 100;",
+    });
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+
+    ElectricStorage battery(*state, "BANK");
+    for (bool charge : {false, true}) {
+        battery.reinitAtBeginEnvironment();
+        battery.reinitAtEndWarmup();
+        bool charging = charge;
+        bool discharging = !charge;
+        Real64 powerCharge = charge ? 60.0 : 0.0;
+        Real64 powerDischarge = charge ? 0.0 : 60.0;
+        state->dataHVACGlobal->TimeStepSys = 0.25;
+        state->dataHVACGlobal->TimeStepSysSec = 900.0;
+        battery.simulate(*state, powerCharge, powerDischarge, charging, discharging, 1.0, 0.0);
+        ASSERT_GT(battery.thermalLossRate(), 0.0);
+        Real64 const soc = battery.stateOfChargeFraction();
+
+        // Start a shorter system timestep and inhibit the previous request at the controller.
+        state->dataHVACGlobal->SysTimeElapsed += 0.25;
+        battery.timeCheckAndUpdate(*state);
+        state->dataHVACGlobal->TimeStepSys = 0.125;
+        state->dataHVACGlobal->TimeStepSysSec = 450.0;
+        battery.simulate(*state, powerCharge, powerDischarge, charging, discharging, charge ? 0.6 : 1.0, charge ? 0.0 : 0.8);
+        EXPECT_FALSE(charging);
+        EXPECT_FALSE(discharging);
+        EXPECT_DOUBLE_EQ(0.0, powerCharge);
+        EXPECT_DOUBLE_EQ(0.0, powerDischarge);
+        EXPECT_DOUBLE_EQ(0.0, battery.thermalLossRate());
+        EXPECT_DOUBLE_EQ(soc, battery.stateOfChargeFraction());
+    }
+}
+
 TEST_F(EnergyPlusFixture, ManageElectricPowerTest_UpdateLoadCenterRecords_Case1)
 {
     std::string const idf_objects = delimited_string({
