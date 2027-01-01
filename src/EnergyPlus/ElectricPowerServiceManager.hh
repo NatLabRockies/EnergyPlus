@@ -69,6 +69,10 @@
 
 namespace EnergyPlus {
 
+namespace MicroCHPElectricGenerator {
+    struct MicroCHPParamsNonNormalized;
+}
+
 enum class GeneratorType
 {
     Invalid = -1,
@@ -559,7 +563,8 @@ public: // Method
                         std::string const &objectType,
                         Real64 ratedElecPowerOutput,
                         std::string const &availSchedName,
-                        Real64 thermalToElectRatio);
+                        Real64 thermalToElectRatio,
+                        bool allowMicroCHPPowerDraw = false);
 
     void simGeneratorGetPowerOutput(EnergyPlusData &state,
                                     bool const runFlag,             // true if generator is on
@@ -570,6 +575,10 @@ public: // Method
     );
 
     void reinitAtBeginEnvironment();
+
+    Real64 checkedElectricPowerOutput(EnergyPlusData &state,
+                                      Real64 electricPowerOutput,
+                                      MicroCHPElectricGenerator::MicroCHPParamsNonNormalized const *microCHP = nullptr);
 
 public:                          // data // might make this class a friend of ElectPowerLoadCenter?
     std::string name;            // user identifier
@@ -597,6 +606,7 @@ public:                          // data // might make this class a friend of El
     std::unique_ptr<PVWatts::PVWattsGenerator> pvwattsGenerator; // PVWattsGenerator object pointer
 
 private:
+    bool allowMicroCHPPowerDraw_;
     int errCountNegElectProd_; // error count for reccuring error when generators produce negative electric power
 
 }; // class GeneratorController

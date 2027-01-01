@@ -930,7 +930,8 @@ ElectPowerLoadCenter::ElectPowerLoadCenter(EnergyPlusData &state, int const obje
                                                                  s_ipsc->cAlphaArgs(alphaCount + 1),
                                                                  s_ipsc->rNumericArgs(2 * genCount - 1),
                                                                  s_ipsc->cAlphaArgs(alphaCount + 2),
-                                                                 s_ipsc->rNumericArgs(2 * genCount)));
+                                                                 s_ipsc->rNumericArgs(2 * genCount),
+                                                                 bussType == ElectricBussType::ACBuss && !transformerPresent_));
             ++alphaCount;
             ++alphaCount;
             ++alphaCount;
@@ -1935,12 +1936,14 @@ void ElectPowerLoadCenter::updateLoadCenterGeneratorRecords(EnergyPlusData &stat
             genElectProdRate += gc->electProdRate;
             genElectricProd += gc->electricityProd;
         }
-        // no inverter, no storage, so generator production equals subpanel feed in
-        subpanelFeedInRate = genElectProdRate;
         if (transformerObj != nullptr) {
-            subpanelFeedInRate -= transformerObj->getLossRateForInputPower(state, genElectProdRate);
+            subpanelFeedInRate = genElectProdRate - transformerObj->getLossRateForInputPower(state, genElectProdRate);
+            subpanelDrawRate = 0.0;
+        } else {
+            // With no power conversion or storage, net generator output sets the direction of panel flow.
+            subpanelFeedInRate = max(genElectProdRate, 0.0);
+            subpanelDrawRate = max(0.0, -genElectProdRate);
         }
-        subpanelDrawRate = 0.0;
 
         break;
     }
@@ -2066,12 +2069,13 @@ GeneratorController::GeneratorController(EnergyPlusData &state,
                                          std::string const &objectType,
                                          Real64 ratedElecPowerOutput,
                                          std::string const &availSchedName,
-                                         Real64 thermalToElectRatio)
+                                         Real64 thermalToElectRatio,
+                                         bool allowMicroCHPPowerDraw)
     : generatorType(GeneratorType::Invalid), compPlantType(DataPlant::PlantEquipmentType::Invalid), generatorIndex(0), maxPowerOut(0.0),
       powerRequestThisTimestep(0.0), onThisTimestep(false), eMSPowerRequest(0.0), eMSRequestOn(false), plantInfoFound(false),
       cogenLocation(PlantLocation(0, DataPlant::LoopSideLocation::Invalid, 0, 0)), nominalThermElectRatio(0.0), dCElectricityProd(0.0),
       dCElectProdRate(0.0), electricityProd(0.0), electProdRate(0.0), thermalProd(0.0), thermProdRate(0.0), pvwattsGenerator(nullptr),
-      errCountNegElectProd_(0)
+      allowMicroCHPPowerDraw_(allowMicroCHPPowerDraw), errCountNegElectProd_(0)
 {
 
     static constexpr std::string_view routineName = "GeneratorController constructor ";
@@ -2199,6 +2203,7 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
                                                      Real64 &thermalPowerOutput     // Actual generator thermal power output
 )
 {
+    MicroCHPElectricGenerator::MicroCHPParamsNonNormalized const *microCHP = nullptr;
     // Select and call models and also collect results for load center power conditioning and reporting
     switch (generatorType) {
     case GeneratorType::ICEngine: {
@@ -2281,10 +2286,11 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
         dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->CalcUpdateHeatRecovery(state);
         dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->UpdateMicroCHPGeneratorRecords(state);
 
-        electProdRate = dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->A42Model.ACPowerGen;
-        electricityProd = dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->A42Model.ACEnergyGen;
-        thermProdRate = dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->A42Model.QdotHR;
-        thermalProd = dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->A42Model.TotalHeatEnergyRec;
+        microCHP = &dynamic_cast<MicroCHPElectricGenerator::MicroCHPDataStruct *>(thisMCHP)->A42Model;
+        electProdRate = microCHP->ACPowerGen;
+        electricityProd = microCHP->ACEnergyGen;
+        thermProdRate = microCHP->QdotHR;
+        thermalProd = microCHP->TotalHeatEnergyRec;
         electricPowerOutput = electProdRate;
         thermalPowerOutput = thermProdRate;
         break;
@@ -2323,8 +2329,23 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
     }
     } // end switch
 
-    // check if generator production has gone wrong and is negative, reset to zero and warn
+    electricPowerOutput = checkedElectricPowerOutput(state, electricPowerOutput, microCHP);
+}
+
+Real64 GeneratorController::checkedElectricPowerOutput(EnergyPlusData &state,
+                                                       Real64 electricPowerOutput,
+                                                       MicroCHPElectricGenerator::MicroCHPParamsNonNormalized const *microCHP)
+{
     if (electricPowerOutput < 0.0) {
+        if (allowMicroCHPPowerDraw_ && microCHP != nullptr) {
+            // The MicroCHP model reports standby and cooldown consumption as negative generation.
+            Real64 const drawEnergy = microCHP->Pstandby * microCHP->StandyByModeTime + microCHP->PcoolDown * microCHP->CoolDownModeTime;
+            Real64 const negativeOutputEnergy = -electricPowerOutput * state.dataHVACGlobal->TimeStepSysSec;
+            if (drawEnergy > 0.0 && negativeOutputEnergy <= drawEnergy * (1.0 + 1.0e-9)) {
+                return electricPowerOutput;
+            }
+        }
+
         if (errCountNegElectProd_ == 0) {
             ShowWarningMessage(state,
                                std::format("{} named {} is producing negative electric power, check generator inputs.",
@@ -2340,6 +2361,7 @@ void GeneratorController::simGeneratorGetPowerOutput(EnergyPlusData &state,
                                        electricPowerOutput);
         electricPowerOutput = 0.0;
     }
+    return electricPowerOutput;
 }
 
 DCtoACInverter::DCtoACInverter(EnergyPlusData &state, std::string const &objectName)

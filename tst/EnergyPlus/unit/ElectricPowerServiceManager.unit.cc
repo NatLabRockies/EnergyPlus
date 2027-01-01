@@ -62,6 +62,7 @@
 #include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/ElectricPowerServiceManager.hh>
 #include <EnergyPlus/General.hh>
+#include <EnergyPlus/MicroCHPElectricGenerator.hh>
 #include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 
@@ -309,6 +310,63 @@ TEST_F(EnergyPlusFixture, ManageElectricPowerTest_UpdateLoadCenterRecords_Case1)
     EXPECT_NEAR(state->dataElectPwrSvcMgr->facilityElectricServiceObj->elecLoadCenterObjs[0]->genElectricProd, 3000.0 * 3600.0, 0.1);
     EXPECT_NEAR(state->dataElectPwrSvcMgr->facilityElectricServiceObj->elecLoadCenterObjs[0]->thermalProdRate, 1250.0, 0.1);
     EXPECT_NEAR(state->dataElectPwrSvcMgr->facilityElectricServiceObj->elecLoadCenterObjs[0]->thermalProd, 1250.0 * 3600.0, 0.1);
+}
+
+TEST_F(EnergyPlusFixture, ElectricLoadCenter_ReportsMicroCHPStandbyAsPanelDraw)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        ElectricLoadCenter:Distribution,
+          Test Load Center, Test Generator List, TrackElectrical, , , , AlternatingCurrent;
+        ElectricLoadCenter:Generators,
+          Test Generator List, Test MicroCHP, Generator:MicroCHP, 1000.0, , 2.0;
+    )IDF"));
+    state->init_state(*state);
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    ASSERT_EQ(loadCenter.elecGenCntrlObj.size(), 1u);
+    auto &generator = *loadCenter.elecGenCntrlObj.front();
+    generator.electProdRate = -25.0;
+    generator.electricityProd = -15000.0;
+    loadCenter.updateLoadCenterGeneratorRecords(*state);
+
+    EXPECT_DOUBLE_EQ(loadCenter.genElectProdRate, -25.0);
+    EXPECT_DOUBLE_EQ(loadCenter.genElectricProd, -15000.0);
+    EXPECT_DOUBLE_EQ(loadCenter.subpanelFeedInRate, 0.0);
+    EXPECT_DOUBLE_EQ(loadCenter.subpanelDrawRate, 25.0);
+}
+
+TEST_F(EnergyPlusFixture, GeneratorController_AcceptsOnlyModeledMicroCHPPowerDraw)
+{
+    ASSERT_TRUE(process_idf(R"IDF(
+        ElectricLoadCenter:Distribution,
+          Test Load Center, Test Generator List, TrackElectrical, , , , AlternatingCurrent;
+        ElectricLoadCenter:Generators,
+          Test Generator List, Test MicroCHP, Generator:MicroCHP, 1000.0, , 2.0;
+    )IDF"));
+    state->init_state(*state);
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+
+    ElectPowerLoadCenter loadCenter(*state, 1);
+    ASSERT_EQ(loadCenter.elecGenCntrlObj.size(), 1u);
+    auto &generator = *loadCenter.elecGenCntrlObj.front();
+    MicroCHPElectricGenerator::MicroCHPParamsNonNormalized model;
+    model.Pstandby = 25.0;
+    model.StandyByModeTime = 600.0;
+    EXPECT_DOUBLE_EQ(generator.checkedElectricPowerOutput(*state, -25.0, &model), -25.0);
+
+    model.StandyByModeTime = 540.0;
+    model.CoolDownModeTime = 60.0;
+    EXPECT_DOUBLE_EQ(generator.checkedElectricPowerOutput(*state, -22.5, &model), -22.5);
+    model.PcoolDown = 50.0;
+    EXPECT_DOUBLE_EQ(generator.checkedElectricPowerOutput(*state, -27.5, &model), -27.5);
+    EXPECT_TRUE(compare_err_stream(""));
+
+    EXPECT_DOUBLE_EQ(generator.checkedElectricPowerOutput(*state, -28.0, &model), 0.0);
+    EXPECT_TRUE(compare_err_stream_substring("producing negative electric power"));
+
+    GeneratorController constrained(*state, "Constrained MicroCHP", "Generator:MicroCHP", 1000.0, "", 2.0);
+    EXPECT_DOUBLE_EQ(constrained.checkedElectricPowerOutput(*state, -27.5, &model), 0.0);
+    EXPECT_TRUE(compare_err_stream_substring("producing negative electric power"));
 }
 
 TEST_F(EnergyPlusFixture, ManageElectricPowerTest_UpdateLoadCenterRecords_Case2)
