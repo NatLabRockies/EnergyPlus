@@ -53,8 +53,10 @@
 
 // EnergyPlus Headers
 #include <EnergyPlus/ChillerExhaustAbsorption.hh>
+#include <EnergyPlus/CurveManager.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/FluidProperties.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
@@ -1204,6 +1206,77 @@ TEST_F(EnergyPlusFixture, ExhAbsorption_GetInput_Multiple_Objects_Test)
     EXPECT_TRUE(state->dataChillerExhaustAbsorption->ExhaustAbsorber(3).isEnterCondensTemp);
     EXPECT_FALSE(state->dataChillerExhaustAbsorption->ExhaustAbsorber(3).isWaterCooled);
     EXPECT_EQ(2., state->dataChillerExhaustAbsorption->ExhaustAbsorber(3).CHWLowLimitTemp);
+}
+
+TEST_F(EnergyPlusFixture, ExhAbsorption_InsufficientExhaustReportsNoDeliveredCooling)
+{
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+    state->dataLoopNodes->Node.allocate(4);
+    state->dataPlnt->TotNumLoops = 1;
+    state->dataPlnt->PlantLoop.allocate(1);
+    auto &loop = state->dataPlnt->PlantLoop(1);
+    loop.glycol = Fluid::GetWater(*state);
+    loop.LoopDemandCalcScheme = DataPlant::LoopDemandCalcScheme::SingleSetPoint;
+    loop.LoopSide(DataPlant::LoopSideLocation::Demand).FlowLock = DataPlant::FlowLock::Locked;
+
+    Curve::Curve temperatureCurve;
+    temperatureCurve.curveType = Curve::CurveType::BiQuadratic;
+    temperatureCurve.coeff[0] = 1.0;
+    Curve::Curve partLoadCurve;
+    partLoadCurve.curveType = Curve::CurveType::Linear;
+    partLoadCurve.coeff[0] = 1.0;
+
+    ExhaustAbsorberSpecs chiller;
+    chiller.Name = "Exhaust Absorber";
+    chiller.CWPlantLoc = {1, DataPlant::LoopSideLocation::Demand, 0, 0};
+    PlantUtilities::SetPlantLocationLinks(*state, chiller.CWPlantLoc);
+    chiller.ChillReturnNodeNum = 1;
+    chiller.ChillSupplyNodeNum = 2;
+    chiller.CondReturnNodeNum = 3;
+    chiller.ExhaustAirInletNodeNum = 4;
+    chiller.InCoolingMode = true;
+    chiller.isWaterCooled = false;
+    chiller.isEnterCondensTemp = true;
+    chiller.NomCoolingCap = 10000.0;
+    chiller.MinPartLoadRat = 0.1;
+    chiller.MaxPartLoadRat = 1.0;
+    chiller.ThermalEnergyCoolRatio = 1.0;
+    chiller.ThermalEnergyHeatRatio = 1.0;
+    chiller.ElecCoolRatio = 0.01;
+    chiller.CHWLowLimitTemp = 2.0;
+    chiller.CoolCapFTCurve = &temperatureCurve;
+    chiller.ThermalEnergyCoolFTCurve = &temperatureCurve;
+    chiller.ElecCoolFTCurve = &temperatureCurve;
+    chiller.ThermalEnergyCoolFPLRCurve = &partLoadCurve;
+    chiller.ElecCoolFPLRCurve = &partLoadCurve;
+
+    auto &inlet = state->dataLoopNodes->Node(1);
+    auto &outlet = state->dataLoopNodes->Node(2);
+    auto &exhaust = state->dataLoopNodes->Node(4);
+    inlet.Temp = 12.0;
+    inlet.MassFlowRate = 0.2;
+    outlet.TempSetPoint = 7.0;
+    exhaust.Temp = 350.0;
+    exhaust.MassFlowRate = 0.5;
+
+    Real64 requestedLoad = -5000.0;
+    chiller.calcChiller(*state, requestedLoad);
+    chiller.updateCoolRecords(*state, requestedLoad, true);
+    ASSERT_GT(chiller.CoolingLoad, 0.0);
+    ASSERT_GT(chiller.CoolingEnergy, 0.0);
+    EXPECT_LT(outlet.Temp, inlet.Temp);
+
+    exhaust.MassFlowRate = 0.0;
+    requestedLoad = -5000.0;
+    chiller.calcChiller(*state, requestedLoad);
+    chiller.updateCoolRecords(*state, requestedLoad, true);
+    EXPECT_LT(requestedLoad, 0.0);
+    EXPECT_DOUBLE_EQ(outlet.Temp, inlet.Temp);
+    EXPECT_DOUBLE_EQ(chiller.CoolThermalEnergyUseRate, 0.0);
+    EXPECT_DOUBLE_EQ(chiller.CoolElectricPower, 0.0);
+    EXPECT_DOUBLE_EQ(chiller.TowerLoad, 0.0);
+    EXPECT_DOUBLE_EQ(chiller.CoolingLoad, 0.0);
+    EXPECT_DOUBLE_EQ(chiller.CoolingEnergy, 0.0);
 }
 
 TEST_F(EnergyPlusFixture, ExhAbsorption_calcChiller_Err_Msg_Test)

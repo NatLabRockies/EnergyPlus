@@ -1732,7 +1732,6 @@ void ExhaustAbsorberSpecs::calcChiller(EnergyPlusData &state, Real64 &MyLoad)
         CpAir = Psychrometrics::PsyCpAirFnW(lExhaustAirHumRat);
         lExhHeatRecPotentialCool = lExhaustInFlow * CpAir * (lExhaustInTemp - AbsLeavingTemp);
         // If Microturbine Exhaust temperature and flow rate is not sufficient to run the chiller, then chiller will not run
-        // lCoolThermalEnergyUseRate , lTowerLoad and  lCoolElectricPower will be set to 0.0
 
         if (lExhHeatRecPotentialCool < lCoolThermalEnergyUseRate) {
             if (this->ExhTempLTAbsLeavingTempIndex == 0) {
@@ -1755,6 +1754,7 @@ void ExhaustAbsorberSpecs::calcChiller(EnergyPlusData &state, Real64 &MyLoad)
                 lExhaustInTemp,
                 AbsLeavingTemp);
             // If exhaust is not available, it means the available thermal energy is 0.0 and Chiller is not available
+            lCoolingLoad = 0.0;
             lCoolThermalEnergyUseRate = 0.0;
             lTowerLoad = 0.0;
             lCoolElectricPower = 0.0;
