@@ -1996,6 +1996,8 @@ void ExhaustAbsorberSpecs::calcHeater(EnergyPlusData &state, Real64 &MyLoad, boo
                                            lExhaustInTemp,
                                            AbsLeavingTemp);
             // If exhaust is not available, it means the available thermal energy is 0.0 and Chiller is not available
+            lHeatingLoad = 0.0;
+            lHeatPartLoadRatio = 0.0;
             lHeatThermalEnergyUseRate = 0.0;
             lHeatElectricPower = 0.0;
             lHotWaterSupplyTemp = heatReturnNode.Temp;

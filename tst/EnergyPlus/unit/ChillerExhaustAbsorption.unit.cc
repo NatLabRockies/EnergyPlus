@@ -55,6 +55,7 @@
 #include <EnergyPlus/ChillerExhaustAbsorption.hh>
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataErrorTracking.hh>
+#include <EnergyPlus/DataHVACGlobals.hh>
 #include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/FluidProperties.hh>
 #include <EnergyPlus/Plant/DataPlant.hh>
@@ -717,6 +718,26 @@ TEST_F(EnergyPlusFixture, ExhAbsorption_calcHeater_Fix_Test)
     Real64 const expectedExhHeatRecPotentialHeat = exhaustInMassFlowRate * CpAir * (exhaustInTemp - absLeavingTemp);
     EXPECT_NEAR(87891.51, expectedExhHeatRecPotentialHeat, 0.01);
     EXPECT_NEAR(expectedExhHeatRecPotentialHeat, thisChillerHeater.ExhHeatRecPotentialHeat, 0.01);
+
+    // The plant still requests heat and maintains flow after the generator stops.
+    auto &exhaustNode = state->dataLoopNodes->Node(thisChillerHeater.ExhaustAirInletNodeNum);
+    exhaustNode.MassFlowRate = 0.0;
+    thisChillerHeater.CoolingLoad = 0.0;
+    thisChillerHeater.CoolPartLoadRatio = 0.0;
+    state->dataHVACGlobal->TimeStepSysSec = 600.0;
+    loadinput = 5000.0;
+    thisChillerHeater.calcHeater(*state, loadinput, runflaginput);
+    thisChillerHeater.updateHeatRecords(*state, loadinput, runflaginput);
+
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.ExhHeatRecPotentialHeat);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.HeatThermalEnergyUseRate);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.HeatElectricPower);
+    EXPECT_DOUBLE_EQ(hwReturnTemp, state->dataLoopNodes->Node(thisChillerHeater.HeatSupplyNodeNum).Temp);
+    EXPECT_DOUBLE_EQ(hwMassFlow, thisChillerHeater.HotWaterFlowRate);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.HeatingLoad);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.HeatingEnergy);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.HeatPartLoadRatio);
+    EXPECT_DOUBLE_EQ(0.0, thisChillerHeater.FractionOfPeriodRunning);
 }
 
 TEST_F(EnergyPlusFixture, ExhAbsorption_GetInput_Multiple_Objects_Test)
