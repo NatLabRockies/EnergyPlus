@@ -917,7 +917,7 @@ namespace WindTurbine {
         Real64 AzimuthAng;       // Azimuth angle of blades in degree
         Real64 ChordalVel;       // Chordal velocity component in m/s
         Real64 NormalVel;        // Normal velocity component in m/s
-        Real64 AngOfAttack;      // Angle of attack of a single blade in degree
+        Real64 AngOfAttack;      // Angle of attack of a single blade in radians
         Real64 RelFlowVel;       // Relative flow velocity component in m/s
         Real64 TanForce;         // Tangential force in N.m
         Real64 RotorVel;         // Rotor velocity in m/s
@@ -1035,8 +1035,8 @@ namespace WindTurbine {
                 AngOfAttack = std::atan((sin_AzimuthAng / ((RotorVel / LocalWindSpeed) / (InducedVel / LocalWindSpeed) + cos_AzimuthAng)));
 
                 // Force coefficients
-                Real64 const sin_AngOfAttack = std::sin(AngOfAttack * Constant::DegToRad);
-                Real64 const cos_AngOfAttack = std::cos(AngOfAttack * Constant::DegToRad);
+                Real64 const sin_AngOfAttack = std::sin(AngOfAttack);
+                Real64 const cos_AngOfAttack = std::cos(AngOfAttack);
                 TanForceCoeff = std::abs(windTurbine.LiftCoeff * sin_AngOfAttack - windTurbine.DragCoeff * cos_AngOfAttack);
 
                 // Net tangential and normal forces
@@ -1063,6 +1063,7 @@ namespace WindTurbine {
                 windTurbine.ChordalVel = ChordalVel;
                 windTurbine.NormalVel = NormalVel;
                 windTurbine.RelFlowVel = RelFlowVel;
+                windTurbine.AngOfAttack = AngOfAttack * Constant::RadToDeg;
             } break;
             default: {
                 assert(false);

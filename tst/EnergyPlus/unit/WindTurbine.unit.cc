@@ -51,6 +51,7 @@
 #include "Fixtures/EnergyPlusFixture.hh"
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
+#include <EnergyPlus/DataGlobalConstants.hh>
 #include <EnergyPlus/WindTurbine.hh>
 
 using namespace EnergyPlus;
@@ -102,4 +103,61 @@ TEST_F(EnergyPlusFixture, WindTurbineTest)
     state->dataEnvrn->WindSpeed = 10;
     WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, false, 0.0);
     EXPECT_GT(thisTurbine.Power, 0);
+}
+
+TEST_F(EnergyPlusFixture, WindTurbineTest_VerticalAxisAngleOfAttack)
+{
+    std::string const idf_objects = delimited_string({"Generator:WindTurbine,",
+                                                      "    WT1,                     !- Name",
+                                                      "    ,                        !- Availability Schedule Name",
+                                                      "    VerticalAxisWindTurbine, !- Rotor Type",
+                                                      "    VariableSpeedFixedPitch, !- Power Control",
+                                                      "    130,                     !- Rated Rotor Speed {rev/min}",
+                                                      "    5.2,                     !- Rotor Diameter {m}",
+                                                      "    11,                      !- Overall Height {m}",
+                                                      "    3,                       !- Number of Blades",
+                                                      "    10000,                   !- Rated Power {W}",
+                                                      "    11,                      !- Rated Wind Speed {m/s}",
+                                                      "    3,                       !- Cut In Wind Speed {m/s}",
+                                                      "    25,                      !- Cut Out Wind Speed {m/s}",
+                                                      "    0.75,                    !- Fraction system Efficiency",
+                                                      "    5,                       !- Maximum Tip Speed Ratio",
+                                                      "    ,                        !- Maximum Power Coefficient",
+                                                      "    6.4,                     !- Annual Local Average Wind Speed {m/s}",
+                                                      "    50,                      !- Height for Local Average Wind Speed {m}",
+                                                      "    2.08,                    !- Blade Chord Area {m2}",
+                                                      "    0.02,                    !- Blade Drag Coefficient",
+                                                      "    1.0,                     !- Blade Lift Coefficient",
+                                                      "    ,                        !- Power Coefficient C1",
+                                                      "    ,                        !- Power Coefficient C2",
+                                                      "    ,                        !- Power Coefficient C3",
+                                                      "    ,                        !- Power Coefficient C4",
+                                                      "    ,                        !- Power Coefficient C5",
+                                                      "    ;                        !- Power Coefficient C6"});
+
+    ASSERT_TRUE(process_idf(idf_objects));
+    state->init_state(*state);
+    WindTurbine::GetWindTurbineInput(*state);
+    int index = 0;
+
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataEnvrn->OutDryBulbTemp = 20.0;
+    state->dataEnvrn->OutWetBulbTemp = 15.0;
+    state->dataEnvrn->WindSpeed = 10.0;
+    WindTurbine::SimWindTurbine(*state, GeneratorType::WindTurbine, "WT1", index, false, 0.0);
+    auto &thisTurbine = state->dataWindTurbine->WindTurbineSys[0];
+    ASSERT_GT(thisTurbine.ChordalVel, 0.0);
+
+    // tan(alpha) = Vn / Vc
+    Real64 const alpha = std::atan(thisTurbine.NormalVel / thisTurbine.ChordalVel);
+    EXPECT_NEAR(thisTurbine.AngOfAttack, alpha * Constant::RadToDeg, 1.0e-8);
+
+    // three blades: azimuth angle 30 deg
+    Real64 const InducedVel = thisTurbine.LocalWindSpeed * 2.0 / 3.0;
+    EXPECT_NEAR(thisTurbine.NormalVel, InducedVel * std::sin(30.0 * Constant::DegToRad), 1.0e-8);
+    Real64 const RotorVel = thisTurbine.ChordalVel - InducedVel * std::cos(30.0 * Constant::DegToRad);
+    Real64 const TanForceCoeff = std::abs(1.0 * std::sin(alpha) - 0.02 * std::cos(alpha));
+    Real64 const Power = 3.0 * TanForceCoeff * 0.5 * thisTurbine.LocalAirDensity * 2.08 * (pow_2(RotorVel) + pow_2(InducedVel)) * RotorVel * 0.75;
+    ASSERT_LT(Power, 10000.0 * 0.75); // below the rated power, so the cap does not apply
+    EXPECT_NEAR(thisTurbine.Power, Power, 1.0e-6 * Power);
 }
