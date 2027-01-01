@@ -52,17 +52,91 @@
 #include <EnergyPlus/Data/EnergyPlusData.hh>
 #include <EnergyPlus/DataEnvironment.hh>
 #include <EnergyPlus/DataHVACGlobals.hh>
+#include <EnergyPlus/DataLoopNode.hh>
 #include <EnergyPlus/DataWater.hh>
 #include <EnergyPlus/HeatBalanceManager.hh>
 #include <EnergyPlus/OutputProcessor.hh>
+#include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/SurfaceGeometry.hh>
 #include <EnergyPlus/WaterManager.hh>
 #include <EnergyPlus/WeatherManager.hh>
 
+#include <EnergyPlus/PackagedThermalStorageCoil.hh>
+
 #include "Fixtures/EnergyPlusFixture.hh"
 
 using namespace EnergyPlus;
+
+TEST_F(EnergyPlusFixture, WaterManager_TESCondenserReportsFinalTankAllocation)
+{
+    using namespace PackagedThermalStorageCoil;
+    state->dataHVACGlobal->TimeStepSysSec = 120.0;
+    state->dataWaterManager->GetInputFlag = false;
+    state->dataWaterData->AnyWaterSystemsInModel = true;
+    state->dataWaterData->NumWaterStorageTanks = 1;
+    state->dataWaterData->WaterStorage.allocate(1);
+    auto &tank = state->dataWaterData->WaterStorage(1);
+    tank.MaxCapacity = 0.02;
+    tank.LastTimeStepVolume = 0.02;
+    tank.MaxOutFlowRate = 1.0;
+    tank.NumWaterDemands = 2;
+    tank.VdotRequestDemand.allocate(2);
+    tank.VdotAvailDemand.allocate(2);
+    tank.VdotRequestDemand = 0.0;
+    tank.VdotAvailDemand = 0.0;
+
+    state->dataLoopNodes->Node.allocate(1);
+    auto &inlet = state->dataLoopNodes->Node(1);
+    inlet.MassFlowRate = 1.0;
+    inlet.Temp = 30.0;
+    inlet.HumRat = 0.010;
+    state->dataPackagedThermalStorageCoil->NumTESCoils = 2;
+    state->dataPackagedThermalStorageCoil->TESCoil.allocate(2);
+    auto &coil = state->dataPackagedThermalStorageCoil->TESCoil(1);
+    coil.CondenserType = TESCondenserType::Evap;
+    coil.EvapWaterSupplyMode = EvapWaterSupply::WaterSupplyFromTank;
+    coil.EvapWaterSupTankID = 1;
+    coil.EvapWaterTankDemandARRID = 2;
+    coil.CondenserRuntimeFraction = 0.5;
+    auto &mains = state->dataPackagedThermalStorageCoil->TESCoil(2);
+    mains.CondenserType = TESCondenserType::Evap;
+    mains.CondenserRuntimeFraction = 1.0;
+    UpdateEvaporativeCondenserWaterUse(*state, 2, 0.013, 1);
+    Real64 const directVolume = mains.EvapWaterConsump;
+    ASSERT_GT(directVolume, 0.0);
+
+    UpdateEvaporativeCondenserWaterUse(*state, 1, 0.013, 1);
+    Real64 const request = tank.VdotRequestDemand(2);
+    ASSERT_GT(request, 0.0);
+    EXPECT_DOUBLE_EQ(0.0, coil.EvapWaterConsumpRate);
+    WaterManager::ManageWater(*state);
+    ASSERT_DOUBLE_EQ(request, tank.VdotAvailDemand(2));
+    EXPECT_DOUBLE_EQ(request, coil.EvapWaterConsumpRate);
+    EXPECT_DOUBLE_EQ(request * 120.0, coil.EvapWaterConsump);
+    EXPECT_DOUBLE_EQ(0.0, coil.EvapWaterStarvMakup);
+    EXPECT_DOUBLE_EQ(directVolume, mains.EvapWaterConsump);
+
+    // The next step has a second consumer and an outlet cap. Each gets its own share.
+    state->dataHVACGlobal->TimeStepSysSec = 60.0;
+    tank.VdotRequestDemand(1) = 3.0 * request;
+    tank.MaxOutFlowRate = 2.0 * request;
+    UpdateEvaporativeCondenserWaterUse(*state, 1, 0.013, 1);
+    WaterManager::ManageWater(*state);
+    EXPECT_DOUBLE_EQ(request, tank.VdotRequestDemand(2));
+    ASSERT_DOUBLE_EQ(0.5 * request, tank.VdotAvailDemand(2));
+    EXPECT_DOUBLE_EQ(0.5 * request, coil.EvapWaterConsumpRate);
+    EXPECT_DOUBLE_EQ(0.5 * request, coil.EvapWaterStarvMakupRate);
+    EXPECT_DOUBLE_EQ(0.5 * request * 60.0, coil.EvapWaterConsump);
+    EXPECT_DOUBLE_EQ(0.5 * request * 60.0, coil.EvapWaterStarvMakup);
+    EXPECT_DOUBLE_EQ(directVolume, mains.EvapWaterConsump);
+
+    coil.CondenserRuntimeFraction = 0.0;
+    UpdateEvaporativeCondenserWaterUse(*state, 1, 0.013, 1);
+    WaterManager::ManageWater(*state);
+    EXPECT_DOUBLE_EQ(0.0, coil.EvapWaterConsump);
+    EXPECT_DOUBLE_EQ(0.0, coil.EvapWaterStarvMakup);
+}
 
 TEST_F(EnergyPlusFixture, WaterManager_NormalAnnualPrecipitation)
 {

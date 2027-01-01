@@ -4168,6 +4168,28 @@ void UpdateEvaporativeCondenserBasinHeater(EnergyPlusData &state, int const TESC
         state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).ElectEvapCondBasinHeaterPower * TimeStepSysSec;
 }
 
+static void updateEvaporativeTankReports(EnergyPlusData &state, PackagedTESCoolingCoilStruct &coil)
+{
+    auto const &tank = state.dataWaterData->WaterStorage(coil.EvapWaterSupTankID);
+    int const slot = coil.EvapWaterTankDemandARRID;
+    Real64 const requested = tank.VdotRequestDemand(slot);
+    coil.EvapWaterConsumpRate = std::min(requested, tank.VdotAvailDemand(slot));
+    coil.EvapWaterStarvMakupRate = requested - coil.EvapWaterConsumpRate;
+    coil.EvapWaterConsump = coil.EvapWaterConsumpRate * state.dataHVACGlobal->TimeStepSysSec;
+    coil.EvapWaterStarvMakup = coil.EvapWaterStarvMakupRate * state.dataHVACGlobal->TimeStepSysSec;
+}
+
+void FinalizeEvaporativeCondenserTankReports(EnergyPlusData &state)
+{
+    // The final tank allocation can differ from the availability seen during HVAC iteration.
+    for (int i = 1; i <= state.dataPackagedThermalStorageCoil->NumTESCoils; ++i) {
+        auto &coil = state.dataPackagedThermalStorageCoil->TESCoil(i);
+        if (coil.CondenserType == TESCondenserType::Evap && coil.EvapWaterSupplyMode == EvapWaterSupply::WaterSupplyFromTank) {
+            updateEvaporativeTankReports(state, coil);
+        }
+    }
+}
+
 void UpdateEvaporativeCondenserWaterUse(EnergyPlusData &state, int const TESCoilNum, Real64 const HumRatAfterEvap, int const InletNodeNum)
 {
 
@@ -4192,25 +4214,15 @@ void UpdateEvaporativeCondenserWaterUse(EnergyPlusData &state, int const TESCoil
             state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate;
     }
 
-    // check if should be starved by restricted flow from tank
-    if (state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterSupplyMode == EvapWaterSupply::WaterSupplyFromTank) {
-        Real64 const AvailWaterRate = state.dataWaterData->WaterStorage(state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterSupTankID)
-                                          .VdotAvailDemand(state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterTankDemandARRID);
-        if (AvailWaterRate < state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate) {
-            state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterStarvMakupRate =
-                state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate - AvailWaterRate;
-            state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate = AvailWaterRate;
-        } else {
-            state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterStarvMakupRate = 0.0;
-        }
-    }
-
+    auto &coil = state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum);
     Real64 const TimeStepSysSec = state.dataHVACGlobal->TimeStepSysSec;
-    state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsump =
-        state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterConsumpRate * TimeStepSysSec;
-
-    state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterStarvMakup =
-        state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapWaterStarvMakupRate * TimeStepSysSec;
+    if (coil.EvapWaterSupplyMode == EvapWaterSupply::WaterSupplyFromTank) {
+        updateEvaporativeTankReports(state, coil);
+    } else {
+        coil.EvapWaterConsump = coil.EvapWaterConsumpRate * TimeStepSysSec;
+        coil.EvapWaterStarvMakupRate = 0.0;
+        coil.EvapWaterStarvMakup = 0.0;
+    }
 
     state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapCondPumpElecPower =
         state.dataPackagedThermalStorageCoil->TESCoil(TESCoilNum).EvapCondPumpElecNomPower *

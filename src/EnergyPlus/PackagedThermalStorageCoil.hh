@@ -472,6 +472,8 @@ namespace PackagedThermalStorageCoil {
 
     void UpdateEvaporativeCondenserBasinHeater(EnergyPlusData &state, int const TESCoilNum);
 
+    void FinalizeEvaporativeCondenserTankReports(EnergyPlusData &state);
+
     void UpdateEvaporativeCondenserWaterUse(EnergyPlusData &state, int const TESCoilNum, Real64 const HumRatAfterEvap, int const InletNodeNum);
 
     void GetTESCoilIndex(

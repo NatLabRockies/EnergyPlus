@@ -68,10 +68,13 @@
 #include <EnergyPlus/InputProcessing/InputProcessor.hh>
 #include <EnergyPlus/OutputProcessor.hh>
 #include <EnergyPlus/OutputReportPredefined.hh>
+#include <EnergyPlus/Plant/DataPlant.hh>
 #include <EnergyPlus/ScheduleManager.hh>
 #include <EnergyPlus/UtilityRoutines.hh>
 #include <EnergyPlus/WaterManager.hh>
 #include <EnergyPlus/WeatherManager.hh>
+
+#include <EnergyPlus/PackagedThermalStorageCoil.hh>
 
 namespace EnergyPlus {
 
@@ -170,6 +173,8 @@ namespace WaterManager {
         for (TankNum = 1; TankNum <= state.dataWaterData->NumWaterStorageTanks; ++TankNum) {
             CalcWaterStorageTank(state, TankNum);
         } // tank loop
+
+        PackagedThermalStorageCoil::FinalizeEvaporativeCondenserTankReports(state);
     }
 
     void ManageWaterInits(EnergyPlusData &state)
