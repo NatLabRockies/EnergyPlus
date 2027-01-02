@@ -711,6 +711,7 @@ void HeatPumpAirToWater::calcLoadSideHeatTransfer(EnergyPlusData &state, Real64 
 
 void HeatPumpAirToWater::setOperatingFlowRatesASHP(EnergyPlusData &state, bool FirstHVACIteration, Real64 const currentLoad)
 {
+    this->running = this->running && this->isAvailable();
     // the base class handles the off, out of range and no load cases, and requests the rated flow otherwise
     EIRPlantLoopHeatPump::setOperatingFlowRatesASHP(state, FirstHVACIteration, currentLoad);
     if (!this->running || FirstHVACIteration || this->flowMode != DataPlant::FlowMode::LeavingSetpointModulated) {
@@ -4001,7 +4002,8 @@ void HeatPumpAirToWater::processInputForEIRPLHP(EnergyPlusData &state)
                 auto const availSchedField = std::format("availability_schedule_name_{}", modeKeyWord);
                 if (auto const schedule = fields.find(availSchedField); schedule != fields.end()) {
                     auto const availSchedName = Util::makeUPPER(schedule.value().get<std::string>());
-                    if (Sched::GetSchedule(state, availSchedName) == nullptr) {
+                    thisAWHP.availSched = Sched::GetSchedule(state, availSchedName);
+                    if (thisAWHP.availSched == nullptr) {
                         ShowSevereItemNotFound(state, eoh, availSchedField, availSchedName);
                         errorsFound = true;
                     }
@@ -4630,6 +4632,11 @@ Real64 EIRFuelFiredHeatPump::getDynamicMaxCapacity(EnergyPlusData &state, Real64
 
 void HeatPumpAirToWater::calcOpMode(EnergyPlus::EnergyPlusData &state, Real64 currentLoad, OperatingModeControlOptionMultipleUnit modeCalcMethod)
 {
+    if (!this->isAvailable()) {
+        this->operatingMode = 0;
+        return;
+    }
+
     if (this->companionAWHPCoil == nullptr) {
         this->operatingMode = 1;
         if (this->OperationModeEMSOverrideOn) {
@@ -4653,7 +4660,9 @@ void HeatPumpAirToWater::calcOpMode(EnergyPlus::EnergyPlusData &state, Real64 cu
         auto &this_loop(state.dataPlnt->PlantLoop(LoopNum));
         auto &this_loop_side(this_loop.LoopSide(LoopSideNum));
         auto &this_component = this_loop_side.Branch(BranchNum).Comp(CompNum);
-        auto companionLoad = this_component.MyLoad;
+        // An unavailable mode must not compete for units, even if its loop still requests a load.
+        bool const companionAvailable = companionCoil.isAvailable();
+        Real64 const companionLoad = companionAvailable ? this_component.MyLoad : 0.0;
         auto curveIndex = this->capFuncTempCurveIndices[this->numSpeeds - 1];
         auto capacityModifierFuncTemp = Curve::CurveValue(state, curveIndex, this->loadSideOutletTemp, this->sourceSideInletTemp);
         auto availableCapacityOneUnit = this->referenceCapacityOneUnit * capacityModifierFuncTemp;
@@ -4674,7 +4683,7 @@ void HeatPumpAirToWater::calcOpMode(EnergyPlus::EnergyPlusData &state, Real64 cu
                 companionCoil.operatingMode = 0;
             } else {
                 this->operatingMode = 0;
-                companionCoil.operatingMode = min(companionCoil.heatPumpMultiplier, -numUnitsOn);
+                companionCoil.operatingMode = companionAvailable ? min(companionCoil.heatPumpMultiplier, -numUnitsOn) : 0;
             }
         } else {
             if (modeCalcMethod == OperatingModeControlOptionMultipleUnit::SingleMode) {

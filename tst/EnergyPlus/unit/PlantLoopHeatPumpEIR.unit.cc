@@ -920,8 +920,8 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
 {
     std::string const idf_objects = delimited_string({"HeatPump:AirToWater,",
                                                       "test_AWHP, !- Name",
-                                                      ", !- Availability Schedule Name Heating",
-                                                      ", !- Availability Schedule Name Cooling",
+                                                      "Heating Availability, !- Availability Schedule Name Heating",
+                                                      "Cooling Availability, !- Availability Schedule Name Cooling",
                                                       "Load , !- Operating Mode Control Method",
                                                       "SingleMode, !- Operating Mode Control Option for Multiple Unit",
                                                       ", !- Operating Mode Control Schedule Name",
@@ -1026,6 +1026,8 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
                                                       ", !-  Cooling Energy Input Ratio Function of Temperature Curve Name in Booster Mode",
                                                       "; !-  Cooling Energy Input Ratio Function of PLR Curve Name in Booster Mode",
 
+                                                      "Schedule:Constant, Heating Availability, , 1.0;",
+                                                      "Schedule:Constant, Cooling Availability, , 1.0;",
                                                       "Curve:Linear,",
                                                       "  dummyCurve,",
                                                       "  0.95,",
@@ -1090,6 +1092,13 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
     bool runFlag = true;
     state->dataLoopNodes->Node(thisAWHPHeating->sourceSideNodes.inlet).Temp = 30;
 
+    auto *heatingAvailability = Sched::GetSchedule(*state, "HEATING AVAILABILITY");
+    auto *coolingAvailability = Sched::GetSchedule(*state, "COOLING AVAILABILITY");
+    ASSERT_NE(nullptr, heatingAvailability);
+    ASSERT_NE(nullptr, coolingAvailability);
+    heatingAvailability->currentVal = 1.0;
+    coolingAvailability->currentVal = 1.0;
+
     // heating, first HVAC iteration: request the rated flow
     {
         Real64 curLoad = 400;
@@ -1113,6 +1122,17 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_NEAR(expectedMassFlowRate, thisAWHPHeating->loadSideMassFlowRate, 1e-6);
         EXPECT_NEAR(curLoad, thisAWHPHeating->loadSideHeatTransfer, 0.001);
         EXPECT_NEAR(specifiedLoadSetpoint, thisAWHPHeating->loadSideOutletTemp, 0.001);
+
+        // A zero availability schedule stops the unit even with a load and a valid setpoint.
+        heatingAvailability->currentVal = 0.0;
+        thisAWHPHeating->simulate(*state, myHeatingLocation, true, curLoad, runFlag);
+        EXPECT_FALSE(thisAWHPHeating->running);
+        EXPECT_EQ(0, thisAWHPHeating->operatingMode);
+        EXPECT_DOUBLE_EQ(0.0, thisAWHPHeating->loadSideMassFlowRate);
+        EXPECT_DOUBLE_EQ(0.0, thisAWHPHeating->loadSideHeatTransfer);
+        EXPECT_DOUBLE_EQ(0.0, thisAWHPHeating->powerUsage);
+        EXPECT_DOUBLE_EQ(loadInletTemp, thisAWHPHeating->loadSideOutletTemp);
+        heatingAvailability->currentVal = 0.5;
 
         // Below the minimum PLR, cycling should meet the requested average heating load.
         thisAWHPHeating->minimumPLR = 0.1;
@@ -1150,6 +1170,22 @@ TEST_F(EnergyPlusFixture, LeavingSetpointModulatedFlow_AWHP)
         EXPECT_LT(expectedMassFlowRate, coolingDesignMassFlowRate);
         EXPECT_NEAR(expectedMassFlowRate, thisAWHPCooling->loadSideMassFlowRate, 1e-6);
         EXPECT_NEAR(specifiedLoadSetpointHi, thisAWHPCooling->loadSideOutletTemp, 0.001);
+
+        // Do not assign the unit to an unavailable companion with a larger load.
+        heatingAvailability->currentVal = 0.0;
+        PLHPPlantLoadSideCompHeating.MyLoad = 3000.0;
+        thisAWHPCooling->simulate(*state, myCoolingLocation, false, curLoad, runFlag);
+        EXPECT_NEAR(std::abs(curLoad), thisAWHPCooling->loadSideHeatTransfer, 0.001);
+        EXPECT_EQ(0, thisAWHPHeating->operatingMode);
+        PLHPPlantLoadSideCompHeating.MyLoad = 0.0;
+        heatingAvailability->currentVal = 1.0;
+
+        coolingAvailability->currentVal = 0.0;
+        thisAWHPCooling->simulate(*state, myCoolingLocation, false, curLoad, runFlag);
+        EXPECT_FALSE(thisAWHPCooling->running);
+        EXPECT_DOUBLE_EQ(0.0, thisAWHPCooling->loadSideHeatTransfer);
+        EXPECT_DOUBLE_EQ(0.0, thisAWHPCooling->powerUsage);
+        coolingAvailability->currentVal = -1.0;
 
         // Switching to load-based operation restores the loop setpoint.
         PLHPPlantLoadSideCompCooling.CurOpSchemeType = DataPlant::OpScheme::CoolingRB;
@@ -1732,6 +1768,25 @@ TEST_F(EnergyPlusFixture, processInputForEIRPLHP_AWHP_RejectsMissingAvailability
         "   ** Severe  ** HeatPumpAirToWater::processInputForEIRPLHP: HeatPump:AirToWater = TEST_AWHP",
         "   **   ~~~   ** availability_schedule_name_heating = MISSING SCHEDULE, item not found.",
     })));
+}
+
+TEST_F(EnergyPlusFixture, calcOpMode_AWHP_HeatingAvailability)
+{
+    auto epJSON = airToWaterHeatPumpWithBooster();
+    epJSON["Schedule:Constant"]["Heating Availability"]["hourly_value"] = 0.0;
+    epJSON["HeatPump:AirToWater"]["test_awhp"]["availability_schedule_name_heating"] = "Heating Availability";
+    ASSERT_TRUE(process_json(epJSON));
+    state->init_state(*state);
+    HeatPumpAirToWater::processInputForEIRPLHP(*state);
+    ASSERT_EQ(1u, state->dataHeatPumpAirToWater->heatPumps.size());
+    auto &hp = state->dataHeatPumpAirToWater->heatPumps.front();
+    auto *availability = Sched::GetSchedule(*state, "HEATING AVAILABILITY");
+    ASSERT_NE(nullptr, availability);
+    for (Real64 const value : {1.0, 0.0, -0.5}) {
+        availability->currentVal = value;
+        hp.calcOpMode(*state, 400.0, HeatPumpAirToWater::OperatingModeControlOptionMultipleUnit::SingleMode);
+        EXPECT_EQ(value == 0.0 ? 0 : 1, hp.operatingMode);
+    }
 }
 
 TEST_F(EnergyPlusFixture, calcLoadSideHeatTransfer_AWHP)
