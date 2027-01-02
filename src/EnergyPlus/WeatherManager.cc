@@ -859,6 +859,10 @@ namespace Weather {
                         state.dataWeather->PrntEnvHeaders = false;
                     }
 
+                    // Restore the current environment's flags even when a design day follows a run period during kickoff.
+                    state.dataWeather->UseRainValues = envCurr.UseRain;
+                    state.dataWeather->UseSnowValues = envCurr.UseSnow;
+
                     std::string StDate;
                     std::string EnDate;
                     if ((state.dataGlobal->KindOfSim == Constant::KindOfSim::RunPeriodWeather) ||
@@ -880,8 +884,6 @@ namespace Weather {
                         }
                         state.dataWeather->UseDaylightSaving = envCurr.UseDST;
                         state.dataWeather->UseSpecialDays = envCurr.UseHolidays;
-                        state.dataWeather->UseRainValues = envCurr.UseRain;
-                        state.dataWeather->UseSnowValues = envCurr.UseSnow;
 
                         bool missingLeap(false); // Defer acting on anything found here until after the other range checks (see below)
 
