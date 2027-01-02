@@ -740,3 +740,63 @@ TEST_F(EnergyPlusFixture, SwimmingPool_calcMassFlowRateTest)
     testPool.calcMassFlowRate(*state, calculatedFlowRate, tPoolWater, tInletWaterLoop);
     EXPECT_NEAR(calculatedFlowRate, expectedAnswer, closeEnough);
 }
+
+TEST_F(EnergyPlusFixture, SwimmingPool_ConvectionCoefficient)
+{
+    state->init_state(*state);
+    state->dataGlobal->TimeStepZoneSec = 900.0;
+    state->dataHVACGlobal->TimeStepSysSec = 900.0;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+
+    SwimmingPoolData pool;
+    pool.glycol = Fluid::GetWater(*state);
+    pool.SurfacePtr = 1;
+    pool.ZonePtr = 1;
+    pool.WaterInletNode = 1;
+    pool.WaterOutletNode = 2;
+    pool.HWplantLoc = {1, LoopSideLocation::Demand, 1, 1};
+    state->dataLoopNodes->Node.allocate(2);
+    state->dataPlnt->PlantLoop.allocate(1);
+    auto &side = state->dataPlnt->PlantLoop(1).LoopSide(LoopSideLocation::Demand);
+    side.FlowLock = FlowLock::Locked;
+    side.Branch.allocate(1);
+    side.Branch(1).Comp.allocate(1);
+    PlantUtilities::SetPlantLocationLinks(*state, pool.HWplantLoc);
+
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Zone = 1;
+    state->dataSurface->Surface(1).Area = 5.0;
+    state->dataZoneTempPredictorCorrector->zoneHeatBalance.allocate(1);
+    auto &zone = state->dataZoneTempPredictorCorrector->zoneHeatBalance(1);
+    pool.PoolWaterTemp = 27.0;
+    zone.MAT = 19.0; // difference of 8 K, cube root 2
+    zone.airHumRat = 0.008;
+    pool.CurCoverConvFac = 1.0;
+    pool.CurCoverLWRadFac = 1.0;
+    pool.CurCoverSWRadFac = 1.0;
+    state->dataHeatBalSurf->SurfInsideTempHist.allocate(2);
+    state->dataHeatBalSurf->SurfInsideTempHist(1).dimension(1, pool.PoolWaterTemp);
+    state->dataHeatBalSurf->SurfInsideTempHist(2).dimension(1, pool.PoolWaterTemp);
+    state->dataHeatBalFanSys->SumConvPool.dimension(1, 0.0);
+    state->dataHeatBalFanSys->SumLatentPool.dimension(1, 0.0);
+    state->dataHeatBalFanSys->QPoolSurfNumerator.allocate(1);
+    state->dataHeatBalFanSys->PoolHeatTransCoefs.allocate(1);
+    state->dataHeatBal->SurfQdotRadIntGainsInPerArea.dimension(1, 0.0);
+    state->dataHeatBalSurf->SurfQdotRadNetLWInPerArea.dimension(1, 0.0);
+    state->dataHeatBalSurf->SurfQdotRadHVACInPerArea.dimension(1, 0.0);
+    state->dataHeatBalSurf->SurfOpaqQRadSWInAbs.dimension(1, 0.0);
+
+    // no activity, no water mass and no flow: only convection is left
+    pool.calculate(*state);
+
+    EXPECT_NEAR(3.04, state->dataHeatBalFanSys->PoolHeatTransCoefs(1), 1.0e-10);
+    EXPECT_NEAR(3.04 * 19.0, state->dataHeatBalFanSys->QPoolSurfNumerator(1), 1.0e-9);
+
+    // water 1 K colder than the air, cover multiplier 0.75
+    pool.PoolWaterTemp = 26.0;
+    zone.MAT = 27.0;
+    pool.CurCoverConvFac = 0.75;
+    state->dataHeatBalSurf->SurfInsideTempHist(2)(1) = pool.PoolWaterTemp;
+    pool.calculate(*state);
+    EXPECT_NEAR(1.14, state->dataHeatBalFanSys->PoolHeatTransCoefs(1), 1.0e-10);
+}
