@@ -889,9 +889,9 @@ void SwimmingPoolData::calculate(EnergyPlusData &state)
     int ZoneNum = state.dataSurface->Surface(SurfNum).Zone; // index to zone array
     auto &thisZoneHB = state.dataZoneTempPredictorCorrector->zoneHeatBalance(ZoneNum);
 
-    // Convection coefficient calculation
+    // Convection coefficient calculation, 0.22 Btu/h-ft2-F with a temperature difference in F is 1.52 W/m2-K with a difference in C
     Real64 HConvIn =
-        0.22 * std::pow(std::abs(this->PoolWaterTemp - thisZoneHB.MAT), 1.0 / 3.0) * this->CurCoverConvFac; // convection coefficient for pool
+        1.52 * std::pow(std::abs(this->PoolWaterTemp - thisZoneHB.MAT), 1.0 / 3.0) * this->CurCoverConvFac; // convection coefficient for pool
     calcSwimmingPoolEvap(state, EvapRate, SurfNum, thisZoneHB.MAT, thisZoneHB.airHumRat);
     this->MakeUpWaterMassFlowRate = EvapRate;
     Real64 EvapEnergyLossPerArea = -EvapRate *
