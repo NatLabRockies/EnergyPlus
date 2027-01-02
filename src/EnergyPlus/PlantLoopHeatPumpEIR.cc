@@ -1358,8 +1358,9 @@ void EIRPlantLoopHeatPump::sizeLoadSide(EnergyPlusData &state)
     std::string designCapacityKW = std::format("Design Size {} [W]", capacityKW);
     std::string userFlowKW = std::format("User-Specified {} [m3/s]", flowRateKW);
     std::string designFlowKW = std::format("Design Size {} [m3/s]", flowRateKW);
-    Real64 loadSideInitTemp =
-        (this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating) ? Constant::HWInitConvTemp : Constant::CWInitConvTemp;
+    bool const isHeating = this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpEIRHeating ||
+                           this->EIRHPType == DataPlant::PlantEquipmentType::HeatPumpAirToWaterHeating;
+    Real64 const loadSideInitTemp = isHeating ? Constant::HWInitConvTemp : Constant::CWInitConvTemp;
     // I guess I can assume the plant fluids are the same for HW and CW. So only the sizing type is an issue on which to use.
 
     Real64 rho = this->loadSidePlantLoc.loop->glycol->getDensity(state, loadSideInitTemp, "EIRPlantLoopHeatPump::sizeLoadSide()");

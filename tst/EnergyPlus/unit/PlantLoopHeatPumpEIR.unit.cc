@@ -865,7 +865,11 @@ TEST_F(EnergyPlusFixture, HeatingSimulate_AirSource_AWHP_AutosizedCapacity)
     thisAWHPHeating->onInitLoopEquip(*state, myLoadLocation);
 
     Real64 const sizedCapacity = thisAWHPHeating->referenceCapacity;
-    EXPECT_GT(sizedCapacity, 0.0);
+    auto const &sizing = state->dataSize->PlantSizData(1);
+    auto *water = state->dataPlnt->PlantLoop(1).glycol;
+    Real64 const rho = water->getDensity(*state, Constant::HWInitConvTemp, "HeatingSimulate_AirSource_AWHP_AutosizedCapacity");
+    Real64 const cp = water->getSpecificHeat(*state, Constant::HWInitConvTemp, "HeatingSimulate_AirSource_AWHP_AutosizedCapacity");
+    EXPECT_NEAR(rho * cp * sizing.DeltaT * sizing.DesVolFlowRate, sizedCapacity, 0.001);
     EXPECT_NEAR(sizedCapacity / 2.0, thisAWHPHeating->referenceCapacityOneUnit, 0.001);
     EXPECT_NEAR(sizedCapacity / 2.0, thisAWHPHeating->ratedCapacity[1], 0.001);
     EXPECT_NEAR(500.0, thisAWHPHeating->ratedCapacity[0], 0.001);
