@@ -1,0 +1,2732 @@
+!-Generator IDFEditor 1.55
+!-Option SortedOrder
+
+!-NOTE: All comments with '!-' are ignored by the IDFEditor and are generated automatically.
+!-      Use '!' comments if they need to be retained when using the IDFEditor.
+
+
+!-   ===========  ALL OBJECTS IN CLASS: VERSION ===========
+
+Version,
+    27.1;                    !- Version Identifier
+Site:GroundTemperature:BuildingSurface, 0.1,	 -1.1,	  1.1,	  4.5,	 13.4,	 20.2,	 24.8,	 26.3,	 23.9,	 18.5,	 11.4,	  4.8;
+
+OutputControl:Files,
+    Yes,                     !- Output CSV
+    Yes,                     !- Output MTR
+    Yes,                     !- Output ESO
+    Yes,                     !- Output EIO
+    Yes,                     !- Output Tabular
+    Yes,                     !- Output SQLite
+    Yes,                     !- Output JSON
+    Yes,                     !- Output AUDIT
+    Yes,                     !- Output Zone Sizing
+    Yes;                     !- Output Plant Component Sizing
+
+!-   ===========  ALL OBJECTS IN CLASS: OUTPUT:SQLITE ===========
+
+Output:SQLite,
+    SimpleAndTabular;        !- Option Type
+
+!-   ===========  ALL OBJECTS IN CLASS: SIMULATIONCONTROL ===========
+
+SimulationControl,
+    Yes,                     !- Do Zone Sizing Calculation
+    No,                      !- Do System Sizing Calculation
+    Yes,                     !- Do Plant Sizing Calculation
+    No,                      !- Run Simulation for Sizing Periods
+    Yes,                     !- Run Simulation for Weather File Run Periods
+    Yes,                     !- Do HVAC Sizing Simulation for Sizing Periods
+    1;                       !- Maximum Number of HVAC Sizing Simulation Passes
+
+
+!-   ===========  ALL OBJECTS IN CLASS: BUILDING ===========
+
+Building,
+    Simple Building,         !- Name
+    180,                      !- North Axis {deg}
+    Suburbs,                 !- Terrain
+    0.04,                    !- Loads Convergence Tolerance Value {W}
+    0.4,                     !- Temperature Convergence Tolerance Value {deltaC}
+    MinimalShadowing,        !- Solar Distribution
+    25,                      !- Maximum Number of Warmup Days
+    6;                       !- Minimum Number of Warmup Days
+
+
+!-   ===========  ALL OBJECTS IN CLASS: TIMESTEP ===========
+
+Timestep,
+    6;                       !- Number of Timesteps per Hour
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SITE:LOCATION ===========
+
+Site:Location,
+  Beijing_Beijing_CHN Design_Conditions,     !- Location Name
+      39.80,     !- Latitude {N+ S-}
+     116.47,     !- Longitude {W- E+}
+       8.00,     !- Time Zone Relative to GMT {GMT+/-}
+      31.30;     !- Elevation {m}
+
+!-   ===========  ALL OBJECTS IN CLASS: SIZINGPERIOD:DESIGNDAY ===========
+
+! Beijing_Beijing_CHN Annual Heating 99%, MaxDB=-9.1?C
+ SizingPeriod:DesignDay,
+  Beijing Ann Htg 99% Condns DB,     !- Name
+          1,      !- Month
+         21,      !- Day of Month
+  WinterDesignDay,!- Day Type
+       -9.1,      !- Maximum Dry-Bulb Temperature {C}
+        0.0,      !- Daily Dry-Bulb Temperature Range {C}
+ DefaultMultipliers, !- Dry-Bulb Temperature Range Modifier Type
+           ,      !- Dry-Bulb Temperature Range Modifier Schedule Name
+    Wetbulb,      !- Humidity Condition Type
+       -9.1,      !- Wetbulb at Maximum Dry-Bulb {C}
+           ,      !- Humidity Indicating Day Schedule Name
+           ,      !- Humidity Ratio at Maximum Dry-Bulb {kgWater/kgDryAir}
+           ,      !- Enthalpy at Maximum Dry-Bulb {J/kg}
+           ,      !- Daily Wet-Bulb Temperature Range {deltaC}
+    100950.,      !- Barometric Pressure {Pa}
+        2.2,      !- Wind Speed {m/s} design conditions vs. traditional 6.71 m/s (15 mph)
+        340,      !- Wind Direction {Degrees; N=0, S=180}
+         No,      !- Rain {Yes/No}
+         No,      !- Snow on ground {Yes/No}
+         No,      !- Daylight Savings Time Indicator
+  ASHRAEClearSky, !- Solar Model Indicator
+           ,      !- Beam Solar Day Schedule Name
+           ,      !- Diffuse Solar Day Schedule Name
+           ,      !- ASHRAE Clear Sky Optical Depth for Beam Irradiance (taub)
+           ,      !- ASHRAE Clear Sky Optical Depth for Diffuse Irradiance (taud)
+       0.00;      !- Clearness {0.0 to 1.1}
+
+!-   ===========  ALL OBJECTS IN CLASS: RUNPERIOD ===========
+
+RunPeriod,
+    Year Run,                !- Name
+    1,                       !- Begin Month
+    1,                       !- Begin Day of Month
+    2026,                    !- Begin Year
+    1,                      !- End Month
+    7,                      !- End Day of Month
+    2026,                    !- End Year
+    ,                        !- Day of Week for Start Day
+    No,                      !- Use Weather File Holidays and Special Days
+    No,                      !- Use Weather File Daylight Saving Period
+    No,                      !- Apply Weekend Holiday Rule
+    Yes,                     !- Use Weather File Rain Indicators
+    Yes,                     !- Use Weather File Snow Indicators
+    No,                      !- Treat Weather as Actual
+    Hour24;                  !- First Hour Interpolation Starting Values
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SITE:GROUNDTEMPERATURE:UNDISTURBED:KUSUDAACHENBACH ===========
+
+Site:GroundTemperature:Undisturbed:KusudaAchenbach,
+    Vertical Ground Heat Exchanger Ground Temps,  !- Name
+    2.403,                   !- Soil Thermal Conductivity {W/m-K}
+    920,                     !- Soil Density {kg/m3}
+    2551.09,                 !- Soil Specific Heat {J/kg-K}
+    12.57,                      !- Average Soil Surface Temperature {C}
+    15.1,                       !- Average Amplitude of Surface Temperature {deltaC}
+    35;                      !- Phase Shift of Minimum Surface Temperature {days}
+
+Site:GroundTemperature:Undisturbed:GradientSegments,
+    Beijing Gradient Ground Temps,  !- Name
+    1,                                !- Number of Segments
+    15.0,                             !- Transition Depth {m}
+    5.0,                              !- Blend Width {m}
+    12.57,                            !- Reference Temperature {C}
+    15.0,                             !- Upper Depth 1 {m}
+    101.0,                             !- Lower Depth 1 {m}
+    0.033;                            !- Gradient 1 {K/m}
+
+!-   ===========  ALL OBJECTS IN CLASS: SCHEDULETYPELIMITS ===========
+
+ScheduleTypeLimits,
+    Temperature,             !- Name
+    -20,                       !- Lower Limit Value
+    100,                     !- Upper Limit Value
+    CONTINUOUS,              !- Numeric Type
+    Temperature;             !- Unit Type
+
+ScheduleTypeLimits,
+    Any Number,              !- Name
+    ,                        !- Lower Limit Value
+    ,                        !- Upper Limit Value
+    ,                        !- Numeric Type
+    Dimensionless;           !- Unit Type
+
+ScheduleTypeLimits,
+    Control Type,            !- Name
+    0,                       !- Lower Limit Value
+    4,                       !- Upper Limit Value
+    Discrete,                !- Numeric Type
+    Dimensionless;           !- Unit Type
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SCHEDULE:COMPACT ===========
+
+Schedule:Compact,
+    Diagnostic Week,            !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 01/03,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 24:00,            !- Field 3
+    0,                       !- Field 4
+    Through: 01/10,          !- Field 5
+    For:AllDays,             !- Field 6
+    Until: 24:00,            !- Field 7
+    1,                       !- Field 8
+    Through: 12/31,          !- Field 9
+    For: AllDays,            !- Field 10
+    Until: 24:00,            !- Field 11
+    0;                       !- Field 12
+Schedule:Compact,
+    Cooking Times,           !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: Alldays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 08:00,            !- Field 5
+    1,                       !- Field 6
+    Until: 11:00,            !- Field 7
+    0,                       !- Field 8
+    Until: 12:00,            !- Field 9
+    1,                       !- Field 10
+    Until: 24:00,            !- Field 11
+    0;                       !- Field 12
+
+Schedule:Compact,
+    0.5m Ground Temperature, !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through:01/31,           !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 24:00,            !- Field 3
+    0.1,                     !- Field 4
+    Through:02/28,           !- Field 5
+    For:AllDays,             !- Field 6
+    Until: 24:00,            !- Field 7
+    -1.1,                       !- Field 8
+    Through:03/31,           !- Field 9
+    For:AllDays,             !- Field 10
+    Until: 24:00,            !- Field 11
+    1.1,                     !- Field 12
+    Through:04/30,           !- Field 13
+    For:AllDays,             !- Field 14
+    Until: 24:00,            !- Field 15
+    4.5,                     !- Field 16
+    Through:05/31,           !- Field 17
+    For:AllDays,             !- Field 18
+    Until: 24:00,            !- Field 19
+    13.4,                    !- Field 20
+    Through:06/30,           !- Field 21
+    For:AllDays,             !- Field 22
+    Until: 24:00,            !- Field 23
+    20.2,                    !- Field 24
+    Through:07/31,           !- Field 25
+    For:AllDays,             !- Field 26
+    Until: 24:00,            !- Field 27
+    24.8,                    !- Field 28
+    Through:08/31,           !- Field 29
+    For:AllDays,             !- Field 30
+    Until: 24:00,            !- Field 31
+    26.3,                    !- Field 32
+    Through:09/30,           !- Field 33
+    For:AllDays,             !- Field 34
+    Until: 24:00,            !- Field 35
+    23.9,                    !- Field 36
+    Through:10/31,           !- Field 37
+    For:AllDays,             !- Field 38
+    Until: 24:00,            !- Field 39
+    18.5,                    !- Field 40
+    Through:11/30,           !- Field 41
+    For:AllDays,             !- Field 42
+    Until: 24:00,            !- Field 43
+    11.4,                    !- Field 44
+    Through:12/31,           !- Field 45
+    For:AllDays,             !- Field 46
+    Until: 24:00,            !- Field 47
+    4.8;                     !- Field 48
+
+Schedule:Compact,
+    Heating4Winter,          !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 04/30,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 24:00,            !- Field 3
+    1,                       !- Field 4
+    Through: 8/31,           !- Field 5
+    For: Alldays,            !- Field 6
+    Until: 24:00,            !- Field 7
+    0,                       !- Field 8
+    Through: 12/31,          !- Field 9
+    For:AllDays,             !- Field 10
+    Until: 24:00,            !- Field 11
+    1;                       !- Field 12
+
+Schedule:Compact,
+    Control Type Schedule,   !- Name
+    Control Type,            !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 24:00,            !- Field 3
+    1;                       !- Field 4
+
+Schedule:Compact,
+    SummerRecharge,          !- Name
+    Control Type,            !- Schedule Type Limits Name
+    Through: 04/30,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 24:00,            !- Field 3
+    0,                       !- Field 4
+    Through: 8/31,           !- Field 5
+    For: Alldays,            !- Field 6
+    Until: 24:00,            !- Field 7
+    1,                       !- Field 8
+    Through: 12/31,          !- Field 9
+    For:AllDays,             !- Field 10
+    Until: 24:00,            !- Field 11
+    0;                       !- Field 12
+
+Schedule:Compact,
+    Kitchen/Dining Occupancy,  !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 22:00,            !- Field 5
+    1,                       !- Field 6
+    Until: 24:00,            !- Field 7
+    0;                       !- Field 8
+
+Schedule:Compact,
+    Tank Temp,        !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 24:00,            !- Field 3
+    40;                      !- Field 8
+
+Schedule:Compact,
+    Living Area Setpoint,    !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 07:00,            !- Field 3
+    17,                      !- Field 4
+    Until: 22:00,            !- Field 5
+    20,                      !- Field 6
+    Until: 24:00,            !- Field 7
+    17;                      !- Field 8
+
+Schedule:Compact,
+    Bedroom Setpoint,  !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 07:00,            !- Field 3
+    15,                      !- Field 4
+    Until: 22:00,            !- Field 5
+    13,                      !- Field 6
+    Until: 24:00,            !- Field 7
+    15;                      !- Field 8
+
+Schedule:Compact,
+    Kitchen/Dining Setpoint, !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 07:00,            !- Field 3
+    15,                      !- Field 4
+    Until: 22:00,            !- Field 5
+    17,                      !- Field 6
+    Until: 24:00,            !- Field 7
+    15;                      !- Field 8                     !- Field 8
+
+Schedule:Compact,
+    Activity,                !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 24:00,            !- Field 3
+     100;                    !- Field 4
+
+Schedule:Compact,
+    WindowShade,             !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 02/28,          !- Field 1
+    For:AllDays,             !- Field 2
+    Until: 08:00,            !- Field 3
+    1,                       !- Field 4
+    Until: 17:00,            !- Field 5
+    0,                       !- Field 6
+    Until: 24:00,            !- Field 7
+    1,                       !- Field 8
+    Through: 04/30,          !- Field 9
+    For:AllDays,             !- Field 10
+    Until: 07:00,            !- Field 11
+    1,                       !- Field 12
+    Until: 18:00,            !- Field 13
+    0,                       !- Field 14
+    until: 24:00,            !- Field 15
+    1,                       !- Field 16
+    Through: 08/31,          !- Field 17
+    For:AllDays,             !- Field 18
+    Until 24:00,             !- Field 19
+    0,                       !- Field 20
+    Through: 10/31,          !- Field 21
+    For:AllDays,             !- Field 22
+    Until:07:00,             !- Field 23
+    1,                       !- Field 24
+    Until: 18:00,            !- Field 25
+    0,                       !- Field 26
+    Until 24:00,             !- Field 27
+    1,                       !- Field 28
+    Through: 12/31,          !- Field 29
+    For:AllDays,             !- Field 30
+    Until: 08:00,            !- Field 31
+    1,                       !- Field 32
+    Until: 17:00,            !- Field 33
+    0,                       !- Field 34
+    Until:24:00,             !- Field 35
+    1;                       !- Field 36
+
+Schedule:Compact,
+    RadW Out Setpoint,       !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    18,                      !- Field 4
+    until: 22:00,            !- Field 5
+    23,                      !- Field 6
+    until:24:00,             !- Field 7
+    18;                      !- Field 8
+
+Schedule:Compact,
+    Rad3W Out Setpoint,      !- Name
+    Temperature,             !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    16,                      !- Field 4
+    until: 22:00,            !- Field 5
+    20,                      !- Field 6
+    until:24:00,             !- Field 7
+    16;                      !- Field 8
+
+!-   ===========  ALL OBJECTS IN CLASS: SCHEDULE:CONSTANT ===========
+
+Schedule:Constant,
+    ALWAYS_ON,               !- Name
+    Any Number,              !- Schedule Type Limits Name
+    1;                       !- Hourly Value
+
+Schedule:Constant,
+    CondW Supply 16C,        !- Name
+    Temperature,             !- Schedule Type Limits Name
+    16;                      !- Hourly Value
+
+Schedule:Constant,
+    SW Setpoint 50C,         !- Name
+    Temperature,             !- Schedule Type Limits Name
+    50;                      !- Hourly Value
+
+!===============MATERIAL
+
+Material,
+    F17 Carpet,              !- Name (R = 0.212)
+    MediumRough,             !- Roughness
+    0.0127,                  !- Thickness {m}
+    0.06,                    !- Conductivity {W/m-K}
+    288,                     !- Density {kg/m3}
+    1380;                    !- Specific Heat {J/kg-K}
+
+Material,
+    Tile and lay-in panels - plain or acoustic - 12.7mm,  !- Name (R = 0.223)
+    MediumSmooth,            !- Roughness
+    0.0127,                  !- Thickness {m}
+    0.057,                   !- Conductivity {W/m-K}
+    290,                     !- Density {kg/m3}
+    590;            !- Specific Heat {J/kg-K}
+
+Material,
+    Gypsum or plaster board - 9.5mm,  !- Name (R = 0.016)
+    MediumSmooth,            !- Roughness
+    0.0095,                  !- Thickness {m}
+    0.58,                    !- Conductivity {W/m-K}
+    800,                     !- Density {kg/m3}
+    1090;            !- Specific Heat {J/kg-K}
+
+Material,
+    Insulation: Glass fiber - organic bonded - 75mm,  !- Name (R = 2.083)
+    MediumRough,             !- Roughness
+    0.075,                   !- Thickness {m}
+    0.036,                   !- Conductivity {W/m-K}
+    140,                     !- Density {kg/m3}
+    960;            !- Specific Heat {J/kg-K}
+
+Material,
+    A1 - 1 IN STUCCO,        !- Name (R = 0.037)
+    Smooth,                  !- Roughness
+    2.5389841E-02,           !- Thickness {m}
+    0.6918309,               !- Conductivity {W/m-K}
+    1858.142,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.9200000,               !- Solar Absorptance
+    0.9200000;       !- Visible Absorptance
+
+Material,
+    C4 - 4 IN COMMON BRICK,  !- Name (R = 0.140)
+    Rough,                   !- Roughness
+    0.1014984,               !- Thickness {m}
+    0.7264224,               !- Conductivity {W/m-K}
+    1922.216,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.7600000,               !- Solar Absorptance
+    0.7600000;  !- Visible Absorptance
+
+Material,
+    E1 - 3 / 4 IN PLASTER OR GYP BOARD,  !- Name (R = 0.026)
+    Smooth,                  !- Roughness
+    1.9050000E-02,           !- Thickness {m}
+    0.7264224,               !- Conductivity {W/m-K}
+    1601.846,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.9200000,               !- Solar Absorptance
+    0.9200000;               !- Visible Absorptance
+
+Material,
+    C6 - 8 IN CLAY TILE,     !- Name (R = 0.356)
+    Smooth,                  !- Roughness
+    0.2033016,               !- Thickness {m}
+    0.5707605,               !- Conductivity {W/m-K}
+    1121.292,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.8200000,               !- Solar Absorptance
+    0.8200000;               !- Visible Absorptance
+
+Material,
+    C10 - 8 IN HW CONCRETE,  !- Name (R = 0.118)
+    MediumRough,             !- Roughness
+    0.2033016,               !- Thickness {m}
+    1.729577,                !- Conductivity {W/m-K}
+    2242.585,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.6500000,               !- Solar Absorptance
+    0.6500000;  !- Visible Absorptance
+
+Material,
+    E2 - 1 / 2 IN SLAG OR STONE,  !- Name (R = 0.009)
+    Rough,                   !- Roughness
+    1.2710161E-02,           !- Thickness {m}
+    1.435549,                !- Conductivity {W/m-K}
+    881.0155,                !- Density {kg/m3}
+    1673.600,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.5500000,               !- Solar Absorptance
+    0.5500000;               !- Visible Absorptance
+
+Material,
+    E3 - 3 / 8 IN FELT AND MEMBRANE,  !- Name (R = 0.050)
+    Rough,                   !- Roughness
+    9.5402403E-03,           !- Thickness {m}
+    0.1902535,               !- Conductivity {W/m-K}
+    1121.292,                !- Density {kg/m3}
+    1673.600,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.7500000,               !- Solar Absorptance
+    0.7500000;               !- Visible Absorptance
+
+Material,
+    B5 - 1 IN DENSE INSULATION,  !- Name (R = 0.587)
+    VeryRough,               !- Roughness
+    2.5389841E-02,           !- Thickness {m}
+    4.3239430E-02,           !- Conductivity {W/m-K}
+    91.30524,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.5000000,               !- Solar Absorptance
+    0.5000000;               !- Visible Absorptance
+
+Material,
+    C12 - 2 IN HW CONCRETE,  !- Name (R = 0.029)
+    MediumRough,             !- Roughness
+    5.0901599E-02,           !- Thickness {m}
+    1.729577,                !- Conductivity {W/m-K}
+    2242.585,                !- Density {kg/m3}
+    836.8000,                !- Specific Heat {J/kg-K}
+    0.9000000,               !- Thermal Absorptance
+    0.6500000,               !- Solar Absorptance
+    0.6500000;               !- Visible Absorptance
+
+!-   ===========  ALL OBJECTS IN CLASS: MATERIAL:NOMASS ===========
+
+Material:NoMass,
+    Carpet and fibrous pad,  !- Name (R = 0.370)
+    Rough,                   !- Roughness
+    0.37;                    !- Thermal Resistance {m2-K/W}
+
+!-   ===========  ALL OBJECTS IN CLASS: MATERIAL:AIRGAP ===========
+
+Material:AirGap,
+    F05 Ceiling air space resistance,  !- Name (R = 0.180)
+    0.18;                              !- Thermal Resistance {m2-K/W}
+
+Material:AirGap,
+    F04 Wall air space resistance,  !- Name (R = 0.150)
+    0.15;                           !- Thermal Resistance {m2-K/W}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: WINDOWMATERIAL:GLAZING ===========
+
+WindowMaterial:Glazing,
+    WIN-LAY-GLASS-LIGHT,     !- Name
+    SpectralAverage,         !- Optical Data Type
+    ,                        !- Window Glass Spectral Data Set Name
+    0.003,                   !- Thickness {m}
+    0.90,                    !- Solar Transmittance at Normal Incidence
+    0.031,                   !- Front Side Solar Reflectance at Normal Incidence
+    0.031,                   !- Back Side Solar Reflectance at Normal Incidence
+    0.90,                    !- Visible Transmittance at Normal Incidence
+    0.05,                    !- Front Side Visible Reflectance at Normal Incidence
+    0.05,                    !- Back Side Visible Reflectance at Normal Incidence
+    0.0,                     !- Infrared Transmittance at Normal Incidence
+    0.84,                    !- Front Side Infrared Hemispherical Emissivity
+    0.84,                    !- Back Side Infrared Hemispherical Emissivity
+    0.9;         !- Conductivity {W/m-K
+
+WindowMaterial:Gas,
+    Window Air 13mm,         !- Name
+    Air,                     !- Gas Type
+    0.013;                   !- Thickness {m}
+
+!-   ===========  ALL OBJECTS IN CLASS: WINDOWMATERIAL:SHADE ===========
+
+WindowMaterial:Shade,
+    Curtain,          !- Name
+    0,                       !- Solar Transmittance {dimensionless}
+    0,                       !- Solar Reflectance {dimensionless}
+    0,                       !- Visible Transmittance {dimensionless}
+    0,                       !- Visible Reflectance {dimensionless}
+    0.1,                     !- Infrared Hemispherical Emissivity {dimensionless}
+    0,                       !- Infrared Transmittance {dimensionless}
+    0.008,                   !- Thickness {m}
+    0.04,                    !- Conductivity {W/m-K}
+    0.05,                    !- Shade to Glass Distance {m}
+    0.5,                     !- Top Opening Multiplier
+    0.5,                     !- Bottom Opening Multiplier
+    0.5,                     !- Left-Side Opening Multiplier
+    0.5,                     !- Right-Side Opening Multiplier
+    ;                        !- Airflow Permeability {dimensionless}
+
+!-   ===========  ALL OBJECTS IN CLASS: CONSTRUCTION ===========
+
+Construction,
+    EXTWALL80,               				!- Name (Total R = 2.622)
+    C4 - 4 IN COMMON BRICK,  				!- Outside Layer
+    F04 Wall air space resistance,  			!- Layer 2
+    Insulation: Glass fiber - organic bonded - 75mm,  	!- Layer 3
+    E1 - 3 / 4 IN PLASTER OR GYP BOARD,  		!- Layer 4
+    Tile and lay-in panels - plain or acoustic - 12.7mm; !- Layer 5
+
+Construction,
+    PARTITION06,             			!- Name (Total R = 0.202)
+    E1 - 3 / 4 IN PLASTER OR GYP BOARD,  	!- Outside Layer
+    F04 Wall air space resistance,  		!- Layer 2
+    E1 - 3 / 4 IN PLASTER OR GYP BOARD; 	!- Layer 3
+
+Construction,
+    ROOF34,                  				!- Name (Total R = 4.842)
+    E2 - 1 / 2 IN SLAG OR STONE,  			!- Outside Layer
+    Insulation: Glass fiber - organic bonded - 75mm,  	!- Name (R = 2.083)
+    Insulation: Glass fiber - organic bonded - 75mm,  	!- Name (R = 2.083)
+    E3 - 3 / 8 IN FELT AND MEMBRANE,  			!- Layer 2
+    B5 - 1 IN DENSE INSULATION,  			!- Layer 3
+    C12 - 2 IN HW CONCRETE;  				!- Layer 4
+
+Construction,
+    FLOOR SLAB 8 IN,         !- Name (Total R = 2.424)
+    Insulation: Glass fiber - organic bonded - 75mm,  !- Outside Layer
+    C10 - 8 IN HW CONCRETE,  !- Layer 2
+    Tile and lay-in panels - plain or acoustic - 12.7mm;
+
+Construction,
+    WIN-CON-LIGHT,           !- Name
+WIN-LAY-GLASS-LIGHT,
+Window Air 13mm,  			!- Layer 2    
+WIN-LAY-GLASS-LIGHT;     !- Outside Layer
+
+
+Construction,
+    Internal Shade,          !- Name
+    WIN-LAY-GLASS-LIGHT,     !- Outside Layer
+    Window Air 13mm,
+    WIN-LAY-GLASS-LIGHT,
+    Curtain;          !- Layer 2
+
+!-   ===========  ALL OBJECTS IN CLASS: CONSTRUCTIONPROPERTY:INTERNALHEATSOURCE ===========
+
+ConstructionProperty:InternalHeatSource,
+    HydFlr,                  !- Name
+    FLOOR SLAB 8 IN,         !- Construction Name
+    2,                       !- Thermal Source Present After Layer Number
+    2,                       !- Temperature Calculation Requested After Layer Number
+    1,                       !- Dimensions for the CTF Calculation
+    0.1,                     !- Tube Spacing {m}
+    1;                       !- Two-Dimensional Temperature Calculation Position {dimensionless}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: GLOBALGEOMETRYRULES ===========
+
+GlobalGeometryRules,
+    UpperLeftCorner,         !- Starting Vertex Position
+    Counterclockwise,        !- Vertex Entry Direction
+    Relative,                !- Coordinate System
+    Relative,                !- Daylighting Reference Point Coordinate System
+    Relative;                !- Rectangular Surface Coordinate System
+
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONE ===========
+
+Zone,
+    EAST ZONE,               !- Name
+    0,                       !- Direction of Relative North {deg}
+    0,                       !- X Origin {m}
+    0,                       !- Y Origin {m}
+    0,                       !- Z Origin {m}
+    1,                       !- Type
+    1,                       !- Multiplier
+    autocalculate,           !- Ceiling Height {m}
+    autocalculate;           !- Volume {m3}
+
+Zone,
+    WEST ZONE,               !- Name
+    0,                       !- Direction of Relative North {deg}
+    0,                       !- X Origin {m}
+    0,                       !- Y Origin {m}
+    0,                       !- Z Origin {m}
+    1,                       !- Type
+    1,                       !- Multiplier
+    autocalculate,           !- Ceiling Height {m}
+    autocalculate;           !- Volume {m3}
+
+Zone,
+    SOUTH ZONE,              !- Name
+    0,                       !- Direction of Relative North {deg}
+    0,                       !- X Origin {m}
+    0,                       !- Y Origin {m}
+    0,                       !- Z Origin {m}
+    1,                       !- Type
+    1,                       !- Multiplier
+    autocalculate,           !- Ceiling Height {m}
+    autocalculate;           !- Volume {m3}
+
+!-   ===========  ALL OBJECTS IN CLASS: BUILDINGSURFACE:DETAILED ===========
+
+BuildingSurface:Detailed,
+    Zn001:Wall001,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    East Zone,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn001:Wall002,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    East Zone,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    0,                       !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    0,                       !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn001:Wall003,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    East Zone,               !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn003:Wall004,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    0,                       !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    0,                       !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn001:Wall004,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    East Zone,               !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn002:Wall004,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn001:Flr001,            !- Name
+    Floor,                   !- Surface Type
+    FLOOR SLAB 8 IN,         !- Construction Name
+    EAST Zone,               !- Zone Name
+    ,                        !- Space Name
+    Ground,                 !- Outside Boundary Condition
+    ,            !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    1.000000,                !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    0,                       !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    0;                       !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn001:Roof001,           !- Name
+    Roof,                    !- Surface Type
+    ROOF34,                  !- Construction Name
+    East Zone,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0,                       !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    3.048000,                !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    3.048000,                !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Wall001,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    12.19200,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    12.19200,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    9.144000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    9.144000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Wall002,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    12.19200,                !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    12.19200,                !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Wall003,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    12.19200,                !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    12.19200,                !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    12.19200,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    12.19200,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Wall004,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn001:Wall004,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Wall005,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn003:Wall005,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    9.144000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    9.144000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Flr001,            !- Name
+    Floor,                   !- Surface Type
+    FLOOR SLAB 8 IN,         !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Ground,                 !- Outside Boundary Condition
+    ,            !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    1.000000,                !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    0,                       !- Vertex 1 Y-coordinate {m}
+    0,                       !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    12.19200,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    12.19200,                !- Vertex 4 X-coordinate {m}
+    0,                       !- Vertex 4 Y-coordinate {m}
+    0;                       !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn002:Roof001,           !- Name
+    Roof,                    !- Surface Type
+    ROOF34,                  !- Construction Name
+    WEST ZONE,               !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0,                       !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    0,                       !- Vertex 2 Y-coordinate {m}
+    3.048000,                !- Vertex 2 Z-coordinate {m}
+    12.19200,                !- Vertex 3 X-coordinate {m}
+    0,                       !- Vertex 3 Y-coordinate {m}
+    3.048000,                !- Vertex 3 Z-coordinate {m}
+    12.19200,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Wall001,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    12.19200,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    12.19200,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    0,                       !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    0,                       !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Wall002,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    9.144000,                !- Vertex 1 X-coordinate {m}
+    12.19200,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    9.144000,                !- Vertex 2 X-coordinate {m}
+    12.19200,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    0,                       !- Vertex 3 X-coordinate {m}
+    12.19200,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    0,                       !- Vertex 4 X-coordinate {m}
+    12.19200,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Wall003,           !- Name
+    Wall,                    !- Surface Type
+    EXTWALL80,               !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    9.144000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    9.144000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    9.144000,                !- Vertex 3 X-coordinate {m}
+    12.19200,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    9.144000,                !- Vertex 4 X-coordinate {m}
+    12.19200,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Wall004,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn001:Wall003,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    6.096000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    6.096000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Wall005,           !- Name
+    Wall,                    !- Surface Type
+    PARTITION06,             !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Surface,                 !- Outside Boundary Condition
+    Zn002:Wall005,           !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    0.5000000,               !- View Factor to Ground
+    4,                       !- Number of Vertices
+    6.096000,                !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    6.096000,                !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    9.144000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    9.144000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Flr001,            !- Name
+    Floor,                   !- Surface Type
+    FLOOR SLAB 8 IN,         !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Ground,                 !- Outside Boundary Condition
+    ,            !- Outside Boundary Condition Object
+    NoSun,                   !- Sun Exposure
+    NoWind,                  !- Wind Exposure
+    1.000000,                !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    6.096000,                !- Vertex 1 Y-coordinate {m}
+    0,                       !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    12.19200,                !- Vertex 2 Y-coordinate {m}
+    0,                       !- Vertex 2 Z-coordinate {m}
+    9.144000,                !- Vertex 3 X-coordinate {m}
+    12.19200,                !- Vertex 3 Y-coordinate {m}
+    0,                       !- Vertex 3 Z-coordinate {m}
+    9.144000,                !- Vertex 4 X-coordinate {m}
+    6.096000,                !- Vertex 4 Y-coordinate {m}
+    0;                       !- Vertex 4 Z-coordinate {m}
+
+BuildingSurface:Detailed,
+    Zn003:Roof001,           !- Name
+    Roof,                    !- Surface Type
+    ROOF34,                  !- Construction Name
+    SOUTH ZONE,              !- Zone Name
+    ,                        !- Space Name
+    Outdoors,                !- Outside Boundary Condition
+    ,                        !- Outside Boundary Condition Object
+    SunExposed,              !- Sun Exposure
+    WindExposed,             !- Wind Exposure
+    0,                       !- View Factor to Ground
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    12.19200,                !- Vertex 1 Y-coordinate {m}
+    3.048000,                !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    6.096000,                !- Vertex 2 Y-coordinate {m}
+    3.048000,                !- Vertex 2 Z-coordinate {m}
+    9.144000,                !- Vertex 3 X-coordinate {m}
+    6.096000,                !- Vertex 3 Y-coordinate {m}
+    3.048000,                !- Vertex 3 Z-coordinate {m}
+    9.144000,                !- Vertex 4 X-coordinate {m}
+    12.19200,                !- Vertex 4 Y-coordinate {m}
+    3.048000;                !- Vertex 4 Z-coordinate {m}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: FENESTRATIONSURFACE:DETAILED ===========
+
+FenestrationSurface:Detailed,
+    Zn001:Wall002:Win001,    !- Name
+    Window,                  !- Surface Type
+    WIN-CON-LIGHT,           !- Construction Name
+    Zn001:Wall002,           !- Building Surface Name
+    ,                        !- Outside Boundary Condition Object
+    0.5000000,               !- View Factor to Ground
+    ,                        !- Frame and Divider Name
+    1.0,                     !- Multiplier
+    4,                       !- Number of Vertices
+    0,                       !- Vertex 1 X-coordinate {m}
+    4,                       !- Vertex 1 Y-coordinate {m}
+    2.3,                     !- Vertex 1 Z-coordinate {m}
+    0,                       !- Vertex 2 X-coordinate {m}
+    4,                       !- Vertex 2 Y-coordinate {m}
+    1.3,                     !- Vertex 2 Z-coordinate {m}
+    0,                       !- Vertex 3 X-coordinate {m}
+    2,                       !- Vertex 3 Y-coordinate {m}
+    1.3,                     !- Vertex 3 Z-coordinate {m}
+    0,                       !- Vertex 4 X-coordinate {m}
+    2,                       !- Vertex 4 Y-coordinate {m}
+    2.3;                     !- Vertex 4 Z-coordinate {m}
+
+FenestrationSurface:Detailed,
+    Zn002:Wall003:wIN001,    !- Name
+    Window,                  !- Surface Type
+    WIN-CON-LIGHT,           !- Construction Name
+    Zn002:Wall003,           !- Building Surface Name
+    ,                        !- Outside Boundary Condition Object
+    0.5000000,               !- View Factor to Ground
+    ,                        !- Frame and Divider Name
+    1.0,                     !- Multiplier
+    4,                       !- Number of Vertices
+    12.19200,                !- Vertex 1 X-coordinate {m}
+    2,                       !- Vertex 1 Y-coordinate {m}
+    2.3,                     !- Vertex 1 Z-coordinate {m}
+    12.19200,                !- Vertex 2 X-coordinate {m}
+    2,                       !- Vertex 2 Y-coordinate {m}
+    1.3,                     !- Vertex 2 Z-coordinate {m}
+    12.19200,                !- Vertex 3 X-coordinate {m}
+    4,                       !- Vertex 3 Y-coordinate {m}
+    1.3,                     !- Vertex 3 Z-coordinate {m}
+    12.19200,                !- Vertex 4 X-coordinate {m}
+    4,                       !- Vertex 4 Y-coordinate {m}
+    2.3;                     !- Vertex 4 Z-coordinate {m}
+
+FenestrationSurface:Detailed,
+    Zn003:Wall002:wIN001,    !- Name
+    Window,                  !- Surface Type
+    WIN-CON-LIGHT,           !- Construction Name
+    Zn003:Wall002,           !- Building Surface Name
+    ,                        !- Outside Boundary Condition Object
+    0.5000000,               !- View Factor to Ground
+    ,                        !- Frame and Divider Name
+    1,                       !- Multiplier
+    4,                       !- Number of Vertices
+    6.0,                     !- Vertex 1 X-coordinate {m}
+    12.19200,                !- Vertex 1 Y-coordinate {m}
+    2.3,                     !- Vertex 1 Z-coordinate {m}
+    6.0,                     !- Vertex 2 X-coordinate {m}
+    12.19200,                !- Vertex 2 Y-coordinate {m}
+    1.3,                     !- Vertex 2 Z-coordinate {m}
+    3,                       !- Vertex 3 X-coordinate {m}
+    12.19200,                !- Vertex 3 Y-coordinate {m}
+    1.3,                     !- Vertex 3 Z-coordinate {m}
+    3,                       !- Vertex 4 X-coordinate {m}
+    12.19200,                !- Vertex 4 Y-coordinate {m}
+    2.3;                     !- Vertex 4 Z-coordinate {m}
+
+!-   ===========  ALL OBJECTS IN CLASS: WINDOWSHADINGCONTROL ===========
+
+WindowShadingControl,
+    ShadeSouthWindowAtNight,      !- Name
+    SOUTH ZONE,              !- Zone Name
+    1,                       !- Shading Control Sequence Number
+    InteriorShade,           !- Shading Type
+    Internal Shade,          !- Construction with Shading Name
+    OnNightIfLowInsideTempAndOffDay,  !- Shading Control Type
+    WindowShade,             !- Schedule Name
+    20,                      !- Setpoint {W/m2, W or deg C}
+    Yes,                     !- Shading Control Is Scheduled
+    No,                      !- Glare Control Is Active
+    ,          !- Shading Device Material Name
+    FixedSlatAngle,          !- Type of Slat Angle Control for Blinds
+    ,                        !- Slat Angle Schedule Name
+    ,                        !- Setpoint 2 {W/m2, deg C or cd/m2}
+    ,                        !- Daylighting Control Object Name
+    Sequential,              !- Multiple Surface Control Type
+    Zn003:Wall002:wIN001;    !- Fenestration Surface 1 Name
+
+!-   ===========  ALL OBJECTS IN CLASS: SHADING:SITE ===========
+
+Shading:Site,
+    Collector Surface,       !- Name
+    180,                       !- Azimuth Angle {deg}
+    50,                      !- Tilt Angle {deg}
+    0,                      !- Starting X Coordinate {m}
+    0,                      !- Starting Y Coordinate {m}
+    5.048,                    !- Starting Z Coordinate {m}
+    2,                       !- Length {m}
+    2;                       !- Height {m}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PEOPLE ===========
+
+People,
+    Chef,                    !- Name
+    SOUTH ZONE,              !- Zone or ZoneList or Space or SpaceList Name
+    Kitchen/Dining Occupancy,  !- Number of People Schedule Name
+    People,                  !- Number of People Calculation Method
+    1,                       !- Number of People
+    ,                        !- People per Floor Area {person/m2}
+    ,                        !- Floor Area per Person {m2/person}
+    0.5,                     !- Fraction Radiant
+    autocalculate,           !- Sensible Heat Fraction
+    Activity,                !- Activity Level Schedule Name
+    0.00000000000100382,     !- Carbon Dioxide Generation Rate {m3/s-W}
+    No,                      !- Enable ASHRAE 55 Comfort Warnings
+    EnclosureAveraged;       !- Mean Radiant Temperature Calculation Type
+
+Schedule:Compact,
+    Bedroom Occupancy,  !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    1,                       !- Field 4
+    Until: 22:00,            !- Field 5
+    0,                       !- Field 6
+    Until: 24:00,            !- Field 7
+    1;                       !- Field 8
+
+People,
+    NightSleepingPerson,                    !- Name
+    EAST ZONE,              !- Zone or ZoneList or Space or SpaceList Name
+    Bedroom Occupancy,  !- Number of People Schedule Name
+    People,                  !- Number of People Calculation Method
+    1,                       !- Number of People
+    ,                        !- People per Floor Area {person/m2}
+    ,                        !- Floor Area per Person {m2/person}
+    0.5,                     !- Fraction Radiant
+    autocalculate,           !- Sensible Heat Fraction
+    Activity,                !- Activity Level Schedule Name
+    0.00000000000100382,     !- Carbon Dioxide Generation Rate {m3/s-W}
+    No,                      !- Enable ASHRAE 55 Comfort Warnings
+    EnclosureAveraged;       !- Mean Radiant Temperature Calculation Type
+
+Schedule:Compact,
+    Living Area Occupancy,  !- Name
+    Any Number,              !- Schedule Type Limits Name
+    Through: 12/31,          !- Field 1
+    For: AllDays,            !- Field 2
+    Until: 07:00,            !- Field 3
+    0,                       !- Field 4
+    Until: 22:00,            !- Field 5
+    1,                       !- Field 6
+    Until: 24:00,            !- Field 7
+    0;                       !- Field 8
+
+People,
+    DayLivingPerson,                    !- Name
+    WEST ZONE,              !- Zone or ZoneList or Space or SpaceList Name
+    Living Area Occupancy,  !- Number of People Schedule Name
+    People,                  !- Number of People Calculation Method
+    1,                       !- Number of People
+    ,                        !- People per Floor Area {person/m2}
+    ,                        !- Floor Area per Person {m2/person}
+    0.5,                     !- Fraction Radiant
+    autocalculate,           !- Sensible Heat Fraction
+    Activity,                !- Activity Level Schedule Name
+    0.00000000000100382,     !- Carbon Dioxide Generation Rate {m3/s-W}
+    No,                      !- Enable ASHRAE 55 Comfort Warnings
+    EnclosureAveraged;       !- Mean Radiant Temperature Calculation Type
+
+!-   ===========  ALL OBJECTS IN CLASS: GASEQUIPMENT ===========
+
+GasEquipment,
+    Cooking Heats,           !- Name
+    SOUTH ZONE,              !- Zone or ZoneList or Space or SpaceList Name
+    Cooking Times,           !- Schedule Name
+    EquipmentLevel,          !- Design Level Calculation Method
+    500,                     !- Design Level {W}
+    ,                        !- Power per Floor Area {W/m2}
+    ,                        !- Power per Person {W/person}
+    0,                       !- Fraction Latent
+    1,                       !- Fraction Radiant
+    0,                       !- Fraction Lost
+    ,                        !- Carbon Dioxide Generation Rate {m3/s-W}
+    General;                 !- End-Use Subcategory
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONEVENTILATION:DESIGNFLOWRATE ===========
+
+!ZoneVentilation:DesignFlowRate,
+!    Ventilation,             !- Name
+ !   SOUTH ZONE,              !- Zone or ZoneList or Space or SpaceList Name
+  !  Cooking Times,           !- Schedule Name
+   ! flow/zone,               !- Design Flow Rate Calculation Method
+    !0.3,                     !- Design Flow Rate {m3/s}
+!    ,                        !- Flow Rate per Floor Area {m3/s-m2}
+ !   ,                        !- Flow Rate per Person {m3/s-person}
+  !  ,                        !- Air Changes per Hour {1/hr}
+   ! NATURAL,                 !- Ventilation Type
+    !0.0,                     !- Fan Pressure Rise {Pa}
+!    1.0,                     !- Fan Total Efficiency
+ !   0.6060000,               !- Constant Term Coefficient
+  !  0.03636,                 !- Temperature Term Coefficient
+   ! 0.1177,                  !- Velocity Term Coefficient
+    !0,                       !- Velocity Squared Term Coefficient
+!    18.0,                    !- Minimum Indoor Temperature {C}
+ !   ,                        !- Minimum Indoor Temperature Schedule Name
+  !  ,                        !- Maximum Indoor Temperature {C}
+   ! ,                        !- Maximum Indoor Temperature Schedule Name
+    !1.0;                     !- Delta Temperature {deltaC}
+
+!-   ===========  ALL OBJECTS IN CLASS: SIZING:ZONE ===========
+
+Sizing:Zone,
+    EAST ZONE,               !- Zone or ZoneList Name
+    ,                        !- Zone Cooling Design Supply Air Temperature Input Method
+    ,                        !- Zone Cooling Design Supply Air Temperature {C}
+    ,                        !- Zone Cooling Design Supply Air Temperature Difference {deltaC}
+    SupplyAirTemperature,    !- Zone Heating Design Supply Air Temperature Input Method
+    30,                      !- Zone Heating Design Supply Air Temperature {C}
+    ,                        !- Zone Heating Design Supply Air Temperature Difference {deltaC}
+    0.00001,                 !- Zone Cooling Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    0.00001,                 !- Zone Heating Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Design Specification Outdoor Air Object Name
+    ,                        !- Zone Heating Sizing Factor
+    ,                        !- Zone Cooling Sizing Factor
+    ,                        !- Cooling Design Air Flow Method
+    ,                        !- Cooling Design Air Flow Rate {m3/s}
+    ,                        !- Cooling Minimum Air Flow per Zone Floor Area {m3/s-m2}
+    ,                        !- Cooling Minimum Air Flow {m3/s}
+    ,                        !- Cooling Minimum Air Flow Fraction
+    DesignDay,               !- Heating Design Air Flow Method
+    ,                        !- Heating Design Air Flow Rate {m3/s}
+    0.002032,                !- Heating Maximum Air Flow per Zone Floor Area {m3/s-m2}
+    0.1415762,               !- Heating Maximum Air Flow {m3/s}
+    0.3,                     !- Heating Maximum Air Flow Fraction
+    ,                        !- Design Specification Zone Air Distribution Object Name
+    No,                      !- Account for Dedicated Outdoor Air System
+    NeutralSupplyAir,        !- Dedicated Outdoor Air System Control Strategy
+    autosize,                !- Dedicated Outdoor Air Low Setpoint Temperature for Design {C}
+    autosize,                !- Dedicated Outdoor Air High Setpoint Temperature for Design {C}
+    ,                        !- Zone Load Sizing Method
+    ,                        !- Zone Latent Cooling Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Dehumidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Zone Cooling Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+    ,                        !- Zone Latent Heating Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Humidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ;                        !- Zone Humidification Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+
+Sizing:Zone,
+    WEST ZONE,               !- Zone or ZoneList Name
+    ,                        !- Zone Cooling Design Supply Air Temperature Input Method
+    ,                        !- Zone Cooling Design Supply Air Temperature {C}
+    ,                        !- Zone Cooling Design Supply Air Temperature Difference {deltaC}
+    SupplyAirTemperature,    !- Zone Heating Design Supply Air Temperature Input Method
+    30,                      !- Zone Heating Design Supply Air Temperature {C}
+    ,                        !- Zone Heating Design Supply Air Temperature Difference {deltaC}
+    0.00001,                 !- Zone Cooling Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    0.00001,                 !- Zone Heating Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Design Specification Outdoor Air Object Name
+    ,                        !- Zone Heating Sizing Factor
+    ,                        !- Zone Cooling Sizing Factor
+    ,                        !- Cooling Design Air Flow Method
+    ,                        !- Cooling Design Air Flow Rate {m3/s}
+    ,                        !- Cooling Minimum Air Flow per Zone Floor Area {m3/s-m2}
+    ,                        !- Cooling Minimum Air Flow {m3/s}
+    ,                        !- Cooling Minimum Air Flow Fraction
+    DesignDay,               !- Heating Design Air Flow Method
+    ,                        !- Heating Design Air Flow Rate {m3/s}
+    0.002032,                !- Heating Maximum Air Flow per Zone Floor Area {m3/s-m2}
+    0.1415762,               !- Heating Maximum Air Flow {m3/s}
+    0.3,                     !- Heating Maximum Air Flow Fraction
+    ,                        !- Design Specification Zone Air Distribution Object Name
+    No,                      !- Account for Dedicated Outdoor Air System
+    NeutralSupplyAir,        !- Dedicated Outdoor Air System Control Strategy
+    autosize,                !- Dedicated Outdoor Air Low Setpoint Temperature for Design {C}
+    autosize,                !- Dedicated Outdoor Air High Setpoint Temperature for Design {C}
+    ,                        !- Zone Load Sizing Method
+    ,                        !- Zone Latent Cooling Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Dehumidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Zone Cooling Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+    ,                        !- Zone Latent Heating Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Humidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ;                        !- Zone Humidification Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+
+Sizing:Zone,
+    SOUTH ZONE,              !- Zone or ZoneList Name
+    ,                        !- Zone Cooling Design Supply Air Temperature Input Method
+    ,                        !- Zone Cooling Design Supply Air Temperature {C}
+    ,                        !- Zone Cooling Design Supply Air Temperature Difference {deltaC}
+    SupplyAirTemperature,    !- Zone Heating Design Supply Air Temperature Input Method
+    30,                      !- Zone Heating Design Supply Air Temperature {C}
+    ,                        !- Zone Heating Design Supply Air Temperature Difference {deltaC}
+    0.00001,                 !- Zone Cooling Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    0.00001,                 !- Zone Heating Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Design Specification Outdoor Air Object Name
+    ,                        !- Zone Heating Sizing Factor
+    ,                        !- Zone Cooling Sizing Factor
+    ,                        !- Cooling Design Air Flow Method
+    ,                        !- Cooling Design Air Flow Rate {m3/s}
+    ,                        !- Cooling Minimum Air Flow per Zone Floor Area {m3/s-m2}
+    ,                        !- Cooling Minimum Air Flow {m3/s}
+    ,                        !- Cooling Minimum Air Flow Fraction
+    DesignDay,               !- Heating Design Air Flow Method
+    ,                        !- Heating Design Air Flow Rate {m3/s}
+    0.002032,                !- Heating Maximum Air Flow per Zone Floor Area {m3/s-m2}
+    0.1415762,               !- Heating Maximum Air Flow {m3/s}
+    0.3,                     !- Heating Maximum Air Flow Fraction
+    ,                        !- Design Specification Zone Air Distribution Object Name
+    No,                      !- Account for Dedicated Outdoor Air System
+    NeutralSupplyAir,        !- Dedicated Outdoor Air System Control Strategy
+    autosize,                !- Dedicated Outdoor Air Low Setpoint Temperature for Design {C}
+    autosize,                !- Dedicated Outdoor Air High Setpoint Temperature for Design {C}
+    ,                        !- Zone Load Sizing Method
+    ,                        !- Zone Latent Cooling Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Dehumidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ,                        !- Zone Cooling Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+    ,                        !- Zone Latent Heating Design Supply Air Humidity Ratio Input Method
+    ,                        !- Zone Humidification Design Supply Air Humidity Ratio {kgWater/kgDryAir}
+    ;                        !- Zone Humidification Design Supply Air Humidity Ratio Difference {kgWater/kgDryAir}
+
+!-   ===========  ALL OBJECTS IN CLASS: SIZING:PLANT ===========
+
+Sizing:Plant,
+    CondW Loop,              !- Plant or Condenser Loop Name
+    Heating,                 !- Loop Type
+    17,                      !- Design Loop Exit Temperature {C}
+    2,                       !- Loop Design Temperature Difference {deltaC}
+    NonCoincident,           !- Sizing Option
+    1;                       !- Zone Timesteps in Averaging Window
+
+Sizing:Plant,
+    RadW Loop,               !- Plant or Condenser Loop Name
+    Heating,                 !- Loop Type
+    23,                      !- Design Loop Exit Temperature {C}
+    2,                       !- Loop Design Temperature Difference {deltaC}
+    NonCoincident,           !- Sizing Option
+    1;                       !- Zone Timesteps in Averaging Window
+
+Sizing:Plant,
+    HW Plant Loop,           !- Plant or Condenser Loop Name
+    Heating,                 !- Loop Type
+    60,                      !- Design Loop Exit Temperature {C}
+    10,                      !- Loop Design Temperature Difference {deltaC}
+    NonCoincident,           !- Sizing Option
+    1;                       !- Zone Timesteps in Averaging Window
+
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONECONTROL:THERMOSTAT ===========
+
+ZoneControl:Thermostat,
+  Z1 Thermostat,
+  EAST ZONE,
+  Control Type Schedule,
+  0.1,
+  ThermostatSetpoint:SingleHeating,
+  Z1 Temperature Setpoint;
+
+ZoneControl:Thermostat,
+  Z2 Thermostat,
+  WEST ZONE,
+  Control Type Schedule,
+  0.1,
+  ThermostatSetpoint:SingleHeating,
+  Z2 Temperature Setpoint;
+
+ZoneControl:Thermostat,
+  Z3 Thermostat,
+  SOUTH ZONE,
+  Control Type Schedule,
+  0.1,
+  ThermostatSetpoint:SingleHeating,
+  Z3 Temperature Setpoint;
+
+!-   ===========  ALL OBJECTS IN CLASS: THERMOSTATSETPOINT:SINGLEHEATING ===========
+
+ThermostatSetpoint:SingleHeating,
+    Z1 Temperature Setpoint, !- Name
+    Bedroom Setpoint;    !- Setpoint Temperature Schedule Name
+
+ThermostatSetpoint:SingleHeating,
+    Z2 Temperature Setpoint, !- Name
+    Living Area Setpoint;  !- Setpoint Temperature Schedule Name
+
+ThermostatSetpoint:SingleHeating,
+    Z3 Temperature Setpoint, !- Name
+    Kitchen/Dining Setpoint; !- Setpoint Temperature Schedule Name
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONEHVAC:LOWTEMPERATURERADIANT:VARIABLEFLOW ===========
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow,
+    Zone1 Radiator,          !- Name
+    Z1 Rad Design,           !- Design Object
+    Heating4Winter,          !- Availability Schedule Name
+    EAST ZONE,               !- Zone Name
+    Zn001:Flr001,            !- Surface Name or Radiant Surface Group Name
+    360,                     !- Hydronic Tubing Length {m}
+    autosize,                !- Heating Design Capacity {W}
+    0.00019,                 !- Maximum Hot Water Flow {m3/s}
+    RadW Rad1 Inlet Node,    !- Heating Water Inlet Node Name
+    RadW Rad1 Outlet Node,   !- Heating Water Outlet Node Name
+    ,                        !- Cooling Design Capacity {W}
+    ,                        !- Maximum Cold Water Flow {m3/s}
+    ,                        !- Cooling Water Inlet Node Name
+    ,                        !- Cooling Water Outlet Node Name
+    CalculateFromCircuitLength,  !- Number of Circuits
+    180;                     !- Circuit Length {m}
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow,
+    Zone2 Radiator,          !- Name
+    Z2 Rad Design,           !- Design Object
+    Heating4Winter,          !- Availability Schedule Name
+    WEST ZONE,               !- Zone Name
+    Zn002:Flr001,            !- Surface Name or Radiant Surface Group Name
+    360,                     !- Hydronic Tubing Length {m}
+    autosize,                !- Heating Design Capacity {W}
+    0.0001,                  !- Maximum Hot Water Flow {m3/s}
+    RadW Rad2 Inlet Node,    !- Heating Water Inlet Node Name
+    RadW Rad2 Outlet Node,   !- Heating Water Outlet Node Name
+    ,                        !- Cooling Design Capacity {W}
+    ,                        !- Maximum Cold Water Flow {m3/s}
+    ,                        !- Cooling Water Inlet Node Name
+    ,                        !- Cooling Water Outlet Node Name
+    CalculateFromCircuitLength,  !- Number of Circuits
+    180;                     !- Circuit Length {m}
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow,
+    Zone3 Radiator,          !- Name
+    Z3 Rad Design,           !- Design Object
+    Heating4Winter,          !- Availability Schedule Name
+    SOUTH ZONE,              !- Zone Name
+    Zn003:Flr001,            !- Surface Name or Radiant Surface Group Name
+    540,                     !- Hydronic Tubing Length {m}
+    autosize,                !- Heating Design Capacity {W}
+    0.0002,                  !- Maximum Hot Water Flow {m3/s}
+    RadW Rad3 Inlet Node,    !- Heating Water Inlet Node Name
+    RadW Rad3 Outlet Node,   !- Heating Water Outlet Node Name
+    ,                        !- Cooling Design Capacity {W}
+    ,                        !- Maximum Cold Water Flow {m3/s}
+    ,                        !- Cooling Water Inlet Node Name
+    ,                        !- Cooling Water Outlet Node Name
+    CalculateFromCircuitLength,  !- Number of Circuits
+    180;                     !- Circuit Length {m}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONEHVAC:LOWTEMPERATURERADIANT:VARIABLEFLOW:DESIGN ===========
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow:Design,
+    Z1 Rad Design,           !- Name
+    ConvectionOnly,          !- Fluid to Radiant Surface Heat Transfer Model
+    0.013,                   !- Hydronic Tubing Inside Diameter {m}
+    0.016,                   !- Hydronic Tubing Outside Diameter {m}
+    0.35,                    !- Hydronic Tubing Conductivity {W/m-K}
+    SurfaceFaceTemperature,  !- Temperature Control Type
+    HalfFlowPower,           !- Setpoint Control Type
+    HeatingDesignCapacity,   !- Heating Design Capacity Method
+    ,                        !- Heating Design Capacity Per Floor Area {W/m2}
+    1,                       !- Fraction of Autosized Heating Design Capacity
+    0.5,                     !- Heating Control Throttling Range {deltaC}
+    RadW Out Setpoint,       !- Heating Control Temperature Schedule Name
+    ,                        !- Cooling Design Capacity Method
+    ,                        !- Cooling Design Capacity Per Floor Area {W/m2}
+    ,                        !- Fraction of Autosized Cooling Design Capacity
+    ,                        !- Cooling Control Throttling Range {deltaC}
+    ,                        !- Cooling Control Temperature Schedule Name
+    SimpleOff,               !- Condensation Control Type
+    1;                       !- Condensation Control Dewpoint Offset {C}
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow:Design,
+    Z2 Rad Design,           !- Name
+    ConvectionOnly,          !- Fluid to Radiant Surface Heat Transfer Model
+    0.013,                   !- Hydronic Tubing Inside Diameter {m}
+    0.016,                   !- Hydronic Tubing Outside Diameter {m}
+    0.35,                    !- Hydronic Tubing Conductivity {W/m-K}
+    SurfaceFaceTemperature,  !- Temperature Control Type
+    HalfFlowPower,           !- Setpoint Control Type
+    HeatingDesignCapacity,   !- Heating Design Capacity Method
+    ,                        !- Heating Design Capacity Per Floor Area {W/m2}
+    1,                       !- Fraction of Autosized Heating Design Capacity
+    0.5,                     !- Heating Control Throttling Range {deltaC}
+    RadW Out Setpoint,       !- Heating Control Temperature Schedule Name
+    ,                        !- Cooling Design Capacity Method
+    ,                        !- Cooling Design Capacity Per Floor Area {W/m2}
+    ,                        !- Fraction of Autosized Cooling Design Capacity
+    ,                        !- Cooling Control Throttling Range {deltaC}
+    ,                        !- Cooling Control Temperature Schedule Name
+    SimpleOff,               !- Condensation Control Type
+    1;                       !- Condensation Control Dewpoint Offset {C}
+
+ZoneHVAC:LowTemperatureRadiant:VariableFlow:Design,
+    Z3 Rad Design,           !- Name
+    ConvectionOnly,          !- Fluid to Radiant Surface Heat Transfer Model
+    0.013,                   !- Hydronic Tubing Inside Diameter {m}
+    0.016,                   !- Hydronic Tubing Outside Diameter {m}
+    0.35,                    !- Hydronic Tubing Conductivity {W/m-K}
+    SurfaceFaceTemperature,  !- Temperature Control Type
+    HalfFlowPower,           !- Setpoint Control Type
+    HeatingDesignCapacity,   !- Heating Design Capacity Method
+    ,                        !- Heating Design Capacity Per Floor Area {W/m2}
+    1,                       !- Fraction of Autosized Heating Design Capacity
+    0.5,                     !- Heating Control Throttling Range {deltaC}
+    Rad3W Out Setpoint,      !- Heating Control Temperature Schedule Name
+    ,                        !- Cooling Design Capacity Method
+    ,                        !- Cooling Design Capacity Per Floor Area {W/m2}
+    ,                        !- Fraction of Autosized Cooling Design Capacity
+    ,                        !- Cooling Control Throttling Range {deltaC}
+    ,                        !- Cooling Control Temperature Schedule Name
+    SimpleOff,               !- Condensation Control Type
+    1;                       !- Condensation Control Dewpoint Offset {C}
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONEHVAC:EQUIPMENTLIST ===========
+
+ZoneHVAC:EquipmentList,
+    EAST ZONE Equipment List,!- Name
+    ,                        !- Load Distribution Scheme
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Zone Equipment 1 Object Type
+    Zone1 Radiator,          !- Zone Equipment 1 Name
+    1,                       !- Zone Equipment 1 Cooling Sequence
+    1,                       !- Zone Equipment 1 Heating or No-Load Sequence
+    ,                        !- Zone Equipment 1 Sequential Cooling Fraction Schedule Name
+    ;                        !- Zone Equipment 1 Sequential Heating Fraction Schedule Name
+
+ZoneHVAC:EquipmentList,
+    WEST Zone Equipment List,!- Name
+    ,                        !- Load Distribution Scheme
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Zone Equipment 1 Object Type
+    Zone2 Radiator,          !- Zone Equipment 1 Name
+    1,                       !- Zone Equipment 1 Cooling Sequence
+    1,                       !- Zone Equipment 1 Heating or No-Load Sequence
+    ,                        !- Zone Equipment 1 Sequential Cooling Fraction Schedule Name
+    ;                        !- Zone Equipment 1 Sequential Heating Fraction Schedule Name
+
+ZoneHVAC:EquipmentList,
+    SOUTH Zone Equipment List,  !- Name
+    ,                        !- Load Distribution Scheme
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Zone Equipment 1 Object Type
+    Zone3 Radiator,          !- Zone Equipment 1 Name
+    1,                       !- Zone Equipment 1 Cooling Sequence
+    1,                       !- Zone Equipment 1 Heating or No-Load Sequence
+    ,                        !- Zone Equipment 1 Sequential Cooling Fraction Schedule Name
+    ;                        !- Zone Equipment 1 Sequential Heating Fraction Schedule Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: ZONEHVAC:EQUIPMENTCONNECTIONS ===========
+
+ZoneHVAC:EquipmentConnections,
+    EAST ZONE,               !- Zone Name
+    EAST ZONE Equipment List,!- Zone Conditioning Equipment List Name
+    ,                        !- Zone Air Inlet Node or NodeList Name
+    ,                        !- Zone Air Exhaust Node or NodeList Name
+    EAST ZONE Air Node;      !- Zone Air Node Name
+
+ZoneHVAC:EquipmentConnections,
+    WEST ZONE,               !- Zone Name
+    WEST Zone Equipment List,!- Zone Conditioning Equipment List Name
+    ,                        !- Zone Air Inlet Node or NodeList Name
+    ,                        !- Zone Air Exhaust Node or NodeList Name
+    WEST Zone Air Node;      !- Zone Air Node Name
+
+ZoneHVAC:EquipmentConnections,
+    SOUTH ZONE,              !- Zone Name
+    SOUTH Zone Equipment List,  !- Zone Conditioning Equipment List Name
+    ,                        !- Zone Air Inlet Node or NodeList Name
+    ,                        !- Zone Air Exhaust Node or NodeList Name
+    SOUTH Zone Air Node;     !- Zone Air Node Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: BRANCH ===========
+
+Branch,
+    CONDW SUPPLY INLET BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pump:ConstantSpeed,      !- Component 1 Object Type
+    CONDW PUMP,              !- Component 1 Name
+    CONDW SUPPLY INLET NODE, !- Component 1 Inlet Node Name
+    CONDW PUMP OUTLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW SUPPLY COLLECTOR BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    SolarCollector:FlatPlate:Water,  !- Component 1 Object Type
+    CONDW SOLAR COLLECTOR,   !- Component 1 Name
+    CONDW COLLECTOR INLET NODE,  !- Component 1 Inlet Node Name
+    CONDW COLLECTOR OUTLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW SUPPLY BYPASS BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    CONDW SUPPLY BYPASS PIPE,!- Component 1 Name
+    CONDW SUPPLY BYPASS INLET NODE,  !- Component 1 Inlet Node Name
+    CONDW SUPPLY BYPASS OUTLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW SUPPLY VGHE-OUTLET BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    GroundHeatExchanger:System,  !- Component 1 Object Type
+    VGHE,                    !- Component 1 Name
+    CONDW VGHE INLET NODE,   !- Component 1 Inlet Node Name
+    CONDW SUPPLY OUTLET NODE;!- Component 1 Outlet Node Name
+
+Branch,
+    CONDW DEMAND INLET BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    CONDW DEMAND INLET PIPE, !- Component 1 Name
+    CONDW DEMAND INLET NODE, !- Component 1 Inlet Node Name
+    CONDW DEMAND SPLITTER INLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW DEMAND GSHP BRANCH,!- Name
+    ,                        !- Pressure Drop Curve Name
+    HeatPump:WaterToWater:EquationFit:Heating,  !- Component 1 Object Type
+    CONDW GSHP,              !- Component 1 Name
+    CONDW GSHP INLET NODE,   !- Component 1 Inlet Node Name
+    CONDW GSHP OUTLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW DEMAND BYPASS BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    CONDW DEMAND BYPASS PIPE,!- Component 1 Name
+    CONDW DEMAND BYPASS INLET NODE,  !- Component 1 Inlet Node Name
+    CONDW DEMAND BYPASS OUTLET NODE;  !- Component 1 Outlet Node Name
+
+Branch,
+    CONDW DEMAND OUTLET BRANCH,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    CONDW DEMAND OUTLET PIPE,!- Component 1 Name
+    CONDW DEMAND MIXER OUTLET NODE,  !- Component 1 Inlet Node Name
+    CONDW DEMAND OUTLET NODE;!- Component 1 Outlet Node Name
+
+Branch,
+    RadW Supply Inlet Branch,!- Name
+    ,                        !- Pressure Drop Curve Name
+    Pump:VariableSpeed,      !- Component 1 Object Type
+    RadWPump,                !- Component 1 Name
+    RadW Supply Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Pump Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    RadW Tank(Use) Branch,   !- Name
+    ,                        !- Pressure Drop Curve Name
+    WaterHeater:Mixed,       !- Component 1 Object Type
+    Buffer Tank,             !- Component 1 Name
+    RadW Tank(Use) Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Tank(Use) Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    RadW Supply Outlet Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    RadW Supply Outlet Pipe, !- Component 1 Name
+    RadW Supply Exit Side Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Supply Outlet Node; !- Component 1 Outlet Node Name
+
+Branch,
+    RadW Demand Inlet Branch,!- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    RadW Demand Inlet Pipe,  !- Component 1 Name
+    RadW Demand Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Demand Entrance Pipe Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    Zone1 Radiator Branch,   !- Name
+    ,                        !- Pressure Drop Curve Name
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Component 1 Object Type
+    Zone1 Radiator,          !- Component 1 Name
+    RadW Rad1 Inlet Node,    !- Component 1 Inlet Node Name
+    RadW Rad1 Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    Zone2 Radiator Branch,   !- Name
+    ,                        !- Pressure Drop Curve Name
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Component 1 Object Type
+    Zone2 Radiator,          !- Component 1 Name
+    RadW Rad2 Inlet Node,    !- Component 1 Inlet Node Name
+    RadW Rad2 Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    Zone3 Radiator Branch,   !- Name
+    ,                        !- Pressure Drop Curve Name
+    ZoneHVAC:LowTemperatureRadiant:VariableFlow,  !- Component 1 Object Type
+    Zone3 Radiator,          !- Component 1 Name
+    RadW Rad3 Inlet Node,    !- Component 1 Inlet Node Name
+    RadW Rad3 Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    RadW Demand Outlet Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    RadW Demand Outlet Pipe, !- Component 1 Name
+    RadW Demand Exit Pipe Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Demand Outlet Node; !- Component 1 Outlet Node Name
+
+Branch,
+    HW Supply Inlet Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pump:ConstantSpeed,      !- Component 1 Object Type
+    HW Circ Pump,            !- Component 1 Name
+    HW Supply Inlet Node,    !- Component 1 Inlet Node Name
+    HW Pump Outlet Node;     !- Component 1 Outlet Node Name
+
+Branch,
+    HW Supply GSHP(Loadside) Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    HeatPump:WaterToWater:EquationFit:Heating,  !- Component 1 Object Type
+    CONDW GSHP,              !- Component 1 Name
+    GShp Loadside Inlet Node,!- Component 1 Inlet Node Name
+    GShp Loadside Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    HW Supply Outlet Branch, !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    HW Supply Outlet Pipe,   !- Component 1 Name
+    HW Supply Side Exit Pipe Inlet Node,  !- Component 1 Inlet Node Name
+    HW Supply Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    HW Demand Inlet Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    HW Demand Inlet Pipe,    !- Component 1 Name
+    HW Demand Inlet Node,    !- Component 1 Inlet Node Name
+    HW Demand Entrance Pipe Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    HW Demand Outlet Branch, !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    HW Demand Outlet Pipe,   !- Component 1 Name
+    HW Demand Exit Pipe Inlet Node,  !- Component 1 Inlet Node Name
+    HW Demand Outlet Node;   !- Component 1 Outlet Node Name
+
+Branch,
+    HW Demand Tank(Source) Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    WaterHeater:Mixed,       !- Component 1 Object Type
+    Buffer Tank,             !- Component 1 Name
+    HW Tank(Source) Inlet Node,  !- Component 1 Inlet Node Name
+    HW Tank(Source) Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    RadW Demand Bypass Branch,  !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    RadW Demand Bypass Pipe, !- Component 1 Name
+    RadW Demand Bypass Inlet Node,  !- Component 1 Inlet Node Name
+    RadW Demand Bypass Outlet Node;  !- Component 1 Outlet Node Name
+
+Branch,
+    HW Demand Bypass Branch, !- Name
+    ,                        !- Pressure Drop Curve Name
+    Pipe:Adiabatic,          !- Component 1 Object Type
+    HW Demand Bypass Pipe,   !- Component 1 Name
+    HW Demand Bypass Inlet Node,  !- Component 1 Inlet Node Name
+    HW Demand Bypass Outlet Node;  !- Component 1 Outlet Node Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: BRANCHLIST ===========
+
+BranchList,
+    CONDW SUPPLY BRANCHES,   !- Name
+    CONDW SUPPLY INLET BRANCH,  !- Branch 1 Name
+    CONDW SUPPLY COLLECTOR BRANCH,  !- Branch 2 Name
+    CONDW SUPPLY BYPASS BRANCH,  !- Branch 3 Name
+    CONDW SUPPLY VGHE-OUTLET BRANCH;  !- Branch 4 Name
+
+BranchList,
+    CONDW DEMAND BRANCHES,   !- Name
+    CONDW DEMAND INLET BRANCH,  !- Branch 1 Name
+    CONDW DEMAND GSHP BRANCH,!- Branch 2 Name
+    CONDW DEMAND BYPASS BRANCH,  !- Branch 3 Name
+    CONDW DEMAND OUTLET BRANCH;  !- Branch 4 Name
+
+BranchList,
+    RadW Supply Side Branches,  !- Name
+    RadW Supply Inlet Branch,!- Branch 1 Name
+    RadW Tank(Use) Branch,   !- Branch 2 Name
+    RadW Supply Outlet Branch;  !- Branch 3 Name
+
+BranchList,
+    RadW Demand Side Branches,  !- Name
+    RadW Demand Inlet Branch,!- Branch 1 Name
+    Zone1 Radiator Branch,   !- Branch 2 Name
+    Zone2 Radiator Branch,   !- Branch 3 Name
+    Zone3 Radiator Branch,   !- Branch 4 Name
+    RadW Demand Bypass Branch,  !- Branch 5 Name
+    RadW Demand Outlet Branch;  !- Branch 6 Name
+
+BranchList,
+    HW Supply Side Branches, !- Name
+    HW Supply Inlet Branch,  !- Branch 1 Name
+    HW Supply GSHP(Loadside) Branch,  !- Branch 2 Name
+    HW Supply Outlet Branch; !- Branch 3 Name
+
+BranchList,
+    HW Demand Side Branches, !- Name
+    HW Demand Inlet Branch,  !- Branch 1 Name
+    HW Demand Tank(Source) Branch,  !- Branch 2 Name
+    HW Demand Bypass Branch, !- Branch 3 Name
+    HW Demand Outlet Branch; !- Branch 4 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: CONNECTOR:SPLITTER ===========
+
+Connector:Splitter,
+    CONDW SUPPLY SPLITTER,   !- Name
+    CONDW SUPPLY INLET BRANCH,  !- Inlet Branch Name
+    CONDW SUPPLY COLLECTOR BRANCH,  !- Outlet Branch 1 Name
+    CONDW SUPPLY BYPASS BRANCH;  !- Outlet Branch 2 Name
+
+Connector:Splitter,
+    CONDW DEMAND SPLITTER,   !- Name
+    CONDW DEMAND INLET BRANCH,  !- Inlet Branch Name
+    CONDW DEMAND GSHP BRANCH,!- Outlet Branch 1 Name
+    CONDW DEMAND BYPASS BRANCH;  !- Outlet Branch 2 Name
+
+Connector:Splitter,
+    RadW Demand Splitter,    !- Name
+    RadW Demand Inlet Branch,!- Inlet Branch Name
+    Zone1 Radiator Branch,   !- Outlet Branch 1 Name
+    Zone2 Radiator Branch,   !- Outlet Branch 2 Name
+    Zone3 Radiator Branch,   !- Outlet Branch 3 Name
+    RadW Demand Bypass Branch;  !- Outlet Branch 4 Name
+
+Connector:Splitter,
+    RadW Supply Splitter,    !- Name
+    RadW Supply Inlet Branch,!- Inlet Branch Name
+    RadW Tank(Use) Branch;   !- Outlet Branch 1 Name
+
+Connector:Splitter,
+    HW Supply Splitter,      !- Name
+    HW Supply Inlet Branch,  !- Inlet Branch Name
+    HW Supply GSHP(Loadside) Branch;  !- Outlet Branch 1 Name
+
+Connector:Splitter,
+    HW Demand Splitter,      !- Name
+    HW Demand Inlet Branch,  !- Inlet Branch Name
+    HW Demand Tank(Source) Branch,  !- Outlet Branch 1 Name
+    HW Demand Bypass Branch; !- Outlet Branch 2 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: CONNECTOR:MIXER ===========
+
+Connector:Mixer,
+    CONDW SUPPLY MIXER,      !- Name
+    CONDW SUPPLY VGHE-OUTLET BRANCH,  !- Outlet Branch Name
+    CONDW SUPPLY COLLECTOR BRANCH,  !- Inlet Branch 1 Name
+    CONDW SUPPLY BYPASS BRANCH;  !- Inlet Branch 2 Name
+
+Connector:Mixer,
+    CONDW DEMAND MIXER,      !- Name
+    CONDW DEMAND OUTLET BRANCH,  !- Outlet Branch Name
+    CONDW DEMAND GSHP BRANCH,!- Inlet Branch 1 Name
+    CONDW DEMAND BYPASS BRANCH;  !- Inlet Branch 2 Name
+
+Connector:Mixer,
+    RadW Supply Mixer,       !- Name
+    RadW Supply Outlet Branch,  !- Outlet Branch Name
+    RadW Tank(Use) Branch;   !- Inlet Branch 1 Name
+
+Connector:Mixer,
+    RadW Demand Mixer,       !- Name
+    RadW Demand Outlet Branch,  !- Outlet Branch Name
+    Zone1 Radiator Branch,   !- Inlet Branch 1 Name
+    Zone2 Radiator Branch,   !- Inlet Branch 2 Name
+    Zone3 Radiator Branch,   !- Inlet Branch 3 Name
+    RadW Demand Bypass Branch;  !- Inlet Branch 4 Name
+
+Connector:Mixer,
+    HW Supply Mixer,         !- Name
+    HW Supply Outlet Branch, !- Outlet Branch Name
+    HW Supply GSHP(Loadside) Branch;  !- Inlet Branch 1 Name
+
+Connector:Mixer,
+    HW Demand Mixer,         !- Name
+    HW Demand Outlet Branch, !- Outlet Branch Name
+    HW Demand Tank(Source) Branch,  !- Inlet Branch 1 Name
+    HW Demand Bypass Branch; !- Inlet Branch 2 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: CONNECTORLIST ===========
+
+ConnectorList,
+    CONDW SUPPLY CONNECTORS, !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    CONDW SUPPLY SPLITTER,   !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    CONDW SUPPLY MIXER;      !- Connector 2 Name
+
+ConnectorList,
+    CONDW DEMAND CONNECTORS, !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    CONDW DEMAND SPLITTER,   !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    CONDW DEMAND MIXER;      !- Connector 2 Name
+
+ConnectorList,
+    RadW Demand Side Connectors,  !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    RadW Demand Splitter,    !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    RadW Demand Mixer;       !- Connector 2 Name
+
+ConnectorList,
+    RadW Supply Side Connectors,  !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    RadW Supply Splitter,    !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    RadW Supply Mixer;       !- Connector 2 Name
+
+ConnectorList,
+    HW Supply Side Connectors,  !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    HW Supply Splitter,      !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    HW Supply Mixer;         !- Connector 2 Name
+
+ConnectorList,
+    HW Demand  Side Connectors,  !- Name
+    Connector:Splitter,      !- Connector 1 Object Type
+    HW Demand Splitter,      !- Connector 1 Name
+    Connector:Mixer,         !- Connector 2 Object Type
+    HW Demand Mixer;         !- Connector 2 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: NODELIST ===========
+
+NodeList,
+    HW Loop Setpoint Nodelist,  !- Name
+    HW Supply Outlet Node;   !- Node 1 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: OUTDOORAIR:NODE ===========
+
+OutdoorAir:Node,
+    WaterHeater Outdoor Air Node;  !- Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PIPE:ADIABATIC ===========
+
+Pipe:Adiabatic,
+    CONDW SUPPLY BYPASS PIPE,!- Name
+    CONDW SUPPLY BYPASS INLET NODE,  !- Inlet Node Name
+    CONDW SUPPLY BYPASS OUTLET NODE;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    CONDW DEMAND INLET PIPE, !- Name
+    CONDW DEMAND INLET NODE, !- Inlet Node Name
+    CONDW DEMAND SPLITTER INLET NODE;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    CONDW DEMAND BYPASS PIPE,!- Name
+    CONDW DEMAND BYPASS INLET NODE,  !- Inlet Node Name
+    CONDW DEMAND BYPASS OUTLET NODE;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    CONDW DEMAND OUTLET PIPE,!- Name
+    CONDW DEMAND MIXER OUTLET NODE,  !- Inlet Node Name
+    CONDW DEMAND OUTLET NODE;!- Outlet Node Name
+
+Pipe:Adiabatic,
+    RadW Demand Inlet Pipe,  !- Name
+    RadW Demand Inlet Node,  !- Inlet Node Name
+    RadW Demand Entrance Pipe Outlet Node;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    RadW Demand Outlet Pipe, !- Name
+    RadW Demand Exit Pipe Inlet Node,  !- Inlet Node Name
+    RadW Demand Outlet Node; !- Outlet Node Name
+
+Pipe:Adiabatic,
+    RadW Supply Outlet Pipe, !- Name
+    RadW Supply Exit Side Inlet Node,  !- Inlet Node Name
+    RadW Supply Outlet Node; !- Outlet Node Name
+
+Pipe:Adiabatic,
+    HW Supply Outlet Pipe,   !- Name
+    HW Supply Side Exit Pipe Inlet Node,  !- Inlet Node Name
+    HW Supply Outlet Node;   !- Outlet Node Name
+
+Pipe:Adiabatic,
+    HW Demand Inlet Pipe,    !- Name
+    HW Demand Inlet Node,    !- Inlet Node Name
+    HW Demand Entrance Pipe Outlet Node;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    HW Demand Outlet Pipe,   !- Name
+    HW Demand Exit Pipe Inlet Node,  !- Inlet Node Name
+    HW Demand Outlet Node;   !- Outlet Node Name
+
+Pipe:Adiabatic,
+    RadW Demand Bypass Pipe, !- Name
+    RadW Demand Bypass Inlet Node,  !- Inlet Node Name
+    RadW Demand Bypass Outlet Node;  !- Outlet Node Name
+
+Pipe:Adiabatic,
+    HW Demand Bypass Pipe,   !- Name
+    HW Demand Bypass Inlet Node,  !- Inlet Node Name
+    HW Demand Bypass Outlet Node;  !- Outlet Node Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PUMP:VARIABLESPEED ===========
+
+Pump:VariableSpeed,
+    RadWPump,                !- Name
+    RadW Supply Inlet Node,  !- Inlet Node Name
+    RadW Pump Outlet Node,   !- Outlet Node Name
+    autosize,                !- Design Maximum Flow Rate {m3/s}
+    100000,                  !- Design Pump Head {Pa}
+    autosize,                !- Design Power Consumption {W}
+    0.85,                    !- Motor Efficiency
+    0.0,                     !- Fraction of Motor Inefficiencies to Fluid Stream
+    1,                       !- Coefficient 1 of the Part Load Performance Curve
+    1,                       !- Coefficient 2 of the Part Load Performance Curve
+    0,                       !- Coefficient 3 of the Part Load Performance Curve
+    0,                       !- Coefficient 4 of the Part Load Performance Curve
+    0,                       !- Design Minimum Flow Rate {m3/s}
+    Intermittent;            !- Pump Control Type
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PUMP:CONSTANTSPEED ===========
+
+Pump:ConstantSpeed,
+    CONDW PUMP,              !- Name
+    CONDW SUPPLY INLET NODE, !- Inlet Node Name
+    CONDW PUMP OUTLET NODE,  !- Outlet Node Name
+    0.0003,                !- Design Flow Rate {m3/s}
+    50000,                   !- Design Pump Head {Pa}
+    autosize,                !- Design Power Consumption {W}
+    0.87,                    !- Motor Efficiency
+    0.0,                     !- Fraction of Motor Inefficiencies to Fluid Stream
+    CONTINUOUS;              !- Pump Control Type
+
+Pump:ConstantSpeed,
+    HW Circ Pump,            !- Name
+    HW Supply Inlet Node,    !- Inlet Node Name
+    HW Pump Outlet Node,     !- Outlet Node Name
+    autosize,                !- Design Flow Rate {m3/s}
+    50000,                   !- Design Pump Head {Pa}
+    autosize,                !- Design Power Consumption {W}
+    0.8,                     !- Motor Efficiency
+    0.0,                     !- Fraction of Motor Inefficiencies to Fluid Stream
+    CONTINUOUS;              !- Pump Control Type
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SOLARCOLLECTORPERFORMANCE:FLATPLATE ===========
+
+SolarCollectorPerformance:FlatPlate,
+    Apricus Solar Co Ltd AP-20,  !- Name
+    2.709,                   !- Gross Area {m2}
+    Water,                   !- Test Fluid
+    0.0000545,               !- Test Flow Rate {m3/s}
+    Inlet,                   !- Test Correlation Type
+    0.416,                   !- Coefficient 1 of Efficiency Equation {dimensionless}
+    -0.9646,                 !- Coefficient 2 of Efficiency Equation {W/m2-K}
+    -0.00225,                !- Coefficient 3 of Efficiency Equation {W/m2-K2}
+    1.1718,                  !- Coefficient 2 of Incident Angle Modifier
+    -0.847;                  !- Coefficient 3 of Incident Angle Modifier
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SOLARCOLLECTOR:FLATPLATE:WATER ===========
+
+SolarCollector:FlatPlate:Water,
+    CONDW SOLAR COLLECTOR,   !- Name
+    Apricus Solar Co Ltd AP-20,  !- SolarCollectorPerformance Name
+    Collector Surface,       !- Surface Name
+    CONDW COLLECTOR INLET NODE,  !- Inlet Node Name
+    CONDW COLLECTOR OUTLET NODE,  !- Outlet Node Name
+    0.002;                   !- Maximum Flow Rate {m3/s}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: HEATPUMP:WATERTOWATER:EQUATIONFIT:HEATING ===========
+
+HeatPump:WaterToWater:EquationFit:Heating,
+    CONDW GSHP,              !- Name
+    CONDW GSHP INLET NODE,   !- Source Side Inlet Node Name
+    CONDW GSHP OUTLET NODE,  !- Source Side Outlet Node Name
+    GShp Loadside Inlet Node,!- Load Side Inlet Node Name
+    GShp Loadside Outlet Node,  !- Load Side Outlet Node Name
+    0.000155366,                !- Reference Load Side Flow Rate {m3/s}
+    0.000737196,                !- Reference Source Side Flow Rate {m3/s}
+    7000,                    !- Reference Heating Capacity {W}
+    933.333,                !- Reference Heating Power Consumption {W}
+    HeatCapCurve,            !- Heating Capacity Curve Name
+    HeatPowCurve;            !- Heating Compressor Power Curve Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: GROUNDHEATEXCHANGER:SYSTEM ===========
+
+GroundHeatExchanger:System,
+    VGHE,                    !- Name
+    CONDW VGHE Inlet Node,   !- Inlet Node Name
+    CONDW SUPPLY Outlet Node,!- Outlet Node Name
+    0.0003,                  !- Design Flow Rate {m3/s}
+    Site:GroundTemperature:Undisturbed:GradientSegments,  !- Undisturbed Ground Temperature Model Type
+    Beijing Gradient Ground Temps,  !- Undisturbed Ground Temperature Model Name
+    2.403E+00,                !- Ground Thermal Conductivity {W/m-K}
+    2.347E+06,           !- Ground Thermal Heat Capacity {J/m3-K}
+    ,                        !- GHE:Vertical:ResponseFactors Object Name
+    UHFcalc,                 !- g-Function Calculation Method
+    ,                        !- GHE:Vertical:Sizing Object Type
+    ,                        !- GHE:Vertical:Sizing Object Name
+    3x101;                   !- GHE:Vertical:Array Object Name
+
+!-   ===========  ALL OBJECTS IN CLASS: GROUNDHEATEXCHANGER:VERTICAL:PROPERTIES ===========
+
+GroundHeatExchanger:Vertical:Properties,
+    VGHE Props,              !- Name
+    1,                       !- Depth of Top of Borehole {m}
+    100,                     !- Borehole Length {m}
+    0.127016,                !- Borehole Diameter {m}
+    1.98,                    !- Grout Thermal Conductivity {W/m-K}
+    3.90E+06,                !- Grout Thermal Heat Capacity {J/m3-K}
+    0.391312E+00,            !- Pipe Thermal Conductivity {W/m-K}
+    1.542E+06,               !- Pipe Thermal Heat Capacity {J/m3-K}
+    2.66667E-02,             !- Pipe Outer Diameter {m}
+    2.41285E-03,             !- Pipe Thickness {m}
+    5.1225E-02;              !- U-Tube Distance {m}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: GROUNDHEATEXCHANGER:VERTICAL:ARRAY ===========
+
+GroundHeatExchanger:Vertical:Array,
+    3x101,                   !- Name
+    VGHE Props,              !- GHE:Vertical:Properties Object Name
+    3,                       !- Number of Boreholes in X-Direction
+    1,                       !- Number of Boreholes in Y-Direction
+    6;                       !- Borehole Spacing {m}
+
+!-   ===========  ALL OBJECTS IN CLASS: WATERHEATER:MIXED ===========
+
+WaterHeater:Mixed,
+    Buffer Tank,             !- Name
+    0.3,                     !- Tank Volume {m3}
+    Tank Temp,               !- Setpoint Temperature Schedule Name
+    2,                       !- Deadband Temperature Difference {deltaC}
+    40,                      !- Maximum Temperature Limit {C}
+    Cycle,                   !- Heater Control Type
+    0,                       !- Heater Maximum Capacity {W}
+    0,                       !- Heater Minimum Capacity {W}
+    0,                       !- Heater Ignition Minimum Flow Rate {m3/s}
+    0,                       !- Heater Ignition Delay {s}
+    Electricity,             !- Heater Fuel Type
+    0.95,                    !- Heater Thermal Efficiency
+    ,                        !- Part Load Factor Curve Name
+    0,                       !- Off Cycle Parasitic Fuel Consumption Rate {W}
+    Electricity,             !- Off Cycle Parasitic Fuel Type
+    0,                       !- Off Cycle Parasitic Heat Fraction to Tank
+    0,                       !- On Cycle Parasitic Fuel Consumption Rate {W}
+    Electricity,             !- On Cycle Parasitic Fuel Type
+    ,                        !- On Cycle Parasitic Heat Fraction to Tank
+    Schedule,                !- Ambient Temperature Indicator
+    0.5m Ground Temperature, !- Ambient Temperature Schedule Name
+    ,                        !- Ambient Temperature Zone Name
+    ,                        !- Ambient Temperature Outdoor Air Node Name
+    1.2,                     !- Off Cycle Loss Coefficient to Ambient Temperature {W/K}
+    0,                       !- Off Cycle Loss Fraction to Zone
+    1.2,                     !- On Cycle Loss Coefficient to Ambient Temperature {W/K}
+    0,                       !- On Cycle Loss Fraction to Zone
+    ,                        !- Peak Use Flow Rate {m3/s}
+    ,                        !- Use Flow Rate Fraction Schedule Name
+    ,                        !- Cold Water Supply Temperature Schedule Name
+    RadW Tank(Use) Inlet Node,  !- Use Side Inlet Node Name
+    RadW Tank(Use) Outlet Node,  !- Use Side Outlet Node Name
+    1,                       !- Use Side Effectiveness
+    HW Tank(Source) Inlet Node,  !- Source Side Inlet Node Name
+    HW Tank(Source) Outlet Node,  !- Source Side Outlet Node Name
+    1,                       !- Source Side Effectiveness
+    Autosize,                !- Use Side Design Flow Rate {m3/s}
+    autosize;                !- Source Side Design Flow Rate {m3/s}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PLANTLOOP ===========
+
+PlantLoop,
+    RadW Loop,               !- Name
+    Water,                   !- Fluid Type
+    ,                        !- User Defined Fluid Type
+    RadW Plant Operation,    !- Plant Equipment Operation Scheme Name
+    RadW Demand Outlet Node, !- Loop Temperature Setpoint Node Name
+    50,                      !- Maximum Loop Temperature {C}
+    15,                      !- Minimum Loop Temperature {C}
+    0.001,                   !- Maximum Loop Flow Rate {m3/s}
+    0.00001,                 !- Minimum Loop Flow Rate {m3/s}
+    autocalculate,           !- Plant Loop Volume {m3}
+    RadW Supply Inlet Node,  !- Plant Side Inlet Node Name
+    RadW Supply Outlet Node, !- Plant Side Outlet Node Name
+    RadW Supply Side Branches,  !- Plant Side Branch List Name
+    RadW Supply Side Connectors,  !- Plant Side Connector List Name
+    RadW Demand Inlet Node,  !- Demand Side Inlet Node Name
+    RadW Demand Outlet Node, !- Demand Side Outlet Node Name
+    RadW Demand Side Branches,  !- Demand Side Branch List Name
+    RadW Demand Side Connectors,  !- Demand Side Connector List Name
+    Optimal,                 !- Load Distribution Scheme
+    RadW Availabilitty Manager List;  !- Availability Manager List Name
+
+PlantLoop,
+    HW Plant Loop,           !- Name
+    Water,                   !- Fluid Type
+    ,                        !- User Defined Fluid Type
+    HW Loop Operation,       !- Plant Equipment Operation Scheme Name
+    HW Demand Outlet Node,   !- Loop Temperature Setpoint Node Name
+    99,                      !- Maximum Loop Temperature {C}
+    10,                      !- Minimum Loop Temperature {C}
+    0.001,                   !- Maximum Loop Flow Rate {m3/s}
+    0,                       !- Minimum Loop Flow Rate {m3/s}
+    autocalculate,           !- Plant Loop Volume {m3}
+    HW Supply Inlet Node,    !- Plant Side Inlet Node Name
+    HW Supply Outlet Node,   !- Plant Side Outlet Node Name
+    HW Supply Side Branches, !- Plant Side Branch List Name
+    HW Supply Side Connectors,  !- Plant Side Connector List Name
+    HW Demand Inlet Node,    !- Demand Side Inlet Node Name
+    HW Demand Outlet Node,   !- Demand Side Outlet Node Name
+    HW Demand Side Branches, !- Demand Side Branch List Name
+    HW Demand  Side Connectors,  !- Demand Side Connector List Name
+    SequentialLoad,          !- Load Distribution Scheme
+    HW Availabilitty Manager List;  !- Availability Manager List Name
+
+PlantLoop,
+    CONDW LOOP,              !- Name
+    Water,                   !- Fluid Type
+    ,                        !- User Defined Fluid Type
+    CONDW PLANT OPERATION,   !- Plant Equipment Operation Scheme Name
+    CONDW SUPPLY OUTLET NODE,!- Loop Temperature Setpoint Node Name
+    100,                     !- Maximum Loop Temperature {C}
+    5,                       !- Minimum Loop Temperature {C}
+    0.001,                   !- Maximum Loop Flow Rate {m3/s}
+    0.00001,                 !- Minimum Loop Flow Rate {m3/s}
+    autocalculate,           !- Plant Loop Volume {m3}
+    CONDW SUPPLY INLET NODE, !- Plant Side Inlet Node Name
+    CONDW SUPPLY OUTLET NODE,!- Plant Side Outlet Node Name
+    CONDW SUPPLY BRANCHES,   !- Plant Side Branch List Name
+    CONDW SUPPLY CONNECTORS, !- Plant Side Connector List Name
+    CONDW DEMAND INLET NODE, !- Demand Side Inlet Node Name
+    CONDW DEMAND OUTLET NODE,!- Demand Side Outlet Node Name
+    CONDW DEMAND BRANCHES,   !- Demand Side Branch List Name
+    CONDW DEMAND CONNECTORS, !- Demand Side Connector List Name
+    Optimal,                 !- Load Distribution Scheme
+    CONDW LOOP AVAILABILITY; !- Availability Manager List Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PLANTEQUIPMENTLIST ===========
+
+PlantEquipmentList,
+    RadW Equipment,          !- Name
+    WaterHeater:Mixed,       !- Equipment 1 Object Type
+    Buffer Tank;             !- Equipment 1 Name
+
+PlantEquipmentList,
+    HW Plant Equipment List, !- Name
+    HeatPump:WaterToWater:EquationFit:Heating,  !- Equipment 1 Object Type
+    CONDW GSHP;              !- Equipment 1 Name
+
+PlantEquipmentList,
+    CONDW WINTER EQUIPMENT,  !- Name
+    GroundHeatExchanger:System,  !- Equipment 1 Object Type
+    VGHE;                    !- Equipment 1 Name
+
+PlantEquipmentList,
+    CONDW SUMMER EQUIPMENT,  !- Name
+    SolarCollector:FlatPlate:Water,  !- Equipment 1 Object Type
+    CONDW SOLAR COLLECTOR;   !- Equipment 1 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PLANTEQUIPMENTOPERATION:UNCONTROLLED ===========
+
+PlantEquipmentOperation:Uncontrolled,
+    CONDW SUMMERRECHARGE OPERATION,  !- Name
+    CONDW SUMMER EQUIPMENT;  !- Equipment List Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PLANTEQUIPMENTOPERATION:HEATINGLOAD ===========
+
+PlantEquipmentOperation:HeatingLoad,
+    CONDW WINTERHEATING OPERATION,  !- Name
+    0,                       !- Load Range 1 Lower Limit {W}
+    1000000,                 !- Load Range 1 Upper Limit {W}
+    CONDW WINTER EQUIPMENT;  !- Range 1 Equipment List Name
+
+PlantEquipmentOperation:HeatingLoad,
+    RadW Supply Operation,   !- Name
+    0,                       !- Load Range 1 Lower Limit {W}
+    1000000,                 !- Load Range 1 Upper Limit {W}
+    RadW Equipment;          !- Range 1 Equipment List Name
+
+PlantEquipmentOperation:HeatingLoad,
+    HW Heating Operation,    !- Name
+    0,                       !- Load Range 1 Lower Limit {W}
+    1000000,                 !- Load Range 1 Upper Limit {W}
+    HW Plant Equipment List; !- Range 1 Equipment List Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: PLANTEQUIPMENTOPERATIONSCHEMES ===========
+
+PlantEquipmentOperationSchemes,
+    RadW Plant Operation,    !- Name
+    PlantEquipmentOperation:HeatingLoad,  !- Control Scheme 1 Object Type
+    RadW Supply Operation,   !- Control Scheme 1 Name
+    Heating4Winter;          !- Control Scheme 1 Schedule Name
+
+PlantEquipmentOperationSchemes,
+    HW Loop Operation,       !- Name
+    PlantEquipmentOperation:HeatingLoad,  !- Control Scheme 1 Object Type
+    HW Heating Operation,    !- Control Scheme 1 Name
+    Heating4Winter;          !- Control Scheme 1 Schedule Name
+
+PlantEquipmentOperationSchemes,
+    CONDW PLANT OPERATION,   !- Name
+    PlantEquipmentOperation:HeatingLoad,  !- Control Scheme 1 Object Type
+    CONDW WINTERHEATING OPERATION,  !- Control Scheme 1 Name
+    Heating4Winter,          !- Control Scheme 1 Schedule Name
+    PlantEquipmentOperation:Uncontrolled,  !- Control Scheme 2 Object Type
+    CONDW SUMMERRECHARGE OPERATION,  !- Control Scheme 2 Name
+    SummerRecharge;          !- Control Scheme 2 Schedule Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: AVAILABILITYMANAGER:SCHEDULED ===========
+
+AvailabilityManager:ScheduledOn,
+    CONDW WINTER AVAILABILITY,  !- Name
+    Heating4Winter;          !- Schedule Name
+
+AvailabilityManager:Scheduled,
+    CONDW SUMMER AVAILABILITY,  !- Name
+    SummerRecharge;          !- Schedule Name
+
+AvailabilityManager:Scheduled,
+    HW Availability,         !- Name
+    Heating4Winter;          !- Schedule Name
+
+AvailabilityManager:Scheduled,
+    RadW Availability,       !- Name
+    Heating4Winter;          !- Schedule Name
+
+!-   ===========  ALL OBJECTS IN CLASS: AVAILABILITYMANAGER:HIGHTEMPERATURETURNOFF ===========
+
+AvailabilityManager:HighTemperatureTurnOff,
+    TankTooHot,              !- Name
+    HW Tank(Source) Outlet Node,  !- Sensor Node Name
+    60.0;                    !- Temperature {C}
+
+
+!-   ===========  ALL OBJECTS IN CLASS: AVAILABILITYMANAGER:LOWTEMPERATURETURNOFF ===========
+
+AvailabilityManager:LowTemperatureTurnOff,
+    TankTooCold,             !- Name
+    RadW Pump Outlet Node,   !- Sensor Node Name
+    20,                      !- Temperature {C}
+    ALWAYS_ON;               !- Applicability Schedule Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: AVAILABILITYMANAGERASSIGNMENTLIST ===========
+
+AvailabilityManagerAssignmentList,
+    CONDW LOOP AVAILABILITY,
+    AvailabilityManager:ScheduledOn,
+    CONDW WINTER AVAILABILITY,
+    AvailabilityManager:Scheduled,
+    CONDW SUMMER AVAILABILITY;
+
+AvailabilityManagerAssignmentList,
+    RadW Availabilitty Manager List,  !- Name
+    AvailabilityManager:Scheduled,  !- Availability Manager 1 Object Type
+    RadW Availability,       !- Availability Manager 1 Name
+    AvailabilityManager:LowTemperatureTurnOff,  !- Availability Manager 2 Object Type
+    TankTooCold;             !- Availability Manager 2 Name
+
+AvailabilityManagerAssignmentList,
+    HW Availabilitty Manager List,  !- Name
+    AvailabilityManager:Scheduled,  !- Availability Manager 1 Object Type
+    HW Availability,         !- Availability Manager 1 Name
+    AvailabilityManager:HighTemperatureTurnOff,  !- Availability Manager 2 Object Type
+    TankTooHot;              !- Availability Manager 2 Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: SETPOINTMANAGER:SCHEDULED ===========
+
+SetpointManager:Scheduled,
+    CONDW WINTER SETPOINT MANAGER,  !- Name
+    Temperature,             !- Control Variable
+    CondW Supply 16C,        !- Schedule Name
+    CONDW SUPPLY OUTLET NODE;!- Setpoint Node or NodeList Name
+
+SetpointManager:Scheduled,
+    HW Setpoint Manager,     !- Name
+    Temperature,             !- Control Variable
+    Tank Temp,               !- Schedule Name
+    HW Demand Outlet Node;   !- Setpoint Node or NodeList Name
+
+SetpointManager:Scheduled,
+    Rad1W SetPoint Manager,  !- Name
+    Temperature,             !- Control Variable
+    RadW Out Setpoint,       !- Schedule Name
+    RadW Demand Outlet Node; !- Setpoint Node or NodeList Name
+
+SetpointManager:Scheduled,
+    Rad3W SetPoint Manager,  !- Name
+    Temperature,             !- Control Variable
+    Rad3W Out Setpoint,      !- Schedule Name
+    RadW Rad3 Outlet Node;   !- Setpoint Node or NodeList Name
+
+
+!-   ===========  ALL OBJECTS IN CLASS: CURVE:QUADLINEAR ===========
+
+Curve:QuadLinear,
+    HeatCapCurve,            !- Name
+    -3.33491153,             !- Coefficient1 Constant
+    -0.51451946,             !- Coefficient2 w
+    4.51592706,              !- Coefficient3 x
+    0.01797107,              !- Coefficient4 y
+    0.155797661,             !- Coefficient5 z
+    -100,                    !- Minimum Value of w
+    100,                     !- Maximum Value of w
+    -100,                    !- Minimum Value of x
+    100,                     !- Maximum Value of x
+    0,                       !- Minimum Value of y
+    100,                     !- Maximum Value of y
+    0,                       !- Minimum Value of z
+    100,                     !- Maximum Value of z
+    0,                       !- Minimum Curve Output
+    38;                      !- Maximum Curve Output
+
+Curve:QuadLinear,
+    HeatPowCurve,            !- Name
+    -8.93121751,             !- Coefficient1 Constant
+    8.57035762,              !- Coefficient2 w
+    1.29660976,              !- Coefficient3 x
+    -0.21629222,             !- Coefficient4 y
+    0.033862378,             !- Coefficient5 z
+    -100,                    !- Minimum Value of w
+    100,                     !- Maximum Value of w
+    -100,                    !- Minimum Value of x
+    100,                     !- Maximum Value of x
+    0,                       !- Minimum Value of y
+    100,                     !- Maximum Value of y
+    0,                       !- Minimum Value of z
+    100,                     !- Maximum Value of z
+    0,                       !- Minimum Curve Output
+    38;                      !- Maximum Curve Output
+
+!-   ===========  ALL OBJECTS IN CLASS: OUTPUT:VARIABLEDICTIONARY ===========
+
+Output:VariableDictionary,
+    regular,                 !- Key Field
+    Name;                    !- Sort Option
+
+
+!-   ===========  ALL OBJECTS IN CLASS: OUTPUT:VARIABLE ===========
+
+Output:Variable,*,Site Outdoor Air Drybulb Temperature,Hourly;
+Output:Variable,*,Ground Heat Exchanger Farfield Ground Temperature,Hourly;      
+Output:Variable,*,Ground Heat Exchanger Average Fluid Temperature,Hourly;
+Output:Variable,*,Ground Heat Exchanger Average Borehole Temperature,Hourly;                 
+Output:Variable,*,Ground Heat Exchanger Heat Transfer Rate,Hourly;
+Output:Variable,*,Ground Heat Exchanger Mass Flow Rate,Hourly;
+Output:Variable,*,Water Heater Final Tank Temperature,Hourly;                 
+Output:Variable,*,Heat Pump Load Side Heat Transfer Rate,Hourly;
+Output:Variable,*,Heat Pump Source Side Heat Transfer Rate,Hourly;
+Output:Variable,*,Heat Pump Electricity Rate,Hourly;
+Output:Variable,*,Solar Collector Heat Transfer Rate,Hourly;
+Output:Variable,*,Zone Radiant HVAC Heating Rate,Hourly;
+Output:Variable,*,Pump Mass Flow Rate,Hourly;
+Output:Variable,*,Pump Electricity Rate,Hourly;
+
+! --- Added for Reviewer Reproducibility ---
+Output:Variable,*,Zone Mean Air Temperature,Hourly;
+Output:Variable,*,Zone Operative Temperature,Hourly;
+Output:Variable,*,Zone Heating Setpoint Not Met Time,Hourly;
+Output:Variable,*,Surface Inside Face Temperature,Hourly;
+Output:Variable,*,Ground Heat Exchanger Inlet Temperature,Hourly;
+Output:Variable,*,Ground Heat Exchanger Outlet Temperature,Hourly;
+
+Output:Meter,Electricity:Facility,Monthly;
+! Output:Meter,Electricity:HVAC,Monthly;
+
+Output:Variable,*,Heat Pump Electricity Rate,Detailed,Diagnostic Week;
+
+!-   ===========  ALL OBJECTS IN CLASS: OUTPUT:DIAGNOSTICS ===========
+
+Output:Diagnostics,
+    DisplayExtraWarnings,    !- Key 1
+    DisplayUnusedObjects;    !- Key 2
+
+Output:Constructions,
+    Constructions,
+    Materials;
+
+

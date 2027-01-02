@@ -192,6 +192,7 @@ set(test_src
     IntegratedHeatPump.unit.cc
     InternalHeatGains.unit.cc
     KusudaAchenbachGroundTemperatureModel.unit.cc
+    GradientsGTM.unit.cc                     
     LiquidCooledITEPlantComponents.unit.cc
     LowTempRadiantSystem.unit.cc
     Material.unit.cc
