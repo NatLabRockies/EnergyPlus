@@ -138,6 +138,187 @@ TEST_F(EnergyPlusFixture, AirflowNetwork_SolverTest_HorizontalOpening)
     state->afn->AirflowNetworkCompData.deallocate();
 }
 
+TEST_F(EnergyPlusFixture, AirflowNetwork_DetailedOpening_ProfileStartsAtOpeningBottom)
+{
+    // A 1 m wide, 2 m high detailed opening. The link height (the surface centroid) is 2 m, so the opening spans
+    // 1 m to 3 m. Each side has one uniform density, each zone pressure is referenced to z = 0, and the pressure
+    // difference at z = 0 puts the neutral plane at 2 m: two-way flow through the lower and upper halves.
+    // Engineering Reference, DetailedOpening: "The reference pressures on each side are given at the bottom of
+    // the opening" (GitHub issue #12006).
+    Real64 constexpr G = 9.81;
+    Real64 constexpr rhoF = 1.20;
+    Real64 constexpr rhoT = 1.15;
+    Real64 constexpr zc = 2.0;
+    Real64 constexpr height = 2.0;
+
+    auto &afn = *state->afn;
+    afn.AirflowNetworkLinkageData.allocate(1);
+    afn.AirflowNetworkLinkageData(1).NodeHeights = {zc, zc};
+    afn.AirflowNetworkLinkageData(1).DetOpenNum = 1;
+    afn.MultizoneSurfaceData.allocate(1);
+    afn.MultizoneSurfaceData(1).Width = 1.0;
+    afn.MultizoneSurfaceData(1).Height = height;
+    afn.MultizoneSurfaceData(1).OpenFactor = 1.0;
+    afn.MultizoneSurfaceData(1).Multiplier = 1.0;
+    afn.dos.allocate(1, 1);
+    afn.dos.DpL(1, 1) = 0.0;
+    afn.dos.DpL(1, 2) = 0.0;
+
+    // Stack pressures from each zone's reference level (z = 0) to the link height, and densities there
+    Array1D<Real64> DpF(2, -G * rhoF * zc);
+    Array1D<Real64> DpT(2, -G * rhoT * zc);
+    Array1D<Real64> Beta(2, 0.0);
+    Array1D<Real64> RhoStF(2, rhoF);
+    Array1D<Real64> RhoStT(2, rhoT);
+    afn.dos.presprofile(*state, 1, 0, G, DpF, DpT, Beta, Beta, RhoStF, RhoStT, 1, 2, height, 1.0);
+
+    // The stack pressure difference at height z is -G * (rhoF - rhoT) * z: the profile runs from 1 m to 3 m
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 1.0, afn.dos.DpProf(1), 1.0e-12);
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 1.05, afn.dos.DpProf(2), 1.0e-12);
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 2.95, afn.dos.DpProf(NrInt + 1), 1.0e-12);
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 3.0, afn.dos.DpProf(NrInt + 2), 1.0e-12);
+
+    DetailedOpening opening;
+    opening.name = "OPENING";
+    opening.FlowCoef = 0.001;
+    opening.FlowExpo = 0.667;
+    opening.LVOType = 1;
+    opening.LVOValue = 0.0;
+    opening.NumFac = 2;
+    opening.OpenFac1 = 0.0;
+    opening.DischCoeff1 = 0.6;
+    opening.WidthFac1 = 0.0;
+    opening.HeightFac1 = 1.0;
+    opening.StartHFac1 = 0.0;
+    opening.OpenFac2 = 1.0;
+    opening.DischCoeff2 = 0.6;
+    opening.WidthFac2 = 1.0;
+    opening.HeightFac2 = 1.0;
+    opening.StartHFac2 = 0.0;
+
+    AirState from(rhoF);
+    AirState to(rhoT);
+    std::array<Real64, 2> F{{0.0, 0.0}};
+    std::array<Real64, 2> DF{{0.0, 0.0}};
+    opening.calculate(*state, false, G * (rhoF - rhoT) * zc, 1, 1.0, 1.0, from, to, F, DF);
+    // 20 slices of 0.1 m: 0.43511 kg/s from FROM to TO below 2 m, 0.42595 kg/s back above it
+    // (exact integral: 0.43400 and 0.42486 kg/s). With the profile from the centroid up (2 m to 4 m), the whole
+    // opening would be above the neutral plane: one-way flow of 1.2028 kg/s from TO to FROM.
+    EXPECT_NEAR(0.0091613052, F[0], 1.0e-8);
+    EXPECT_NEAR(0.4259519552, F[1], 1.0e-8);
+
+    // A tilted opening (own height factor 0.5, the sine of a 30 degree tilt): the profile covers the vertical
+    // projection, 1 m high and centred on the link height, from 1.5 m to 2.5 m
+    afn.dos.presprofile(*state, 1, 0, G, DpF, DpT, Beta, Beta, RhoStF, RhoStT, 1, 2, height, 0.5);
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 1.5, afn.dos.DpProf(1), 1.0e-12);
+    EXPECT_NEAR(-G * (rhoF - rhoT) * 2.5, afn.dos.DpProf(NrInt + 2), 1.0e-12);
+}
+
+TEST_F(EnergyPlusFixture, AirflowNetwork_SimpleOpening_NeutralPlaneFromOpeningBottom)
+{
+    // A 1 m wide, 2 m high simple opening, vertical. PDROP is given at the link height, the surface centroid,
+    // which is the mid-height of the opening. With PDROP = 0 the neutral plane is at mid-height: two-way flow
+    // through the lower and upper halves (Engineering Reference, SimpleOpening: y = 0 at the bottom of the
+    // opening, integrated from 0 to H).
+    auto &afn = *state->afn;
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Tilt = 90.0;
+    afn.MultizoneSurfaceData.allocate(1);
+    afn.MultizoneSurfaceData(1).SurfNum = 1;
+    afn.MultizoneSurfaceData(1).Width = 1.0;
+    afn.MultizoneSurfaceData(1).Height = 2.0;
+    afn.MultizoneSurfaceData(1).OpenFactor = 1.0;
+    afn.MultizoneSurfaceData(1).Multiplier = 1.0;
+
+    SimpleOpening opening;
+    opening.name = "OPENING";
+    opening.FlowCoef = 0.001;
+    opening.FlowExpo = 0.667;
+    opening.MinRhoDiff = 0.0001;
+    opening.DischCoeff = 0.6;
+
+    AirState n(1.20);
+    AirState m(1.15);
+    std::array<Real64, 2> F{{0.0, 0.0}};
+    std::array<Real64, 2> DF{{0.0, 0.0}};
+    int NF = opening.calculate(*state, false, 0.0, 1, 1.0, 1.0, n, m, F, DF);
+    // Y = 1 m: 0.43377 kg/s from n to m below mid-height, 0.42464 kg/s back above it. With heights measured from the
+    // link height, Y = 0 and the flow is one-way, 1.20107 kg/s from m to n.
+    EXPECT_EQ(2, NF);
+    EXPECT_NEAR(-0.4246410249, F[0], 1.0e-8);
+    EXPECT_NEAR(0.4337741348, F[1], 1.0e-8);
+    EXPECT_NEAR(1.2999215047, DF[0], 1.0e-8);
+    EXPECT_NEAR(1.3278800044, DF[1], 1.0e-8);
+}
+
+TEST_F(EnergyPlusFixture, AirflowNetwork_DetailedOpening_StartHeightFactor)
+{
+    // A 1 m wide, 2 m high window between a zone (node 1) and outdoors (node 2). Its centroid, the link height, is
+    // 2 m: the window spans 1 m to 3 m. At opening factor 1 it is open over its upper half only (height factor 0.5,
+    // start height factor 0.5), so the stack pressure profile must run from 2 m to 3 m (Input Output Reference,
+    // DetailedOpening: "Start Height is the distance between the bottom of the window or door and the bottom of
+    // the window or door opening").
+    auto &afn = *state->afn;
+    state->dataEnvrn->OutBaroPress = 101325.0;
+    state->dataEnvrn->OutDryBulbTemp = 10.0;
+    state->dataEnvrn->OutHumRat = 0.005;
+    state->dataEnvrn->Latitude = 0.0;
+    Real64 constexpr G = 9.780373; // pstack's gravity at latitude 0
+    state->dataSurface->Surface.allocate(1);
+    state->dataSurface->Surface(1).Tilt = 90.0;
+
+    DetailedOpening opening;
+    opening.name = "OPENING";
+    opening.FlowCoef = 0.001;
+    opening.FlowExpo = 0.667;
+    opening.LVOType = 1;
+    opening.NumFac = 2;
+    opening.OpenFac1 = 0.0;
+    opening.DischCoeff1 = 0.6;
+    opening.HeightFac1 = 0.5;
+    opening.StartHFac1 = 0.5;
+    opening.OpenFac2 = 1.0;
+    opening.DischCoeff2 = 0.6;
+    opening.WidthFac2 = 1.0;
+    opening.HeightFac2 = 0.5;
+    opening.StartHFac2 = 0.5;
+
+    afn.NumOfLinksMultiZone = 1;
+    afn.NumOfLinksIntraZone = 0;
+    afn.AirflowNetworkNodeData.allocate(2);
+    afn.AirflowNetworkNodeData(1).EPlusZoneNum = 1;
+    afn.AirflowNetworkNodeData(2).EPlusZoneNum = 0;
+    afn.AirflowNetworkCompData.allocate(1);
+    afn.AirflowNetworkCompData(1).CompTypeNum = iComponentTypeNum::DOP;
+    afn.MultizoneSurfaceData.allocate(1);
+    afn.MultizoneSurfaceData(1).SurfNum = 1;
+    afn.MultizoneSurfaceData(1).Width = 1.0;
+    afn.MultizoneSurfaceData(1).Height = 2.0;
+    afn.MultizoneSurfaceData(1).OpenFactor = 1.0;
+    afn.MultizoneSurfaceData(1).Multiplier = 1.0;
+    afn.AirflowNetworkLinkageData.allocate(1);
+    afn.AirflowNetworkLinkageData(1).NodeNums = {1, 2};
+    afn.AirflowNetworkLinkageData(1).NodeHeights = {2.0, 2.0};
+    afn.AirflowNetworkLinkageData(1).CompNum = 1;
+    afn.AirflowNetworkLinkageData(1).DetOpenNum = 1;
+    afn.AirflowNetworkLinkageData(1).element = &opening;
+    afn.dos.allocate(1, 1);
+
+    std::vector<AirState> props(3);
+    props[1].temperature = 20.0;
+    props[1].humidity_ratio = 0.005;
+    props[2].temperature = 10.0;
+    props[2].humidity_ratio = 0.005;
+    Array1D<Real64> pz(2, 0.0);
+    afn.dos.pstack(*state, props, pz);
+
+    // Both zone pressures are referenced to z = 0, so the stack pressure difference is about -G * drho * z
+    Real64 const drho = afn.properties.density(101325.0, 20.0, 0.005) - afn.properties.density(101325.0, 10.0, 0.005);
+    EXPECT_NEAR(-G * drho * 2.0, afn.dos.DpProf(1), 1.0e-3);         // bottom of the open part: 2 m
+    EXPECT_NEAR(-G * drho * 2.025, afn.dos.DpProf(2), 1.0e-3);       // first of 20 slices of 0.05 m
+    EXPECT_NEAR(-G * drho * 3.0, afn.dos.DpProf(NrInt + 2), 1.0e-3); // top of the open part: 3 m
+}
+
 TEST_F(EnergyPlusFixture, AirflowNetwork_SolverTest_Coil)
 {
 

@@ -424,19 +424,21 @@ namespace AirflowNetwork {
         }
 
         void presprofile(EnergyPlusData &state,
-                         int const il,                  // Linkage number
-                         int const Pprof,               // Opening number
-                         Real64 const G,                // gravitation field strength [N/kg]
-                         const Array1D<Real64> &DpF,    // Stack pressures at start heights of Layers
-                         const Array1D<Real64> &DpT,    // Stack pressures at start heights of Layers
-                         const Array1D<Real64> &BetaF,  // Density gradients in the FROM zone (starting at linkheight) [Kg/m3/m]
-                         const Array1D<Real64> &BetaT,  // Density gradients in the TO zone (starting at linkheight) [Kg/m3/m]
-                         const Array1D<Real64> &RhoStF, // Density at the start heights of Layers in the FROM zone
-                         const Array1D<Real64> &RhoStT, // Density at the start heights of Layers in the TO zone
-                         int const From,                // Number of FROM zone
-                         int const To,                  // Number of To zone
-                         Real64 const ActLh,            // Actual height of opening [m]
-                         Real64 const OwnHeightFactor   // Cosine of deviation angle of the opening plane from the vertical direction
+                         int const il,                         // Linkage number
+                         int const Pprof,                      // Opening number
+                         Real64 const G,                       // gravitation field strength [N/kg]
+                         const Array1D<Real64> &DpF,           // Stack pressures at start heights of Layers
+                         const Array1D<Real64> &DpT,           // Stack pressures at start heights of Layers
+                         const Array1D<Real64> &BetaF,         // Density gradients in the FROM zone (starting at linkheight) [Kg/m3/m]
+                         const Array1D<Real64> &BetaT,         // Density gradients in the TO zone (starting at linkheight) [Kg/m3/m]
+                         const Array1D<Real64> &RhoStF,        // Density at the start heights of Layers in the FROM zone
+                         const Array1D<Real64> &RhoStT,        // Density at the start heights of Layers in the TO zone
+                         int const From,                       // Number of FROM zone
+                         int const To,                         // Number of To zone
+                         Real64 const ActLh,                   // Actual height of opening [m]
+                         Real64 const OwnHeightFactor,         // Cosine of deviation angle of the opening plane from the vertical direction
+                         Real64 const StartHeightFactor = 0.0, // Start of the open part above the bottom, fraction of ActLh
+                         Real64 const HeightFactor = 1.0       // Height of the open part, fraction of ActLh
         );
 
         void pstack(EnergyPlusData &state, std::vector<AirflowNetwork::AirState> &props, Array1D<Real64> &pz);
@@ -517,6 +519,8 @@ namespace AirflowNetwork {
                       std::array<Real64, 2> &F,                 // Airflow through the component [kg/s]
                       std::array<Real64, 2> &DF                 // Partial derivative:  DF/DP
                       ) override;
+
+        void height_factors(Real64 const Fact, Real64 &HFact, Real64 &SFact) const;
 
         ComponentType type() override
         {

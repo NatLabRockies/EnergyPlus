@@ -1802,6 +1802,25 @@ namespace AirflowNetwork {
         return NF;
     }
 
+    void DetailedOpening::height_factors(Real64 const Fact, // Opening factor
+                                         Real64 &HFact,     // Height factor at this opening factor
+                                         Real64 &SFact      // Start height factor at this opening factor
+    ) const
+    {
+        // Linear between the two sets of opening factor data around Fact, as DetailedOpening::calculate
+        // interpolates the width factor, the height factor and the discharge coefficient
+        std::array<Real64, 4> const open{{OpenFac1, OpenFac2, OpenFac3, OpenFac4}};
+        std::array<Real64, 4> const height{{HeightFac1, HeightFac2, HeightFac3, HeightFac4}};
+        std::array<Real64, 4> const start{{StartHFac1, StartHFac2, StartHFac3, StartHFac4}};
+        int k = 1;
+        while (k < NumFac - 1 && Fact > open[k]) {
+            ++k;
+        }
+        Real64 const f = (Fact - open[k - 1]) / (open[k] - open[k - 1]);
+        HFact = height[k - 1] + f * (height[k] - height[k - 1]);
+        SFact = start[k - 1] + f * (start[k] - start[k - 1]);
+    }
+
     int SimpleOpening::calculate(EnergyPlusData &state,
                                  bool const LFLAG,                         // Initialization flag. If = true, use laminar relationship
                                  Real64 const PDROP,                       // Total pressure drop across a component (P1 - P2) [Pa]
@@ -1888,18 +1907,21 @@ namespace AirflowNetwork {
             return 1;
         }
         if (std::abs(DRHO) < MinRhoDiff || LFLAG) {
-            DPMID = PDROP - 0.5 * Height * GDRHO;
+            DPMID = PDROP; // PDROP is given at the link height, the mid-height of the opening
             // Initialization or identical temps: treat as one-way flow.
             NF = 1;
             generic_crack(coeff, FlowExpo, LFLAG, DPMID, propN, propM, F, DF);
             // if (LIST >= 4) gio::write(Unit21, Format_900) << " Drs:" << DPMID << F[0] << DF[0];
         } else {
             // Possible two-way flow:
-            Y = PDROP / GDRHO;
+            // PDROP is given at the link height, the centroid of the opening's surface. Heights below are measured
+            // from the bottom of the opening, half the opening height lower.
+            Real64 const PDROP0 = PDROP + 0.5 * Height * GDRHO; // pressure drop at the bottom of the opening
+            Y = PDROP0 / GDRHO;
             // if (LIST >= 4) gio::write(Unit21, Format_900) << " DrY:" << PDROP << GDRHO << Y;
             // F0 = lower flow, FH = upper flow.
             C = SQRT2 * Width * DischCoeff;
-            DF0 = C * std::sqrt(std::abs(PDROP)) / std::abs(GDRHO);
+            DF0 = C * std::sqrt(std::abs(PDROP0)) / std::abs(GDRHO);
             //        F0 = 0.666667d0*C*SQRT(ABS(GDRHO*Y))*ABS(Y)
             F0 = (2.0 / 3.0) * C * std::sqrt(std::abs(GDRHO * Y)) * std::abs(Y);
             DFH = C * std::sqrt(std::abs((Height - Y) / GDRHO));
@@ -3773,20 +3795,23 @@ namespace AirflowNetwork {
         return 1;
     }
 
-    void DetailedOpeningSolver::presprofile(EnergyPlusData &state,
-                                            int const il,                  // Linkage number
-                                            int const Pprof,               // Opening number
-                                            Real64 const G,                // gravitation field strength [N/kg]
-                                            const Array1D<Real64> &DpF,    // Stack pressures at start heights of Layers
-                                            const Array1D<Real64> &DpT,    // Stack pressures at start heights of Layers
-                                            const Array1D<Real64> &BetaF,  // Density gradients in the FROM zone (starting at linkheight) [Kg/m3/m]
-                                            const Array1D<Real64> &BetaT,  // Density gradients in the TO zone (starting at linkheight) [Kg/m3/m]
-                                            const Array1D<Real64> &RhoStF, // Density at the start heights of Layers in the FROM zone
-                                            const Array1D<Real64> &RhoStT, // Density at the start heights of Layers in the TO zone
-                                            int const From,                // Number of FROM zone
-                                            int const To,                  // Number of To zone
-                                            Real64 const ActLh,            // Actual height of opening [m]
-                                            Real64 const OwnHeightFactor // Cosine of deviation angle of the opening plane from the vertical direction
+    void
+    DetailedOpeningSolver::presprofile(EnergyPlusData &state,
+                                       int const il,                   // Linkage number
+                                       int const Pprof,                // Opening number
+                                       Real64 const G,                 // gravitation field strength [N/kg]
+                                       const Array1D<Real64> &DpF,     // Stack pressures at start heights of Layers
+                                       const Array1D<Real64> &DpT,     // Stack pressures at start heights of Layers
+                                       const Array1D<Real64> &BetaF,   // Density gradients in the FROM zone (starting at linkheight) [Kg/m3/m]
+                                       const Array1D<Real64> &BetaT,   // Density gradients in the TO zone (starting at linkheight) [Kg/m3/m]
+                                       const Array1D<Real64> &RhoStF,  // Density at the start heights of Layers in the FROM zone
+                                       const Array1D<Real64> &RhoStT,  // Density at the start heights of Layers in the TO zone
+                                       int const From,                 // Number of FROM zone
+                                       int const To,                   // Number of To zone
+                                       Real64 const ActLh,             // Actual height of opening [m]
+                                       Real64 const OwnHeightFactor,   // Cosine of deviation angle of the opening plane from the vertical direction
+                                       Real64 const StartHeightFactor, // Start of the open part above the bottom, fraction of ActLh
+                                       Real64 const HeightFactor       // Height of the open part, fraction of ActLh
     )
     {
 
@@ -3862,16 +3887,24 @@ namespace AirflowNetwork {
         // Initialization
         delzF = 0.0;
         delzT = 0.0;
-        Interval = ActLh * OwnHeightFactor / NrInt;
+        Interval = ActLh * HeightFactor * OwnHeightFactor / NrInt;
+
+        // The link heights (NodeHeights) are at the centroid of the opening's surface. The profiles cover the
+        // vertical extent of the open part of the opening: it starts StartHeightFactor * ActLh above the bottom of
+        // the opening, which is half the opening's extent below the link height, and it is HeightFactor * ActLh
+        // high. DpF/T and RhoStF/T stay given at the link height (zStF/T(1) below), and the profiles are evaluated
+        // relative to it.
+        Real64 const BottomF = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] + (StartHeightFactor - 0.5) * ActLh * OwnHeightFactor;
+        Real64 const BottomT = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] + (StartHeightFactor - 0.5) * ActLh * OwnHeightFactor;
 
         for (n = 1; n <= NrInt; ++n) {
-            hghtsF(n + 1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] + Interval * (n - 0.5);
-            hghtsT(n + 1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] + Interval * (n - 0.5);
+            hghtsF(n + 1) = BottomF + Interval * (n - 0.5);
+            hghtsT(n + 1) = BottomT + Interval * (n - 0.5);
         }
-        hghtsF(1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0];
-        hghtsT(1) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1];
-        hghtsF(NrInt + 2) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[0] + ActLh * OwnHeightFactor;
-        hghtsT(NrInt + 2) = state.afn->AirflowNetworkLinkageData(il).NodeHeights[1] + ActLh * OwnHeightFactor;
+        hghtsF(1) = BottomF;
+        hghtsT(1) = BottomT;
+        hghtsF(NrInt + 2) = BottomF + ActLh * HeightFactor * OwnHeightFactor;
+        hghtsT(NrInt + 2) = BottomT + ActLh * HeightFactor * OwnHeightFactor;
 
         lF = 1;
         lT = 1;
@@ -4089,9 +4122,17 @@ namespace AirflowNetwork {
             }
 
             Ltyp = state.afn->AirflowNetworkCompData(state.afn->AirflowNetworkLinkageData(i).CompNum).CompTypeNum;
+            Real64 StartHFact = 0.0; // start height factor of the open part of a detailed opening
+            Real64 HFact = 1.0;      // height factor of the open part of a detailed opening
             if (Ltyp == iComponentTypeNum::DOP) {
                 ActLh = state.afn->MultizoneSurfaceData(i).Height;
                 ActLOwnh = ActLh * 1.0;
+                // An open non-pivoted opening is open over part of its height, as in DetailedOpening::calculate;
+                // a closed or a pivoted one uses the whole height.
+                auto const *dop = dynamic_cast<DetailedOpening const *>(state.afn->AirflowNetworkLinkageData(i).element);
+                if (dop != nullptr && dop->LVOType == 1 && state.afn->MultizoneSurfaceData(i).OpenFactor > 0.0) {
+                    dop->height_factors(state.afn->MultizoneSurfaceData(i).OpenFactor, HFact, StartHFact);
+                }
             } else {
                 ActLh = 0.0;
                 ActLOwnh = 0.0;
@@ -4307,7 +4348,7 @@ namespace AirflowNetwork {
 
             if (Ltyp == iComponentTypeNum::DOP) {
                 Pprof = OpenNum * (NrInt + 2);
-                presprofile(state, i, Pprof, G, DpF, DpT, BetaStF, BetaStT, RhoStF, RhoStT, From, To, ActLh, Hfl(i));
+                presprofile(state, i, Pprof, G, DpF, DpT, BetaStF, BetaStT, RhoStF, RhoStT, From, To, ActLh, Hfl(i), StartHFact, HFact);
                 ++OpenNum;
             }
         }
