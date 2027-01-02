@@ -14,7 +14,9 @@ This README is really just a place to drop current status while I figure out wha
   - Runs on Windows and Linux to test MikTeX and TeXLive
   - Linux takes 5 minutes and Windows takes 9 minutes
 - build_wheels.yml
-  - Runs on demand, on Linux only for now
+  - Builds and tests one Linux wheel when a tagged GitHub release is published.
+  - NatLabRockies/EnergyPlus publishes the release marked Latest to PyPI and all other releases to TestPyPI.
+  - mitchute/EnergyPlus publishes every release to the disposable mitchute-energyplus-sandbox project on TestPyPI.
 - release_documentation.yml
   - Only works on tags
   - Build and publish the PDF documentation.

@@ -57,7 +57,7 @@ from ctypes import POINTER, Structure, byref, c_char_p, c_int, c_void_p, cdll
 from pathlib import Path
 from typing import List, Union
 
-from pyenergyplus.common import EnergyPlusException, RealEP, is_number
+from .common import EnergyPlusException, RealEP, is_number
 
 
 class DataExchange:

@@ -2,6 +2,7 @@
 
 import os
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from json import load
 from pathlib import Path
 from shutil import copytree, rmtree
@@ -9,12 +10,11 @@ from subprocess import DEVNULL, CalledProcessError, check_call
 
 this_file_path = Path(__file__)
 api_source_dir = this_file_path.parent.parent.parent.parent / "src" / "EnergyPlus" / "api"
-print(f"* Adding api_source_dir: {api_source_dir}")
-sys.path.insert(0, str(api_source_dir))
-sys.path.insert(0, os.path.abspath("."))
-
-# add a mock version of pyenergyplus
-autodoc_mock_imports = ["pyenergyplus"]
+# Load the source wrappers as the wheel's package so autodoc resolves relative imports.
+api_spec = spec_from_file_location("energyplus", api_source_dir / "__init__.py")
+api_package = module_from_spec(api_spec)
+sys.modules[api_spec.name] = api_package
+api_spec.loader.exec_module(api_package)
 
 # -- Project information -----------------------------------------------------
 project = "EnergyPlus"

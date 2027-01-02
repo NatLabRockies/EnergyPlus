@@ -100,19 +100,14 @@
 
       <h2>* Python Ecosystem *</h2>
       <p>
-        The EnergyPlus-Python connections continue to grow. The Python-focused deployment via PyPi is still coming, but
-        will remain on the
-        <a href="https://test.pypi.org/project/energyplus/">test server</a> on PyPi for now. The
-        <code>pip install energyplus</code>
-        experience will bring EnergyPlus native libraries plus the Python API bindings, ready to be used by the user's
-        desired Python environment. This should make setting up EnergyPlus much easier for many Python-facing use cases!
+        For releases published to PyPI, run <code>pip install energyplus</code> in a virtual environment on Linux x86-64.
+        This installs the <code>energyplus</code> command and the Python API. In Python, use
+        <code>from energyplus.api import EnergyPlusAPI</code>.
       </p>
       <p>
-        In addition to the Pip Install work coming along, we are also working to improve our Python integration for
-        traditional EnergyPlus use cases. When a user downloads the installer package onto their machine, they will get
-        the new cross-platform Python-based EP-Launch and Version Updater utilities. The classic tools are still
-        packaged for now, but will likely be deprecated in favor of the Python tools soon. There are a couple ways to
-        launch the tools, that slightly differ between platforms.
+        The desktop installer includes the cross-platform Python-based EP-Launch and Version Updater utilities.
+        The classic tools are still packaged for now, but will likely be deprecated in favor of the Python tools
+        soon. There are a couple ways to launch the tools, that slightly differ between platforms.
       </p>
       <ul class="list-group">
         <li class="list-group-item">

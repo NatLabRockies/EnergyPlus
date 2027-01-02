@@ -55,6 +55,7 @@
 
 from ctypes import c_double
 from numbers import Number
+from pathlib import Path
 
 # This is an alias to the EnergyPlus floating point type.
 # If EnergyPlus were to go to single precision, we may
@@ -64,6 +65,17 @@ RealEP = c_double
 
 class EnergyPlusException(Exception):
     pass
+
+
+def energyplus_root_directory() -> Path:
+    """Locate the native EnergyPlus runtime relative to the imported package."""
+    package_dir = Path(__file__).resolve().parent
+    bundled_runtime = package_dir / "_runtime"
+    if bundled_runtime.is_dir():
+        return bundled_runtime
+    if package_dir.name == "energyplus":  # The legacy setup.py wheel keeps the library inside this package.
+        return package_dir
+    return package_dir.parent
 
 
 def is_number(obj) -> bool:

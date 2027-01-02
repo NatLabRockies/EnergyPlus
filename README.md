@@ -6,6 +6,24 @@ EnergyPlus [![](https://img.shields.io/github/release/NatLabRockies/energyplus.s
 
 This is the EnergyPlus Development Repository.  EnergyPlus™ is a whole building energy simulation program that engineers, architects, and researchers use to model both energy consumption and water use in buildings.
 
+## Install with pip
+
+For releases published to PyPI, install the EnergyPlus command-line engine and Python API together in a virtual environment.
+The Linux x86-64 wheel has been tested with CPython 3.12 and glibc 2.28.
+
+```sh
+pip install energyplus
+energyplus --version
+```
+
+Import the API in Python.
+
+```python
+from energyplus.api import EnergyPlusAPI
+
+api = EnergyPlusAPI()
+```
+
 ## Contact/Support
 
  - The Department of Energy maintains a [public website for EnergyPlus](https://energyplus.net) where you can find much more information about the program.

@@ -1,8 +1,22 @@
 EnergyPlus Python API
 =====================
 
-The Python bindings around the C API are documented here.
-The API is categorized into the following sections, with the functionality at the root of the API documented below.
+For releases published to PyPI, install the engine and its Python bindings together
+in a virtual environment on Linux x86-64.
+
+.. code-block:: console
+
+   $ pip install energyplus
+
+Import the API in Python.
+
+.. code-block:: python
+
+   from energyplus.api import EnergyPlusAPI
+
+   api = EnergyPlusAPI()
+
+For desktop installations and CMake builds, use ``from pyenergyplus.api import EnergyPlusAPI``.
 
 .. toctree::
    :maxdepth: 2
@@ -13,7 +27,7 @@ The API is categorized into the following sections, with the functionality at th
    runtime
    datatransfer
 
-.. automodule:: api
+.. automodule:: energyplus.api
     :members:
     :undoc-members:
     :show-inheritance:

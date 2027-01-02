@@ -155,10 +155,6 @@ class EnergyPlusBuild(build_ext):
     def fixup_copied_python_file(python_file: Path):
         t = python_file.read_text()
         t = t.replace("from pyenergyplus.", "from energyplus.")
-        t = t.replace(
-            "api_dll_dir = os.path.dirname(os.path.normpath(this_script_dir))",
-            "api_dll_dir = os.path.normpath(this_script_dir)",
-        )
         python_file.write_text(t)
 
     def run(self):

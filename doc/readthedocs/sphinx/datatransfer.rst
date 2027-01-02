@@ -1,7 +1,7 @@
 Data Transfer API
 =================
 
-.. automodule:: datatransfer
+.. automodule:: energyplus.datatransfer
     :members:
     :undoc-members:
     :show-inheritance:
